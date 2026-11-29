@@ -67,12 +67,10 @@ endpoints. Closing this is the first rollout step (section 5).
 - **`ConfigViewModel` listens to the whole `/AppConfig` node** (`config_viewmodel.dart:84`,
   `:136`), is created at app start (`main.dart:284`), and startup waits for it before
   showing sign-in (`main.dart:557`). `AppConfig` is read **before authentication**.
-- **The in-app update button does not work on web**: `UpdateAppLink` uses `dart:io`'s
-  `Platform.isIOS`, which throws on web, and returns no URL for non-mobile platforms. A blocked
-  web user has no working in-app recovery.
-- The version gate compares **`packageInfo.version` dotted parts** against
-  `AppConfig/minAppVersion` (`user_auth.dart:76`), not the build number. Current version is
-  `1.4.1+713`.
+- The client checks `AppConfig/minAppVersion` above the navigator, including open dialogs.
+  It compares release versions, including prerelease identifiers, and ignores build metadata.
+  An unsupported client offers Reload on web or a store link on mobile. An invalid setting
+  blocks access until corrected. Removing the key disables the version requirement.
 - Tips: new writes are `AllTips/{comp}/{tipperId}/{gameKey}` = `{r, t}` (`t` epoch seconds,
   client-supplied). **Live data is a mix**: the 2026 comp has 22,982 compact tips and 43 legacy-
   shaped ones; the 2023 to 2025 comps (86,000+ tips) are all legacy
@@ -121,7 +119,7 @@ endpoints. Closing this is the first rollout step (section 5).
 | 1 | Server-owned UID mapping with rule-side lookup (no custom claims), with a **bidirectional** UID check. |
 | 2 | **Split public and private tipper data in this release** (D6). |
 | 3 | `/AppConfig` stays public-read. The live node was inspected (end-of-2026 export): 10 keys, no secrets, so nothing needs to move. |
-| 4 | **Two version floors.** **R1 floor `1.4.0`** (public in both stores and, since 2026-10-05, on web): a *compatibility* floor, raised now while no comp is running. It removes the 1.3.x clients (legacy Stats writers) but is **not** the security release; 1.4.0 lacks callable linking, private profiles, authentication-aware startup, history-only live scores and token callables. **R2 floor: the later release (`1.4.n+1`, a patch bump suffices because the gate compares dotted parts positionally) containing all security-related client changes.** About one week after availability in both production stores for R2, with an announcement that includes web reload guidance. TestFlight alone is insufficient. **Raising `minAppVersion` neither disconnects running sessions nor stops modified clients, so the rules must reject obsolete writes regardless of the gate.** |
+| 4 | **Two version floors.** **R1 floor `1.4.0`** (public in both stores and, since 2026-10-05, on web): a *compatibility* floor, raised now while no comp is running. It removes the 1.3.x clients (legacy Stats writers) but is **not** the security release; 1.4.0 lacks callable linking, private profiles, authentication-aware startup, history-only live scores and token callables. **R2 floor: the later release (`1.4.n+1`, a patch bump suffices because the gate compares release versions) containing all security-related client changes.** About one week after availability in both production stores for R2, with an announcement that includes web reload guidance. TestFlight alone is insufficient. **Raising `minAppVersion` neither disconnects running sessions nor stops modified clients, so the rules must reject obsolete writes regardless of the gate.** |
 | 5 | Live-score aggregation moves to the backend now (D7). |
 | 6 | Numeric kickoff `DateUtcEpochMs` (UTC epoch ms), written atomically with `DateUtc`, mandatory, fail closed. No scheduled "started" flag. |
 | 7 | **Callables live in `functions_dart/` (Dart).** One shared authorization policy: the existing Dart admin endpoints migrate to it. |

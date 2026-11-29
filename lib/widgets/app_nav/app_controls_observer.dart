@@ -20,6 +20,8 @@ class AppControlsObserver extends NavigatorObserver {
 
   @override
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    // A new Navigator starts here after the app version gate reopens.
+    if (previousRoute == null) _routes.clear();
     _routes.add(route);
     _publish();
   }

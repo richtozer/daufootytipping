@@ -6,32 +6,26 @@ import 'package:daufootytipping/pages/user_auth/user_auth_sign_in_form.dart';
 import 'package:daufootytipping/pages/user_auth/app_loading_screen.dart';
 import 'package:daufootytipping/pages/user_auth/app_root_navigator.dart';
 import 'package:daufootytipping/pages/user_auth/user_auth_background.dart';
-import 'package:daufootytipping/pages/user_auth/user_auth_upgate_app_widget.dart';
 import 'package:daufootytipping/pages/user_home/user_home.dart';
 import 'package:daufootytipping/services/firebase_messaging_service.dart';
 import 'package:daufootytipping/services/linked_tipper_resolver.dart';
 import 'package:daufootytipping/services/tipper_link_service.dart';
 import 'package:daufootytipping/services/app_badge_service.dart';
-import 'package:daufootytipping/services/package_info_service.dart';
 import 'package:daufootytipping/services/startup_profiling.dart';
 import 'package:daufootytipping/view_models/sign_in_link_controller.dart';
 import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
-import 'package:daufootytipping/widgets/app_icon.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:package_info_plus/package_info_plus.dart';
 import 'package:watch_it/watch_it.dart';
 
 class UserAuthPage extends StatefulWidget {
-  final String? configMinAppVersion;
   final bool isUserLoggingOut;
   final bool createLinkedTipper;
   final String googleClientId;
 
-  const UserAuthPage(
-    this.configMinAppVersion, {
+  const UserAuthPage({
     super.key,
     this.isUserLoggingOut = false,
     required this.createLinkedTipper,
@@ -43,55 +37,16 @@ class UserAuthPage extends StatefulWidget {
 }
 
 class UserAuthPageState extends State<UserAuthPage> {
-  final PackageInfoService packageInfoService =
-      GetIt.instance<PackageInfoService>();
   bool _isExitActionStarted = false;
   String? _exitActionError;
-  Future<bool>? _clientVersionOutOfDateFuture;
   SignInLinkController? _linkController;
   String? _authFlowUid;
   bool _newTipperDialogShown = false;
 
   @override
-  void initState() {
-    super.initState();
-    _clientVersionOutOfDateFuture = isClientVersionOutOfDate();
-  }
-
-  @override
   void dispose() {
     _linkController?.dispose();
     super.dispose();
-  }
-
-  Future<bool> isClientVersionOutOfDate() async {
-    if (widget.configMinAppVersion == null) {
-      return false;
-    }
-    PackageInfo packageInfo = await packageInfoService.packageInfo;
-
-    //use this opportunity to setup default analytics parameter for version
-    if (!kIsWeb) {
-      FirebaseAnalytics.instance.setDefaultEventParameters({
-        'version': packageInfo.version,
-      });
-    }
-
-    List<String> currentVersionParts = packageInfo.version.split('.');
-    List<String> newVersionParts = widget.configMinAppVersion!.split('.');
-
-    for (int i = 0; i < newVersionParts.length; i++) {
-      int currentPart = int.parse(currentVersionParts[i]);
-      int newPart = int.parse(newVersionParts[i]);
-
-      if (newPart > currentPart) {
-        return true;
-      } else if (newPart < currentPart) {
-        return false;
-      }
-    }
-
-    return false;
   }
 
   Future<void> signOut() async {
@@ -334,80 +289,41 @@ class UserAuthPageState extends State<UserAuthPage> {
               _initializeFirebaseMessagingService();
             }
 
-            return FutureBuilder<bool>(
-              future: _clientVersionOutOfDateFuture,
-              builder: (context, versionSnapshot) {
-                if (versionSnapshot.data == true) {
-                  return const Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.start,
-                      children: [
-                        SizedBox(height: 50),
-                        Padding(padding: EdgeInsets.all(20), child: AppIcon()),
-                        SizedBox(height: 20),
-                        SizedBox(
-                          width: 300,
-                          child: Center(
-                            child: Card(
-                              child: Padding(
-                                padding: EdgeInsets.all(8.0),
-                                child: Column(
-                                  children: [
-                                    UnsupportedVersionMessage(),
-                                    Padding(
-                                      padding: EdgeInsets.all(10.0),
-                                      child: UpdateAppLink(),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                }
-                if (authenticatedFirebaseUser == null &&
-                    authSnapshot.connectionState == ConnectionState.waiting) {
-                  return const AppLoadingScreen();
-                }
-                if (!authSnapshot.hasData) {
-                  return UserAuthSignInForm(
-                    googleClientId: widget.googleClientId,
-                  );
-                }
+            if (authenticatedFirebaseUser == null &&
+                authSnapshot.connectionState == ConnectionState.waiting) {
+              return const AppLoadingScreen();
+            }
+            if (!authSnapshot.hasData) {
+              return UserAuthSignInForm(googleClientId: widget.googleClientId);
+            }
 
-                if (authenticatedFirebaseUser == null) {
-                  return const LoginIssueScreen(
-                    message:
-                        'No user context found. Please try signing in again.',
-                  );
-                }
+            if (authenticatedFirebaseUser == null) {
+              return const LoginIssueScreen(
+                message: 'No user context found. Please try signing in again.',
+              );
+            }
 
-                if (authenticatedFirebaseUser.emailVerified == false &&
-                    !authenticatedFirebaseUser.isAnonymous) {
-                  // Also check for non-anonymous user
-                  authenticatedFirebaseUser.sendEmailVerification();
+            if (authenticatedFirebaseUser.emailVerified == false &&
+                !authenticatedFirebaseUser.isAnonymous) {
+              // Also check for non-anonymous user
+              authenticatedFirebaseUser.sendEmailVerification();
 
-                  return const LoginIssueScreen(
-                    message: 'Your email is not verified. Please check your inbox or junk/spam and verify your email first. Then try log in again',
-                    msgColor: Colors.green,
-                  );
-                }
+              return const LoginIssueScreen(
+                message: 'Your email is not verified. Please check your inbox or junk/spam and verify your email first. Then try log in again',
+                msgColor: Colors.green,
+              );
+            }
 
-                FirebaseAnalytics.instance.logLogin(
-                  loginMethod: authenticatedFirebaseUser.providerData.isNotEmpty
-                      ? authenticatedFirebaseUser.providerData[0].providerId
-                      : 'unknown',
-                );
+            FirebaseAnalytics.instance.logLogin(
+              loginMethod: authenticatedFirebaseUser.providerData.isNotEmpty
+                  ? authenticatedFirebaseUser.providerData[0].providerId
+                  : 'unknown',
+            );
 
-                _ensureLinkControllerForUser(authenticatedFirebaseUser);
-                return ListenableBuilder(
-                  listenable: _linkController!,
-                  builder: (context, _) => _buildForLinkPhase(context),
-                );
-              },
+            _ensureLinkControllerForUser(authenticatedFirebaseUser);
+            return ListenableBuilder(
+              listenable: _linkController!,
+              builder: (context, _) => _buildForLinkPhase(context),
             );
           },
         ),

@@ -5,6 +5,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:daufootytipping/pages/user_auth/user_auth.dart';
+import 'package:daufootytipping/pages/user_auth/app_version_gate.dart';
 import 'package:daufootytipping/pages/user_auth/app_loading_screen.dart';
 import 'package:daufootytipping/pages/user_auth/app_root_navigator.dart';
 import 'package:daufootytipping/pages/user_auth/startup_connection_screen.dart';
@@ -606,9 +607,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
               );
             }
 
-            // if required config is missing, display error
             if (!configViewModel.hasRequiredBootstrapConfig) {
-              // display LoginErrorScreen
               return LoginIssueScreen(
                 message:
                     'Unexpected startup error. Contact support: ${p.supportUrl}',
@@ -621,8 +620,6 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
               _registerCoreViewModelsIfNeeded(configViewModel);
 
               return UserAuthPage(
-                configViewModel.minAppVersion,
-                isUserLoggingOut: false,
                 createLinkedTipper: configViewModel.createLinkedTipper!,
                 googleClientId: configViewModel.googleClientId ?? '',
               );
@@ -659,11 +656,13 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       title: 'DAU Tips',
       navigatorKey: _navigatorKey,
       navigatorObservers: [_appControlsObserver],
-      builder: (context, navigator) => AppControlsHost(
-        viewModel: _appControlsViewModel,
-        observer: _appControlsObserver,
-        notice: ConnectionLossNotice(monitor: _connectionLossMonitor),
-        child: navigator!,
+      builder: (context, navigator) => AppVersionGate(
+        child: AppControlsHost(
+          viewModel: _appControlsViewModel,
+          observer: _appControlsObserver,
+          notice: ConnectionLossNotice(monitor: _connectionLossMonitor),
+          child: navigator!,
+        ),
       ),
       // The shell no longer caps the app. Each screen owns its width, so the
       // tips list can use a tablet's display while forms stay readable.
