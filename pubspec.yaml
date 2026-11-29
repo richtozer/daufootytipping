@@ -62,6 +62,7 @@ dependencies:
   intl: ^0.20.2
   json_diff: ^0.2.1
   package_info_plus: ^10.2.1
+  pub_semver: ^2.2.1
   provider: ^6.1.1
   shared_preferences: ^2.2.2
   sign_in_with_apple: ^8.0.0-spm.1

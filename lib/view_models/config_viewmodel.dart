@@ -287,9 +287,12 @@ class ConfigViewModel extends ChangeNotifier {
     _activeDAUComp = _parseOptionalString(
       _snapshotValue(snapshot, p.currentDAUCompKey),
     );
-    _minAppVersion = _parseOptionalString(
-      _snapshotValue(snapshot, p.minAppVersionKey),
-    );
+    final minimum = _snapshotValue(snapshot, p.minAppVersionKey);
+    // Only an absent key disables the gate. Preserve invalid input as an
+    // invalid string so a bad RTDB edit cannot grant access.
+    _minAppVersion = minimum == null
+        ? null
+        : (minimum is String ? minimum.trim() : '');
     _createLinkedTipper = _parseOptionalBool(
       _snapshotValue(snapshot, p.createLinkedTipperKey),
     );

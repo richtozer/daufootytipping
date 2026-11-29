@@ -115,7 +115,6 @@ class LoginIssueScreen extends StatelessWidget {
                                 Navigator.of(context).pushReplacement(
                                   authFadeRoute(
                                     (context) => const UserAuthPage(
-                                      null,
                                       isUserLoggingOut: true,
                                       createLinkedTipper: false,
                                       googleClientId: '',
