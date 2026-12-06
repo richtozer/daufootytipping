@@ -2351,8 +2351,9 @@ back identical. The 1.4.x token ordering went another way: there is no 30-day st
 dropped only when a send reports it dead), so the old entries would never have aged out. With no notifications sent
 in the off-season, the owner had `/AllTippersTokens` and `/TokenOwners` deleted in production on 6 December (22
 entries for 10 tippers, 19 of them from 1.4.x); the app registers its token again on every start. `_entrySeq` no longer
-special-cases a time with no zone. *Left:* a Dart functions deploy for that, the live-score history ordering (13a),
-and 13e.
+special-cases a time with no zone; deployed at 18:45Z. From 13e, `/ServerConfig/identity/pilotUids` was deleted in
+production the same evening. *Left:* the live-score history ordering (13a), and the rest of 13e (the exports under
+`test/data/`).
 
 **Why not at the cutover itself.** The rollback in section 9 uses most of it: after the purge, a rollback
 restores the public fields with the restore tool, deploys R1-compat and sets mode `coexist`, which writes
