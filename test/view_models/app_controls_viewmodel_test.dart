@@ -100,6 +100,25 @@ void main() {
     },
   );
 
+  test('Back is held only for the page that asked, and it forgets on pop', () {
+    viewModel.setPageRoutes([home, stats]);
+    expect(viewModel.backHeld, isFalse);
+
+    viewModel.setBackHeld(stats, true);
+    expect(viewModel.backHeld, isTrue);
+
+    viewModel.setBackHeld(stats, false);
+    expect(viewModel.backHeld, isFalse);
+
+    viewModel.setBackHeld(home, true);
+    expect(viewModel.backHeld, isFalse, reason: 'a page below is not on top');
+
+    viewModel.setBackHeld(stats, true);
+    viewModel.setPageRoutes([home]);
+    viewModel.setPageRoutes([home, stats]);
+    expect(viewModel.backHeld, isFalse, reason: 'popped routes forget');
+  });
+
   test('announces a change made outside a frame straight away', () {
     var heard = 0;
     viewModel.addListener(() => heard++);

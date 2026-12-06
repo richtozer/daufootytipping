@@ -41,6 +41,7 @@ class AppControlsViewModel extends ChangeNotifier {
   List<Route<dynamic>> _pageRoutes = const [];
   final Map<Route<dynamic>, List<AppGlassAction>> _actionsByRoute = {};
   final Set<Route<dynamic>> _fadedRoutes = {};
+  final Set<Route<Object?>> _heldBackRoutes = {};
   bool _overlayOnTop = false;
   bool _notifyScheduled = false;
   bool _disposed = false;
@@ -78,6 +79,11 @@ class AppControlsViewModel extends ChangeNotifier {
   bool get controlsFaded =>
       _pageRoutes.isNotEmpty && _fadedRoutes.contains(_pageRoutes.last);
 
+  /// Whether the page on top holds Back, as a page does while a change it
+  /// started is still being made, so Back shows disabled.
+  bool get backHeld =>
+      _pageRoutes.isNotEmpty && _heldBackRoutes.contains(_pageRoutes.last);
+
   /// Hands the tabs to the controls. [owner] identifies the screen so only it
   /// can take them back, which matters while one screen replaces another.
   void showTabs(Object owner, AppNavTabs tabs) {
@@ -99,6 +105,7 @@ class AppControlsViewModel extends ChangeNotifier {
     _pageRoutes = List.unmodifiable(pageRoutes);
     _actionsByRoute.removeWhere((route, _) => !_pageRoutes.contains(route));
     _fadedRoutes.removeWhere((route) => !_pageRoutes.contains(route));
+    _heldBackRoutes.removeWhere((route) => !_pageRoutes.contains(route));
     _notify();
   }
 
@@ -114,6 +121,15 @@ class AppControlsViewModel extends ChangeNotifier {
     final changed = faded
         ? _fadedRoutes.add(route)
         : _fadedRoutes.remove(route);
+    if (changed) {
+      _notify();
+    }
+  }
+
+  void setBackHeld(Route<Object?> route, bool held) {
+    final changed = held
+        ? _heldBackRoutes.add(route)
+        : _heldBackRoutes.remove(route);
     if (changed) {
       _notify();
     }
