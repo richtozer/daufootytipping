@@ -31,6 +31,42 @@ const AdminMergeTippersRequest _everything = AdminMergeTippersRequest(
 void main() {
   final skip = emulatorSkipReason;
 
+  group('tipMoveUpdates', () {
+    final tips = <Object?, Object?>{
+      for (var game = 0; game < 2 * maxGamesPerTipMove + 1; game++)
+        'g$game': <String, Object?>{'r': 'a', 't': game},
+    };
+    final updates = tipMoveUpdates('c1', tips, 'tNew', 'tOld');
+
+    test('keeps every write under the database\'s trigger limit', () {
+      // Two functions trigger on each tip path, and a moved game touches two
+      // paths. The database refuses a write that would trigger over 1,000.
+      expect(updates, hasLength(3));
+      for (final update in updates) {
+        expect(update.length * 2, lessThanOrEqualTo(1000));
+      }
+    });
+
+    test('each write moves the same games it deletes, and together all', () {
+      final moved = <String>{};
+      for (final update in updates) {
+        final written = {
+          for (final path in update.keys)
+            if (path.contains('/tOld/')) path.split('/').last,
+        };
+        final deleted = {
+          for (final entry in update.entries)
+            if (entry.key.contains('/tNew/') && entry.value == null)
+              entry.key.split('/').last,
+        };
+        expect(written, deleted);
+        expect(written.intersection(moved), isEmpty);
+        moved.addAll(written);
+      }
+      expect(moved, tips.keys.toSet());
+    });
+  });
+
   group('adminMergeTippers', () {
     late final RestDatabase db = openEmulatorDatabase();
 
@@ -222,6 +258,27 @@ void main() {
           expect(root['IdentityLocks'], isNull);
           expectIdentityConsistent(root);
           expectTokensConsistent(root);
+        },
+        skip: skip,
+      );
+
+      test(
+        'a tipper with more tips than one write may carry moves them all',
+        () async {
+          final many = <String, Object?>{
+            for (var game = 0; game < maxGamesPerTipMove + 5; game++)
+              'm$game': <String, Object?>{'r': 'a', 't': game},
+          };
+          await db.ref('AllTips/c2/tNew').update(many);
+
+          final result = await merge(_everything);
+
+          expect(result.tipsMoved, 3 + many.length);
+          final root = await readRoot(db);
+          final c2 = (root['AllTips'] as Map)['c2'] as Map;
+          expect((c2['tOld'] as Map).keys.toSet(), {'h1', ...many.keys});
+          expect(c2.containsKey('tNew'), false);
+          expectIdentityConsistent(root);
         },
         skip: skip,
       );
@@ -709,9 +766,11 @@ void main() {
           expect(rowAt(root, 'TipperPrivate', 'tNew')['authuid'], _uidNew);
           expect((root['AuthIndex'] as Map)[_uidNew], 'tNew');
           expect(
-            rowAt(root, 'TipperPrivate', 'tNew').containsKey(
-              tipperAccountDeletedField,
-            ),
+            rowAt(
+              root,
+              'TipperPrivate',
+              'tNew',
+            ).containsKey(tipperAccountDeletedField),
             false,
             reason: 'the person is not a deleted tipper',
           );
