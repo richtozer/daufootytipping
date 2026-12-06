@@ -1,13 +1,16 @@
 import 'package:daufootytipping/services/account_deletion.dart';
+import 'package:daufootytipping/services/social_sign_in.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 /// The Firebase Auth user, signed in with Apple or Google, as an account that
 /// can be deleted.
 class FirebaseDeletableAccount implements DeletableAccount {
-  FirebaseDeletableAccount([FirebaseAuth? auth])
-    : _auth = auth ?? FirebaseAuth.instance;
+  FirebaseDeletableAccount([FirebaseAuth? auth, SocialSignIn? signIn])
+    : _auth = auth ?? FirebaseAuth.instance,
+      _signIn = signIn ?? SocialSignIn(auth: auth);
 
   final FirebaseAuth _auth;
+  final SocialSignIn _signIn;
 
   User get _user {
     final User? user = _auth.currentUser;
@@ -20,25 +23,23 @@ class FirebaseDeletableAccount implements DeletableAccount {
   @override
   DateTime? get lastSignInTime => _auth.currentUser?.metadata.lastSignInTime;
 
-  /// Has the person sign in again. Any failure is passed on: the deletion goes
-  /// on to remove the push token and unlink the tipper, and must not do either
-  /// unless signing in again is known to have worked, which is only when this
-  /// returns without an error.
+  /// Has the person sign in again, the same way they signed in. Any failure is
+  /// passed on: the deletion goes on to remove the push token and unlink the
+  /// tipper, and must not do either unless signing in again is known to have
+  /// worked, which is only when this returns without an error.
   @override
   Future<void> reauthenticate() async {
     final User user = _user;
-    if (user.providerData.isEmpty) {
+    final SocialProvider? provider = user.providerData.isEmpty
+        ? null
+        : SocialProvider.fromProviderId(user.providerData.first.providerId);
+    if (provider == null) {
       throw const SignInAgainUnsupported();
     }
     try {
-      switch (user.providerData.first.providerId) {
-        case 'apple.com':
-          await user.reauthenticateWithProvider(AppleAuthProvider());
-        case 'google.com':
-          await user.reauthenticateWithProvider(GoogleAuthProvider());
-        default:
-          throw const SignInAgainUnsupported();
-      }
+      await _signIn.reauthenticate(user, provider);
+    } on SocialSignInCancelled {
+      throw const SignInAgainCancelled();
     } on FirebaseAuthException catch (e) {
       if (_cancelledCodes.contains(e.code)) {
         throw const SignInAgainCancelled();

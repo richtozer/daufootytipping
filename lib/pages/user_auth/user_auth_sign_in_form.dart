@@ -1,14 +1,11 @@
-import 'dart:convert';
 import 'dart:developer';
-import 'dart:math' as math;
 
-import 'package:crypto/crypto.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:daufootytipping/services/social_sign_in.dart';
 import 'package:daufootytipping/widgets/app_icon.dart';
 import 'package:flutter/foundation.dart';
 import 'package:daufootytipping/widgets/app_content_width.dart';
 import 'package:flutter/material.dart';
-import 'package:google_sign_in/google_sign_in.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import 'package:daufootytipping/constants/paths.dart' as p;
@@ -33,7 +30,7 @@ class _UserAuthSignInFormState extends State<UserAuthSignInForm> {
   String? _socialAuthError;
   String? _emailAuthError;
   String? _emailAuthInfo;
-  Future<void>? _googleSignInInitFuture;
+  final SocialSignIn _socialSignIn = SocialSignIn();
 
   bool get _supportsAppleSignIn =>
       defaultTargetPlatform == TargetPlatform.iOS ||
@@ -47,20 +44,13 @@ class _UserAuthSignInFormState extends State<UserAuthSignInForm> {
     super.dispose();
   }
 
-  Future<void> _ensureGoogleSignInInitialized() {
-    final String configuredClientId = widget.googleClientId.trim();
-    final bool shouldUseConfiguredClientId =
-        defaultTargetPlatform == TargetPlatform.iOS ||
-        defaultTargetPlatform == TargetPlatform.macOS;
-    _googleSignInInitFuture ??= GoogleSignIn.instance.initialize(
-      clientId: shouldUseConfiguredClientId && configuredClientId.isNotEmpty
-          ? configuredClientId
-          : null,
-    );
-    return _googleSignInInitFuture!;
-  }
+  Future<void> _signInWithGoogle() =>
+      _signInWith(SocialProvider.google, 'Google sign-in failed.');
 
-  Future<void> _signInWithGoogle() async {
+  Future<void> _signInWithApple() =>
+      _signInWith(SocialProvider.apple, 'Apple sign-in failed.');
+
+  Future<void> _signInWith(SocialProvider provider, String failure) async {
     if (_isAuthInProgress) {
       return;
     }
@@ -70,59 +60,21 @@ class _UserAuthSignInFormState extends State<UserAuthSignInForm> {
     });
 
     try {
-      if (kIsWeb) {
-        await FirebaseAuth.instance.signInWithPopup(GoogleAuthProvider());
-      } else {
-        await _ensureGoogleSignInInitialized();
-        final GoogleSignInAccount googleUser = await GoogleSignIn.instance
-            .authenticate();
-        log('Google sign-in returned account ${googleUser.email}');
-        final GoogleSignInAuthentication googleAuth = googleUser.authentication;
-        final String? idToken = googleAuth.idToken;
-        if (idToken == null) {
-          throw FirebaseAuthException(
-            code: 'google-missing-id-token',
-            message: 'Google sign-in did not return an ID token.',
-          );
-        }
-
-        final OAuthCredential credential = GoogleAuthProvider.credential(
-          idToken: idToken,
-        );
-        await FirebaseAuth.instance.signInWithCredential(credential);
-        log(
-          'FirebaseAuth Google credential sign-in completed for ${googleUser.email}',
-        );
-      }
-    } on GoogleSignInException catch (e, stackTrace) {
-      log(
-        'Google sign-in exception: code=${e.code}, description=${e.description}, details=${e.details}',
-        error: e,
-        stackTrace: stackTrace,
+      await _socialSignIn.signIn(
+        provider,
+        googleClientId: widget.googleClientId,
       );
-      if (e.code != GoogleSignInExceptionCode.canceled) {
-        setState(() {
-          _socialAuthError = 'Google sign-in failed.';
-        });
-      }
-    } on FirebaseAuthException catch (e, stackTrace) {
-      log(
-        'Google FirebaseAuthException: code=${e.code}, message=${e.message}',
-        error: e,
-        stackTrace: stackTrace,
-      );
-      setState(() {
-        _socialAuthError = 'Google sign-in failed.';
-      });
+    } on SocialSignInCancelled {
+      log('${provider.providerId} sign-in cancelled');
     } catch (e, stackTrace) {
       log(
-        'Google sign-in failed unexpectedly',
+        '${provider.providerId} sign-in failed',
         error: e,
         stackTrace: stackTrace,
       );
-      setState(() {
-        _socialAuthError = 'Google sign-in failed.';
-      });
+      if (mounted) {
+        setState(() => _socialAuthError = failure);
+      }
     } finally {
       if (mounted) {
         setState(() {
@@ -130,104 +82,6 @@ class _UserAuthSignInFormState extends State<UserAuthSignInForm> {
         });
       }
     }
-  }
-
-  Future<void> _signInWithApple() async {
-    if (_isAuthInProgress) {
-      return;
-    }
-    setState(() {
-      _isAuthInProgress = true;
-      _socialAuthError = null;
-    });
-
-    try {
-      if (kIsWeb) {
-        final AppleAuthProvider provider = AppleAuthProvider();
-        provider.addScope('email');
-        provider.addScope('name');
-        await FirebaseAuth.instance.signInWithPopup(provider);
-      } else if (defaultTargetPlatform == TargetPlatform.android) {
-        final AppleAuthProvider provider = AppleAuthProvider();
-        provider.addScope('email');
-        provider.addScope('name');
-        await FirebaseAuth.instance.signInWithProvider(provider);
-      } else {
-        final String rawNonce = _generateNonce();
-        final String nonce = _sha256OfString(rawNonce);
-        final AuthorizationCredentialAppleID credential =
-            await SignInWithApple.getAppleIDCredential(
-              scopes: <AppleIDAuthorizationScopes>[
-                AppleIDAuthorizationScopes.email,
-                AppleIDAuthorizationScopes.fullName,
-              ],
-              nonce: nonce,
-            );
-
-        final String? identityToken = credential.identityToken;
-        if (identityToken == null || identityToken.isEmpty) {
-          throw FirebaseAuthException(
-            code: 'missing-identity-token',
-            message: 'Apple sign-in did not return an identity token.',
-          );
-        }
-
-        final OAuthCredential oauthCredential =
-            AppleAuthProvider.credentialWithIDToken(
-              identityToken,
-              rawNonce,
-              AppleFullPersonName(
-                givenName: credential.givenName,
-                familyName: credential.familyName,
-              ),
-            );
-
-        await FirebaseAuth.instance.signInWithCredential(oauthCredential);
-      }
-    } on SignInWithAppleAuthorizationException catch (e) {
-      log(
-        'Apple sign-in SignInWithAppleAuthorizationException: code=${e.code}, message=${e.message}',
-      );
-      if (e.code != AuthorizationErrorCode.canceled) {
-        setState(() {
-          _socialAuthError = 'Apple sign-in failed.';
-        });
-      }
-    } on FirebaseAuthException catch (e) {
-      log(
-        'Apple sign-in FirebaseAuthException: code=${e.code}, message=${e.message}',
-      );
-      setState(() {
-        _socialAuthError = 'Apple sign-in failed.';
-      });
-    } catch (e, stackTrace) {
-      log('Apple sign-in unexpected exception: $e', stackTrace: stackTrace);
-      setState(() {
-        _socialAuthError = 'Apple sign-in failed.';
-      });
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isAuthInProgress = false;
-        });
-      }
-    }
-  }
-
-  String _generateNonce([int length = 32]) {
-    const String charset =
-        '0123456789ABCDEFGHIJKLMNOPQRSTUVXYZabcdefghijklmnopqrstuvwxyz-._';
-    final math.Random random = math.Random.secure();
-    return List<String>.generate(
-      length,
-      (_) => charset[random.nextInt(charset.length)],
-    ).join();
-  }
-
-  String _sha256OfString(String input) {
-    final List<int> bytes = utf8.encode(input);
-    final Digest digest = sha256.convert(bytes);
-    return digest.toString();
   }
 
   String _mapEmailAuthException(

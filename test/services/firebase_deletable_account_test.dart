@@ -1,6 +1,8 @@
 import 'package:daufootytipping/services/account_deletion.dart';
 import 'package:daufootytipping/services/firebase_deletable_account.dart';
+import 'package:daufootytipping/services/social_sign_in.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
@@ -8,7 +10,13 @@ class _MockAuth extends Mock implements FirebaseAuth {}
 
 class _MockUser extends Mock implements User {}
 
+class _MockNative extends Mock implements NativeCredentials {}
+
 class _FakeProvider extends Fake implements AuthProvider {}
+
+class _FakeAuthCredential extends Fake implements AuthCredential {}
+
+class _FakeOAuthCredential extends Fake implements OAuthCredential {}
 
 class _FakeUserInfo extends Fake implements UserInfo {
   _FakeUserInfo(this.providerId);
@@ -20,29 +28,54 @@ class _FakeUserInfo extends Fake implements UserInfo {
 void main() {
   late _MockAuth auth;
   late _MockUser user;
+  late _MockNative native;
+  final credential = _FakeOAuthCredential();
 
-  setUpAll(() => registerFallbackValue(_FakeProvider()));
+  setUpAll(() {
+    registerFallbackValue(_FakeProvider());
+    registerFallbackValue(_FakeAuthCredential());
+    registerFallbackValue(SocialProvider.google);
+  });
 
   setUp(() {
     auth = _MockAuth();
     user = _MockUser();
+    native = _MockNative();
     when(() => auth.currentUser).thenReturn(user);
     when(() => user.providerData).thenReturn([_FakeUserInfo('apple.com')]);
+    when(
+      () => native.credentialFor(
+        any(),
+        googleClientId: any(named: 'googleClientId'),
+      ),
+    ).thenAnswer((_) async => credential);
   });
 
-  FirebaseDeletableAccount account() => FirebaseDeletableAccount(auth);
+  /// The account as the iOS app has it: the platform's own sign-in sheet.
+  FirebaseDeletableAccount account() => FirebaseDeletableAccount(
+    auth,
+    SocialSignIn(
+      auth: auth,
+      native: native,
+      isWeb: false,
+      platform: TargetPlatform.iOS,
+    ),
+  );
+
+  void reauthenticationAnswers(Future<UserCredential> Function() answer) {
+    when(() => user.reauthenticateWithCredential(any()))
+        .thenAnswer((_) => answer());
+  }
 
   group('signing in again with Apple', () {
     test('works when Apple says it did, and asks Apple', () async {
-      when(() => user.reauthenticateWithProvider(any()))
-          .thenAnswer((_) async => _FakeCredential());
+      reauthenticationAnswers(() async => _FakeCredential());
 
       await account().reauthenticate();
 
-      final provider = verify(
-        () => user.reauthenticateWithProvider(captureAny()),
-      ).captured.single;
-      expect(provider, isA<AppleAuthProvider>());
+      verify(() => native.credentialFor(SocialProvider.apple)).called(1);
+      verify(() => user.reauthenticateWithCredential(credential)).called(1);
+      verifyNever(() => user.reauthenticateWithProvider(any()));
     });
 
     for (final code in [
@@ -56,8 +89,9 @@ void main() {
       test(
         'a failure with $code stops the deletion, it is not taken as success',
         () async {
-          when(() => user.reauthenticateWithProvider(any()))
-              .thenAnswer((_) async => throw FirebaseAuthException(code: code));
+          reauthenticationAnswers(
+            () async => throw FirebaseAuthException(code: code),
+          );
 
           await expectLater(
             account().reauthenticate(),
@@ -71,10 +105,25 @@ void main() {
   });
 
   group('signing in again with Google', () {
+    setUp(
+      () =>
+          when(() => user.providerData)
+              .thenReturn([_FakeUserInfo('google.com')]),
+    );
+
+    test('uses the Google sheet, not the web page iOS refuses', () async {
+      reauthenticationAnswers(() async => _FakeCredential());
+
+      await account().reauthenticate();
+
+      verify(() => native.credentialFor(SocialProvider.google)).called(1);
+      verify(() => user.reauthenticateWithCredential(credential)).called(1);
+      verifyNever(() => user.reauthenticateWithProvider(any()));
+    });
+
     test('passes a failure on', () async {
-      when(() => user.providerData).thenReturn([_FakeUserInfo('google.com')]);
-      when(() => user.reauthenticateWithProvider(any())).thenAnswer(
-        (_) async => throw FirebaseAuthException(code: 'invalid-credential'),
+      reauthenticationAnswers(
+        () async => throw FirebaseAuthException(code: 'invalid-credential'),
       );
 
       await expectLater(
@@ -95,9 +144,9 @@ void main() {
           '$provider: closing it ($code) is told apart from a failure',
           () async {
             when(() => user.providerData).thenReturn([_FakeUserInfo(provider)]);
-            when(
-              () => user.reauthenticateWithProvider(any()),
-            ).thenAnswer((_) async => throw FirebaseAuthException(code: code));
+            reauthenticationAnswers(
+              () async => throw FirebaseAuthException(code: code),
+            );
 
             await expectLater(
               account().reauthenticate(),
@@ -106,6 +155,18 @@ void main() {
           },
         );
       }
+
+      test('$provider: closing the native sheet is told apart', () async {
+        when(() => user.providerData).thenReturn([_FakeUserInfo(provider)]);
+        when(() => native.credentialFor(any()))
+            .thenAnswer((_) async => throw const SocialSignInCancelled());
+
+        await expectLater(
+          account().reauthenticate(),
+          throwsA(isA<SignInAgainCancelled>()),
+        );
+        verifyNever(() => user.reauthenticateWithCredential(any()));
+      });
     }
   });
 
