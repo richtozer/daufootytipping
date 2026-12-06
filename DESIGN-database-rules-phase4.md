@@ -1050,7 +1050,21 @@ requests; the read-back of a tested ruleset stands in for it. 12:23 UTC: reconci
 decide administrators by the private role. Both rules deployments are in the deployment log (`d0870a19`, `5b14c797`).
 *Seen working under R2 so far:* no function errors logged since 12:20 UTC; admin renames through `admin-update-tipper`; an
 `admin-merge-tippers` call; push-token registration on sign-in and removal on sign-out. The rest of the step 6 checks
-are the owner's. The verification window runs from here, then step B.
+are the owner's. The verification window was then skipped by the owner's decision (below).
+
+**Cutover step B done (6 December 2026, by the owner's instruction).** The owner chose to go on the same day rather than
+wait out the verification window: it is preseason, and any fault left is expected to be a corner case that can be fixed
+before the season starts. 13:35 UTC: mode `freeze`, drained at once; a full database export kept git-ignored under
+`test/data/`. Purge plan: 1,462 fields to remove from 218 records, nothing unresolved, no later public login time to
+carry across, one tipper to get a placeholder name. Applied with `--snapshot` (13:36 UTC; the snapshot of `/AllTippers`
+is git-ignored under `test/data/` and holds email addresses); the tool's own second plan found nothing left. 13:37 UTC:
+mode `final`, nothing in flight. *Audit, from a fresh read of `/AllTippers`:* 218 records, every one with a private
+record; the only public fields left are `name` (217), `photoURL` (95) and `compsParticipatedIn` (107). The placeholder
+went to a linked tipper with tips in one competition who had never had a name ("Unnamed tipper" and the end of its id).
+One other record has only `photoURL` and no name, as it had before the purge: a linked account with no tips that never
+chose an alias, which the app already reads as an empty name. *Sweep:* a second plan at 13:38 UTC finds nothing. No
+function errors logged since 12:20 UTC. The rollback is now the "After the purge" row of section 9; the snapshot and the
+restore tool are kept for at least one season month (section 13's trigger).
 
 **Pilot results on production (11 November 2026, the owner's throwaway Google account).** The owner reported the sign-in,
 alias, tipping and sign-out checks working. *Push token:* after sign-in exactly one token was stored under
@@ -2094,7 +2108,7 @@ idempotent writes to `TipperPrivate` and the indexes, so an abort leaves them in
 cannot hide children of a readable parent, so this is no regression, only a delayed improvement). Watch
 the audit job, function errors and support messages.
 
-**Step B: drain, then purge.** Preconditions: M3b deployed and proven; window clean; fresh backup. Set
+**Step B: drain, then purge.** *Done 6 December 2026, without the verification window; see "Cutover step B done" in section 6f.* Preconditions: M3b deployed and proven; window clean; fresh backup. Set
 mode `freeze` and drain, so no request admitted under `coexist` is still running and none can restore a
 public contact field afterwards. Take the snapshot (the purge tool's `--snapshot`, required with `--apply`), remove the public PII fields from every record
 (give a tipper who has no public field a placeholder name, and delete the legacy `active` and `tipperID`
