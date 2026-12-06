@@ -13,9 +13,8 @@ requests to finish. It talks to the database through the Firebase CLI you are lo
 
 Usage: dart run bin/identity_mode.dart <command> [options]
 
-  status                          the mode, the pilot users and every request in flight
-  set <mode> [options]            off | pilot | coexist | freeze | final. Shows what it would do; add --yes to do it.
-      --pilot-uids a,b            the pilot users (required for the first switch to pilot)
+  status                          the mode and every request in flight
+  set <mode> [options]            off | final. Shows what it would do; add --yes to do it.
       --yes                       actually change the mode
       --no-drain                  do not wait for running requests afterwards
   drain [options]                 wait until no admitted request is still running
@@ -95,9 +94,6 @@ Future<void> _status(
   final config = await store.readMode();
   final markers = await store.readInflight();
   out.writeln('mode: ${config.mode.wire}');
-  if (config.mode == IdentityMode.pilot) {
-    out.writeln('pilot users: ${config.pilotUids.length}');
-  }
   if (markers.isEmpty) {
     out.writeln('in flight: none');
     return;
@@ -171,26 +167,16 @@ Future<int> _set(
 ) async {
   final mode = IdentityMode.fromWire(parsed.modeArgument);
   if (mode == null) {
-    err.writeln(
-      'Unknown mode "${parsed.modeArgument}". Use off, pilot, coexist, freeze or final.',
-    );
+    err.writeln('Unknown mode "${parsed.modeArgument}". Use off or final.');
     return 2;
   }
   final current = await store.readMode();
-  out.writeln(
-    'Mode ${current.mode.wire} -> ${mode.wire}'
-    '${parsed.pilotUids == null ? '' : ' (pilot users: ${parsed.pilotUids!.length})'}.',
-  );
+  out.writeln('Mode ${current.mode.wire} -> ${mode.wire}.');
   if (!parsed.yes) {
     out.writeln('Not changed. Re-run with --yes to change it.');
     return 0;
   }
-  await setIdentityMode(
-    store,
-    mode: mode,
-    pilotUids: parsed.pilotUids,
-    nowMs: clock(),
-  );
+  await setIdentityMode(store, mode: mode, nowMs: clock());
   out.writeln('Mode is now ${mode.wire}. New requests follow it at once.');
   if (!mode.needsDrain || parsed.noDrain) {
     if (mode.needsDrain) {
@@ -209,7 +195,6 @@ class _Parsed {
     required this.project,
     required this.projectExplicit,
     required this.modeArgument,
-    required this.pilotUids,
     required this.yes,
     required this.noDrain,
     required this.maxWaitSeconds,
@@ -222,7 +207,6 @@ class _Parsed {
   /// Whether --project was given, rather than the default being assumed.
   final bool projectExplicit;
   final String? modeArgument;
-  final Set<String>? pilotUids;
   final bool yes;
   final bool noDrain;
   final int maxWaitSeconds;
@@ -255,12 +239,7 @@ class _Parsed {
     final flags = <String>{};
     for (; index < arguments.length; index += 1) {
       final argument = arguments[index];
-      if ({
-        '--pilot-uids',
-        '--max-wait-s',
-        '--ack-stale',
-        '--project',
-      }.contains(argument)) {
+      if ({'--max-wait-s', '--ack-stale', '--project'}.contains(argument)) {
         if (index + 1 >= arguments.length) {
           throw FormatException('$argument needs a value.');
         }
@@ -284,9 +263,6 @@ class _Parsed {
       project: values['--project'] ?? defaultModeToolProject,
       projectExplicit: values.containsKey('--project'),
       modeArgument: modeArgument,
-      pilotUids: values.containsKey('--pilot-uids')
-          ? list(values['--pilot-uids'])
-          : null,
       yes: flags.contains('--yes'),
       noDrain: flags.contains('--no-drain'),
       maxWaitSeconds: maxWait,

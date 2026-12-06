@@ -325,22 +325,7 @@ export function tipperEligibilityChanged(
     return isRecord(before) !== isRecord(after);
   }
   return JSON.stringify(before.compsParticipatedIn ?? null) !==
-    JSON.stringify(after.compsParticipatedIn ?? null) ||
-    anonymityChanged(before.isAnonymous, after.isAnonymous);
-}
-
-/**
- * `isAnonymous` moves to /TipperPrivate when the public records are purged
- * (DESIGN-database-rules-phase4.md, M3b). A flag that has simply left the
- * record has not changed, so the purge touches no tipper's badge. Only a flag
- * that is still here and now says something different is a change.
- * @param {unknown} before The flag before the write.
- * @param {unknown} after The flag after the write.
- * @return {boolean} Whether the tipper's anonymity changed.
- */
-function anonymityChanged(before: unknown, after: unknown): boolean {
-  if (typeof after !== "boolean") return false;
-  return (before === true) !== after;
+    JSON.stringify(after.compsParticipatedIn ?? null);
 }
 
 async function requestBadgeCounts(

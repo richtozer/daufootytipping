@@ -1,7 +1,6 @@
-// What the app does once the database is on the R2 rules, using data that the
-// REAL callables wrote while the R1-compat rules were in force: the state the
-// cutover will find. Every request here is one the client makes, with the same
-// path and payload, under the rules the client will meet.
+// What the app does under the R2 rules, using data that the REAL callables
+// wrote. Every request here is one the client makes, with the same path and
+// payload, under the rules the client meets.
 import 'package:dau_shared/constants/paths.dart' as paths;
 import 'package:daufootytipping/models/crowdsourcedscore.dart';
 import 'package:daufootytipping/models/game.dart';
@@ -125,9 +124,6 @@ void main() {
         't': now ~/ 1000 - 60,
       },
     });
-
-    // The cutover: from here the database is on R2.
-    await database.useRules(Ruleset.r2);
   });
 
   group('signing in and the identity records', () {

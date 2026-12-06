@@ -164,7 +164,7 @@ void main() {
     Future<AdminMergeTippersResult> merge(
       AdminMergeTippersRequest request, {
       String uid = _uidAdmin,
-      IdentityMode mode = IdentityMode.coexist,
+      IdentityMode mode = IdentityMode.finalShape,
       int at = _t0,
       Checkpoint? checkpoint,
     }) => adminMergeTippers(
@@ -222,10 +222,7 @@ void main() {
             rowAt(root, 'TipperPrivate', 'tOld')['logon'],
             'pat.new@example.com',
           );
-          expect(
-            rowAt(root, 'AllTippers', 'tOld')['logon'],
-            'pat.new@example.com',
-          );
+          expect(rowAt(root, 'AllTippers', 'tOld').containsKey('logon'), false);
           final logons = root['LogonIndex'] as Map;
           expect(logons[logonIndexKey('pat.new@example.com')], 'tOld');
           expect(
@@ -238,7 +235,10 @@ void main() {
           expect(authIndex[_uidNew], 'tOld');
           expect(authIndex.containsKey(_uidOld), false);
           expect(rowAt(root, 'TipperPrivate', 'tOld')['authuid'], _uidNew);
-          expect(rowAt(root, 'AllTippers', 'tOld')['authuid'], _uidNew);
+          expect(
+            rowAt(root, 'AllTippers', 'tOld').containsKey('authuid'),
+            false,
+          );
 
           // The name: the target keeps its own, and the original's alias is free.
           expect(rowAt(root, 'AllTippers', 'tOld')['name'], 'Pat');
@@ -393,7 +393,6 @@ void main() {
                 authuid: _uidOld,
                 logon: 'pat.old@example.com',
                 indexAccount: true,
-                legacyPublic: false,
               )
               ..tipper(
                 'tNew',
@@ -401,7 +400,6 @@ void main() {
                 authuid: _uidNew,
                 logon: 'pat.new@example.com',
                 indexAccount: true,
-                legacyPublic: false,
               ),
           );
           await merge(
@@ -707,7 +705,7 @@ void main() {
         await unlinkMyAccount(
           database: db,
           caller: callerToken(_uidOld, 'pat.old@example.com'),
-          admission: admissionFor(mode: IdentityMode.coexist),
+          admission: admissionFor(mode: IdentityMode.finalShape),
           nowMs: () => _t0,
         );
       }

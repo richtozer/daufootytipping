@@ -13,10 +13,6 @@ import 'package:dau_shared/constants/identity_reasons.dart';
 /// changed by `admin-update-tipper` takes effect at once, in both places. Nothing
 /// is read from public data, and an unreadable or half-written record grants
 /// nothing: a failed read refuses the call.
-///
-/// Before the cutover this was a list of accounts compiled into the functions
-/// (`config/admin-auth-uids.json`), which the R1 rules still use; see
-/// DESIGN-database-rules-phase4.md, section 8.
 Future<void> requireAdmin(RestDatabase database, CallerToken caller) async {
   if (caller.isAnonymous) {
     throw _notAdmin();

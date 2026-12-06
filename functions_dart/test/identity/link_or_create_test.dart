@@ -40,7 +40,7 @@ void main() {
     Future<LinkOrCreateTipperResult> call(
       CallerToken caller, {
       String? alias,
-      IdentityMode mode = IdentityMode.coexist,
+      IdentityMode mode = IdentityMode.finalShape,
       int at = _t0,
       Checkpoint? checkpoint,
       RestDatabase? on,
@@ -101,7 +101,6 @@ void main() {
 
     group('an account that is already linked', () {
       Future<void> seedLinked({
-        bool legacyPublic = true,
         String? email = 'pat.contact@example.com',
       }) async {
         final s = IdentitySeed()
@@ -112,41 +111,36 @@ void main() {
             logon: 'pat@example.com',
             email: email,
             indexAccount: true,
-            legacyPublic: legacyPublic,
           );
         await seed(s);
       }
 
-      test(
-        'is recognised, stamped and left otherwise alone (legacy shape)',
-        () async {
-          await seedLinked();
-          final result = await call(
-            callerToken(_uidA, 'pat@example.com'),
-            at: _t0 + 1000,
-          );
-          expect(result.outcome, LinkOutcome.existing);
-          expect(result.tipperId, 't1');
+      test('is recognised, stamped and left otherwise alone', () async {
+        await seedLinked();
+        final result = await call(
+          callerToken(_uidA, 'pat@example.com'),
+          at: _t0 + 1000,
+        );
+        expect(result.outcome, LinkOutcome.existing);
+        expect(result.tipperId, 't1');
 
-          final root = await readRoot(db);
-          expect(
-            rowAt(root, 'TipperPrivate', 't1')['acctLoggedOnUTC'],
-            stampOf(_t0 + 1000),
-          );
-          expect(
-            rowAt(root, 'AllTippers', 't1')['acctLoggedOnUTC'],
-            stampOf(_t0 + 1000),
-          );
-          expect(rowAt(root, 'TipperPrivate', 't1')['authuid'], _uidA);
-          expectIdentityConsistent(root);
-        },
-        skip: skip,
-      );
+        final root = await readRoot(db);
+        expect(
+          rowAt(root, 'TipperPrivate', 't1')['acctLoggedOnUTC'],
+          stampOf(_t0 + 1000),
+        );
+        expect(
+          rowAt(root, 'AllTippers', 't1').containsKey('acctLoggedOnUTC'),
+          false,
+        );
+        expect(rowAt(root, 'TipperPrivate', 't1')['authuid'], _uidA);
+        expectIdentityConsistent(root);
+      }, skip: skip);
 
       test(
         'in the final shape the public record never gets private fields',
         () async {
-          await seedLinked(legacyPublic: false);
+          await seedLinked();
           await call(
             callerToken(
               _uidA,
@@ -235,7 +229,6 @@ void main() {
             rowAt(root, 'TipperPrivate', 't1')['logon'],
             'new@example.com',
           );
-          expect(rowAt(root, 'AllTippers', 't1')['logon'], 'new@example.com');
           expectIdentityConsistent(root);
         },
         skip: skip,
@@ -306,7 +299,6 @@ void main() {
           final root = await readRoot(db);
           expect((root['AuthIndex'] as Map)[_uidA], 't1');
           expect(rowAt(root, 'TipperPrivate', 't1')['authuid'], _uidA);
-          expect(rowAt(root, 'AllTippers', 't1')['authuid'], _uidA);
           expect(
             rowAt(root, 'TipperPrivate', 't1')['acctLoggedOnUTC'],
             stampOf(_t0 + 10),
@@ -508,32 +500,6 @@ void main() {
       );
 
       test(
-        'a record created by a 1.4.x client after the backfill is found, refused as unaudited, and no duplicate is made',
-        () async {
-          await seed(
-            IdentitySeed()..tipper(
-              'legacy-made',
-              name: 'Newbie',
-              authuid: 'x@example.com',
-              logon: 'new@example.com',
-              hasPrivate: false,
-              claimLogon: false,
-              claimAlias: false,
-            ),
-          );
-          await refusedWithoutWriting(
-            () => call(
-              callerToken(_uidA, 'new@example.com'),
-              alias: 'Newbie Two',
-            ),
-            identityReasonNeedsAudit,
-          );
-          expect((await readRoot(db))['AllTippers'] as Map, hasLength(1));
-        },
-        skip: skip,
-      );
-
-      test(
         'a private record with no public record is not linkable either',
         () async {
           await seed(
@@ -547,30 +513,6 @@ void main() {
           await refusedWithoutWriting(
             () => call(callerToken(_uidA, 'pat@example.com')),
             identityReasonNeedsAudit,
-          );
-        },
-        skip: skip,
-      );
-
-      test(
-        'an unaudited match blocks creating a new record even when the alias is free',
-        () async {
-          await seed(
-            IdentitySeed()..tipper(
-              'legacy-made',
-              name: 'Newbie',
-              logon: 'new@example.com',
-              hasPrivate: false,
-              claimLogon: false,
-              claimAlias: false,
-            ),
-          );
-          await expectLater(
-            call(
-              callerToken(_uidA, 'new@example.com'),
-              alias: 'Totally Different',
-            ),
-            refusedAs(identityReasonNeedsAudit),
           );
         },
         skip: skip,
@@ -708,87 +650,64 @@ void main() {
     group('creating a new record', () {
       Future<void> seedEmpty() => seed(IdentitySeed());
 
-      test(
-        'writes both halves, the claims and the commit (legacy shape)',
-        () async {
-          await seedEmpty();
-          final result = await call(
-            callerToken(
-              _uidA,
-              'new@example.com',
-              picture: 'https://example.com/p.png',
-            ),
-            alias: 'New Player',
-            at: _t0 + 5,
-          );
-          expect(result.outcome, LinkOutcome.created);
+      test('writes both halves, the claims and the commit', () async {
+        await seedEmpty();
+        final result = await call(
+          callerToken(
+            _uidA,
+            'new@example.com',
+            picture: 'https://example.com/p.png',
+          ),
+          alias: 'New Player',
+          at: _t0 + 5,
+        );
+        expect(result.outcome, LinkOutcome.created);
 
-          final root = await readRoot(db);
-          final id = result.tipperId;
-          expect((root['AuthIndex'] as Map)[_uidA], id);
-          expect((root['AliasIndex'] as Map)[aliasIndexKey('New Player')], id);
-          expect(
-            (root['LogonIndex'] as Map)[logonIndexKey('new@example.com')],
-            id,
-          );
-          final private = TipperPrivate.fromJson(
-            rowAt(root, 'TipperPrivate', id),
-          );
-          expect(private.authuid, _uidA);
-          expect(private.tipperRole, TipperRole.tipper);
-          expect(private.isAnonymous, false);
-          expect(private.logon, 'new@example.com');
-          expect(
-            private.acctCreatedUTC,
-            DateTime.fromMillisecondsSinceEpoch(_t0 + 5, isUtc: true),
-          );
-          final publicRecord = rowAt(root, 'AllTippers', id);
-          expect(publicRecord['name'], 'New Player');
-          expect(publicRecord['authuid'], _uidA);
-          expect(publicRecord['logon'], 'new@example.com');
-          expect(publicRecord['photoURL'], 'https://example.com/p.png');
-          expect(id, hasLength(20));
-          expectIdentityConsistent(root);
-          expect(await resolveCallerTipper(db, _uidA), isA<ResolvedCaller>());
-        },
-        skip: skip,
-      );
+        final root = await readRoot(db);
+        final id = result.tipperId;
+        expect((root['AuthIndex'] as Map)[_uidA], id);
+        expect((root['AliasIndex'] as Map)[aliasIndexKey('New Player')], id);
+        expect(
+          (root['LogonIndex'] as Map)[logonIndexKey('new@example.com')],
+          id,
+        );
+        final private = TipperPrivate.fromJson(
+          rowAt(root, 'TipperPrivate', id),
+        );
+        expect(private.authuid, _uidA);
+        expect(private.tipperRole, TipperRole.tipper);
+        expect(private.isAnonymous, false);
+        expect(private.logon, 'new@example.com');
+        expect(
+          private.acctCreatedUTC,
+          DateTime.fromMillisecondsSinceEpoch(_t0 + 5, isUtc: true),
+        );
+        final publicRecord = rowAt(root, 'AllTippers', id);
+        expect(publicRecord['name'], 'New Player');
+        expect(publicRecord.containsKey('authuid'), false);
+        expect(publicRecord['photoURL'], 'https://example.com/p.png');
+        expect(id, hasLength(20));
+        expectIdentityConsistent(root);
+        expect(await resolveCallerTipper(db, _uidA), isA<ResolvedCaller>());
+      }, skip: skip);
 
-      test(
-        'the pilot mode writes the legacy shape too, the final mode the minimal one',
-        () async {
-          await seedEmpty();
-          final pilot = await call(
-            callerToken(_uidA, 'a@example.com'),
-            alias: 'Pilot Pat',
-            mode: IdentityMode.pilot,
-          );
-          expect(
-            rowAt(
-              await readRoot(db),
-              'AllTippers',
-              pilot.tipperId,
-            ).containsKey('authuid'),
-            true,
-          );
-
-          final created = await call(
-            callerToken(_uidB, 'b@example.com'),
-            alias: 'Final Fran',
-            mode: IdentityMode.finalShape,
-          );
-          expect(
-            rowAt(
-              await readRoot(db),
-              'AllTippers',
-              created.tipperId,
-            ).keys.toSet(),
-            {'name'},
-          );
-          expectIdentityConsistent(await readRoot(db));
-        },
-        skip: skip,
-      );
+      test('the public record holds only the name', () async {
+        await seedEmpty();
+        final created = await call(
+          callerToken(_uidB, 'b@example.com'),
+          alias: 'Final Fran',
+          mode: IdentityMode.finalShape,
+        );
+        expect(
+          rowAt(
+            await readRoot(db),
+            'AllTippers',
+            created.tipperId,
+          ).keys.toSet(),
+          {'name'},
+        );
+        expectIdentityConsistent(await readRoot(db));
+      }, skip: skip);
 
       test(
         'is refused when creating is switched off, with nothing written',

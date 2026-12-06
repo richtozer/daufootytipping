@@ -49,12 +49,7 @@ Future<UpdateTipperAliasResult> updateTipperAlias({
     body: () async {
       // Finish what a crashed earlier request left, before deciding that
       // there is nothing to do.
-      await finishPendingClaimMove(
-        database,
-        tipperId,
-        admission.config,
-        checkpoint,
-      );
+      await finishPendingClaimMove(database, tipperId, checkpoint);
       final current =
           (await database.ref('${paths.tippersPath}/$tipperId/name').once())
               .value;
@@ -72,7 +67,6 @@ Future<UpdateTipperAliasResult> updateTipperAlias({
           kind: ClaimKind.alias,
           toKey: toKey,
           toValue: alias,
-          mode: admission.config,
           nowMs: clock(),
           checkpoint: checkpoint,
         );

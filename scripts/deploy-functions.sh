@@ -38,7 +38,7 @@ Usage: deploy-functions.sh --project <id> [--only default|dart|all] [--yes] [--a
   --only all       Deploy both (default)
   --yes            Skip the confirmation prompt (requires --project)
   --allow-dirty    Permit deploying with uncommitted changes
-  --dry-run        Run the argument, project and allowlist checks and stop before any build or deploy
+  --dry-run        Run the argument and project checks and stop before any build or deploy
 
 Set FIREBASE_BIN to name the firebase executable explicitly.
 EOF
@@ -163,7 +163,7 @@ if [ "$bypass_found" -eq 1 ]; then
 fi
 
 if [ "$dry_run" -eq 1 ]; then
-  echo "Dry run: the argument, project and allowlist checks passed. Nothing was built or deployed."
+  echo "Dry run: the argument and project checks passed. Nothing was built or deployed."
   exit 0
 fi
 

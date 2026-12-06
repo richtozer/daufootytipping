@@ -51,8 +51,8 @@ typedef IdentityDatabaseOpener = Future<RestDatabase> Function();
 ///    null only for a call that sent no ID token);
 /// 2. reads the request strictly, refusing a malformed one before touching the
 ///    database;
-/// 3. runs as an admitted mutating request, so the server mode (off, pilot,
-///    freeze and the rest) is honoured and a mode change can drain it;
+/// 3. runs as an admitted mutating request, so the server mode (`off` or
+///    `final`) is honoured and a mode change can drain it;
 /// 4. gives the handler a deadline, [handlerDeadline], after which it stops at
 ///    its next step.
 ///

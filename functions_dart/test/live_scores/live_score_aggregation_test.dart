@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math';
 
 import 'package:dart_functions/live_scores/live_score_aggregate.dart';
 import 'package:dart_functions/live_scores/live_score_aggregation.dart';
@@ -8,7 +7,6 @@ import 'package:dau_shared/constants/paths.dart' as paths;
 import 'package:dau_shared/dau_shared.dart';
 import 'package:test/test.dart';
 
-import '../support/client_live_score_oracle.dart';
 import '../support/emulator.dart';
 import '../support/http_faults.dart';
 
@@ -170,10 +168,7 @@ void main() {
       );
     });
 
-    for (final mode in <LiveScoresMode>[
-      LiveScoresMode.active,
-      LiveScoresMode.compat,
-    ]) {
+    for (final mode in <LiveScoresMode>[LiveScoresMode.active]) {
       group(mode.name, () {
         test('writes the snapshot, with the count of history it saw', () async {
           await putHistory(threeScores);
@@ -426,88 +421,5 @@ void main() {
         throwsArgumentError,
       );
     }, skip: skip);
-
-    group('legacy clients and the aggregator over the same history', () {
-      // Two 1.4.x clients each keep their own local list and, on every submission,
-      // overwrite `current` from it, so each write can lose the other's scores. The
-      // aggregator runs after every submission. It must put `current` right each
-      // time, and once it has, running it again changes nothing: it must not flap.
-      test(
-        'converge to one displayed score, and stay there',
-        () async {
-          for (var seed = 0; seed < 20; seed++) {
-            await clearEmulatorDatabase(db);
-            await db.ref(liveScoresModePath).set('compat');
-            final random = Random(seed);
-            final clients = <ClientLiveScoreOracle>[
-              ClientLiveScoreOracle(),
-              ClientLiveScoreOracle(),
-            ];
-            var staleWrites = 0;
-
-            for (var i = 0; i < 12; i++) {
-              final client = clients[random.nextInt(2)];
-              final team = random.nextBool()
-                  ? ScoringTeam.home
-                  : ScoringTeam.away;
-              final at = _kickoff.add(
-                Duration(seconds: 20 * i + random.nextInt(15)),
-              );
-              client.submit(<CrowdSourcedScore>[
-                CrowdSourcedScore(
-                  at,
-                  team,
-                  client == clients.first ? 'clientA' : 'clientB',
-                  random.nextInt(60),
-                  false,
-                ),
-              ]);
-              // The legacy client's two writes, as one update: its own `current` and its history.
-              await db.ref(_livePath()).update(<String, Object?>{
-                'current': client.current,
-                for (final entry in client.history.entries)
-                  'history/${entry.key}': entry.value,
-              });
-
-              final expected = computeLiveScoreAggregate(
-                (await db.ref('${_livePath()}/history').once()).value,
-              ).snapshot!;
-              if (liveScoreDifferences(
-                await currentNow(),
-                expected,
-              ).isNotEmpty) {
-                staleWrites += 1;
-              }
-
-              await run(LiveScoresMode.compat);
-              expect(
-                liveScoreDifferences(await currentNow(), expected),
-                isEmpty,
-                reason:
-                    'seed $seed submission $i: current is not what history shows',
-              );
-              recorder.requests.clear();
-              expect(
-                (await run(LiveScoresMode.compat)).outcome,
-                AggregationOutcome.unchanged,
-              );
-              expect(
-                writesToCurrent(),
-                0,
-                reason: 'seed $seed submission $i: it flapped',
-              );
-            }
-            expect(
-              staleWrites,
-              greaterThan(0),
-              reason:
-                  'seed $seed: the clients never disagreed, so this proved nothing',
-            );
-          }
-        },
-        skip: skip,
-        timeout: const Timeout(Duration(minutes: 5)),
-      );
-    });
   });
 }

@@ -85,7 +85,7 @@ class IdentityFailure implements Exception {
   /// Another change to this tipper is in progress.
   bool get isBusy => reason == reasons.identityReasonBusy;
 
-  /// The identity callables are switched off or this user is not a pilot user.
+  /// The identity callables are switched off.
   bool get isNotAvailable => reason == reasons.identityReasonNotAvailable;
 
   /// Whether trying again shortly is reasonable.

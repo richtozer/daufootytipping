@@ -254,7 +254,7 @@ describe('repo-wide rules for tests', () => {
 
   it('the npm scripts preload the guard into the node processes that run the tests', () => {
     const scripts = JSON.parse(readFileSync(resolve(here, 'package.json'), 'utf8')).scripts;
-    for (const name of ['test', 'test:unit', 'test:live']) {
+    for (const name of ['test', 'test:unit']) {
       assert.match(scripts[name], /NODE_OPTIONS=--import=\.\/support\/no_production\.mjs/, `npm run ${name}`);
     }
   });

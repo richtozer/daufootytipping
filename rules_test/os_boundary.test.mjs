@@ -228,7 +228,7 @@ describe('the npm scripts cannot bypass the boundary', () => {
     for (const [name, command] of Object.entries(scripts)) {
       assert.match(command, /^\.\/support\/isolated\.sh /, `npm run ${name} must start with the boundary runner`);
     }
-    for (const name of ['test', 'test:unit', 'test:live']) {
+    for (const name of ['test', 'test:unit']) {
       assert.match(scripts[name], /NODE_OPTIONS=--import=\.\/support\/no_production\.mjs/, name);
     }
   });

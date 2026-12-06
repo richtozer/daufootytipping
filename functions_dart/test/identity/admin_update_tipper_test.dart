@@ -66,7 +66,7 @@ void main() {
     Future<AdminUpdateTipperResult> update(
       AdminUpdateTipperRequest request, {
       String uid = _uidAdmin,
-      IdentityMode mode = IdentityMode.coexist,
+      IdentityMode mode = IdentityMode.finalShape,
       int at = _t0,
       Checkpoint? checkpoint,
     }) => adminUpdateTipper(
@@ -269,39 +269,32 @@ void main() {
     });
 
     group('the email', () {
-      test(
-        'is written to the private record and, in the legacy modes, the public copy',
-        () async {
-          final result = await update(
-            const AdminUpdateTipperRequest(
-              tipperId: 't2',
-              email: ' sam.new@example.com ',
-            ),
-          );
-          expect(result.changed, ['email']);
-          final root = await readRoot(db);
-          expect(
-            rowAt(root, 'TipperPrivate', 't2')['email'],
-            'sam.new@example.com',
-          );
-          expect(
-            rowAt(root, 'AllTippers', 't2')['email'],
-            'sam.new@example.com',
-          );
-          expect(
-            rowAt(root, 'TipperPrivate', 't2')['logon'],
-            'sam@example.com',
-            reason: 'the login address is a different thing and is not changed',
-          );
-          expect(
-            (root['LogonIndex'] as Map).length,
-            3,
-            reason: 'no login claim moved',
-          );
-          expectIdentityConsistent(root);
-        },
-        skip: skip,
-      );
+      test('is written to the private record only', () async {
+        final result = await update(
+          const AdminUpdateTipperRequest(
+            tipperId: 't2',
+            email: ' sam.new@example.com ',
+          ),
+        );
+        expect(result.changed, ['email']);
+        final root = await readRoot(db);
+        expect(
+          rowAt(root, 'TipperPrivate', 't2')['email'],
+          'sam.new@example.com',
+        );
+        expect(rowAt(root, 'AllTippers', 't2').containsKey('email'), false);
+        expect(
+          rowAt(root, 'TipperPrivate', 't2')['logon'],
+          'sam@example.com',
+          reason: 'the login address is a different thing and is not changed',
+        );
+        expect(
+          (root['LogonIndex'] as Map).length,
+          3,
+          reason: 'no login claim moved',
+        );
+        expectIdentityConsistent(root);
+      }, skip: skip);
 
       test(
         'an address another tipper already shares does not stop a change that leaves the email alone',
@@ -344,7 +337,6 @@ void main() {
               logon: 'sam@example.com',
               email: 'sam@example.com',
               indexAccount: true,
-              legacyPublic: false,
             ),
         );
         await update(
@@ -411,7 +403,7 @@ void main() {
     );
 
     group('the role', () {
-      test('promotes a tipper, in both halves', () async {
+      test('promotes a tipper in the private record', () async {
         final result = await update(
           const AdminUpdateTipperRequest(
             tipperId: 't2',
@@ -421,7 +413,10 @@ void main() {
         expect(result.changed, ['role']);
         final root = await readRoot(db);
         expect(rowAt(root, 'TipperPrivate', 't2')['tipperRole'], 'admin');
-        expect(rowAt(root, 'AllTippers', 't2')['tipperRole'], 'admin');
+        expect(
+          rowAt(root, 'AllTippers', 't2').containsKey('tipperRole'),
+          false,
+        );
       }, skip: skip);
 
       test('demotes an administrator while another remains', () async {

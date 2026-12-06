@@ -52,7 +52,7 @@ void main() {
     Future<UpdateTipperAliasResult> rename(
       String uid,
       String alias, {
-      IdentityMode mode = IdentityMode.coexist,
+      IdentityMode mode = IdentityMode.finalShape,
       int at = _t0,
       Checkpoint? checkpoint,
     }) => updateTipperAlias(

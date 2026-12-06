@@ -2328,7 +2328,21 @@ The owner concurred on 2026-10-20 with the reviewer's recommendations on each po
 
 Added 16 November 2026. Everything listed here exists only to get from R1 to R2, or to get back. It is the
 part of this phase that is finished when the cutover is finished, and the cutover is not done until it is
-gone. Nothing below has been deleted yet.
+gone.
+
+**Progress (6 December 2026).** The owner retired the rollback on the day of step B, without waiting out the
+snapshot's month: it is preseason, and a fault is fixed forward. A restore stays possible by hand: the restore tool and
+the R1-compat rules are in the pushed tag `pre-r2-cutover-functions`, and the snapshot is kept on the owner's Mac.
+*Done, no deploy needed:* 13b (every tool listed), 13c (the R1 template and its generated rulesets, the allowlist, the
+order check and variants in the deploy script, the freeze validation; `scripts/build_admin_allowlist.mjs` is replaced by
+`scripts/build_database_rules.mjs`, which only builds R2), and from 13d the tool tests, the R1-family and client-matrix
+rules tests, `rules_test/smoke/` and the cutover rehearsal. The client integration tests now start under the R2 rules
+in mode `final`; `r2_cutover_test.dart` is now `r2_rules_test.dart`. *Done in the repository, not yet deployed:* 13a
+except the two rows that wait on old data (the 1.4.x token entries in `device_tokens.dart` and the live-score history
+ordering), with their test cases. The server now knows only modes `off` and `final`, and the aggregator only `shadow`
+and `active`; production already reads `final` and `active`. It takes effect with a Dart functions deploy and a
+TypeScript one. *Left:* those two deploys, the two 13a rows that wait on old data, the two R2 rule edits in 13c (a rules
+deploy), `Tipper.toJson`, the live-score oracle (still used by `live_score_aggregate_test.dart`), and 13e.
 
 **Why not at the cutover itself.** The rollback in section 9 uses most of it: after the purge, a rollback
 restores the public fields with the restore tool, deploys R1-compat and sets mode `coexist`, which writes

@@ -3,7 +3,7 @@ import 'package:dart_functions/rtdb/rest_database.dart';
 import 'package:dau_shared/constants/identity_reasons.dart';
 import 'package:dau_shared/constants/paths.dart' as paths;
 
-/// Where the identity server mode lives: `{ mode, pilotUids }`, with the
+/// Where the identity server mode lives: `{ mode }`, with the
 /// in-flight markers beneath it. Closed to every client under every ruleset;
 /// only the functions (Admin credentials) and the owner's mode tool use it.
 final String identityModePath = '${paths.serverConfigPath}/identity';
@@ -29,19 +29,11 @@ const Duration staleMarkerAfter = Duration(seconds: 90);
 
 /// What the mutating identity callables may do (section 5).
 enum IdentityMode {
-  /// Refuse everyone. The default, and what an unreadable mode means.
+  /// Refuse everyone. The default, what an unreadable mode means, and the
+  /// emergency stop for a callable defect.
   off('off'),
 
-  /// Allow only the uids in `pilotUids`.
-  pilot('pilot'),
-
-  /// Allow; write the legacy public shape and the private and index data.
-  coexist('coexist'),
-
-  /// Refuse with "try again shortly"; reads still work.
-  freeze('freeze'),
-
-  /// Allow; write the minimal public shape.
+  /// Allow.
   finalShape('final');
 
   const IdentityMode(this.wire);
@@ -49,17 +41,9 @@ enum IdentityMode {
   /// The string stored in the database.
   final String wire;
 
-  /// Whether the callables also write the legacy public shape (so a 1.4.x
-  /// client scanning the public list still finds the tipper).
-  bool get writesLegacyPublicShape =>
-      this == IdentityMode.pilot || this == IdentityMode.coexist;
-
   /// Whether this mode forbids something a request admitted earlier might still
   /// be doing, so the mode tool drains after switching to it.
-  bool get needsDrain =>
-      this == IdentityMode.off ||
-      this == IdentityMode.freeze ||
-      this == IdentityMode.finalShape;
+  bool get needsDrain => this == IdentityMode.off;
 
   /// The mode stored as [raw], or null if it is not exactly a known mode.
   static IdentityMode? fromWire(Object? raw) {
@@ -72,74 +56,41 @@ enum IdentityMode {
   }
 }
 
-/// The mode and, for `pilot`, who may use the callables.
+/// The mode the callables follow.
 class ServerModeConfig {
-  const ServerModeConfig({required this.mode, this.pilotUids = const {}});
+  const ServerModeConfig({required this.mode});
 
   /// Everything off: what a missing, unreadable or unknown mode means.
-  const ServerModeConfig.off() : mode = IdentityMode.off, pilotUids = const {};
+  const ServerModeConfig.off() : mode = IdentityMode.off;
 
   final IdentityMode mode;
-  final Set<String> pilotUids;
 
-  /// Reads the stored values. Anything that is not exactly a known mode is
+  /// Reads the stored value. Anything that is not exactly a known mode is
   /// `off`, so a mistake in the database can only close things, never open them.
-  static ServerModeConfig parse({Object? mode, Object? pilotUids}) {
+  static ServerModeConfig parse({Object? mode}) {
     final parsed = IdentityMode.fromWire(mode);
-    if (parsed == null) {
-      return const ServerModeConfig.off();
-    }
-    final values = pilotUids is List
-        ? pilotUids
-        : pilotUids is Map
-        ? pilotUids.values
-        : const <Object?>[];
-    return ServerModeConfig(
-      mode: parsed,
-      pilotUids: <String>{
-        for (final value in values)
-          if (value is String && value.isNotEmpty) value,
-      },
-    );
+    return parsed == null
+        ? const ServerModeConfig.off()
+        : ServerModeConfig(mode: parsed);
   }
 }
 
-/// Reads the current mode. Two leaf reads, so the in-flight markers beneath the
+/// Reads the current mode: one leaf read, so the in-flight markers beneath the
 /// node are never downloaded.
-Future<ServerModeConfig> readServerMode(RestDatabase database) async {
-  final mode = (await database.ref('$identityModePath/mode').once()).value;
-  if (IdentityMode.fromWire(mode) != IdentityMode.pilot) {
-    return ServerModeConfig.parse(mode: mode);
-  }
-  final pilotUids =
-      (await database.ref('$identityModePath/pilotUids').once()).value;
-  return ServerModeConfig.parse(mode: mode, pilotUids: pilotUids);
-}
+Future<ServerModeConfig> readServerMode(RestDatabase database) async =>
+    ServerModeConfig.parse(
+      mode: (await database.ref('$identityModePath/mode').once()).value,
+    );
 
-/// Throws the refusal the mode calls for, or returns if [uid] may proceed.
-///
-/// `off` and a non-pilot caller in `pilot` are "not available" (not retryable
-/// until the mode changes); `freeze` is "unavailable" (retry shortly).
-void checkAdmission(ServerModeConfig config, String uid) {
+/// Throws the refusal the mode calls for, or returns if the caller may proceed.
+void checkAdmission(ServerModeConfig config) {
   switch (config.mode) {
     case IdentityMode.off:
-      throw _notAvailable();
-    case IdentityMode.pilot:
-      if (!config.pilotUids.contains(uid)) {
-        throw _notAvailable();
-      }
-    case IdentityMode.coexist:
+      throw FailedPreconditionError(
+        'This is not available yet.',
+        reason: identityReasonNotAvailable,
+      );
     case IdentityMode.finalShape:
       return;
-    case IdentityMode.freeze:
-      throw UnavailableError(
-        'A maintenance step is in progress. Please try again shortly.',
-        reason: identityReasonUnavailable,
-      );
   }
 }
-
-FailedPreconditionError _notAvailable() => FailedPreconditionError(
-  'This is not available yet.',
-  reason: identityReasonNotAvailable,
-);

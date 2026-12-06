@@ -148,7 +148,7 @@ Future<T> runAdmitted<T>({
       throw _tryAgain();
     }
     try {
-      checkAdmission(config, uid);
+      checkAdmission(config);
     } on HttpResponseException {
       outcome = 'refused';
       rethrow;

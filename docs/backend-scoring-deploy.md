@@ -115,9 +115,6 @@ gcloud run services get-iam-policy <name> --project dau-footy-tipping-f8a42 --re
 gcloud run services add-iam-policy-binding <name> --project dau-footy-tipping-f8a42 --region asia-southeast1 --member=allUsers --role=roles/run.invoker
 ```
 
-If the deploy script stopped, also run `node scripts/build_admin_allowlist.mjs --record functions` yourself so the
-deployment record is written.
-
 ## Region Migration Notes
 
 Changing function regions creates new functions in the new region rather than
@@ -180,11 +177,9 @@ with the same secret. The Dart worker derives the game's `current` snapshot from
   the wrapper logs a warning per submission.
 - **Mode** is `/ServerConfig/liveScores/mode`: `shadow` (the default, and what a
   missing or unrecognised value means) writes nothing and logs one
-  `[liveScores] shadow ...` line per submission; `active` and `compat` write
-  `current`. `compat` is the fallback for while 1.4.x clients can still write
-  `current` (possibly before the R2 rules); `active` belongs after the R2 rules close
-  those writes. Each is the owner's separate decision and neither is enabled by a
-  deployment (see `DESIGN-database-rules-phase4.md`, section 6i).
+  `[liveScores] shadow ...` line per submission; `active` writes `current`. Switching
+  mode is the owner's decision and no deployment changes it (see
+  `DESIGN-database-rules-phase4.md`, section 6i). Production is `active`.
 - **Deploying it in shadow**, in this order, treating every CLI "timed out after
   30000ms" as inconclusive:
   1. Read `/ServerConfig/liveScores/mode` (expect `null`, or `"shadow"`). If it holds
@@ -203,7 +198,7 @@ with the same secret. The Dart worker derives the game's `current` snapshot from
      `[liveScores] shadow ...` line and change nothing.
 - **Correcting a game by hand:** remove `current`, then fix or delete the bad
   `history` entry. That is an event, and with no `current` left the aggregator
-  writes a fresh one from what remains (only in `active` or `compat`).
+  writes a fresh one from what remains (only in `active`).
 - **Local end-to-end check** (emulators only, no network, no credentials):
 
   ```bash

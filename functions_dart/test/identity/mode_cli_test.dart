@@ -15,7 +15,7 @@ void main() {
 
   setUp(() {
     store = FakeModeStore(
-      config: const ServerModeConfig(mode: IdentityMode.coexist),
+      config: const ServerModeConfig(mode: IdentityMode.finalShape),
     );
     now = 5000000;
     project = null;
@@ -52,7 +52,7 @@ void main() {
     test('shows the mode and that nothing is in flight', () async {
       final result = await run(['status']);
       expect(result.code, 0);
-      expect(result.out, contains('mode: coexist'));
+      expect(result.out, contains('mode: final'));
       expect(result.out, contains('in flight: none'));
     });
 
@@ -85,9 +85,9 @@ void main() {
 
   group('set', () {
     test('without --yes only says what it would do', () async {
-      final result = await run(['set', 'freeze']);
+      final result = await run(['set', 'off']);
       expect(result.code, 0);
-      expect(result.out, contains('coexist -> freeze'));
+      expect(result.out, contains('final -> off'));
       expect(result.out, contains('Re-run with --yes'));
       expect(store.updates, isEmpty);
     });
@@ -97,13 +97,13 @@ void main() {
       () async {
         final result = await run([
           'set',
-          'freeze',
+          'off',
           '--yes',
           '--project',
           'demo-x',
         ]);
         expect(result.code, 0, reason: result.out + result.err);
-        expect(store.config.mode, IdentityMode.freeze);
+        expect(store.config.mode, IdentityMode.off);
         expect(
           result.out,
           contains('Quiet: no admitted request is still running.'),
@@ -114,7 +114,7 @@ void main() {
     test('a mode that only allows things does not wait', () async {
       final result = await run([
         'set',
-        'coexist',
+        'final',
         '--yes',
         '--project',
         'demo-x',
@@ -124,22 +124,16 @@ void main() {
     });
 
     test(
-      'switching to freeze with a request still running waits, then is not quiet',
+      'switching to off with a request still running waits, then is not quiet',
       () async {
         store.markers.add(marker('busy', ageSeconds: 1));
-        final result = await run([
-          'set',
-          'freeze',
-          '--yes',
-          '--max-wait-s',
-          '6',
-        ]);
+        final result = await run(['set', 'off', '--yes', '--max-wait-s', '6']);
         expect(result.code, 1);
         expect(result.out, contains('STILL RUNNING: busy'));
         expect(result.out, contains('NOT QUIET'));
         expect(
           store.config.mode,
-          IdentityMode.freeze,
+          IdentityMode.off,
           reason: 'the mode change itself took effect',
         );
       },
@@ -178,16 +172,7 @@ void main() {
       expect(result.out, contains('may still be running'));
     });
 
-    test('pilot needs users, and an unknown mode is refused', () async {
-      final noPilots = await run([
-        'set',
-        'pilot',
-        '--yes',
-        '--project',
-        'demo-x',
-      ]);
-      expect(noPilots.code, 2);
-      expect(noPilots.err, contains('pilot'));
+    test('an unknown mode is refused', () async {
       final unknown = await run([
         'set',
         'banana',
@@ -197,15 +182,9 @@ void main() {
       ]);
       expect(unknown.code, 2);
       expect(unknown.err, contains('Unknown mode'));
-      final pilot = await run([
-        'set',
-        'pilot',
-        '--pilot-uids',
-        'a, b',
-        '--yes',
-      ]);
-      expect(pilot.code, 0, reason: pilot.err);
-      expect(store.config.pilotUids, {'a', 'b'});
+      final retired = await run(['set', 'coexist', '--yes']);
+      expect(retired.code, 2);
+      expect(retired.err, contains('Unknown mode'));
     });
   });
 
@@ -262,7 +241,7 @@ void main() {
       () async {
         store.markers.add(marker('ghost', ageSeconds: 600));
         for (final args in [
-          ['set', 'freeze', '--yes'],
+          ['set', 'off', '--yes'],
           ['drain', '--ack-stale', 'ghost'],
           ['set', 'off', '--yes', '--ack-stale', 'ghost'],
         ]) {
@@ -285,7 +264,7 @@ void main() {
       () async {
         for (final args in [
           ['status'],
-          ['set', 'freeze'],
+          ['set', 'off'],
           ['drain', '--max-wait-s', '0'],
         ]) {
           project = null;

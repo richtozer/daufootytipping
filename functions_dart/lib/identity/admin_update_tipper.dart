@@ -74,12 +74,7 @@ Future<AdminUpdateTipperResult> adminUpdateTipper({
     operationId: admission.operationId,
     nowMs: clock,
     body: () async {
-      await finishPendingClaimMove(
-        database,
-        tipperId,
-        admission.config,
-        checkpoint,
-      );
+      await finishPendingClaimMove(database, tipperId, checkpoint);
 
       final records = await loadTipperRecords(database);
       final target = records[tipperId];
@@ -146,7 +141,6 @@ Future<AdminUpdateTipperResult> adminUpdateTipper({
               kind: ClaimKind.alias,
               toKey: toKey,
               toValue: name,
-              mode: admission.config,
               nowMs: clock(),
               checkpoint: checkpoint,
             );
@@ -162,22 +156,14 @@ Future<AdminUpdateTipperResult> adminUpdateTipper({
       }
 
       // 2. The email and the role, together.
-      final legacy = admission.config.mode.writesLegacyPublicShape;
       final privateBase = '${_root(paths.tipperPrivatePath)}/$tipperId';
-      final publicBase = '${_root(paths.tippersPath)}/$tipperId';
       final writes = <Object?, Object?>{};
       if (email != null && target.email != email) {
         writes['$privateBase/email'] = email;
-        if (legacy) {
-          writes['$publicBase/email'] = email;
-        }
         changed.add('email');
       }
       if (role != null && currentRole != role.name) {
         writes['$privateBase/tipperRole'] = role.name;
-        if (legacy) {
-          writes['$publicBase/tipperRole'] = role.name;
-        }
         changed.add('role');
       }
       if (writes.isNotEmpty) {

@@ -5,9 +5,8 @@ Automated checks for the Realtime Database rules work (see `../DESIGN-database-r
 
 ```bash
 npm test            # everything that needs only the Database and Firestore emulators (demo project)
-npm run test:unit   # no emulator needed: boundary canaries, generator, audit, deploy scripts, safety checks
+npm run test:unit   # no emulator needed: boundary canaries, deploy scripts, safety checks
 npm run test:dart   # the functions_dart identity tests against the Database emulator
-npm run test:live   # the live CLI paths against the Auth + Database emulators (see "Not run")
 ```
 
 Every npm script runs through `support/isolated.sh`, an operating-system boundary. Spawning tests
@@ -48,14 +47,3 @@ runner, the preload and `demo-` projects only. The emulator launcher reads the d
 **Limits.** The boundary covers what the npm scripts launch, not your shell or `npm` itself, and it
 allows loopback and unix sockets (so it does not stop talking to other local services). Passing these
 checks proves the cases tested, not that every other path is impossible.
-
-## Real-client smoke test
-
-`smoke/` runs the released app through its own UI against the emulators with the R1 rules, inside the
-same boundary. It is a separate, slower, on-demand check, not part of `npm test`; see
-`smoke/README.md` for how to run it, what is patched, and what it cannot cover.
-
-## Not run
-
-`npm run test:live` is isolated as above but should not be run until its isolation has been reviewed
-by the repository owner.

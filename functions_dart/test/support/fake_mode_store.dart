@@ -34,10 +34,7 @@ class FakeModeStore implements ModeStore {
   @override
   Future<void> updateIdentityNode(Map<String, Object?> fields) async {
     updates.add(fields);
-    config = ServerModeConfig.parse(
-      mode: fields['mode'],
-      pilotUids: fields['pilotUids'] ?? config.pilotUids.toList(),
-    );
+    config = ServerModeConfig.parse(mode: fields['mode']);
   }
 
   @override

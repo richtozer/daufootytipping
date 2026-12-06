@@ -1,7 +1,6 @@
 import 'package:dart_functions/identity/claims.dart';
 import 'package:dart_functions/identity/faults.dart';
 import 'package:dart_functions/identity/keys.dart';
-import 'package:dart_functions/identity/server_mode.dart';
 import 'package:dart_functions/rtdb/rest_database.dart';
 import 'package:dau_shared/constants/paths.dart' as paths;
 import 'package:dau_shared/dau_shared.dart';
@@ -112,11 +111,10 @@ Future<void> performClaimMove(
   required ClaimKind kind,
   required String toKey,
   required String toValue,
-  required ServerModeConfig mode,
   required int nowMs,
   Checkpoint? checkpoint,
 }) async {
-  await finishPendingClaimMove(database, tipperId, mode, checkpoint);
+  await finishPendingClaimMove(database, tipperId, checkpoint);
   final journal = database.ref('${paths.claimMovesPath}/$tipperId');
   final move = ClaimMove(
     kind: kind,
@@ -127,7 +125,7 @@ Future<void> performClaimMove(
   );
   await journal.set(move.toJson());
   await checkpoint?.call('move:journalled');
-  await _finish(database, tipperId, move, mode, checkpoint);
+  await _finish(database, tipperId, move, checkpoint);
 }
 
 /// Completes a journalled move. Idempotent.
@@ -135,23 +133,22 @@ Future<void> _finish(
   RestDatabase database,
   String tipperId,
   ClaimMove move,
-  ServerModeConfig mode,
   Checkpoint? checkpoint,
 ) async {
   final journal = database.ref('${paths.claimMovesPath}/$tipperId');
-  if (move.toKey != move.fromKey) {
-    final outcome = await claim(
-      database.ref('${move.kind.indexPath}/${move.toKey}'),
-      tipperId,
-    );
-    if (outcome == ClaimOutcome.heldByOther) {
-      await journal.remove();
-      throw ClaimMoveConflict(move.kind);
-    }
+  // Claimed even when the key is unchanged: a missing claim is put back, and
+  // claiming one the tipper already holds changes nothing.
+  final outcome = await claim(
+    database.ref('${move.kind.indexPath}/${move.toKey}'),
+    tipperId,
+  );
+  if (outcome == ClaimOutcome.heldByOther) {
+    await journal.remove();
+    throw ClaimMoveConflict(move.kind);
   }
   await checkpoint?.call('move:claimed');
 
-  await _writeValue(database, tipperId, move, mode);
+  await _writeValue(database, tipperId, move);
   await checkpoint?.call('move:written');
 
   final fromKey = move.fromKey;
@@ -167,7 +164,6 @@ Future<void> _writeValue(
   RestDatabase database,
   String tipperId,
   ClaimMove move,
-  ServerModeConfig mode,
 ) async {
   switch (move.kind) {
     case ClaimKind.alias:
@@ -179,17 +175,12 @@ Future<void> _writeValue(
       await database.ref('${paths.tipperPrivatePath}/$tipperId').update({
         'logon': move.toValue,
       });
-      if (mode.mode.writesLegacyPublicShape) {
-        await database.ref('${paths.tippersPath}/$tipperId').update({
-          'logon': move.toValue,
-        });
-      }
   }
 }
 
 /// The claim a tipper holds now, derived from its current alias (the public
-/// `name`) or login address (the private `logon`, else the public one). Null if
-/// it has none that could be a key.
+/// `name`) or login address (the private `logon`). Null if it has none that
+/// could be a key.
 Future<String?> currentClaimKey(
   RestDatabase database,
   String tipperId,
@@ -202,13 +193,10 @@ Future<String?> currentClaimKey(
               .value;
       return name is String && isValidAlias(name) ? aliasIndexKey(name) : null;
     case ClaimKind.logon:
-      var logon =
+      final logon =
           (await database
                   .ref('${paths.tipperPrivatePath}/$tipperId/logon')
                   .once())
-              .value;
-      logon ??=
-          (await database.ref('${paths.tippersPath}/$tipperId/logon').once())
               .value;
       return logon is String && normaliseEmail(logon).isNotEmpty
           ? logonIndexKey(logon)
@@ -229,7 +217,6 @@ Future<String?> currentClaimKey(
 Future<void> finishPendingClaimMove(
   RestDatabase database,
   String tipperId,
-  ServerModeConfig mode,
   Checkpoint? checkpoint,
 ) async {
   final journal = database.ref('${paths.claimMovesPath}/$tipperId');
@@ -238,7 +225,7 @@ Future<void> finishPendingClaimMove(
     return;
   }
   try {
-    await _finish(database, tipperId, pending, mode, checkpoint);
+    await _finish(database, tipperId, pending, checkpoint);
   } on ClaimMoveConflict {
     // _finish has already dropped the journal.
   }

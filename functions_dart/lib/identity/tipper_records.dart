@@ -4,7 +4,7 @@ import 'package:dau_shared/constants/paths.dart' as paths;
 import 'package:dau_shared/dau_shared.dart';
 
 /// One tipper as the link logic sees it: the public record and the private
-/// record joined (a field the public record carries wins, as in the backend
+/// record joined (identity fields from the private record, as in the backend
 /// readers), and which of the two exist.
 class TipperRecord {
   const TipperRecord({
@@ -19,9 +19,8 @@ class TipperRecord {
   final bool hasPublic;
   final bool hasPrivate;
 
-  /// A record that is missing either half has not been through the backfill (a
-  /// 1.4.x client created it after the last pass) or is damaged. Nothing can
-  /// safely be linked to it, and it must not be mistaken for "no account".
+  /// A record that is missing either half is damaged. Nothing can safely be
+  /// linked to it, and it must not be mistaken for "no account".
   bool get needsAudit => !hasPublic || !hasPrivate;
 
   String? get logon => _text(fields['logon']);

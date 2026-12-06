@@ -26,18 +26,8 @@ final String? integrationSkipReason =
 /// The namespace of the demo project the emulator runs.
 const String emulatorNamespace = 'demo-dau-rules';
 
-/// The rulesets under test, from the repository's generated rule files.
-enum Ruleset {
-  r1Compat('database.rules.r1-compat.json'),
-  freeze('database.rules.freeze.json'),
-  r2('database.rules.r2.json');
-
-  const Ruleset(this.fileName);
-
-  final String fileName;
-
-  String get text => File('config/generated/$fileName').readAsStringSync();
-}
+/// The rules under test: the repository's generated rules, as deployed.
+final File _rulesFile = File('config/generated/database.rules.r2.json');
 
 String _base64Url(Object json) =>
     base64Url.encode(utf8.encode(jsonEncode(json))).replaceAll('=', '');
@@ -153,14 +143,13 @@ class EmulatorDatabase {
   Future<DbResult> adminPatch(String path, Map<String, Object?> updates) =>
       _send('PATCH', path, body: updates);
 
-  /// Empties the database and loads [ruleset], so each test starts clean.
-  Future<void> reset({Ruleset ruleset = Ruleset.r1Compat}) async {
+  /// Empties the database and loads the rules, so each test starts clean.
+  Future<void> reset() async {
     await _send('DELETE', '/');
-    await useRules(ruleset);
+    await _loadRules();
   }
 
-  /// Loads [ruleset], as the cutover will.
-  Future<void> useRules(Ruleset ruleset) async {
+  Future<void> _loadRules() async {
     final uri = Uri.parse(
       'http://$_host/.settings/rules.json?ns=$emulatorNamespace',
     );
@@ -168,11 +157,11 @@ class EmulatorDatabase {
     request.headers
       ..set('Authorization', 'Bearer owner')
       ..contentType = ContentType.json;
-    request.write(ruleset.text);
+    request.write(_rulesFile.readAsStringSync());
     final response = await request.close();
     final text = await utf8.decodeStream(response);
     if (response.statusCode != 200) {
-      throw StateError('could not load ${ruleset.fileName}: $text');
+      throw StateError('could not load ${_rulesFile.path}: $text');
     }
   }
 
@@ -180,10 +169,10 @@ class EmulatorDatabase {
   Future<void> setIdentityMode(String mode) =>
       adminPut('/ServerConfig/identity', {'mode': mode});
 
-  /// What a running app has: identity callables on (mode `coexist`) and new
+  /// What a running app has: identity callables on (mode `final`) and new
   /// tippers allowed (`AppConfig/createLinkedTipper`).
   Future<void> seedRunningApp() async {
-    await setIdentityMode('coexist');
+    await setIdentityMode('final');
     await adminPut(
       '${paths.configPathRoot}/${paths.createLinkedTipperKey}',
       true,
@@ -192,11 +181,11 @@ class EmulatorDatabase {
 
   /// Gives the tipper the administrator role, as it already is on a database that
   /// has administrators: in the private record, which is what the functions and
-  /// the R2 rules both read (the public copy is written too, as 1.4.x clients do).
-  Future<void> makeAdministrator(String tipperId) => adminPatch('/', {
-    '${paths.tipperPrivatePath}/$tipperId/tipperRole': 'admin',
-    '${paths.tippersPath}/$tipperId/tipperRole': 'admin',
-  });
+  /// the rules both read.
+  Future<void> makeAdministrator(String tipperId) => adminPut(
+    '${paths.tipperPrivatePath}/$tipperId/tipperRole',
+    'admin',
+  );
 
   /// This database as [account] sees it, under the rules in force.
   ClientDatabase as(Account account) => ClientDatabase._(this, account);

@@ -108,8 +108,6 @@ class _Context {
   final int Function() clock;
   final Checkpoint? checkpoint;
 
-  bool get legacyShape => admission.config.mode.writesLegacyPublicShape;
-
   Future<void> at(String step) async => checkpoint?.call(step);
 }
 
@@ -149,12 +147,7 @@ Future<LinkOrCreateTipperResult> _link(
   body: () async {
     final database = context.database;
     final uid = context.caller.uid;
-    await finishPendingClaimMove(
-      database,
-      record.id,
-      context.admission.config,
-      context.checkpoint,
-    );
+    await finishPendingClaimMove(database, record.id, context.checkpoint);
     final authuidRef = database.ref(
       '${paths.tipperPrivatePath}/${record.id}/authuid',
     );
@@ -247,7 +240,6 @@ Future<void> _settleLogon(_Context context, TipperRecord record) async {
     kind: ClaimKind.logon,
     toKey: wantedKey,
     toValue: context.email,
-    mode: context.admission.config,
     nowMs: context.clock(),
     checkpoint: context.checkpoint,
   );
@@ -255,9 +247,8 @@ Future<void> _settleLogon(_Context context, TipperRecord record) async {
 
 /// The refresh a sign-in always does: clear `isAnonymous`, stamp the time of
 /// this sign-in, fill the contact email only when it is missing or invalid,
-/// and follow a changed photo. In the legacy modes the public record gets the
-/// same changes the 1.4.x client would have made; in `final` it only gets the
-/// photo, because the public record no longer carries private fields.
+/// and follow a changed photo. The public record only gets the photo: it
+/// carries no private field.
 Future<void> _writeProfile(_Context context, TipperRecord record) async {
   final database = context.database;
   final stamp = stampOf(context.clock());
@@ -270,19 +261,10 @@ Future<void> _writeProfile(_Context context, TipperRecord record) async {
   });
 
   final photo = context.caller.pictureUrl;
-  final publicChanges = <String, Object?>{
-    if (photo != null && photo != record.fields['photoURL']) 'photoURL': photo,
-    if (context.legacyShape) ...<String, Object?>{
-      'authuid': context.caller.uid,
-      'isAnonymous': false,
-      'acctLoggedOnUTC': stamp,
-      if (fillEmail) 'email': context.email,
-    },
-  };
-  if (publicChanges.isNotEmpty) {
-    await database
-        .ref('${paths.tippersPath}/${record.id}')
-        .update(publicChanges);
+  if (photo != null && photo != record.fields['photoURL']) {
+    await database.ref('${paths.tippersPath}/${record.id}').update({
+      'photoURL': photo,
+    });
   }
 }
 
@@ -300,7 +282,6 @@ Future<LinkOrCreateTipperResult> _refresh(
     await finishPendingClaimMove(
       context.database,
       tipperId,
-      context.admission.config,
       context.checkpoint,
     );
     final records = await loadTipperRecords(context.database);
@@ -475,11 +456,7 @@ Future<void> _writeNewRecords(
       ),
     if (existingPublic is! Map)
       '${_root(paths.tippersPath)}/$tipperId': newPublicRecord(
-        legacyShape: context.legacyShape,
         name: alias,
-        authuid: context.caller.uid,
-        email: context.email,
-        nowMs: now,
         photoUrl: context.caller.pictureUrl,
       ),
   };

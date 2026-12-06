@@ -16,9 +16,13 @@ void main() {
         null,
         '',
         'OFF',
-        'Coexist',
+        'Final',
         'on',
         'final ',
+        // The retired migration modes now read as off.
+        'pilot',
+        'coexist',
+        'freeze',
         7,
         true,
         {},
@@ -30,84 +34,36 @@ void main() {
         );
       }
       expect(ServerModeConfig.parse(mode: 'off').mode, IdentityMode.off);
-      expect(ServerModeConfig.parse(mode: 'pilot').mode, IdentityMode.pilot);
-      expect(
-        ServerModeConfig.parse(mode: 'coexist').mode,
-        IdentityMode.coexist,
-      );
-      expect(ServerModeConfig.parse(mode: 'freeze').mode, IdentityMode.freeze);
       expect(
         ServerModeConfig.parse(mode: 'final').mode,
         IdentityMode.finalShape,
       );
     });
 
-    test(
-      'pilot uids come from a list or a map and ignore anything that is not a uid',
-      () {
-        expect(
-          ServerModeConfig.parse(
-            mode: 'pilot',
-            pilotUids: ['a', 'b', '', 3, null],
-          ).pilotUids,
-          {'a', 'b'},
-        );
-        expect(
-          ServerModeConfig.parse(
-            mode: 'pilot',
-            pilotUids: {'0': 'a', '1': 'b'},
-          ).pilotUids,
-          {'a', 'b'},
-        );
-        expect(
-          ServerModeConfig.parse(mode: 'pilot', pilotUids: 'a').pilotUids,
-          isEmpty,
-        );
-      },
-    );
+    test('only off needs a drain', () {
+      expect(
+        [
+          for (final mode in IdentityMode.values)
+            if (mode.needsDrain) mode,
+        ],
+        [IdentityMode.off],
+      );
+    });
 
-    test(
-      'which modes write the legacy public shape and which need a drain',
-      () {
-        expect(IdentityMode.pilot.writesLegacyPublicShape, true);
-        expect(IdentityMode.coexist.writesLegacyPublicShape, true);
-        expect(IdentityMode.finalShape.writesLegacyPublicShape, false);
-        expect(IdentityMode.off.writesLegacyPublicShape, false);
-        expect(
-          [
-            for (final mode in IdentityMode.values)
-              if (mode.needsDrain) mode,
-          ],
-          [IdentityMode.off, IdentityMode.freeze, IdentityMode.finalShape],
-        );
-      },
-    );
-
-    test(
-      'the stored strings are the contract with the owner tool and the plan',
-      () {
-        expect(
-          [for (final mode in IdentityMode.values) mode.wire],
-          ['off', 'pilot', 'coexist', 'freeze', 'final'],
-        );
-        expect(identityModePath, '/ServerConfig/identity');
-        expect(inflightPath, '/ServerConfig/identity/inflight');
-      },
-    );
+    test('the stored strings are the contract with the owner tool', () {
+      expect(
+        [for (final mode in IdentityMode.values) mode.wire],
+        ['off', 'final'],
+      );
+      expect(identityModePath, '/ServerConfig/identity');
+      expect(inflightPath, '/ServerConfig/identity/inflight');
+    });
   });
 
   group('admission by mode', () {
-    const pilot = ServerModeConfig(
-      mode: IdentityMode.pilot,
-      pilotUids: {'tester'},
-    );
-
     test('off refuses everyone, as not available', () {
       expect(
-        () => checkAdmission(
-          const ServerModeConfig(mode: IdentityMode.off),
-          'anyone',
-        ),
+        () => checkAdmission(const ServerModeConfig(mode: IdentityMode.off)),
         throwsA(
           isA<FailedPreconditionError>().having(
             _reasonOf,
@@ -118,60 +74,13 @@ void main() {
       );
     });
 
-    test('pilot admits only the pilot users', () {
-      checkAdmission(pilot, 'tester');
-      expect(
-        () => checkAdmission(pilot, 'someone-else'),
-        throwsA(
-          isA<FailedPreconditionError>().having(
-            _reasonOf,
-            'reason',
-            identityReasonNotAvailable,
-          ),
-        ),
-      );
-    });
-
-    test('pilot with nobody listed admits nobody', () {
-      expect(
-        () => checkAdmission(
-          const ServerModeConfig(mode: IdentityMode.pilot),
-          'tester',
-        ),
-        throwsA(isA<FailedPreconditionError>()),
-      );
-    });
-
-    test('coexist and final admit everyone', () {
-      checkAdmission(
-        const ServerModeConfig(mode: IdentityMode.coexist),
-        'anyone',
-      );
-      checkAdmission(
-        const ServerModeConfig(mode: IdentityMode.finalShape),
-        'anyone',
-      );
-    });
-
-    test('freeze refuses with try-again-shortly', () {
-      expect(
-        () => checkAdmission(
-          const ServerModeConfig(mode: IdentityMode.freeze),
-          'anyone',
-        ),
-        throwsA(
-          isA<UnavailableError>().having(
-            _reasonOf,
-            'reason',
-            identityReasonUnavailable,
-          ),
-        ),
-      );
+    test('final admits everyone', () {
+      checkAdmission(const ServerModeConfig(mode: IdentityMode.finalShape));
     });
 
     test('a refusal reaches the client as a structured ErrorInfo detail', () {
       try {
-        checkAdmission(const ServerModeConfig.off(), 'anyone');
+        checkAdmission(const ServerModeConfig.off());
         fail('expected a refusal');
       } on FailedPreconditionError catch (error) {
         expect(error.statusCode, 400);

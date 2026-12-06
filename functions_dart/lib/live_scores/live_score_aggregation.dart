@@ -16,14 +16,8 @@ enum LiveScoresMode {
   /// nothing.** The default, and what anything unrecognised means.
   shadow,
 
-  /// Write `current` from `history`. For use once no client can write it (after
-  /// the R2 rules deploy).
+  /// Write `current` from `history`. No client can write it under the rules.
   active,
-
-  /// Write `current` while legacy clients still may. The same write as [active],
-  /// enabled by the owner only as the fallback of section 3; the version guard
-  /// and the convergence tests are what make it safe.
-  compat,
 }
 
 /// The mode, failing safe: a missing, unreadable or unrecognised value is
@@ -87,7 +81,7 @@ class AggregationResult {
 ///   behind.
 /// - In `shadow` nothing is written; the result of the comparison with the
 ///   `current` already there is logged.
-/// - In `active` and `compat` the write is a compare-and-set that is **skipped**
+/// - In `active` the write is a compare-and-set that is **skipped**
 ///   when `current` already shows this game (so an unchanged snapshot is never
 ///   rewritten, which would only trigger another rescore), or when it records
 ///   that it was computed from at least as much history (`basedOnCount`), so a

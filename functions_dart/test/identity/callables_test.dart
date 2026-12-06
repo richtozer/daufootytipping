@@ -405,9 +405,8 @@ void main() {
       await db.ref('/').set(seeded);
     });
 
-    Future<void> setMode(String mode, {List<String>? pilotUids}) => db
-        .ref(identityModePath)
-        .update(<String, Object?>{'mode': mode, 'pilotUids': ?pilotUids});
+    Future<void> setMode(String mode) =>
+        db.ref(identityModePath).update(<String, Object?>{'mode': mode});
 
     /// Alex, an administrator: linked both ways, with the role in the private record.
     Future<void> seedAdministrator() async {
@@ -451,33 +450,7 @@ void main() {
             reason: 'even the in-flight marker is cleared again',
           );
         });
-
-        test('$endpoint is refused in pilot for a caller not in it', () async {
-          await setMode('pilot', pilotUids: <String>[_stranger]);
-          final before = canonical(await readRoot(db));
-          final reply = await asPat(endpoint);
-          expect(reply.errorStatus, 'FAILED_PRECONDITION');
-          expect(reply.reason, 'not_available');
-          expect(canonical(await readRoot(db)), before);
-        });
-
-        test('$endpoint is told to retry in freeze', () async {
-          await setMode('freeze');
-          final before = canonical(await readRoot(db));
-          final reply = await asPat(endpoint);
-          expect(reply.status, 503);
-          expect(reply.errorStatus, 'UNAVAILABLE');
-          expect(reply.reason, 'unavailable');
-          expect(canonical(await readRoot(db)), before);
-        });
       }
-
-      test('a pilot caller is let through in pilot', () async {
-        await setMode('pilot', pilotUids: <String>[_uidA]);
-        final reply = await asPat(updateTipperAliasEndpoint);
-        expect(reply.status, 200, reason: '${reply.body}');
-        expect(reply.result['alias'], 'Patricia');
-      });
 
       test('a refusal leaves no in-flight marker behind', () async {
         await asPat(linkOrCreateTipperEndpoint);
@@ -488,8 +461,8 @@ void main() {
       });
     });
 
-    group('in coexist mode', () {
-      setUp(() => setMode('coexist'));
+    group('in final mode', () {
+      setUp(() => setMode('final'));
 
       test('link-or-create-tipper refreshes a linked account', () async {
         final reply = await asPat(linkOrCreateTipperEndpoint);
@@ -776,7 +749,7 @@ void main() {
     });
 
     group('requests and their database handles', () {
-      setUp(() => setMode('coexist'));
+      setUp(() => setMode('final'));
 
       test('each request gets a handle of its own', () async {
         await asPat(registerDeviceTokenEndpoint);

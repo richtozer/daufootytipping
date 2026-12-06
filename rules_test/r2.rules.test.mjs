@@ -16,12 +16,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
-import { PATHS, buildRules } from '../scripts/build_admin_allowlist.mjs';
+import { PATHS, buildRules } from '../scripts/build_database_rules.mjs';
 
-const ALLOWLISTED_UID = 'ADMINfixtureUID000000000001'; // an R1 allowlist uid: retired in R2
-const r1Template = readFileSync(PATHS.template, 'utf8');
-const r2Template = readFileSync(PATHS.r2Template, 'utf8');
-const r2 = buildRules(r2Template, [ALLOWLISTED_UID], { variant: 'r2' });
+const ALLOWLISTED_UID = 'ADMINfixtureUID000000000001'; // stands for a uid on the retired R1 allowlist
+const r2 = buildRules(readFileSync(PATHS.template, 'utf8'));
 
 const google = { firebase: { sign_in_provider: 'google.com' } };
 const anonymous = { firebase: { sign_in_provider: 'anonymous' } };
@@ -112,7 +110,7 @@ const seed = () => ({
   AliasIndex: { alice: 't1' },
   LogonIndex: { someKey: 't1' },
   Placeholders: { t1: 'placeholder' },
-  ServerConfig: { identity: { mode: 'coexist' }, liveScores: { mode: 'active' } },
+  ServerConfig: { identity: { mode: 'final' }, liveScores: { mode: 'active' } },
   ClaimMoves: { t1: { kind: 'alias' } },
   TokenOwners: { tok: { owner: 't1', seq: 1 } },
   CreateIntents: { aliceUid: { tipperId: 't1' } },
@@ -128,21 +126,12 @@ describe('r2 structure', () => {
     }
   };
 
-  it('has no allowlist in it: no uid literal anywhere, and the output ignores the allowlist entirely', () => {
-    const text = JSON.stringify(r2);
-    assert.doesNotMatch(text, /auth\.uid === '/, 'a uid literal is an allowlist');
-    assert.ok(!text.includes(ALLOWLISTED_UID));
-    for (const uids of [[], ['a'], ['a', 'b', 'c']]) {
-      assert.deepEqual(buildRules(r2Template, uids, { variant: 'r2' }), r2);
-    }
+  it('has no allowlist in it: no uid literal anywhere', () => {
+    assert.doesNotMatch(JSON.stringify(r2), /auth\.uid === '/, 'a uid literal is an allowlist');
   });
 
-  it('is not the R1 template: it differs from every R1 variant on the node that matters most', () => {
-    for (const variant of ['r1', 'r1-compat']) {
-      const other = buildRules(r1Template, [ALLOWLISTED_UID], { variant });
-      assert.notDeepEqual(r2.rules.AllTips, other.rules.AllTips);
-      assert.notDeepEqual(r2.rules.AllTippers, other.rules.AllTippers);
-    }
+  it('is the generated file: config/generated/database.rules.r2.json is what the template builds', () => {
+    assert.deepEqual(JSON.parse(readFileSync(PATHS.generated, 'utf8')), r2);
   });
 
   it('puts a .write only where a client may write, and nowhere on an identity node', () => {
