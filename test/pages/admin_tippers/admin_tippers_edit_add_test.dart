@@ -77,7 +77,7 @@ void main() {
     when(() => mockDauCompsViewModel.getDAUcomps())
         .thenAnswer((_) async => <DAUComp>[]);
 
-    when(() => mockTippersViewModel.updateTipperAttribute(any(), any(), any()))
+    when(() => mockTippersViewModel.updatePaidComps(any(), any()))
         .thenAnswer((_) async {});
     when(
       () => mockTippersViewModel.saveBatchOfTipperChangesToDb(
@@ -296,9 +296,7 @@ void main() {
         role: null,
       ),
     ).called(1);
-    verifyNever(
-      () => mockTippersViewModel.updateTipperAttribute(any(), any(), any()),
-    );
+    verifyNever(() => mockTippersViewModel.updatePaidComps(any(), any()));
   });
 
   testWidgets('a name change is sent on its own', (tester) async {
@@ -437,23 +435,15 @@ void main() {
 
       expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, isTrue);
       expect(saveTap(tester), isNotNull);
-      verifyNever(
-        () => mockTippersViewModel.updateTipperAttribute(
-          any(),
-          'compsParticipatedIn',
-          any(),
-        ),
-      );
+      verifyNever(() => mockTippersViewModel.updatePaidComps(any(), any()));
 
       await tester.tap(find.byIcon(Icons.save));
       await tester.pumpAndSettle();
 
       verify(
-        () => mockTippersViewModel.updateTipperAttribute(
-          'tipper-1',
-          'compsParticipatedIn',
-          <String>['comp-2026'],
-        ),
+        () => mockTippersViewModel.updatePaidComps('tipper-1', <String>[
+          'comp-2026',
+        ]),
       ).called(1);
     });
 
@@ -521,11 +511,9 @@ void main() {
             email: 'updated@example.com',
             role: null,
           ),
-          () => mockTippersViewModel.updateTipperAttribute(
-            'tipper-1',
-            'compsParticipatedIn',
-            <String>['comp-2026'],
-          ),
+          () => mockTippersViewModel.updatePaidComps('tipper-1', <String>[
+            'comp-2026',
+          ]),
         ]);
       },
     );
@@ -555,9 +543,7 @@ void main() {
       await tester.tap(find.byIcon(Icons.save));
       await tester.pumpAndSettle();
 
-      verifyNever(
-        () => mockTippersViewModel.updateTipperAttribute(any(), any(), any()),
-      );
+      verifyNever(() => mockTippersViewModel.updatePaidComps(any(), any()));
     });
 
     testWidgets('a paid change alone makes no identity call to the server', (
@@ -578,11 +564,9 @@ void main() {
         ),
       );
       verify(
-        () => mockTippersViewModel.updateTipperAttribute(
-          'tipper-1',
-          'compsParticipatedIn',
-          <String>['comp-2026'],
-        ),
+        () => mockTippersViewModel.updatePaidComps('tipper-1', <String>[
+          'comp-2026',
+        ]),
       ).called(1);
     });
 

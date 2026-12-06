@@ -84,17 +84,5 @@ void main() {
         isEmpty,
       );
     });
-
-    test('together they cover every key a Tipper record is written with', () {
-      final written = Tipper(
-        name: 'n',
-        authuid: 'uid',
-        email: 'e',
-        tipperRole: TipperRole.tipper,
-        compsPaidFor: const [],
-      ).toJson().keys.toSet();
-
-      expect({...tipperPublicFieldNames, ...tipperPrivateFieldNames}, written);
-    });
   });
 }

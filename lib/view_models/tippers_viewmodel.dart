@@ -283,44 +283,22 @@ class TippersViewModel extends ChangeNotifier {
     log('TippersViewModel() Tipper: $tipperDbKey alias is now: $alias');
   }
 
-  Future<void> updateTipperAttribute(
+  /// Queues [compKeys] as the competitions [tipperDbKey] has paid for. The
+  /// change is written by [saveBatchOfTipperChangesToDb]. An unknown tipper is
+  /// skipped.
+  Future<void> updatePaidComps(
     String tipperDbKey,
-    String attributeName,
-    dynamic attributeValue,
+    List<String> compKeys,
   ) async {
     if (!_initialLoadCompleter.isCompleted) {
-      log(
-        'TippersViewModel() Waiting for initial Tipper load to complete, updateTipperAttribute()',
-      );
       await _initialLoadCompleter.future;
-      log('TippersViewModel() tipper load complete, updateTipperAttribute()');
     }
-
-    //find the Tipper in the local list. if it's there, compare the attribute value and update if different
-    Tipper? tipperToUpdate = await findTipper(tipperDbKey);
-
-    if (tipperToUpdate == null) {
-      log('TippersViewModel() TipperToUpdate is null. Skipping update.');
+    final Tipper? tipper = await findTipper(tipperDbKey);
+    if (tipper == null) {
+      log('TippersViewModel() no tipper $tipperDbKey. Skipping update.');
       return;
     }
-
-    // the Tipper serialization relies on daucompsviewmodel being ready
-    // so we need to wait for it to be ready before we can update the tipper
-
-    await di<DAUCompsViewModel>().initialDAUCompLoadComplete;
-
-    dynamic oldValue = tipperToUpdate.toJson()[attributeName];
-    if (attributeValue != oldValue) {
-      log(
-        'TippersViewModel() Tipper: $tipperDbKey needs update for attribute $attributeName: $attributeValue',
-      );
-
-      updates['${p.tippersPath}/$tipperDbKey/$attributeName'] = attributeValue;
-    } else {
-      log(
-        'TippersViewModel() Tipper: $tipperDbKey already has $attributeName: $attributeValue',
-      );
-    }
+    updates['${p.tippersPath}/$tipperDbKey/compsParticipatedIn'] = compKeys;
   }
 
   /// Writes the pending tipper changes.
