@@ -422,7 +422,10 @@ BackfillPlan planIdentityBackfill(BackfillInput input) {
     final actual = _valueAtPath(input.database, entry.key);
     if (actual == null) {
       writes[entry.key] = entry.value;
-    } else if (_sameValue(actual, entry.value)) {
+    } else if (_sameValue(actual, entry.value) || _isDeletedAccount(actual)) {
+      // A deleted account's private record is written by unlink-my-account,
+      // which removes fields the public record still implies, so it is the
+      // server's and is not compared.
       alreadyPresent += 1;
     } else {
       note(FindingKind.existingDiffers, entry.key);
@@ -564,6 +567,9 @@ Object? _valueAtPath(Map<String, Object?> root, String path) {
 
 /// Equality of two stored values regardless of key order.
 bool _sameValue(Object? a, Object? b) => _canonical(a) == _canonical(b);
+
+bool _isDeletedAccount(Object? privateRecord) =>
+    privateRecord is Map && privateRecord[tipperAccountDeletedField] != null;
 
 String _canonical(Object? value) => jsonEncode(_sorted(value));
 
