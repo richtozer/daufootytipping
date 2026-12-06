@@ -2337,11 +2337,12 @@ the R1-compat rules are in the pushed tag `pre-r2-cutover-functions`, and the sn
 order check and variants in the deploy script, the freeze validation; `scripts/build_admin_allowlist.mjs` is replaced by
 `scripts/build_database_rules.mjs`, which only builds R2), and from 13d the tool tests, the R1-family and client-matrix
 rules tests, `rules_test/smoke/` and the cutover rehearsal. The client integration tests now start under the R2 rules
-in mode `final`; `r2_cutover_test.dart` is now `r2_rules_test.dart`. *Done in the repository, not yet deployed:* 13a
-except the two rows that wait on old data (the 1.4.x token entries in `device_tokens.dart` and the live-score history
+in mode `final`; `r2_cutover_test.dart` is now `r2_rules_test.dart`. *Done and deployed:* 13a except
+the two rows that wait on old data (the 1.4.x token entries in `device_tokens.dart` and the live-score history
 ordering), with their test cases. The server now knows only modes `off` and `final`, and the aggregator only `shadow`
-and `active`; production already reads `final` and `active`. It takes effect with a Dart functions deploy and a
-TypeScript one. *Left:* those two deploys, the two 13a rows that wait on old data, the two R2 rule edits in 13c (a rules
+and `active`. The Dart functions were deployed from 8476798c at 14:33–14:36Z (the CLI timed out on seven of thirteen,
+but every service has a ready revision of the same source at 100% traffic and refuses unauthenticated calls), and
+the TypeScript functions at 14:43Z. *Left:* the two 13a rows that wait on old data, the two R2 rule edits in 13c (a rules
 deploy), `Tipper.toJson`, the live-score oracle (still used by `live_score_aggregate_test.dart`), and 13e.
 
 **Why not at the cutover itself.** The rollback in section 9 uses most of it: after the purge, a rollback
