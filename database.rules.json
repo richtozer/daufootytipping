@@ -2,15 +2,15 @@
   "rules": {
     "AppConfig": {
       ".read": "true",
-      ".write": "(auth != null && (auth.uid === 'pxxLNwpafXPsHOcKEiWk6JOtudi2' || auth.uid === 'UTKZKKqcGkcWvc8xv8zaoGwVFkg1' || auth.uid === '7sjTXDkaYoRFwLSWzrCgcXuyTSD2' || auth.uid === '2lnOuVShdqdEhnGp28GZYcViuok1'))"
+      ".write": "(((auth != null && auth.token.firebase.sign_in_provider !== 'anonymous') && root.child('AuthIndex').child(auth.uid).exists() && root.child('TipperPrivate').child(root.child('AuthIndex').child(auth.uid).val()).child('authuid').val() === auth.uid) && root.child('TipperPrivate').child(root.child('AuthIndex').child(auth.uid).val()).child('tipperRole').val() === 'admin')"
     },
     "Teams": {
-      ".read": "true",
-      ".write": "(auth != null && (auth.uid === 'pxxLNwpafXPsHOcKEiWk6JOtudi2' || auth.uid === 'UTKZKKqcGkcWvc8xv8zaoGwVFkg1' || auth.uid === '7sjTXDkaYoRFwLSWzrCgcXuyTSD2' || auth.uid === '2lnOuVShdqdEhnGp28GZYcViuok1'))"
+      ".read": "auth != null",
+      ".write": "(((auth != null && auth.token.firebase.sign_in_provider !== 'anonymous') && root.child('AuthIndex').child(auth.uid).exists() && root.child('TipperPrivate').child(root.child('AuthIndex').child(auth.uid).val()).child('authuid').val() === auth.uid) && root.child('TipperPrivate').child(root.child('AuthIndex').child(auth.uid).val()).child('tipperRole').val() === 'admin')"
     },
     "TeamLogos": {
       ".read": "auth != null",
-      ".write": "(auth != null && (auth.uid === 'pxxLNwpafXPsHOcKEiWk6JOtudi2' || auth.uid === 'UTKZKKqcGkcWvc8xv8zaoGwVFkg1' || auth.uid === '7sjTXDkaYoRFwLSWzrCgcXuyTSD2' || auth.uid === '2lnOuVShdqdEhnGp28GZYcViuok1'))",
+      ".write": "(((auth != null && auth.token.firebase.sign_in_provider !== 'anonymous') && root.child('AuthIndex').child(auth.uid).exists() && root.child('TipperPrivate').child(root.child('AuthIndex').child(auth.uid).val()).child('authuid').val() === auth.uid) && root.child('TipperPrivate').child(root.child('AuthIndex').child(auth.uid).val()).child('tipperRole').val() === 'admin')",
       "$teamKey": {
         ".validate": "newData.hasChildren(['svg', 'updatedUtc'])",
         "svg": {
@@ -25,81 +25,56 @@
       }
     },
     "AllDAUComps": {
-      ".read": "true",
-      ".write": "(auth != null && (auth.uid === 'pxxLNwpafXPsHOcKEiWk6JOtudi2' || auth.uid === 'UTKZKKqcGkcWvc8xv8zaoGwVFkg1' || auth.uid === '7sjTXDkaYoRFwLSWzrCgcXuyTSD2' || auth.uid === '2lnOuVShdqdEhnGp28GZYcViuok1'))"
+      ".read": "auth != null",
+      ".write": "(((auth != null && auth.token.firebase.sign_in_provider !== 'anonymous') && root.child('AuthIndex').child(auth.uid).exists() && root.child('TipperPrivate').child(root.child('AuthIndex').child(auth.uid).val()).child('authuid').val() === auth.uid) && root.child('TipperPrivate').child(root.child('AuthIndex').child(auth.uid).val()).child('tipperRole').val() === 'admin')"
     },
     "DAUCompsGames": {
-      ".read": "true",
-      ".write": "(auth != null && (auth.uid === 'pxxLNwpafXPsHOcKEiWk6JOtudi2' || auth.uid === 'UTKZKKqcGkcWvc8xv8zaoGwVFkg1' || auth.uid === '7sjTXDkaYoRFwLSWzrCgcXuyTSD2' || auth.uid === '2lnOuVShdqdEhnGp28GZYcViuok1'))",
+      ".read": "auth != null",
+      ".write": "(((auth != null && auth.token.firebase.sign_in_provider !== 'anonymous') && root.child('AuthIndex').child(auth.uid).exists() && root.child('TipperPrivate').child(root.child('AuthIndex').child(auth.uid).val()).child('authuid').val() === auth.uid) && root.child('TipperPrivate').child(root.child('AuthIndex').child(auth.uid).val()).child('tipperRole').val() === 'admin')",
       "$compDBKey": {
         ".indexOn": "DateUtc"
       }
     },
     "AllTippers": {
-      ".read": "true",
+      ".read": "auth != null",
       ".indexOn": [
         "authuid",
         "email",
         "logon"
       ],
       "$tipperId": {
-        ".validate": "newData.hasChildren(['authuid', 'tipperRole'])",
-        "authuid": {
-          ".validate": "newData.isString()"
-        },
-        "tipperRole": {
-          ".validate": "newData.isString() && (newData.val() === 'admin' || newData.val() === 'tipper')"
+        ".validate": "newData.hasChild('name')",
+        "photoURL": {
+          ".write": "(((auth != null && auth.token.firebase.sign_in_provider !== 'anonymous') && root.child('AuthIndex').child(auth.uid).exists() && root.child('TipperPrivate').child(root.child('AuthIndex').child(auth.uid).val()).child('authuid').val() === auth.uid) && root.child('AuthIndex').child(auth.uid).val() === $tipperId)",
+          ".validate": "newData.isString() && newData.val().length <= 2048"
         },
         "compsParticipatedIn": {
-          ".validate": "newData.hasChildren() || newData.val() === null",
-          ".write": "(auth != null && (auth.uid === 'pxxLNwpafXPsHOcKEiWk6JOtudi2' || auth.uid === 'UTKZKKqcGkcWvc8xv8zaoGwVFkg1' || auth.uid === '7sjTXDkaYoRFwLSWzrCgcXuyTSD2' || auth.uid === '2lnOuVShdqdEhnGp28GZYcViuok1'))"
-        },
-        "name": {
-          ".validate": "newData.isString()"
-        },
-        "email": {
-          ".validate": "newData.isString()"
-        },
-        "logon": {
-          ".validate": "newData.isString()"
-        },
-        "photoURL": {
-          ".write": "(auth != null && auth.token.firebase.sign_in_provider !== 'anonymous')",
-          ".validate": "newData.isString()"
-        },
-        "isAnonymous": {
-          ".validate": "newData.isBoolean()"
-        },
-        "acctCreatedUTC": {
-          ".write": "(auth != null && auth.token.firebase.sign_in_provider !== 'anonymous')",
-          ".validate": "newData.isString()"
-        },
-        "acctLoggedOnUTC": {
-          ".write": "(auth != null && auth.token.firebase.sign_in_provider !== 'anonymous')",
-          ".validate": "newData.isString()"
-        },
-        "active": {},
-        "tipperID": {},
-        "$other": {
-          ".validate": "false"
+          ".write": "(((auth != null && auth.token.firebase.sign_in_provider !== 'anonymous') && root.child('AuthIndex').child(auth.uid).exists() && root.child('TipperPrivate').child(root.child('AuthIndex').child(auth.uid).val()).child('authuid').val() === auth.uid) && root.child('TipperPrivate').child(root.child('AuthIndex').child(auth.uid).val()).child('tipperRole').val() === 'admin')",
+          ".validate": "newData.hasChildren() || newData.val() === null"
         }
       }
     },
-    "AllTippersTokens": {
-      ".read": "auth != null",
+    "AuthIndex": {
+      "$uid": {
+        ".read": "(auth != null && auth.token.firebase.sign_in_provider !== 'anonymous') && auth.uid === $uid"
+      }
+    },
+    "TipperPrivate": {
+      ".read": "(((auth != null && auth.token.firebase.sign_in_provider !== 'anonymous') && root.child('AuthIndex').child(auth.uid).exists() && root.child('TipperPrivate').child(root.child('AuthIndex').child(auth.uid).val()).child('authuid').val() === auth.uid) && root.child('TipperPrivate').child(root.child('AuthIndex').child(auth.uid).val()).child('tipperRole').val() === 'admin')",
       "$tipperId": {
-        "$token": {
-          ".write": "(auth != null && auth.token.firebase.sign_in_provider !== 'anonymous')"
-        }
+        ".read": "(((auth != null && auth.token.firebase.sign_in_provider !== 'anonymous') && root.child('AuthIndex').child(auth.uid).exists() && root.child('TipperPrivate').child(root.child('AuthIndex').child(auth.uid).val()).child('authuid').val() === auth.uid) && root.child('AuthIndex').child(auth.uid).val() === $tipperId)"
       }
     },
     "AllTips": {
-      ".read": "true",
       "$comp": {
+        ".read": "(((auth != null && auth.token.firebase.sign_in_provider !== 'anonymous') && root.child('AuthIndex').child(auth.uid).exists() && root.child('TipperPrivate').child(root.child('AuthIndex').child(auth.uid).val()).child('authuid').val() === auth.uid) && root.child('TipperPrivate').child(root.child('AuthIndex').child(auth.uid).val()).child('tipperRole').val() === 'admin')",
         "$tipperId": {
+          ".read": "(((auth != null && auth.token.firebase.sign_in_provider !== 'anonymous') && root.child('AuthIndex').child(auth.uid).exists() && root.child('TipperPrivate').child(root.child('AuthIndex').child(auth.uid).val()).child('authuid').val() === auth.uid) && root.child('AuthIndex').child(auth.uid).val() === $tipperId) || (((auth != null && auth.token.firebase.sign_in_provider !== 'anonymous') && root.child('AuthIndex').child(auth.uid).exists() && root.child('TipperPrivate').child(root.child('AuthIndex').child(auth.uid).val()).child('authuid').val() === auth.uid) && root.child('TipperPrivate').child(root.child('AuthIndex').child(auth.uid).val()).child('tipperRole').val() === 'admin')",
+          ".write": "(((auth != null && auth.token.firebase.sign_in_provider !== 'anonymous') && root.child('AuthIndex').child(auth.uid).exists() && root.child('TipperPrivate').child(root.child('AuthIndex').child(auth.uid).val()).child('authuid').val() === auth.uid) && root.child('TipperPrivate').child(root.child('AuthIndex').child(auth.uid).val()).child('tipperRole').val() === 'admin')",
           "$game": {
-            ".write": "(auth != null && auth.token.firebase.sign_in_provider !== 'anonymous')",
-            ".validate": "newData.hasChildren(['r', 't']) || newData.hasChildren(['gameResult', 'submittedTimeUTC'])",
+            ".read": "(((auth != null && auth.token.firebase.sign_in_provider !== 'anonymous') && root.child('AuthIndex').child(auth.uid).exists() && root.child('TipperPrivate').child(root.child('AuthIndex').child(auth.uid).val()).child('authuid').val() === auth.uid) && root.child('AuthIndex').child(auth.uid).val() === $tipperId) || (((auth != null && auth.token.firebase.sign_in_provider !== 'anonymous') && root.child('AuthIndex').child(auth.uid).exists() && root.child('TipperPrivate').child(root.child('AuthIndex').child(auth.uid).val()).child('authuid').val() === auth.uid) && root.child('TipperPrivate').child(root.child('AuthIndex').child(auth.uid).val()).child('tipperRole').val() === 'admin') || (auth != null && root.child('DAUCompsGames').child($comp).child($game).child('DateUtcEpochMs').isNumber() && now >= (root.child('DAUCompsGames').child($comp).child($game).child('DateUtcEpochMs').val() + ((root.child('AppConfig').child('tipGracePeriodSeconds').isNumber() && root.child('AppConfig').child('tipGracePeriodSeconds').val() >= 0 && root.child('AppConfig').child('tipGracePeriodSeconds').val() <= 900 && root.child('AppConfig').child('tipGracePeriodSeconds').val() % 1 === 0) ? root.child('AppConfig').child('tipGracePeriodSeconds').val() : 120) * 1000))",
+            ".write": "(((auth != null && auth.token.firebase.sign_in_provider !== 'anonymous') && root.child('AuthIndex').child(auth.uid).exists() && root.child('TipperPrivate').child(root.child('AuthIndex').child(auth.uid).val()).child('authuid').val() === auth.uid) && root.child('TipperPrivate').child(root.child('AuthIndex').child(auth.uid).val()).child('tipperRole').val() === 'admin') || ((((auth != null && auth.token.firebase.sign_in_provider !== 'anonymous') && root.child('AuthIndex').child(auth.uid).exists() && root.child('TipperPrivate').child(root.child('AuthIndex').child(auth.uid).val()).child('authuid').val() === auth.uid) && root.child('AuthIndex').child(auth.uid).val() === $tipperId) && root.child('DAUCompsGames').child($comp).child($game).child('DateUtcEpochMs').isNumber() && now < (root.child('DAUCompsGames').child($comp).child($game).child('DateUtcEpochMs').val() + ((root.child('AppConfig').child('tipGracePeriodSeconds').isNumber() && root.child('AppConfig').child('tipGracePeriodSeconds').val() >= 0 && root.child('AppConfig').child('tipGracePeriodSeconds').val() <= 900 && root.child('AppConfig').child('tipGracePeriodSeconds').val() % 1 === 0) ? root.child('AppConfig').child('tipGracePeriodSeconds').val() : 120) * 1000))",
+            ".validate": "(newData.hasChildren(['r', 't']) && newData.child('t').val() <= now / 1000 + 86400) || newData.hasChildren(['gameResult', 'submittedTimeUTC'])",
             "r": {
               ".validate": "newData.isString() && newData.val().matches(/^[a-ez]$/)"
             },
@@ -121,33 +96,33 @@
       }
     },
     "Stats": {
-      ".read": "true",
+      ".read": "auth != null",
       "$comp": {
         "live_scores_backend_v1": {
           "$game": {
-            "current": {
-              ".write": "(auth != null && auth.token.firebase.sign_in_provider !== 'anonymous')",
-              ".validate": "newData.hasChildren()"
-            },
             "history": {
-              "$key": {
-                ".write": "(auth != null && auth.token.firebase.sign_in_provider !== 'anonymous')",
-                ".validate": "newData.hasChildren()"
+              "$entry": {
+                ".write": "(((auth != null && auth.token.firebase.sign_in_provider !== 'anonymous') && root.child('AuthIndex').child(auth.uid).exists() && root.child('TipperPrivate').child(root.child('AuthIndex').child(auth.uid).val()).child('authuid').val() === auth.uid) && root.child('TipperPrivate').child(root.child('AuthIndex').child(auth.uid).val()).child('tipperRole').val() === 'admin') || (((auth != null && auth.token.firebase.sign_in_provider !== 'anonymous') && root.child('AuthIndex').child(auth.uid).exists() && root.child('TipperPrivate').child(root.child('AuthIndex').child(auth.uid).val()).child('authuid').val() === auth.uid) && !data.exists() && newData.child('tipperID').val() === root.child('AuthIndex').child(auth.uid).val() && root.child('DAUCompsGames').child($comp).child($game).child('DateUtcEpochMs').isNumber() && now >= (root.child('DAUCompsGames').child($comp).child($game).child('DateUtcEpochMs').val() + ((root.child('AppConfig').child('tipGracePeriodSeconds').isNumber() && root.child('AppConfig').child('tipGracePeriodSeconds').val() >= 0 && root.child('AppConfig').child('tipGracePeriodSeconds').val() <= 900 && root.child('AppConfig').child('tipGracePeriodSeconds').val() % 1 === 0) ? root.child('AppConfig').child('tipGracePeriodSeconds').val() : 120) * 1000) && !(root.child('DAUCompsGames').child($comp).child($game).child('HomeTeamScore').exists() && root.child('DAUCompsGames').child($comp).child($game).child('AwayTeamScore').exists()))",
+                ".validate": "newData.hasChildren(['tipperID', 'scoreTeam', 'interimScore', 't'])",
+                "tipperID": {
+                  ".validate": "newData.isString()"
+                },
+                "scoreTeam": {
+                  ".validate": "newData.val() === 'home' || newData.val() === 'away'"
+                },
+                "interimScore": {
+                  ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 300 && newData.val() % 1 === 0"
+                },
+                "t": {
+                  ".validate": "newData.isNumber() && newData.val() === now"
+                },
+                "$other": {
+                  ".validate": "false"
+                }
               }
             }
           }
         }
-      }
-    },
-    "AuthIndex": {
-      "$uid": {
-        ".read": "(auth != null && auth.token.firebase.sign_in_provider !== 'anonymous') && auth.uid === $uid"
-      }
-    },
-    "TipperPrivate": {
-      ".read": "(auth != null && (auth.uid === 'pxxLNwpafXPsHOcKEiWk6JOtudi2' || auth.uid === 'UTKZKKqcGkcWvc8xv8zaoGwVFkg1' || auth.uid === '7sjTXDkaYoRFwLSWzrCgcXuyTSD2' || auth.uid === '2lnOuVShdqdEhnGp28GZYcViuok1'))",
-      "$tipperId": {
-        ".read": "(auth != null && auth.token.firebase.sign_in_provider !== 'anonymous') && root.child('AuthIndex').child(auth.uid).val() === $tipperId && data.child('authuid').val() === auth.uid"
       }
     }
   }
