@@ -37,11 +37,6 @@
     },
     "AllTippers": {
       ".read": "auth != null",
-      ".indexOn": [
-        "authuid",
-        "email",
-        "logon"
-      ],
       "$tipperId": {
         ".validate": "newData.hasChild('name')",
         "photoURL": {
@@ -74,20 +69,13 @@
           "$game": {
             ".read": "(((auth != null && auth.token.firebase.sign_in_provider !== 'anonymous') && root.child('AuthIndex').child(auth.uid).exists() && root.child('TipperPrivate').child(root.child('AuthIndex').child(auth.uid).val()).child('authuid').val() === auth.uid) && root.child('AuthIndex').child(auth.uid).val() === $tipperId) || (((auth != null && auth.token.firebase.sign_in_provider !== 'anonymous') && root.child('AuthIndex').child(auth.uid).exists() && root.child('TipperPrivate').child(root.child('AuthIndex').child(auth.uid).val()).child('authuid').val() === auth.uid) && root.child('TipperPrivate').child(root.child('AuthIndex').child(auth.uid).val()).child('tipperRole').val() === 'admin') || (auth != null && root.child('DAUCompsGames').child($comp).child($game).child('DateUtcEpochMs').isNumber() && now >= (root.child('DAUCompsGames').child($comp).child($game).child('DateUtcEpochMs').val() + ((root.child('AppConfig').child('tipGracePeriodSeconds').isNumber() && root.child('AppConfig').child('tipGracePeriodSeconds').val() >= 0 && root.child('AppConfig').child('tipGracePeriodSeconds').val() <= 900 && root.child('AppConfig').child('tipGracePeriodSeconds').val() % 1 === 0) ? root.child('AppConfig').child('tipGracePeriodSeconds').val() : 120) * 1000))",
             ".write": "(((auth != null && auth.token.firebase.sign_in_provider !== 'anonymous') && root.child('AuthIndex').child(auth.uid).exists() && root.child('TipperPrivate').child(root.child('AuthIndex').child(auth.uid).val()).child('authuid').val() === auth.uid) && root.child('TipperPrivate').child(root.child('AuthIndex').child(auth.uid).val()).child('tipperRole').val() === 'admin') || ((((auth != null && auth.token.firebase.sign_in_provider !== 'anonymous') && root.child('AuthIndex').child(auth.uid).exists() && root.child('TipperPrivate').child(root.child('AuthIndex').child(auth.uid).val()).child('authuid').val() === auth.uid) && root.child('AuthIndex').child(auth.uid).val() === $tipperId) && root.child('DAUCompsGames').child($comp).child($game).child('DateUtcEpochMs').isNumber() && now < (root.child('DAUCompsGames').child($comp).child($game).child('DateUtcEpochMs').val() + ((root.child('AppConfig').child('tipGracePeriodSeconds').isNumber() && root.child('AppConfig').child('tipGracePeriodSeconds').val() >= 0 && root.child('AppConfig').child('tipGracePeriodSeconds').val() <= 900 && root.child('AppConfig').child('tipGracePeriodSeconds').val() % 1 === 0) ? root.child('AppConfig').child('tipGracePeriodSeconds').val() : 120) * 1000))",
-            ".validate": "(newData.hasChildren(['r', 't']) && newData.child('t').val() <= now / 1000 + 86400) || newData.hasChildren(['gameResult', 'submittedTimeUTC'])",
+            ".validate": "newData.hasChildren(['r', 't']) && newData.child('t').val() <= now / 1000 + 86400",
             "r": {
               ".validate": "newData.isString() && newData.val().matches(/^[a-ez]$/)"
             },
             "t": {
               ".validate": "newData.isNumber() && newData.val() > 0"
             },
-            "gameResult": {
-              ".validate": "newData.isString()"
-            },
-            "submittedTimeUTC": {
-              ".validate": "newData.isString()"
-            },
-            "legacyTip": {},
             "$other": {
               ".validate": "false"
             }

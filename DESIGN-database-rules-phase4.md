@@ -2344,8 +2344,10 @@ and `active`. The Dart functions were deployed from 8476798c at 14:33–14:36Z (
 but every service has a ready revision of the same source at 100% traffic and refuses unauthenticated calls), and
 the TypeScript functions at 14:43Z. `Tipper.toJson` is deleted: the paid-competitions edit now writes its one field
 through `TippersViewModel.updatePaidComps`. The live-score oracle is deleted: its random comparison is replaced by a
-fixed game day in `live_score_aggregate_test.dart`. *Left:* the two 13a rows that wait on old data, the two R2 rule
-edits in 13c (a rules deploy), and 13e.
+fixed game day in `live_score_aggregate_test.dart`. The two R2 rule edits in 13c are made in the template: the
+`/AllTippers` indexes on `authuid`, `email` and `logon` are gone, and a tip must be `r` and `t` alone (the app writes
+the whole tip node, so an old verbose tip is replaced, never merged into). *Left:* deploying those rules, the two 13a
+rows that wait on old data, and 13e.
 
 **Why not at the cutover itself.** The rollback in section 9 uses most of it: after the purge, a rollback
 restores the public fields with the restore tool, deploys R1-compat and sets mode `coexist`, which writes

@@ -511,14 +511,12 @@ describe('r2 against the rules engine', () => {
         { r: 'a', t: 0 },
         { r: 'a', t: nowSeconds(), extra: 1 },
         { r: 'a', t: nowSeconds() + 90_000 }, // more than a day ahead of the server
+        { gameResult: 'Home', submittedTimeUTC: '2027-03-07T00:00:00Z' }, // the 1.4.x shape
+        { r: 'a', t: nowSeconds(), legacyTip: 'x' },
       ];
       for (const shape of bad) await no('alice', (d) => d.ref(tip('t1/upcoming')).set(shape));
       await ok('alice', (d) => d.ref(tip('t1/upcoming')).set({ r: 'z', t: nowSeconds() }));
       await ok('alice', (d) => d.ref(tip('t1/upcoming')).set({ r: 'a', t: nowSeconds() + 3_600 })); // a fast clock
-      await ok('alice', (d) =>
-        d.ref(tip('t1/upcoming')).set({ gameResult: 'Home', submittedTimeUTC: '2027-03-07T00:00:00Z' }),
-      );
-      await ok('alice', (d) => d.ref(tip('t1/upcoming')).set({ r: 'a', t: nowSeconds(), legacyTip: 'x' }));
     });
 
     it('a root update that tips two games, one of them locked, changes neither', async () => {
