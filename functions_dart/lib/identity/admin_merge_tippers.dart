@@ -123,12 +123,14 @@ Future<AdminMergeTippersResult> _merge(
   if (request.mergeTips) {
     final tips = await _tipsToMove(database, originalId, targetId);
     for (final entry in tips.byComp.entries) {
-      await database.ref('/').update(<Object?, Object?>{
-        for (final tip in entry.value.entries)
-          '${_root(paths.tipsPathRoot)}/${entry.key}/$targetId/${tip.key}':
-              tip.value,
-        '${_root(paths.tipsPathRoot)}/${entry.key}/$originalId': null,
-      });
+      for (final update in tipMoveUpdates(
+        entry.key,
+        entry.value,
+        originalId,
+        targetId,
+      )) {
+        await database.ref('/').update(update);
+      }
     }
     tipsMoved = tips.moved;
     tipsReplaced = tips.replaced;
@@ -375,6 +377,35 @@ class _TipsToMove {
   final Map<String, Map<Object?, Object?>> byComp;
   final int moved;
   final int replaced;
+}
+
+/// The most games one write moves. Two functions trigger on every tip path
+/// (backend scoring and the app badge) and a moved game touches two paths, so
+/// a write of this many games triggers 400 runs; the database refuses a write
+/// that would trigger more than 1,000.
+const int maxGamesPerTipMove = 100;
+
+/// The writes that move [tips] (one competition's tips of [originalId]) to
+/// [targetId]. Each write puts a set of games on the target and deletes the
+/// same games from the original, so a merge cut short between writes loses
+/// nothing and a re-run moves what is left.
+List<Map<String, Object?>> tipMoveUpdates(
+  String comp,
+  Map<Object?, Object?> tips,
+  String originalId,
+  String targetId,
+) {
+  final root = '${_root(paths.tipsPathRoot)}/$comp';
+  final games = tips.entries.toList();
+  return [
+    for (var start = 0; start < games.length; start += maxGamesPerTipMove)
+      <String, Object?>{
+        for (final game in games.skip(start).take(maxGamesPerTipMove)) ...{
+          '$root/$targetId/${game.key}': game.value,
+          '$root/$originalId/${game.key}': null,
+        },
+      },
+  ];
 }
 
 Future<_TipsToMove> _tipsToMove(

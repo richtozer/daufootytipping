@@ -281,7 +281,7 @@ class _Controls extends StatelessWidget {
         final back = AppGlassAction(
           icon: Icons.arrow_back,
           label: kBackActionLabel,
-          onPressed: observer.goBack,
+          onPressed: viewModel.backHeld ? null : observer.goBack,
         );
         final pageActions = viewModel.pageActions;
         if (pageActions.isEmpty) {

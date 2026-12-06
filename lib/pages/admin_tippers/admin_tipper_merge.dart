@@ -4,6 +4,7 @@ import 'package:daufootytipping/pages/admin_tippers/admin_failure_message.dart';
 import 'package:daufootytipping/services/identity_service.dart';
 import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
 import 'package:daufootytipping/widgets/app_admin_page.dart';
+import 'package:daufootytipping/widgets/app_nav/app_controls_scopes.dart';
 import 'package:flutter/material.dart';
 import 'package:watch_it/watch_it.dart';
 
@@ -165,6 +166,39 @@ class _AdminTipperMergeEditPageState extends State<AdminTipperMergeEditPage> {
     }
   }
 
+  /// Whether both tippers sign in with the same login, so merging leaves it as
+  /// it is.
+  static bool _sameLogin(Tipper source, Tipper target) {
+    final sourceLogin = source.logon?.trim().toLowerCase() ?? '';
+    final targetLogin = target.logon?.trim().toLowerCase() ?? '';
+    return sourceLogin.isNotEmpty && sourceLogin == targetLogin;
+  }
+
+  /// The source's login replacing the target's, which is crossed out.
+  Widget _loginChange(Tipper source, Tipper target) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+      children: [
+        Flexible(child: Text(source.logon ?? '', softWrap: true, maxLines: 2)),
+        const Icon(Icons.arrow_forward),
+        Flexible(
+          child: Stack(
+            children: [
+              Text(target.logon ?? '', softWrap: true, maxLines: 2),
+              Positioned.fill(
+                child: Icon(
+                  Icons.clear,
+                  color: Colors.red.withAlpha((0.5 * 255).toInt()),
+                  size: 50,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _previewFor(Tipper source, Tipper target) {
     return FutureBuilder<AdminMergeTippersResult>(
       key: AdminTipperMergeEditPage.previewKey,
@@ -204,7 +238,7 @@ class _AdminTipperMergeEditPageState extends State<AdminTipperMergeEditPage> {
                     'has for the same games',
                   ),
                 Text(
-                  result.loginMoved
+                  result.loginMoved && !_sameLogin(source, target)
                       ? '• move the login to ${target.name}'
                       : '• leave the login as it is',
                 ),
@@ -237,109 +271,76 @@ class _AdminTipperMergeEditPageState extends State<AdminTipperMergeEditPage> {
             .toList()
           ..sort((a, b) => a.name.compareTo(b.name));
 
-    return AppAdminPage(
-      title: 'Merge Tippers',
-      body: SingleChildScrollView(
-        child: Padding(
-          padding: const EdgeInsets.all(16.0),
-          child: Column(
-            children: [
-              const Text(
-                'WARNING: This action will merge 2 accounts by migrating the 1) logon email and 2) tips from the source account to the target account. If this is successful the source account will be deleted. This cannot be undone.\n\nThe server does the merge in steps. If it is cut short, run the same merge again and it will finish.\n\nThe 1) Alias name, 2) Comms email, and 3) paid competitions will not be merged. If the source was paid up, tick the target as paid afterwards.',
-                style: TextStyle(color: Colors.red),
-              ),
-              const SizedBox(height: 16),
-              const Text('Select the target tipper to merge to:'),
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  const Text('Source: '),
-                  Text(
-                    source?.name ?? 'No source tipper selected',
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w300,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  const Text('Target: '),
-                  DropdownButton<Tipper>(
-                    hint: const Text('Tipper to merge to'),
-                    value: target,
-                    onChanged: _merging ? null : _chooseTarget,
-                    items: targetTippers.map<DropdownMenuItem<Tipper>>((
-                      Tipper tipper,
-                    ) {
-                      return DropdownMenuItem<Tipper>(
-                        value: tipper,
-                        child: Text(tipper.name),
-                      );
-                    }).toList(),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              if (target != null && source != null)
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+    return AppBackHold(
+      held: _merging,
+      child: AppAdminPage(
+        title: 'Merge Tippers',
+        body: SingleChildScrollView(
+          child: Padding(
+            padding: const EdgeInsets.all(16.0),
+            child: Column(
+              children: [
+                const Text(
+                  'WARNING: This action will merge 2 accounts by migrating the 1) logon email and 2) tips from the source account to the target account. If this is successful the source account will be deleted. This cannot be undone.\n\nThe server does the merge in steps. If it is cut short, run the same merge again and it will finish.\n\nThe 1) Alias name, 2) Comms email, and 3) paid competitions will not be merged. If the source was paid up, tick the target as paid afterwards.',
+                  style: TextStyle(color: Colors.red),
+                ),
+                const SizedBox(height: 16),
+                const Text('Select the target tipper to merge to:'),
+                const SizedBox(height: 16),
+                Row(
                   children: [
-                    const Text('The logon email change:'),
-                    const SizedBox(height: 8),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                      children: [
-                        Flexible(
-                          child: Text(
-                            source.logon ?? '',
-                            softWrap: true,
-                            maxLines: 2,
-                          ),
-                        ),
-                        const Icon(Icons.arrow_forward),
-                        Flexible(
-                          child: Stack(
-                            children: [
-                              Text(
-                                target.logon ?? '',
-                                softWrap: true,
-                                maxLines: 2,
-                              ),
-                              Positioned.fill(
-                                child: Icon(
-                                  Icons.clear,
-                                  color: Colors.red.withAlpha(
-                                    (0.5 * 255).toInt(),
-                                  ),
-                                  size: 50,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
+                    const Text('Source: '),
+                    Text(
+                      source?.name ?? 'No source tipper selected',
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w300,
+                      ),
                     ),
-                    const SizedBox(height: 16),
-                    _previewFor(source, target),
-                    const SizedBox(height: 16),
                   ],
                 ),
-              const SizedBox(height: 16),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [
-                  ElevatedButton(
-                    onPressed: _merging
-                        ? null
-                        : () {
-                            Navigator.pop(context);
-                          },
-                    child: const Text('Cancel'),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    const Text('Target: '),
+                    DropdownButton<Tipper>(
+                      hint: const Text('Tipper to merge to'),
+                      value: target,
+                      onChanged: _merging ? null : _chooseTarget,
+                      items: targetTippers.map<DropdownMenuItem<Tipper>>((
+                        Tipper tipper,
+                      ) {
+                        return DropdownMenuItem<Tipper>(
+                          value: tipper,
+                          child: Text(tipper.name),
+                        );
+                      }).toList(),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                if (target != null && source != null)
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (_sameLogin(source, target))
+                        Text(
+                          'The logon email stays the same: ${target.logon}',
+                          softWrap: true,
+                        )
+                      else ...[
+                        const Text('The logon email change:'),
+                        const SizedBox(height: 8),
+                        _loginChange(source, target),
+                      ],
+                      const SizedBox(height: 16),
+                      _previewFor(source, target),
+                      const SizedBox(height: 16),
+                    ],
                   ),
-                  ElevatedButton(
+                const SizedBox(height: 16),
+                Center(
+                  child: ElevatedButton(
                     key: AdminTipperMergeEditPage.mergeButtonKey,
                     onPressed: _canMerge && !_merging
                         ? () => _merge(context)
@@ -352,9 +353,9 @@ class _AdminTipperMergeEditPageState extends State<AdminTipperMergeEditPage> {
                           )
                         : const Text('Merge'),
                   ),
-                ],
-              ),
-            ],
+                ),
+              ],
+            ),
           ),
         ),
       ),

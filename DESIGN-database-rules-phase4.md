@@ -1002,6 +1002,15 @@ Why: a brand-new sign-up on the R2 client was answered "We can't sign you in rig
 everyone outside the pilot while the mode is `off`), so the throwaway could not get past sign-in. Everyone else is
 refused exactly as before, and 1.4.x clients never call these functions. Undo: `set off --yes --project ...`.
 
+**Production mode set to `coexist` (6 December 2026, about 07:29 UTC, by the owner's instruction).** It should have
+been set when the R2 client (1.4.1) reached the stores (section 8, production settings). It was not, so from 24 November
+every real user's identity call was refused with "This is not available yet": about 60 push-token registrations and
+2 unregistrations, none admitted. Nobody tried a sign-up, alias change, deletion or admin edit. `AppConfig/minAppVersion`
+was already `1.4.1`. The Dart functions were redeployed on 26 November (no deploy record; by its timing from `c2f32978`,
+so the role-based admin check is live while the rules are still R1-compat, see section 9). Run from `functions_dart` with
+`dart run bin/identity_mode.dart set coexist --yes --project dau-footy-tipping-f8a42`; `status` after: mode `coexist`, one
+`unregister-device-token` in flight, which then ended `outcome=ok`. Undo: `set off --yes --project ...`.
+
 **Pilot results on production (11 November 2026, the owner's throwaway Google account).** The owner reported the sign-in,
 alias, tipping and sign-out checks working. *Push token:* after sign-in exactly one token was stored under
 `AllTippersTokens/<tipper>` (stamped by the callable) and `TokenOwners/<token>` named that tipper with its removal counter

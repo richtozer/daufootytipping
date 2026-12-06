@@ -172,3 +172,63 @@ class _AppControlsFadeAtScrollEndState
     );
   }
 }
+
+/// Holds Back while [held]: the floating Back shows disabled and the system
+/// back gesture does nothing, as a page needs while a change it started is
+/// still being made.
+class AppBackHold extends StatefulWidget {
+  const AppBackHold({
+    super.key,
+    required this.held,
+    required this.child,
+    this.viewModel,
+  });
+
+  final bool held;
+  final Widget child;
+
+  /// Defaults to the registered [AppControlsViewModel].
+  final AppControlsViewModel? viewModel;
+
+  @override
+  State<AppBackHold> createState() => _AppBackHoldState();
+}
+
+class _AppBackHoldState extends State<AppBackHold> {
+  late final AppControlsViewModel _viewModel =
+      widget.viewModel ?? di<AppControlsViewModel>();
+  Route<Object?>? _route;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _route = ModalRoute.of(context);
+    _register();
+  }
+
+  @override
+  void didUpdateWidget(AppBackHold oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _register();
+  }
+
+  void _register() {
+    final route = _route;
+    if (route != null) {
+      _viewModel.setBackHeld(route, widget.held);
+    }
+  }
+
+  @override
+  void dispose() {
+    final route = _route;
+    if (route != null) {
+      _viewModel.setBackHeld(route, false);
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      PopScope(canPop: !widget.held, child: widget.child);
+}

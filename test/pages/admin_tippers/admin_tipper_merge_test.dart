@@ -9,6 +9,9 @@ import 'package:daufootytipping/pages/admin_tippers/admin_tipper_merge.dart';
 import 'package:daufootytipping/services/identity_service.dart';
 import 'package:daufootytipping/view_models/app_controls_viewmodel.dart';
 import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
+import 'package:daufootytipping/widgets/app_nav/app_controls_host.dart'
+    show kBackActionLabel;
+import 'package:daufootytipping/widgets/app_nav/app_glass_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -180,6 +183,101 @@ void main() {
       );
     },
   );
+
+  testWidgets('a login that changes shows the old one crossed out', (
+    tester,
+  ) async {
+    when(() => merge(dryRun: true)).thenAnswer((_) async => preview);
+    await pumpMergePage(tester);
+
+    await chooseTarget(tester);
+
+    expect(find.text('The logon email change:'), findsOneWidget);
+    expect(find.text('source-login@example.test'), findsOneWidget);
+    expect(find.text('target-login@example.test'), findsOneWidget);
+    expect(find.byIcon(Icons.clear), findsOneWidget);
+    expect(find.text('• move the login to Target'), findsOneWidget);
+  });
+
+  testWidgets(
+    'a login both tippers share is shown once, with nothing crossed out',
+    (tester) async {
+      final target = Tipper(
+        dbkey: 'target',
+        compsPaidFor: const [],
+        authuid: 'uid-target',
+        email: 'target@example.test',
+        logon: 'Source-Login@Example.test',
+        name: 'Target',
+        tipperRole: TipperRole.tipper,
+      );
+      when(() => tippers.tippers).thenReturn([source, target]);
+      when(() => merge(dryRun: true)).thenAnswer((_) async => preview);
+      await pumpMergePage(tester);
+
+      await chooseTarget(tester);
+
+      expect(find.text('The logon email change:'), findsNothing);
+      expect(
+        find.text('The logon email stays the same: Source-Login@Example.test'),
+        findsOneWidget,
+      );
+      expect(find.byIcon(Icons.clear), findsNothing);
+      expect(find.byIcon(Icons.arrow_forward), findsNothing);
+      expect(find.text('• move the login to Target'), findsNothing);
+      expect(find.text('• leave the login as it is'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'has no Cancel button of its own beside the app\'s back control',
+    (tester) async {
+      await pumpMergePage(tester);
+
+      expect(find.widgetWithText(ElevatedButton, 'Cancel'), findsNothing);
+      expect(
+        find.byKey(AdminTipperMergeEditPage.mergeButtonKey),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets('Back is greyed out and does nothing while a merge runs', (
+    tester,
+  ) async {
+    final pending = Completer<AdminMergeTippersResult>();
+    when(() => merge(dryRun: true)).thenAnswer((_) async => preview);
+    when(() => merge(dryRun: false)).thenAnswer((_) => pending.future);
+    await pumpMergePage(tester);
+    await chooseTarget(tester);
+    await tapMerge(tester);
+    await tester.tap(find.widgetWithText(TextButton, 'Merge'));
+    await tester.pump();
+    // The hold is announced after the frame it is set in.
+    await tester.pump();
+
+    final back = find.byWidgetPredicate(
+      (widget) =>
+          widget is AppGlassButton && widget.action.label == kBackActionLabel,
+    );
+    expect(tester.widget<AppGlassButton>(back).action.onPressed, isNull);
+    await tester.tap(back, warnIfMissed: false);
+    await tester.pump();
+    expect(find.byType(AdminTipperMergeEditPage), findsOneWidget);
+
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    await navigator.maybePop();
+    await tester.pump();
+    expect(
+      find.byType(AdminTipperMergeEditPage),
+      findsOneWidget,
+      reason: 'the system back gesture is held too',
+    );
+
+    pending.complete(done);
+    await tester.pumpAndSettle();
+    expect(find.byType(AdminTipperMergeEditPage), findsNothing);
+  });
 
   testWidgets('says that paid competitions are not merged', (tester) async {
     await pumpMergePage(tester);

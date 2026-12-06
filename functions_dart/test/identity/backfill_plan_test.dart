@@ -787,6 +787,40 @@ void main() {
     );
 
     test(
+      'the private record of a deleted account is the server\'s and is left alone',
+      () {
+        final applied = _inputAfter(input, first);
+        final tippers = Map<String, Object?>.from(
+          applied.database['AllTippers']! as Map,
+        );
+        // What unlink-my-account leaves: a blank public authuid, no contact
+        // fields, and a private record with the deletion marker and no account.
+        tippers['pat'] = {..._tipper(name: 'Deleted tipper', authuid: '')};
+        final private = Map<String, Object?>.from(
+          applied.database['TipperPrivate']! as Map,
+        );
+        private['pat'] = {
+          'tipperRole': 'tipper',
+          'acctCreatedUTC': '2025-02-01 03:04:05.000Z',
+          'accountDeletedUTC': '2026-11-11T10:00:00.000Z',
+        };
+        final plan = planIdentityBackfill(
+          BackfillInput(
+            database: {
+              ...applied.database,
+              'AllTippers': tippers,
+              'TipperPrivate': private,
+            },
+            authUsers: applied.authUsers,
+            adminAllowlist: applied.adminAllowlist,
+          ),
+        );
+        expect(_subjects(plan, FindingKind.existingDiffers), isEmpty);
+        expect(plan.writes.containsKey('TipperPrivate/pat'), false);
+      },
+    );
+
+    test(
       'a claim that points at another tipper is reported and not overwritten',
       () {
         final applied = _inputAfter(input, first);
