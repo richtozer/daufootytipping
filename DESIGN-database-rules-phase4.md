@@ -177,6 +177,10 @@ before kickoff.
 Each stage is a combination of rules, server mode (section 5), data shape and client version. Each
 combination users meet is tested (section 10).
 
+**Which clients "1.4.x" means.** The R2 client shipped as 1.4.1, so throughout this document a "1.4.x client"
+is a client from before it, that is **below 1.4.1** (in practice 1.4.0), and "the R2 client" is 1.4.1 and later.
+`AppConfig/minAppVersion` has been `1.4.1` since before the cutover, so no 1.4.x client can start.
+
 | Stage | Rules | Server mode | Data | Clients in the wild |
 |---|---|---|---|---|
 | S0 now | R1 | no callables | public records only | 1.4.0, 1.4.1 |
@@ -1010,6 +1014,43 @@ was already `1.4.1`. The Dart functions were redeployed on 26 November (no deplo
 so the role-based admin check is live while the rules are still R1-compat, see section 9). Run from `functions_dart` with
 `dart run bin/identity_mode.dart set coexist --yes --project dau-footy-tipping-f8a42`; `status` after: mode `coexist`, one
 `unregister-device-token` in flight, which then ended `outcome=ok`. Undo: `set off --yes --project ...`.
+
+**Pre-flight for the cutover (6 December 2026, by the owner's instruction).** Done the same day, because it is preseason.
+*Backfill:* fresh database and Auth exports (kept git-ignored under `test/data/`), then the planner. It blocked on four
+records: two with a newer public login time, one with a truncated creation time, and one renamed by the owner since the
+decisions file was written. Four field writes, made with the owner's go, settled them. A false finding for a deleted
+account's private record was fixed in the planner itself (`85757209`). The plan's 14 writes were then applied with
+`scripts/apply-identity-backfill.sh`. *Duplicate tippers:* pairs that were the same person were merged in the app by the
+owner. One merge failed with `INTERNAL`: moving a tipper's whole tip history in one write passed the database's limit of
+1,000 triggered functions per write. The merge now moves tips in batches (`82d02ccf`, Dart functions deployed about
+08:28 UTC), and the merge then succeeded. The remaining pairs were renamed by the owner instead of merged, because a merge
+always moves the source's sign-in account and lets the source's tips win, which was wrong for them. Their alias approvals
+were then removed from the decisions file (`aliasOwners` is empty). *Strict check:* passed (217 tippers, 0 writes,
+findings for information only). *Administrators:* the allowlist and the validated private roles agree both ways.
+*Rulesets:* the generated freeze and R2 rules were current, the rules tests passed, and `scripts/validate-database-rules.sh`
+found both valid. The pre-cutover functions are tagged `pre-r2-cutover-functions` (`82d02ccf`).
+
+**Device checks before the cutover (6 December 2026, the owner's iPhone).** *Deletion with a fresh sign-in:* worked; the
+record was anonymised. *Deletion with an older sign-in:* the sign-in-again prompt failed on iOS with a 403 from a
+`firebaseapp.com` page. Signing in again used Firebase's web provider flow, which the app's iOS-only API key is refused
+on, while sign-in itself used the native Google and Apple sheets. Fixed in `fa59e02e`: signing in again now uses the same
+method as signing in on each platform (`lib/services/social_sign_in.dart`), with a regression test that failed on the old
+code. The owner then reported a deletion with a sign-in about five minutes old working: the record was anonymised and its
+push tokens removed. *Push token:* a sign-in registered the device's token to that tipper and signing out removed it
+(checked under R2, below). *Not checked on a device:* cancelling the sign-in-again prompt (covered by the unit tests).
+
+**Cutover step A done (6 December 2026, by the owner's instruction).** In preseason, so outside the 04:00 AEDT window
+section 8 asks for; nothing was on. 12:22 UTC: mode `freeze`; the mode tool drained at once (nothing in flight). The
+freeze rules were installed (`24247376`) and deployed with `scripts/deploy-database-rules.sh --variant freeze`; the rules
+read back from production were identical to the file. No live probe write was made, because App Check refuses unsigned
+requests; the read-back of a tested ruleset stands in for it. 12:23 UTC: reconcile on fresh exports with the planner's
+`--strict` check: 218 tippers, 0 writes, no violations. The three unlinked records are deleted tippers, which is expected.
+12:25 UTC: R2 rules installed (`65451e3a`) and deployed, read back identical; mode `coexist`;
+`/ServerConfig/liveScores/mode` set to `active`. The functions needed no deploy: the ones running (`82d02ccf`) already
+decide administrators by the private role. Both rules deployments are in the deployment log (`d0870a19`, `5b14c797`).
+*Seen working under R2 so far:* no function errors logged since 12:20 UTC; admin renames through `admin-update-tipper`; an
+`admin-merge-tippers` call; push-token registration on sign-in and removal on sign-out. The rest of the step 6 checks
+are the owner's. The verification window runs from here, then step B.
 
 **Pilot results on production (11 November 2026, the owner's throwaway Google account).** The owner reported the sign-in,
 alias, tipping and sign-out checks working. *Push token:* after sign-in exactly one token was stored under
@@ -2024,7 +2065,7 @@ the git tag of the pre-cutover functions recorded; rollback scripts present and 
 back, role `admin`) before the functions carrying the role-based gate are deployed, because those functions no longer
 consult the list. **Compare in both directions**, by hand, naming counts and opaque ids only: (a) allowlisted accounts that lack a valid private link or role, who would lose the admin endpoints, and (b) validated private administrators who are not on the list, who **gain** endpoint access with this deployment. *Owner decision, 10 November 2026: no comparison tool.* The list is short and has not changed in years, so this is a two-minute look at the four accounts in the Emulator UI or the console at pre-flight. List stability is not what it checks: it checks that each administrator's index entry and private role are intact, and the step A audit already reports any record with a real uid and no index entry. A lockout is recoverable by correcting the role in the database console. It needs doing before deployment, not before the app-level smoke test.
 
-**Step A: stop and drain, reconcile, R2 rules.** Target 30 minutes, **04:00 to 05:00 Australian Eastern
+**Step A: stop and drain, reconcile, R2 rules.** *Done 6 December 2026; see "Cutover step A done" in section 6f.* Target 30 minutes, **04:00 to 05:00 Australian Eastern
 time (AEDT, UTC+11) on a weekday**, which is about 17:00 to 18:00 UTC the previous day and a quiet hour
 for the tippers; the owner confirms they can attend. **Abort point:** 30 minutes after the start, or any
 unexplained violation: redeploy R1-compat and set mode `coexist`. Reconcile only makes corrective,
@@ -2282,7 +2323,7 @@ the legacy public shape again. So the list waits for the rollback to be retired,
 **The trigger.** All four are true:
 1. Step B is done and verified, and the identity mode is `final`.
 2. The snapshot's retention has run (at least one season month after the purge, section 8).
-3. `AppConfig/minAppVersion` excludes every 1.4.x client.
+3. `AppConfig/minAppVersion` is at least `1.4.1`, so it excludes every client below the R2 client.
 4. The owner says the rollback to R1-compat is retired. From then on a fault is fixed forward under R2.
 
 **Two batches.** Deleting tools, rulesets and tests needs no deploy and can be done as soon as the trigger
