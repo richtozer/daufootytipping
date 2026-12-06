@@ -181,6 +181,51 @@ void main() {
     },
   );
 
+  testWidgets('a login that changes shows the old one crossed out', (
+    tester,
+  ) async {
+    when(() => merge(dryRun: true)).thenAnswer((_) async => preview);
+    await pumpMergePage(tester);
+
+    await chooseTarget(tester);
+
+    expect(find.text('The logon email change:'), findsOneWidget);
+    expect(find.text('source-login@example.test'), findsOneWidget);
+    expect(find.text('target-login@example.test'), findsOneWidget);
+    expect(find.byIcon(Icons.clear), findsOneWidget);
+    expect(find.text('• move the login to Target'), findsOneWidget);
+  });
+
+  testWidgets(
+    'a login both tippers share is shown once, with nothing crossed out',
+    (tester) async {
+      final target = Tipper(
+        dbkey: 'target',
+        compsPaidFor: const [],
+        authuid: 'uid-target',
+        email: 'target@example.test',
+        logon: 'Source-Login@Example.test',
+        name: 'Target',
+        tipperRole: TipperRole.tipper,
+      );
+      when(() => tippers.tippers).thenReturn([source, target]);
+      when(() => merge(dryRun: true)).thenAnswer((_) async => preview);
+      await pumpMergePage(tester);
+
+      await chooseTarget(tester);
+
+      expect(find.text('The logon email change:'), findsNothing);
+      expect(
+        find.text('The logon email stays the same: Source-Login@Example.test'),
+        findsOneWidget,
+      );
+      expect(find.byIcon(Icons.clear), findsNothing);
+      expect(find.byIcon(Icons.arrow_forward), findsNothing);
+      expect(find.text('• move the login to Target'), findsNothing);
+      expect(find.text('• leave the login as it is'), findsOneWidget);
+    },
+  );
+
   testWidgets('says that paid competitions are not merged', (tester) async {
     await pumpMergePage(tester);
 

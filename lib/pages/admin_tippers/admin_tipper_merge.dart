@@ -165,6 +165,39 @@ class _AdminTipperMergeEditPageState extends State<AdminTipperMergeEditPage> {
     }
   }
 
+  /// Whether both tippers sign in with the same login, so merging leaves it as
+  /// it is.
+  static bool _sameLogin(Tipper source, Tipper target) {
+    final sourceLogin = source.logon?.trim().toLowerCase() ?? '';
+    final targetLogin = target.logon?.trim().toLowerCase() ?? '';
+    return sourceLogin.isNotEmpty && sourceLogin == targetLogin;
+  }
+
+  /// The source's login replacing the target's, which is crossed out.
+  Widget _loginChange(Tipper source, Tipper target) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+      children: [
+        Flexible(child: Text(source.logon ?? '', softWrap: true, maxLines: 2)),
+        const Icon(Icons.arrow_forward),
+        Flexible(
+          child: Stack(
+            children: [
+              Text(target.logon ?? '', softWrap: true, maxLines: 2),
+              Positioned.fill(
+                child: Icon(
+                  Icons.clear,
+                  color: Colors.red.withAlpha((0.5 * 255).toInt()),
+                  size: 50,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _previewFor(Tipper source, Tipper target) {
     return FutureBuilder<AdminMergeTippersResult>(
       key: AdminTipperMergeEditPage.previewKey,
@@ -204,7 +237,7 @@ class _AdminTipperMergeEditPageState extends State<AdminTipperMergeEditPage> {
                     'has for the same games',
                   ),
                 Text(
-                  result.loginMoved
+                  result.loginMoved && !_sameLogin(source, target)
                       ? '• move the login to ${target.name}'
                       : '• leave the login as it is',
                 ),
@@ -287,41 +320,16 @@ class _AdminTipperMergeEditPageState extends State<AdminTipperMergeEditPage> {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('The logon email change:'),
-                    const SizedBox(height: 8),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                      children: [
-                        Flexible(
-                          child: Text(
-                            source.logon ?? '',
-                            softWrap: true,
-                            maxLines: 2,
-                          ),
-                        ),
-                        const Icon(Icons.arrow_forward),
-                        Flexible(
-                          child: Stack(
-                            children: [
-                              Text(
-                                target.logon ?? '',
-                                softWrap: true,
-                                maxLines: 2,
-                              ),
-                              Positioned.fill(
-                                child: Icon(
-                                  Icons.clear,
-                                  color: Colors.red.withAlpha(
-                                    (0.5 * 255).toInt(),
-                                  ),
-                                  size: 50,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
+                    if (_sameLogin(source, target))
+                      Text(
+                        'The logon email stays the same: ${target.logon}',
+                        softWrap: true,
+                      )
+                    else ...[
+                      const Text('The logon email change:'),
+                      const SizedBox(height: 8),
+                      _loginChange(source, target),
+                    ],
                     const SizedBox(height: 16),
                     _previewFor(source, target),
                     const SizedBox(height: 16),
