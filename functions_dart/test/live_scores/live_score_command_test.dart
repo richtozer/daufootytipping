@@ -70,15 +70,12 @@ void main() {
           final at = _kickoff.add(Duration(minutes: minute));
           await db
               .ref('${_livePath()}/history/${at.microsecondsSinceEpoch}-home')
-              .set(
-                CrowdSourcedScore(
-                  at,
-                  ScoringTeam.home,
-                  'tipperA',
-                  minute * 6,
-                  false,
-                ).toJson(),
-              );
+              .set(<String, Object?>{
+                'tipperID': 'tipperA',
+                'scoreTeam': 'home',
+                'interimScore': minute * 6,
+                't': at.millisecondsSinceEpoch,
+              });
         }
       });
 

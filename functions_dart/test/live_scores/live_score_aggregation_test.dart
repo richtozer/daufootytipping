@@ -54,7 +54,12 @@ void main() {
             .ref(
               '${_livePath()}/history/${_key(score.submittedTimeUTC, score.scoreTeam)}',
             )
-            .set(score.toJson());
+            .set(<String, Object?>{
+              'tipperID': score.tipperID,
+              'scoreTeam': score.scoreTeam.name,
+              'interimScore': score.interimScore,
+              't': score.submittedTimeUTC.millisecondsSinceEpoch,
+            });
       }
     }
 
@@ -224,13 +229,13 @@ void main() {
         }, skip: skip);
 
         test(
-          'leaves alone a snapshot a legacy client wrote that already shows this game: rewriting it would only rescore',
+          'leaves alone a snapshot with no count that already shows this game: rewriting it would only rescore',
           () async {
             await putHistory(threeScores);
             final snapshot = computeLiveScoreAggregate(
               (await db.ref('${_livePath()}/history').once()).value,
             ).snapshot!;
-            // The same content, as a 1.4.x client writes it: no count.
+            // The same content, without the count.
             await db
                 .ref('${_livePath()}/current')
                 .set(
@@ -246,28 +251,24 @@ void main() {
           skip: skip,
         );
 
-        test(
-          'replaces a snapshot a legacy client wrote, which has no count',
-          () async {
-            await putHistory(threeScores);
-            await db.ref('${_livePath()}/current').set(<String, Object?>{
-              'homeInterimScore': 6,
-              'awayInterimScore': 4,
-              'submittedTimeUTC': threeScores[1].submittedTimeUTC
-                  .toIso8601String(),
-              'tipperID': 'tipperB',
-              'gameComplete': false,
-              'crowdSourcedScores': [
-                threeScores[0].toJson(),
-                threeScores[1].toJson(),
-              ],
-            });
-            final result = await run(mode);
-            expect(result.outcome, AggregationOutcome.written);
-            expect((await currentNow())!['homeInterimScore'], 12);
-          },
-          skip: skip,
-        );
+        test('replaces a snapshot that has no count', () async {
+          await putHistory(threeScores);
+          await db.ref('${_livePath()}/current').set(<String, Object?>{
+            'homeInterimScore': 6,
+            'awayInterimScore': 4,
+            'submittedTimeUTC': threeScores[1].submittedTimeUTC
+                .toIso8601String(),
+            'tipperID': 'tipperB',
+            'gameComplete': false,
+            'crowdSourcedScores': [
+              threeScores[0].toJson(),
+              threeScores[1].toJson(),
+            ],
+          });
+          final result = await run(mode);
+          expect(result.outcome, AggregationOutcome.written);
+          expect((await currentNow())!['homeInterimScore'], 12);
+        }, skip: skip);
 
         test(
           'duplicated, shuffled and simultaneous runs agree, and one of them writes',
@@ -334,70 +335,6 @@ void main() {
             await currentNow(),
             isNull,
             reason: 'no stale snapshot for a finished game',
-          );
-        },
-        skip: skip,
-      );
-    });
-
-    group('a legacy client that said the game is complete', () {
-      // Only an official score completes a game. The scoring worker already
-      // ignores the flag, and the aggregator does not let it propagate.
-      final completeScores = <CrowdSourcedScore>[
-        _score(1, ScoringTeam.home, 6),
-        CrowdSourcedScore(
-          _kickoff.add(const Duration(minutes: 2)),
-          ScoringTeam.away,
-          'tipperB',
-          4,
-          true,
-        ),
-      ];
-
-      test(
-        'does not complete it in the snapshot the aggregator writes',
-        () async {
-          await putHistory(completeScores);
-          final result = await run(LiveScoresMode.active);
-          expect(result.outcome, AggregationOutcome.written);
-          final current = (await currentNow())!;
-          expect(current['gameComplete'], false);
-          for (final score in current['crowdSourcedScores'] as List) {
-            expect((score as Map)['gameComplete'], false);
-          }
-        },
-        skip: skip,
-      );
-
-      test(
-        'and a snapshot a legacy client wrote as complete is put right, once',
-        () async {
-          await putHistory(completeScores);
-          final shown = computeLiveScoreAggregate(
-            (await db.ref('${_livePath()}/history').once()).value,
-          ).snapshot!;
-          // As a legacy client writes it: no count.
-          await db
-              .ref('${_livePath()}/current')
-              .set(
-                <String, Object?>{...shown, 'gameComplete': true}
-                  ..remove('basedOnCount'),
-              );
-
-          expect(
-            (await run(LiveScoresMode.shadow)).outcome,
-            AggregationOutcome.shadowDiffers,
-          );
-          expect((await currentNow())!['gameComplete'], true, reason: 'shadow');
-
-          expect(
-            (await run(LiveScoresMode.active)).outcome,
-            AggregationOutcome.written,
-          );
-          expect((await currentNow())!['gameComplete'], false);
-          expect(
-            (await run(LiveScoresMode.active)).outcome,
-            AggregationOutcome.unchanged,
           );
         },
         skip: skip,

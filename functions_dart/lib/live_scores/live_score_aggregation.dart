@@ -85,8 +85,8 @@ class AggregationResult {
 ///   when `current` already shows this game (so an unchanged snapshot is never
 ///   rewritten, which would only trigger another rescore), or when it records
 ///   that it was computed from at least as much history (`basedOnCount`), so a
-///   slow, older computation cannot undo a newer one. A snapshot a legacy client
-///   wrote has no count and is simply replaced if it differs.
+///   slow, older computation cannot undo a newer one. A snapshot with no count
+///   is simply replaced if it differs.
 ///
 /// Every run recomputes from the whole of `history`, so duplicated, shuffled or
 /// concurrent runs agree.

@@ -143,7 +143,7 @@ void main() {
     });
   }
 
-  /// A submission, written the way a 1.4.x client writes one.
+  /// A submission, written the way the app writes one.
   Future<void> submit(
     int minute,
     ScoringTeam team,
@@ -153,7 +153,12 @@ void main() {
     final at = _kickoff.add(Duration(minutes: minute));
     return database
         .ref('${livePath()}/history/${keyOf(at, team)}')
-        .set(CrowdSourcedScore(at, team, tipper, score, false).toJson());
+        .set(<String, Object?>{
+          'tipperID': tipper,
+          'scoreTeam': team.name,
+          'interimScore': score,
+          't': at.millisecondsSinceEpoch,
+        });
   }
 
   /// A submission, then a wait for the aggregator's run for it to be logged. Real
@@ -373,65 +378,27 @@ void main() {
       timeout: const Timeout(Duration(minutes: 5)),
     );
 
-    test(
-      'active: a stale legacy write of `current` is put right by the next submission, and a repeat changes nothing',
-      () async {
-        await setMode('active');
-        await submitAndAwaitRun(1, ScoringTeam.home, 6);
-        await submitAndAwaitRun(2, ScoringTeam.away, 4, tipper: 'tipper-two');
-        expect(
-          ((await value('${livePath()}/current')) as Map)['awayInterimScore'],
-          4,
-        );
+    test('active: the same command delivered again changes nothing', () async {
+      await setMode('active');
+      await submitAndAwaitRun(1, ScoringTeam.home, 6);
+      await submitAndAwaitRun(2, ScoringTeam.away, 4, tipper: 'tipper-two');
+      expect(log.verbs(comp), ['wrote', 'wrote']);
 
-        // A 1.4.x client that has not seen the away score writes its own idea
-        // of `current` together with its submission.
-        final at = _kickoff.add(const Duration(minutes: 3));
-        final mine = CrowdSourcedScore(
-          at,
-          ScoringTeam.home,
-          'tipper-three',
-          12,
-          false,
-        );
-        await database.ref(livePath()).update(<String, Object?>{
-          'history/${keyOf(at, ScoringTeam.home)}': mine.toJson(),
-          'current': <String, Object?>{
-            'homeInterimScore': 12,
-            'submittedTimeUTC': at.toIso8601String(),
-            'tipperID': 'tipper-three',
-            'gameComplete': false,
-            'crowdSourcedScores': <Object?>[mine.toJson()],
-          },
-        });
-
-        await _until(() async {
-          final current = (await value('${livePath()}/current')) as Map?;
-          return current?['homeInterimScore'] == 12 &&
-              current?['awayInterimScore'] == 4 &&
-              current?['basedOnCount'] == 3;
-        }, 'the aggregator to restore the away score');
-        await Future<void>.delayed(_quiet);
-        expect(log.verbs(comp), ['wrote', 'wrote', 'wrote']);
-
-        // Delivering the same command again (a retry, a duplicate event) finds
-        // the snapshot already right and writes nothing.
-        final scorings = await settledScorings('liveScoreWritten');
-        final repeat = await post(
-          historyCommand(),
-          headers: <String, String>{'x-backend-scoring-secret': secret},
-        );
-        expect(repeat.statusCode, 200, reason: repeat.body);
-        await _until(
-          () => log.verbs(comp).length == 4,
-          'the repeated command to be handled',
-        );
-        expect(log.verbs(comp).last, 'unchanged');
-        await Future<void>.delayed(_quiet);
-        expect(await completedScorings('liveScoreWritten'), scorings);
-      },
-      timeout: const Timeout(Duration(minutes: 5)),
-    );
+      // A retry or a duplicate event finds the snapshot already right.
+      final scorings = await settledScorings('liveScoreWritten');
+      final repeat = await post(
+        historyCommand(),
+        headers: <String, String>{'x-backend-scoring-secret': secret},
+      );
+      expect(repeat.statusCode, 200, reason: repeat.body);
+      await _until(
+        () => log.verbs(comp).length == 3,
+        'the repeated command to be handled',
+      );
+      expect(log.verbs(comp).last, 'unchanged');
+      await Future<void>.delayed(_quiet);
+      expect(await completedScorings('liveScoreWritten'), scorings);
+    }, timeout: const Timeout(Duration(minutes: 5)));
 
     test(
       'the fixture import clears the live node and nothing brings it back',
