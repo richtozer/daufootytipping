@@ -67,8 +67,8 @@ class FirebaseMessagingService {
           try {
             await _registrar.unregister(oldToken);
           } on IdentityFailure catch (failure) {
-            // The old token is dead anyway; the server drops tokens that go
-            // unrefreshed.
+            // The old token is dead anyway; the server drops it the first time a
+            // send reports it dead.
             log('Could not remove the old messaging token: ${failure.code}');
           }
         }
@@ -169,8 +169,8 @@ class FirebaseMessagingService {
 
   /// [unregisterCurrentToken] for signing out, which must not be held up by a
   /// server that cannot be reached: tries for [limit], then leaves the token for
-  /// the next tipper to register on this device (the server moves it) or for the
-  /// server's stale-token cleanup.
+  /// the next tipper to register on this device (the server moves it), or for
+  /// the server to drop once a send reports the token dead.
   Future<void> unregisterCurrentTokenIfPossible({
     Duration limit = const Duration(seconds: 10),
   }) async {

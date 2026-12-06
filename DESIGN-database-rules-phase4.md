@@ -2347,7 +2347,12 @@ through `TippersViewModel.updatePaidComps`. The live-score oracle is deleted: it
 fixed game day in `live_score_aggregate_test.dart`. The two R2 rule edits in 13c are made in the template: the
 `/AllTippers` indexes on `authuid`, `email` and `logon` are gone, and a tip must be `r` and `t` alone (the app writes
 the whole tip node, so an old verbose tip is replaced, never merged into). Deployed from 0fe90a3c at 18:30Z and read
-back identical. *Left:* the two 13a rows that wait on old data, and 13e.
+back identical. The 1.4.x token ordering went another way: there is no 30-day stale-token cleanup (a token is
+dropped only when a send reports it dead), so the old entries would never have aged out. With no notifications sent
+in the off-season, the owner had `/AllTippersTokens` and `/TokenOwners` deleted in production on 6 December (22
+entries for 10 tippers, 19 of them from 1.4.x); the app registers its token again on every start. `_entrySeq` no longer
+special-cases a time with no zone. *Left:* a Dart functions deploy for that, the live-score history ordering (13a),
+and 13e.
 
 **Why not at the cutover itself.** The rollback in section 9 uses most of it: after the purge, a rollback
 restores the public fields with the restore tool, deploys R1-compat and sets mode `coexist`, which writes
