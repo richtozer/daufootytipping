@@ -65,8 +65,10 @@ jobs:
           (cd packages/dau_shared && dart pub get)
           (cd functions_dart && dart pub get)
 
-      - name: Analyze the app
-        run: flutter analyze
+      # assay gate replaces flutter analyze: it judges the SDK lints and the
+      # compiler too, and honours assay_baseline.json, which the analyzer does not.
+      - name: Gate the app with assay
+        run: scripts/assay-gate.sh --reporter console --reporter github
 
       # The network tag marks tests that reach real websites. Golden images are
       # rendered on a Mac and never match a runner pixel for pixel, so they are

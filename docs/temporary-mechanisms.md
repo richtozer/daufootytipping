@@ -11,6 +11,7 @@ deferred upgrade, and the code would be simpler without it.
 | --- | --- | --- |
 | TypeScript Realtime Database and scheduled triggers that hand their work to the Dart HTTPS functions | `functions/src/` | Firebase supports Realtime Database and scheduled triggers for Dart functions in production. |
 | `deprecated_member_use: ignore` for the whole app | `analysis_options.yaml` | The dependencies named beside it in that file no longer bind to `package:flutter/material.dart` types, so the app can move to `material_ui`. |
+| assay baseline of the findings that existed when assay was adopted, and the gate running `assay gate` instead of `flutter analyze` | `assay_baseline.json`, `scripts/assay-gate.sh` | The baseline is empty, so `flutter analyze` reports no issues and can be the gate again. |
 | `prefer_initializing_formals: false` | `analysis_options.yaml` | The existing constructors are migrated. |
 | Golden images are not compared on CI runners (`SKIP_GOLDEN_COMPARISON`) | `test/flutter_test_config.dart`, `.github/workflows/checks.yml`, `.github/workflows/android-play.yml` | Golden tests render the same pixels on a runner as on the Mac, for example by generating the goldens on the runner. |
 | Firestore `tipLogs` to `tipLogs2` migration script | `tools/firestore/migrate_tip_logs_to_tip_logs2.js`, `migrate:tiplogs` in `package.json`, its section in `README.md` | The owner confirms the old `tipLogs` collection is migrated or no longer wanted. |

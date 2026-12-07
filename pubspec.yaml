@@ -82,6 +82,7 @@ dev_dependencies:
     sdk: flutter
   mocktail: ^1.0.3
   test: ^1.25.15
+  assay_lints: ^0.2.0
 
 # Icons are generated with scripts/icons/generate.cjs; see design/app-icon/README.md.
 

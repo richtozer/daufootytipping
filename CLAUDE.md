@@ -29,7 +29,7 @@ When a task has independent parts, such as exploring separate areas of the codeb
 > Why: You can lose track of what's actually working. These checkpoints prevent cascading failures.
 
 ### Hook failures block the task
-When a hook reports issues (exit code 2) — formatting, `flutter analyze`, forbidden patterns or any other check — treat every one as a requirement, not a warning: fix them all, re-run the failed command to confirm, then continue the original task.
+When a hook reports issues (exit code 2) — formatting, analysis, forbidden patterns or any other check — treat every one as a requirement, not a warning: fix them all, re-run the failed command to confirm, then continue the original task.
 
 ## Working Memory Management
 
@@ -78,7 +78,7 @@ firebase emulators:start
 # Standard Flutter commands
 flutter pub get
 flutter clean
-flutter analyze                          # MANDATORY - must pass
+scripts/assay-gate.sh                    # MANDATORY - must pass (see Static analysis)
 flutter test                             # MANDATORY - must pass
 flutter test test/path/to/test_file.dart # Run a single test file
 dart format <changed files>              # MANDATORY - the files you changed, never a directory
@@ -143,7 +143,22 @@ with the client version currently on `main`.
 - **NO** using ! operator without strong justification
 - **NO** TODOs in final code
 
-> `flutter analyze` must pass with zero issues; fix any violation of these rules that it or a hook reports before moving on.
+> `scripts/assay-gate.sh` must pass; fix any violation of these rules that it or a hook reports before moving on.
+
+### Static analysis
+The analysis gate is `scripts/assay-gate.sh`, which runs `assay gate` (https://assay-docs.vercel.app):
+assay's rules, the SDK lints and the compiler, judged against `assay_baseline.json`. CI runs it in place
+of `flutter analyze`.
+- The baseline grandfathers the findings that existed when assay was adopted. The editor and
+  `flutter analyze` do not read it, so they still show those findings; `flutter analyze` is not a gate
+  until the baseline is empty.
+- A grandfathered finding counts as new once its line is edited, so a line you touch must be clean.
+- Never grow the baseline (`assay baseline update --add`). Only the maintainer does that: stop and ask.
+  Entries that no longer match drop out on their own; commit the smaller baseline.
+- A suppression (`// ignore: <rule>`) needs a plain comment beside it giving the reason; assay's
+  `suppression_requires_justification` rule fails one without.
+- The ratchet still applies: assay has no rule for service locator calls or Provider widgets, and its
+  file length rule does not fail the gate.
 
 ### Required Standards:
 - **Delete** old code when replacing it
@@ -198,7 +213,7 @@ that: stop and ask.**
 Use the "Database-First with Reactive Listeners" pattern for all state changes that need to persist in the database
 
 ### Our code is complete when:
-- ✅ All linters pass with zero issues (`flutter analyze`)
+- ✅ The analysis gate passes (`scripts/assay-gate.sh`)
 - ✅ All tests pass (`flutter test`)
 - ✅ The ratchet passes (`node scripts/ratchet.mjs`)
 - ✅ Feature works end-to-end on multiple platforms

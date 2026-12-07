@@ -49,6 +49,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.7.0"
+  assay_lints:
+    dependency: "direct dev"
+    description:
+      name: assay_lints
+      sha256: "453299f22ea05d8823c08db6bdcd0db23e1208a70f8ae95f30c4539c52d8de2f"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.2.0"
   async:
     dependency: transitive
     description:

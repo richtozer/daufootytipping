@@ -84,8 +84,8 @@ jobs:
       - name: Verify installation
         run: flutter doctor -v
 
-      - name: Run analyzer
-        run: flutter analyze
+      - name: Gate the app with assay
+        run: scripts/assay-gate.sh --reporter console --reporter github
 
       # Golden images are not compared on a runner: see
       # test/flutter_test_config.dart.
