@@ -32,7 +32,16 @@
           });
         }
 
-        loadScript('firebase_app_check_debug_token.local.js', true)
+        // The App Check debug token is for local runs only. The git-ignored file
+        // is copied into every web build, so a deployed site must never load it:
+        // App Check would refuse every call from it.
+        var host = window.location.hostname;
+        var isLocal = host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
+        var debugToken = isLocal
+          ? loadScript('firebase_app_check_debug_token.local.js', true)
+          : Promise.resolve();
+
+        debugToken
           .then(function() {
             return loadScript('flutter_bootstrap.js', false);
           })
