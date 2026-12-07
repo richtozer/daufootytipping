@@ -163,12 +163,13 @@ void main() {
           nowMs: () => _t0,
         );
         expect(result.outcome, LinkOutcome.created);
-        expect(result.tipperId, isNot('t1'));
+        final id = result.tipperId ?? fail('a created record has an id');
+        expect(id, isNot('t1'));
 
         final root = await readRoot(db);
-        expect((root['AuthIndex'] as Map)[_uidNew], result.tipperId);
+        expect((root['AuthIndex'] as Map)[_uidNew], id);
         expect(
-          rowAt(root, 'AllTippers', result.tipperId)['name'],
+          rowAt(root, 'AllTippers', id)['name'],
           'Pat',
           reason: 'the name could be taken again',
         );

@@ -21,7 +21,11 @@ enum LinkOutcome {
   linked,
 
   /// A new tipper record was created for the account.
-  created;
+  created,
+
+  /// Nothing matched the account and no alias was given: ask the user for one
+  /// and call again with it. Nothing was written.
+  needsAlias;
 
   /// The value sent over the wire.
   String get wire => name;
@@ -56,25 +60,36 @@ class LinkOrCreateTipperRequest {
   };
 }
 
+/// The answer from `link-or-create-tipper`. [tipperId] names the linked record
+/// for every outcome except [LinkOutcome.needsAlias], which has none.
 class LinkOrCreateTipperResult {
   const LinkOrCreateTipperResult({
-    required this.tipperId,
+    required String this.tipperId,
     required this.outcome,
-  });
+  }) : assert(outcome != LinkOutcome.needsAlias);
 
-  final String tipperId;
+  /// Nothing matched the account and no alias was given.
+  const LinkOrCreateTipperResult.needsAlias()
+    : tipperId = null,
+      outcome = LinkOutcome.needsAlias;
+
+  final String? tipperId;
   final LinkOutcome outcome;
 
   factory LinkOrCreateTipperResult.fromJson(Object? raw) {
     final map = _asMap(raw, 'the result');
+    final outcome = LinkOutcome.parse(map['outcome']);
+    if (outcome == LinkOutcome.needsAlias) {
+      return const LinkOrCreateTipperResult.needsAlias();
+    }
     return LinkOrCreateTipperResult(
       tipperId: _requiredText(map, 'tipperId'),
-      outcome: LinkOutcome.parse(map['outcome']),
+      outcome: outcome,
     );
   }
 
   Map<String, Object?> toJson() => <String, Object?>{
-    'tipperId': tipperId,
+    if (tipperId != null) 'tipperId': tipperId,
     'outcome': outcome.wire,
   };
 }

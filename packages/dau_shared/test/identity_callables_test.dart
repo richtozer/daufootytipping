@@ -34,7 +34,11 @@ void main() {
 
   group('results round trip', () {
     test('link or create', () {
-      for (final outcome in LinkOutcome.values) {
+      for (final outcome in [
+        LinkOutcome.existing,
+        LinkOutcome.linked,
+        LinkOutcome.created,
+      ]) {
         final result = LinkOrCreateTipperResult(
           tipperId: 't1',
           outcome: outcome,
@@ -44,6 +48,14 @@ void main() {
         expect(copy.outcome, outcome);
       }
       expect(LinkOutcome.created.wire, 'created');
+    });
+
+    test('needs an alias, with no tipper id', () {
+      const result = LinkOrCreateTipperResult.needsAlias();
+      expect(result.toJson(), {'outcome': 'needsAlias'});
+      final copy = LinkOrCreateTipperResult.fromJson(result.toJson());
+      expect(copy.outcome, LinkOutcome.needsAlias);
+      expect(copy.tipperId, isNull);
     });
 
     test('an unknown outcome or a missing id is refused', () {

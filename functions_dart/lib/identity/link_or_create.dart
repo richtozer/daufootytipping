@@ -324,20 +324,20 @@ Future<LinkOrCreateTipperResult> _create(
   final database = context.database;
   final uid = context.caller.uid;
 
-  final allowed =
-      (await database
-              .ref('${paths.configPathRoot}/${paths.createLinkedTipperKey}')
-              .once())
-          .value ==
-      true;
-  if (!allowed) {
+  final allowedRef = database.ref(
+    '${paths.configPathRoot}/${paths.createLinkedTipperKey}',
+  );
+  if ((await allowedRef.once()).value != true) {
     throw FailedPreconditionError(
       'New tippers cannot be created right now.',
       reason: identityReasonCreationDisabled,
     );
   }
   final alias = request.alias?.trim();
-  if (alias == null || !isValidAlias(alias)) {
+  if (alias == null) {
+    return const LinkOrCreateTipperResult.needsAlias(); // Not an error.
+  }
+  if (!isValidAlias(alias)) {
     throw InvalidArgumentError(
       'Please choose an alias that is not blank and is at most $maxAliasLength characters.',
       reason: identityReasonInvalidAlias,

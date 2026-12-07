@@ -661,7 +661,7 @@ void main() {
         expect(result.outcome, LinkOutcome.created);
 
         final root = await readRoot(db);
-        final id = result.tipperId;
+        final id = result.tipperId ?? fail('a created record has an id');
         expect((root['AuthIndex'] as Map)[_uidA], id);
         expect((root['AliasIndex'] as Map)[aliasIndexKey('New Player')], id);
         expect(
@@ -698,7 +698,7 @@ void main() {
           rowAt(
             await readRoot(db),
             'AllTippers',
-            created.tipperId,
+            created.tipperId ?? fail('a created record has an id'),
           ).keys.toSet(),
           {'name'},
         );
@@ -720,10 +720,23 @@ void main() {
       );
 
       test(
+        'with no match and no alias, it answers needsAlias and writes nothing',
+        () async {
+          await seedEmpty();
+          final before = canonical(await readRoot(db));
+          final result = await call(callerToken(_uidA, 'new@example.com'));
+          expect(result.outcome, LinkOutcome.needsAlias);
+          expect(result.tipperId, isNull);
+          expect(canonical(await readRoot(db)), before);
+        },
+        skip: skip,
+      );
+
+      test(
         'an alias that cannot be used is refused, with nothing written',
         () async {
           await seedEmpty();
-          for (final alias in [null, '', '   ', '🏈🏈', 'x' * 65]) {
+          for (final alias in ['', '   ', '🏈🏈', 'x' * 65]) {
             await refusedWithoutWriting(
               () => call(callerToken(_uidA, 'new@example.com'), alias: alias),
               identityReasonInvalidAlias,

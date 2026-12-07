@@ -6,7 +6,6 @@ import 'package:daufootytipping/models/tipper.dart';
 import 'package:daufootytipping/models/tipperrole.dart';
 import 'package:daufootytipping/services/configured_realtime_database.dart';
 import 'package:daufootytipping/services/identity_service.dart';
-import 'package:dau_shared/constants/identity_reasons.dart' as reasons;
 import 'package:dau_shared/constants/paths.dart' as paths;
 import 'package:dau_shared/models/identity_callables.dart';
 import 'package:firebase_database/firebase_database.dart';
@@ -133,7 +132,7 @@ class LinkResolution {
 ///    names me too, the link is valid and nothing else is asked of the server.
 /// 3. Otherwise ask `link-or-create-tipper`, which links by verified email or, given an
 ///    alias, creates a record. Called without an alias when nothing matches, it
-///    answers `invalid_alias`: that is [LinkStatus.needsAlias].
+///    answers `needsAlias`: that is [LinkStatus.needsAlias].
 ///
 /// **A failed read is never "missing".** A refusal or a lost connection is retried
 /// with a short back-off and then reported as [LinkStatus.unavailable]; only a
@@ -209,12 +208,16 @@ class LinkedTipperResolver {
     try {
       result = await _identity.linkOrCreateTipper(alias: alias);
     } on IdentityFailure catch (failure) {
-      return _fromFailure(failure, hadAlias: alias != null);
+      return _fromFailure(failure);
     }
-    final (privateRecord, publicRecord) = await _readRecords(result.tipperId);
+    final tipperId = result.tipperId;
+    if (tipperId == null) {
+      return const LinkResolution.needsAlias();
+    }
+    final (privateRecord, publicRecord) = await _readRecords(tipperId);
     return _linked(
       account,
-      result.tipperId,
+      tipperId,
       privateRecord,
       publicRecord,
       result.outcome,
@@ -267,14 +270,8 @@ class LinkedTipperResolver {
     return LinkResolution.linked(tipper, outcome: outcome);
   }
 
-  LinkResolution _fromFailure(
-    IdentityFailure failure, {
-    required bool hadAlias,
-  }) {
+  LinkResolution _fromFailure(IdentityFailure failure) {
     final reason = failure.reason;
-    if (reason == reasons.identityReasonInvalidAlias && !hadAlias) {
-      return const LinkResolution.needsAlias();
-    }
     if (failure.isRetryable || failure.isNotAvailable) {
       return LinkResolution.unavailable(
         failure.isBusy

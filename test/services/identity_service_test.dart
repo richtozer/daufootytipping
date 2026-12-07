@@ -298,6 +298,13 @@ void main() {
       expect(result.outcome, LinkOutcome.linked);
     });
 
+    test('linkOrCreateTipper reads a needsAlias answer', () async {
+      invoker.answer = <String, Object?>{'outcome': 'needsAlias'};
+      final result = await service.linkOrCreateTipper();
+      expect(result.outcome, LinkOutcome.needsAlias);
+      expect(result.tipperId, isNull);
+    });
+
     test('linkOrCreateTipper with an alias sends it', () async {
       invoker.answer = <String, Object?>{
         'tipperId': 't2',

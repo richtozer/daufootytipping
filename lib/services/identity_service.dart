@@ -208,8 +208,8 @@ class IdentityService {
 
   /// Links the signed-in account to its tipper record, or creates one when
   /// [alias] is given and nothing matches. Without an alias and with no match,
-  /// the server refuses with `invalid_alias` (or `creation_disabled`): that is
-  /// the cue to ask the user for an alias.
+  /// it answers [LinkOutcome.needsAlias] (or refuses with `creation_disabled`):
+  /// that is the cue to ask the user for an alias.
   Future<LinkOrCreateTipperResult> linkOrCreateTipper({String? alias}) => _call(
     endpoints.linkOrCreateTipperEndpoint,
     LinkOrCreateTipperRequest(alias: alias).toJson(),
