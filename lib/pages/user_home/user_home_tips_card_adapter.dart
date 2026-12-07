@@ -137,8 +137,18 @@ TipsStatus _statusFor(Game game, Scoring? scoring) {
 bool _hasFinalScore(Scoring? scoring) =>
     scoring?.homeTeamScore != null && scoring?.awayTeamScore != null;
 
-bool _hasGameResult(Game game) =>
-    game.scoring != null && game.gameState == GameState.startedResultKnown;
+/// A started game has a result once both teams have a score, official or live.
+/// A live score gives a provisional result, which the card marks as interim.
+bool _hasGameResult(Game game) {
+  final state = game.gameState;
+  if (state != GameState.startedResultNotKnown &&
+      state != GameState.startedResultKnown) {
+    return false;
+  }
+  final scoring = game.scoring;
+  return scoring != null &&
+      scoring.getGameResultCalculated(game.league) != GameResult.z;
+}
 
 int? _scoreFor(Scoring? scoring, ScoringTeam team, TipsStatus status) {
   if (scoring == null ||
