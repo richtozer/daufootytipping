@@ -140,19 +140,21 @@ class ConfigViewModel extends ChangeNotifier {
   }
 
   void _armInitialLoadTimeout(Completer<void> completer) {
-    completer.future.timeout(_initialLoadTimeout).catchError((_) {
-      if (!identical(_initialLoadCompleter, completer) ||
-          completer.isCompleted) {
-        return;
-      }
+    unawaited(
+      completer.future.timeout(_initialLoadTimeout).catchError((_) {
+        if (!identical(_initialLoadCompleter, completer) ||
+            completer.isCompleted) {
+          return;
+        }
 
-      final ConfigConnectionFailure failure = ConfigConnectionFailure(
-        _lastInitialLoadError,
-      );
-      log('ConfigViewModel initial load failed: $failure');
-      completer.completeError(failure);
-      notifyListeners();
-    });
+        final ConfigConnectionFailure failure = ConfigConnectionFailure(
+          _lastInitialLoadError,
+        );
+        log('ConfigViewModel initial load failed: $failure');
+        completer.completeError(failure);
+        notifyListeners();
+      }),
+    );
   }
 
   void _listenToConfigChanges() {
@@ -259,7 +261,7 @@ class ConfigViewModel extends ChangeNotifier {
 
   void _reconnectDatabase() {
     try {
-      _configStream.cancel();
+      unawaited(_configStream.cancel());
       _listenToConfigChanges();
     } catch (e) {
       log('Failed to reconnect database: $e');
@@ -359,7 +361,7 @@ class ConfigViewModel extends ChangeNotifier {
   @override
   void dispose() {
     _retryableStartupReconnectTimer?.cancel();
-    _configStream.cancel();
+    unawaited(_configStream.cancel());
     super.dispose();
   }
 }

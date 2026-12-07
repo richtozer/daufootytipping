@@ -147,7 +147,7 @@ class _StatRoundGameScoresForTipperState
     super.initState();
     dauCompsViewModel = di<DAUCompsViewModel>();
     dauCompsViewModel.addListener(_refreshTableData);
-    _refreshTableData();
+    unawaited(_refreshTableData());
   }
 
   @override

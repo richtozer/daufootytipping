@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:daufootytipping/view_models/app_controls_viewmodel.dart';
 import 'package:daufootytipping/widgets/app_nav/app_controls_host.dart';
 import 'package:daufootytipping/widgets/app_nav/app_controls_observer.dart';
@@ -224,9 +226,11 @@ void main() {
     await tester.pumpAndSettle();
 
     final context = tester.element(find.text('home'));
-    showDialog<void>(
-      context: context,
-      builder: (_) => const AlertDialog(content: Text('sure?')),
+    unawaited(
+      showDialog<void>(
+        context: context,
+        builder: (_) => const AlertDialog(content: Text('sure?')),
+      ),
     );
     await tester.pumpAndSettle();
 
@@ -248,9 +252,11 @@ void main() {
       tester.element(find.text('home')),
     );
 
-    showModalBottomSheet<void>(
-      context: tester.element(find.text('home')),
-      builder: (_) => const SizedBox(height: 200, child: Text('sheet')),
+    unawaited(
+      showModalBottomSheet<void>(
+        context: tester.element(find.text('home')),
+        builder: (_) => const SizedBox(height: 200, child: Text('sheet')),
+      ),
     );
     await tester.pumpAndSettle();
 
@@ -270,9 +276,11 @@ void main() {
     await push(tester, const Scaffold(body: Text('detail')));
     expect(find.byIcon(Icons.arrow_back), findsOneWidget);
 
-    showModalBottomSheet<void>(
-      context: tester.element(find.text('detail')),
-      builder: (_) => const SizedBox(height: 200, child: Text('sheet')),
+    unawaited(
+      showModalBottomSheet<void>(
+        context: tester.element(find.text('detail')),
+        builder: (_) => const SizedBox(height: 200, child: Text('sheet')),
+      ),
     );
     await tester.pumpAndSettle();
 

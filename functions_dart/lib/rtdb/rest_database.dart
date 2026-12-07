@@ -100,26 +100,28 @@ class WriteLedger {
     fence?.call();
     _pending += 1;
     final request = Future<T>.sync(send);
-    request
-        .then<void>(
-          (result) {
-            if (isUncertain?.call(result) ?? false) {
+    unawaited(
+      request
+          .then<void>(
+            (result) {
+              if (isUncertain?.call(result) ?? false) {
+                _uncertain += 1;
+              }
+            },
+            onError: (Object _) {
               _uncertain += 1;
+            },
+          )
+          .whenComplete(() {
+            _pending -= 1;
+            if (_pending == 0) {
+              for (final waiter in _waiters) {
+                waiter.complete();
+              }
+              _waiters.clear();
             }
-          },
-          onError: (Object _) {
-            _uncertain += 1;
-          },
-        )
-        .whenComplete(() {
-          _pending -= 1;
-          if (_pending == 0) {
-            for (final waiter in _waiters) {
-              waiter.complete();
-            }
-            _waiters.clear();
-          }
-        });
+          }),
+    );
     return request;
   }
 

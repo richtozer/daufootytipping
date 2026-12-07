@@ -256,7 +256,7 @@ class TipsViewModel extends ChangeNotifier {
               )
               .onValue,
         ).listen((event) {
-          _handleEvent(event);
+          unawaited(_handleEvent(event));
         });
   }
 
@@ -596,7 +596,7 @@ class TipsViewModel extends ChangeNotifier {
     _tipsStream?.cancel(); // stop listening to stream
     for (final StreamSubscription<DatabaseEvent> stream
         in _gameStreams.values) {
-      stream.cancel();
+      unawaited(stream.cancel());
     }
     _gameStreams.clear();
     _gamesViewModel.removeListener(_update);

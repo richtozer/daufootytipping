@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:developer';
 
 import 'package:daufootytipping/models/daucomp.dart';
@@ -86,11 +87,13 @@ class StatPercentTippedState extends State<StatPercentTipped> {
     }
 
     _selectingActiveComp = true;
-    daucompsViewModel
-        .changeDisplayedDAUComp(daucompsViewModel.activeDAUComp!, false)
-        .whenComplete(() {
-          _selectingActiveComp = false;
-        });
+    unawaited(
+      daucompsViewModel
+          .changeDisplayedDAUComp(daucompsViewModel.activeDAUComp!, false)
+          .whenComplete(() {
+            _selectingActiveComp = false;
+          }),
+    );
   }
 
   void _handleKeyEvent(KeyEvent event, BuildContext context) {

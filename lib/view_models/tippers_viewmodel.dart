@@ -96,7 +96,7 @@ class TippersViewModel extends ChangeNotifier {
           signedIn: _signedIn,
           open: () => _db.child(p.tippersPath).onValue,
         ).listen((event) {
-          _handleEvent(event);
+          unawaited(_handleEvent(event));
         });
   }
 

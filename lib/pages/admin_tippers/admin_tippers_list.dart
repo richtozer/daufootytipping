@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:daufootytipping/models/tipper.dart';
 import 'package:daufootytipping/models/tipperrole.dart';
 import 'package:daufootytipping/pages/user_home/user_home_avatar.dart';
@@ -56,53 +58,55 @@ class _TippersAdminPageState extends State<TippersAdminPage> {
   }
 
   void _showSearchHelpDialog(BuildContext context) {
-    showDialog(
-      context: context,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          title: Text('Search Help'),
-          content: SingleChildScrollView(
-            child: ListBody(
-              children: <Widget>[
-                Text(
-                  'Filter tippers by name, email, logon, role, competition name or \'godmode\''
-                  '.',
-                ),
-                Text('\nUse "!" for negative search.'),
-                SizedBox(height: 10),
-                Text('Example searches:'),
-                Text(
-                  'mad_kiwi - returns all tippers with "mad_kiwi" in their name, logon or email addresses',
-                ),
-                Text(
-                  '@gmail.com - returns all tippers with "@gmail.com" in their name, logon or email addresses',
-                ),
-                Text('tipper - returns all tippers with "tipper" role'),
-                Text('!admin - returns all tippers without "admin" role'),
-                Text(
-                  '2025 - returns all tippers that paid for a comp with "2025" in its name',
-                ),
-                Text(
-                  '!2025 - returns all tippers that did not pay for a comp with "2025" in its name',
-                ),
-                Text('godmode - returns the tipper record in god mode'),
-                Text(
-                  'id=abcd - returns the tipper records with abcd in their dbkey',
-                ),
-                Text('etc'),
-              ],
+    unawaited(
+      showDialog(
+        context: context,
+        builder: (BuildContext context) {
+          return AlertDialog(
+            title: Text('Search Help'),
+            content: SingleChildScrollView(
+              child: ListBody(
+                children: <Widget>[
+                  Text(
+                    'Filter tippers by name, email, logon, role, competition name or \'godmode\''
+                    '.',
+                  ),
+                  Text('\nUse "!" for negative search.'),
+                  SizedBox(height: 10),
+                  Text('Example searches:'),
+                  Text(
+                    'mad_kiwi - returns all tippers with "mad_kiwi" in their name, logon or email addresses',
+                  ),
+                  Text(
+                    '@gmail.com - returns all tippers with "@gmail.com" in their name, logon or email addresses',
+                  ),
+                  Text('tipper - returns all tippers with "tipper" role'),
+                  Text('!admin - returns all tippers without "admin" role'),
+                  Text(
+                    '2025 - returns all tippers that paid for a comp with "2025" in its name',
+                  ),
+                  Text(
+                    '!2025 - returns all tippers that did not pay for a comp with "2025" in its name',
+                  ),
+                  Text('godmode - returns the tipper record in god mode'),
+                  Text(
+                    'id=abcd - returns the tipper records with abcd in their dbkey',
+                  ),
+                  Text('etc'),
+                ],
+              ),
             ),
-          ),
-          actions: <Widget>[
-            TextButton(
-              child: Text('Close'),
-              onPressed: () {
-                Navigator.of(context).pop();
-              },
-            ),
-          ],
-        );
-      },
+            actions: <Widget>[
+              TextButton(
+                child: Text('Close'),
+                onPressed: () {
+                  Navigator.of(context).pop();
+                },
+              ),
+            ],
+          );
+        },
+      ),
     );
   }
 

@@ -227,7 +227,7 @@ void main() {
         final ledger = WriteLedger();
         final ok = Completer<int>();
         final failing = Completer<int>();
-        ledger.track(() => ok.future);
+        unawaited(ledger.track(() => ok.future));
         ledger.track(() => failing.future).ignore();
         expect(ledger.pendingCount, 2);
 
@@ -253,7 +253,7 @@ void main() {
       () async {
         final ledger = WriteLedger();
         final slow = Completer<void>();
-        ledger.track(() => slow.future);
+        unawaited(ledger.track(() => slow.future));
 
         expect(
           await ledger.settled(timeout: const Duration(milliseconds: 50)),

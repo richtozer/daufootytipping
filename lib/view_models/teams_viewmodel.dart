@@ -112,7 +112,7 @@ class TeamsViewModel extends ChangeNotifier {
 
   @override
   void dispose() {
-    _teamsStream.cancel();
+    unawaited(_teamsStream.cancel());
     super.dispose();
   }
 }

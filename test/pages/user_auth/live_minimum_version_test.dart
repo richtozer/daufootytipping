@@ -88,9 +88,11 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        showDialog<void>(
-          context: tester.element(find.text('Game details')),
-          builder: (_) => const AlertDialog(content: Text('Pending edit')),
+        unawaited(
+          showDialog<void>(
+            context: tester.element(find.text('Game details')),
+            builder: (_) => const AlertDialog(content: Text('Pending edit')),
+          ),
         );
         await tester.pumpAndSettle();
         expect(find.text('Pending edit'), findsOneWidget);

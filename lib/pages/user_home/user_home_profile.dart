@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:collection/collection.dart';
 import 'package:daufootytipping/models/daucomp.dart';
 import 'package:daufootytipping/models/tipper.dart';
@@ -90,7 +92,7 @@ class Profile extends StatelessWidget with WatchItMixin {
 
                   if (tipper.name.isEmpty) {
                     WidgetsBinding.instance.addPostFrameCallback((_) {
-                      showEditAliasDialog(context, tipper);
+                      unawaited(showEditAliasDialog(context, tipper));
                     });
                   }
                   return Column(
@@ -129,9 +131,11 @@ class Profile extends StatelessWidget with WatchItMixin {
                                         onPressed: tipper.isAnonymous
                                             ? null
                                             : () {
-                                                showEditAliasDialog(
-                                                  context,
-                                                  tipper,
+                                                unawaited(
+                                                  showEditAliasDialog(
+                                                    context,
+                                                    tipper,
+                                                  ),
                                                 );
                                               },
                                         child: const Text(
@@ -232,11 +236,13 @@ class Profile extends StatelessWidget with WatchItMixin {
                                                 ),
                                                 onChanged: (DAUComp? newValue) {
                                                   // update the current comp in the view model
-                                                  dauCompsViewModelConsumer
-                                                      .changeDisplayedDAUComp(
-                                                        newValue!,
-                                                        false,
-                                                      );
+                                                  unawaited(
+                                                    dauCompsViewModelConsumer
+                                                        .changeDisplayedDAUComp(
+                                                          newValue!,
+                                                          false,
+                                                        ),
+                                                  );
                                                 },
                                                 items: compsForDropdown
                                                     .map<

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:developer';
 
 import 'package:daufootytipping/widgets/app_table/app_table.dart';
@@ -135,7 +136,7 @@ class _LeagueLadderHistoricalMatchupsState
   @override
   void initState() {
     super.initState();
-    _fetchHistoricalMatchups();
+    unawaited(_fetchHistoricalMatchups());
   }
 
   Future<void> _fetchHistoricalMatchups() async {

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:developer'; // For log()
 
 import 'package:daufootytipping/services/tipping_deadline.dart';
@@ -185,7 +186,7 @@ class _GameListItemState extends State<GameListItem> {
           _homeOrdinalRankLabel == null &&
           _awayOrdinalRankLabel == null &&
           !_isLoadingLadderRank) {
-        _fetchAndSetLadderRanks();
+        unawaited(_fetchAndSetLadderRanks());
       }
     });
   }

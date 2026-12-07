@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -5,7 +7,7 @@ Widget faqButton() {
   return OutlinedButton(
     child: const Text('FAQ ...'),
     onPressed: () {
-      _launchURL();
+      unawaited(_launchURL());
     },
   );
 }

@@ -158,7 +158,7 @@ class UserAuthPageState extends State<UserAuthPage> {
           () => FirebaseMessagingService(),
         );
       }
-      di<FirebaseMessagingService>().initializeFirebaseMessaging();
+      unawaited(di<FirebaseMessagingService>().initializeFirebaseMessaging());
     }
   }
 
@@ -166,104 +166,107 @@ class UserAuthPageState extends State<UserAuthPage> {
     final TextEditingController nameController = TextEditingController();
     String? errorMessage;
 
-    showDialog(
-      context: context,
-      barrierDismissible: false, // Prevent dismissing the dialog without saving
-      builder: (BuildContext context) {
-        return StatefulBuilder(
-          builder: (BuildContext context, StateSetter setState) {
-            return AlertDialog(
-              title: const Text('New Tipper Alias'),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text(
-                    'Welcome! To get started, pick a unique tipper alias. '
-                    'This is the name other tippers will see you as in the '
-                    'competition.',
-                  ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: nameController,
-                    autofocus: true,
-                    textCapitalization: TextCapitalization.words,
-                    decoration: const InputDecoration(
-                      labelText: 'Tipper Alias',
-                      hintText: 'e.g. The Oracle',
+    unawaited(
+      showDialog(
+        context: context,
+        barrierDismissible:
+            false, // Prevent dismissing the dialog without saving
+        builder: (BuildContext context) {
+          return StatefulBuilder(
+            builder: (BuildContext context, StateSetter setState) {
+              return AlertDialog(
+                title: const Text('New Tipper Alias'),
+                content: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text(
+                      'Welcome! To get started, pick a unique tipper alias. '
+                      'This is the name other tippers will see you as in the '
+                      'competition.',
                     ),
-                  ),
-                  if (errorMessage != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8.0),
-                      child: Text(
-                        errorMessage!,
-                        style: const TextStyle(color: Colors.red),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: nameController,
+                      autofocus: true,
+                      textCapitalization: TextCapitalization.words,
+                      decoration: const InputDecoration(
+                        labelText: 'Tipper Alias',
+                        hintText: 'e.g. The Oracle',
                       ),
                     ),
-                ],
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () async {
-                    Navigator.of(context).pop();
-                    await signOut();
-                  },
-                  child: const Text('Cancel'),
+                    if (errorMessage != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8.0),
+                        child: Text(
+                          errorMessage!,
+                          style: const TextStyle(color: Colors.red),
+                        ),
+                      ),
+                  ],
                 ),
-                TextButton(
-                  child: const Text('Save'),
-                  onPressed: () async {
-                    String newName = nameController.text.trim();
-                    if (newName.isEmpty) {
-                      setState(() {
-                        errorMessage = 'Alias cannot be empty.';
-                      });
-                      return;
-                    }
-                    if (newName.length < 2) {
-                      setState(() {
-                        errorMessage =
-                            'Alias must be at least 2 characters long.';
-                      });
-                      return;
-                    }
-                    try {
-                      // Ask the server to create the tipper with this alias. On
-                      // success the page moves on by itself; if the alias is not
-                      // accepted, say why and stay here.
-                      final bool created = await _linkController!.submitAlias(
-                        newName,
-                      );
-                      if (created) {
-                        if (context.mounted) {
-                          Navigator.of(context).pop();
-                        }
-                      } else {
+                actions: [
+                  TextButton(
+                    onPressed: () async {
+                      Navigator.of(context).pop();
+                      await signOut();
+                    },
+                    child: const Text('Cancel'),
+                  ),
+                  TextButton(
+                    child: const Text('Save'),
+                    onPressed: () async {
+                      String newName = nameController.text.trim();
+                      if (newName.isEmpty) {
+                        setState(() {
+                          errorMessage = 'Alias cannot be empty.';
+                        });
+                        return;
+                      }
+                      if (newName.length < 2) {
                         setState(() {
                           errorMessage =
-                              _linkController?.aliasError ??
-                              'Failed to create tipper.';
+                              'Alias must be at least 2 characters long.';
+                        });
+                        return;
+                      }
+                      try {
+                        // Ask the server to create the tipper with this alias. On
+                        // success the page moves on by itself; if the alias is not
+                        // accepted, say why and stay here.
+                        final bool created = await _linkController!.submitAlias(
+                          newName,
+                        );
+                        if (created) {
+                          if (context.mounted) {
+                            Navigator.of(context).pop();
+                          }
+                        } else {
+                          setState(() {
+                            errorMessage =
+                                _linkController?.aliasError ??
+                                'Failed to create tipper.';
+                          });
+                        }
+                      } catch (e) {
+                        setState(() {
+                          errorMessage = '$e';
                         });
                       }
-                    } catch (e) {
-                      setState(() {
-                        errorMessage = '$e';
-                      });
-                    }
-                  },
-                ),
-              ],
-            );
-          },
-        );
-      },
+                    },
+                  ),
+                ],
+              );
+            },
+          );
+        },
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     if (widget.isUserLoggingOut) {
-      _startExitActionIfNeeded();
+      unawaited(_startExitActionIfNeeded());
 
       if (_exitActionError != null) {
         return LoginIssueScreen(
@@ -306,7 +309,7 @@ class UserAuthPageState extends State<UserAuthPage> {
             if (authenticatedFirebaseUser.emailVerified == false &&
                 !authenticatedFirebaseUser.isAnonymous) {
               // Also check for non-anonymous user
-              authenticatedFirebaseUser.sendEmailVerification();
+              unawaited(authenticatedFirebaseUser.sendEmailVerification());
 
               return const LoginIssueScreen(
                 message: 'Your email is not verified. Please check your inbox or junk/spam and verify your email first. Then try log in again',

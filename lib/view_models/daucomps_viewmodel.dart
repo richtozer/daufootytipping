@@ -974,7 +974,7 @@ class DAUCompsViewModel extends ChangeNotifier {
 
   @override
   void dispose() {
-    _daucompsStream.cancel();
+    unawaited(_daucompsStream.cancel());
     _kickoffRefreshScheduler.dispose();
     _disposeChildViewModels();
     _leagueLadderRevision.dispose();

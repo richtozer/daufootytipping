@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:daufootytipping/widgets/app_table/app_table.dart';
 import 'package:daufootytipping/models/ladder_team.dart';
 import 'package:daufootytipping/models/league.dart';
@@ -91,12 +93,12 @@ class _LeagueLadderPageState extends State<LeagueLadderPage> {
     super.initState();
     _leagueLadderRevision = di<DAUCompsViewModel>().leagueLadderRevision;
     _leagueLadderRevision.addListener(_leagueLadderUpdated);
-    _fetchLadderData();
-    _loadComparisonTeamNames();
+    unawaited(_fetchLadderData());
+    unawaited(_loadComparisonTeamNames());
   }
 
   void _leagueLadderUpdated() {
-    _fetchLadderData();
+    unawaited(_fetchLadderData());
   }
 
   @override
