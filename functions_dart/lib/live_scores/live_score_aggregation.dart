@@ -9,8 +9,7 @@ import 'package:dau_shared/dau_shared.dart';
 /// every client by every ruleset (`/ServerConfig` is named in none of them).
 final String liveScoresModePath = '${paths.serverConfigPath}/liveScores/mode';
 
-/// What the aggregator is allowed to do (DESIGN-database-rules-phase4.md,
-/// sections 3 and 5).
+/// What the aggregator is allowed to do.
 enum LiveScoresMode {
   /// Compute, compare with the `current` that is there, and log. **Writes
   /// nothing.** The default, and what anything unrecognised means.

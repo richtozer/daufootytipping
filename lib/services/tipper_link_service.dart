@@ -21,7 +21,7 @@ class LinkStart {
 }
 
 /// Links the signed-in account to its tipper for the sign-in page, deciding when
-/// the tipper kept on the device may be used (DESIGN-database-rules-phase4.md, M7).
+/// the tipper kept on the device may be used.
 ///
 /// - The cache is used only for an account that has been linked before, and only the
 ///   copy saved for this very account.

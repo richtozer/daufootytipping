@@ -206,7 +206,7 @@ class DrainResult {
   final List<String> refusedAcknowledgements;
 }
 
-/// Waits for every admitted request to finish (section 5, step 2).
+/// Waits for every admitted request to finish.
 ///
 /// It polls the in-flight markers. A marker is **never** removed on age alone,
 /// and the system is never reported quiet while one remains: a timed-out Cloud

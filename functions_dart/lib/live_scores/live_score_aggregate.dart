@@ -1,7 +1,6 @@
 import 'package:dau_shared/dau_shared.dart';
 
-/// The live-score calculation, moved from the client to the server
-/// (DESIGN-database-rules-phase4.md, M5).
+/// The live-score calculation, which the server does for every client.
 ///
 /// Tippers submit the score they see as the game goes on. Every submission is a
 /// `history` entry under `Stats/{comp}/live_scores_backend_v1/{game}/history`.

@@ -1,5 +1,5 @@
 // Proves the isolation itself, and enforces it across the whole test directory.
-// See support/no_production.mjs, support/safety.mjs and DESIGN-database-rules-phase3.md section 8.
+// See support/no_production.mjs, support/safety.mjs and README.md.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, copyFileSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';

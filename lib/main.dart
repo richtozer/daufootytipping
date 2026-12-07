@@ -537,7 +537,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     _scheduleCoreViewModelWarmup();
   }
 
-  /// The identity callables (DESIGN-database-rules-phase4.md): linking the signed-in
+  /// The identity callables: linking the signed-in
   /// account to its tipper, and the administrators' edits and merges. The address of
   /// the callables is read when a call is made, so an override in `AppConfig`
   /// applies without a restart.
@@ -564,8 +564,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     );
   }
 
-  /// Links the signed-in account to its tipper (DESIGN-database-rules-phase4.md,
-  /// P3).
+  /// Links the signed-in account to its tipper.
   TipperLinkService _buildTipperLinkService() {
     return TipperLinkService(
       resolver: LinkedTipperResolver(

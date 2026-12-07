@@ -8,7 +8,7 @@ import 'package:dart_functions/rtdb/rest_database.dart';
 ///
 /// An account with no link at all is "not linked": the client should call
 /// `link-or-create-tipper` first. An index entry that does not check out in both
-/// directions is flagged for repair and never trusted (D1, D2). Nothing is read
+/// directions is flagged for repair and never trusted. Nothing is read
 /// from the request: ownership comes only from the verified uid.
 Future<String> requireLinkedTipper(RestDatabase database, String uid) async {
   final resolution = await resolveCallerTipper(database, uid);

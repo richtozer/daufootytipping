@@ -1,6 +1,6 @@
 // scripts/deploy-database-rules.sh run end to end in a throwaway git repository.
 //
-// SAFETY (see support/safety.mjs and DESIGN-database-rules-phase3.md section 8): every spawned
+// SAFETY (see support/safety.mjs and README.md): every spawned
 // process gets `sandboxEnv`, never `process.env`: no credentials, an empty HOME, a PATH of only
 // the sandbox bin and /usr/bin:/bin, an explicit FIREBASE_BIN stub, the no-network preload, and a
 // demo- project. The stub refuses any deploy that is not aimed at an explicit demo- project, so

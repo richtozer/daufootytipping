@@ -67,7 +67,7 @@ class Admission {
   final ServerModeConfig config;
 }
 
-/// Runs [body] as an admitted mutating request (section 5 of the plan).
+/// Runs [body] as an admitted mutating request.
 ///
 /// 1. Write the in-flight marker FIRST.
 /// 2. Only then read the mode. A mode change is written before the markers

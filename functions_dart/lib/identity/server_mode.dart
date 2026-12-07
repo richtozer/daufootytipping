@@ -10,7 +10,7 @@ final String identityModePath = '${paths.serverConfigPath}/identity';
 
 /// `/ServerConfig/identity/inflight/{operationId}`: one marker per admitted
 /// mutating request, written before the mode is read and removed when the
-/// request ends (DESIGN-database-rules-phase4.md, section 5).
+/// request ends, so a switch to `off` can wait for running requests.
 final String inflightPath = '$identityModePath/inflight';
 
 /// The mode changes are logged here, by the mode tool.
@@ -27,7 +27,7 @@ const Duration staleMarkerMargin = Duration(seconds: 30);
 /// A marker older than this is stale: the hard timeout plus the margin.
 const Duration staleMarkerAfter = Duration(seconds: 90);
 
-/// What the mutating identity callables may do (section 5).
+/// What the mutating identity callables may do.
 enum IdentityMode {
   /// Refuse everyone. The default, what an unreadable mode means, and the
   /// emergency stop for a callable defect.

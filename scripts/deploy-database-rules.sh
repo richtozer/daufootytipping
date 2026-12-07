@@ -17,8 +17,7 @@ set -euo pipefail
 #     project firebase reports as active. --yes REQUIRES --project, so a non-interactive run can
 #     never deploy to an implicit default project.
 #
-# A fault in the rules is fixed forward. EMERGENCY ONLY, a last resort that restores unrestricted
-# database writes: BACKUP-database.rules.json.
+# A fault in the rules is fixed forward.
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd "$script_dir/.." && pwd)"

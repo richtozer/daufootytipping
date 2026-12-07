@@ -178,8 +178,7 @@ with the same secret. The Dart worker derives the game's `current` snapshot from
 - **Mode** is `/ServerConfig/liveScores/mode`: `shadow` (the default, and what a
   missing or unrecognised value means) writes nothing and logs one
   `[liveScores] shadow ...` line per submission; `active` writes `current`. Switching
-  mode is the owner's decision and no deployment changes it (see
-  `DESIGN-database-rules-phase4.md`, section 6i). Production is `active`.
+  mode is the owner's decision and no deployment changes it. Production is `active`.
 - **Deploying it in shadow**, in this order, treating every CLI "timed out after
   30000ms" as inconclusive:
   1. Read `/ServerConfig/liveScores/mode` (expect `null`, or `"shadow"`). If it holds

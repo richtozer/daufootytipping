@@ -8,7 +8,7 @@ const String defaultModeToolProject = 'dau-footy-tipping-f8a42';
 
 const String modeToolUsage =
     '''
-Shows or changes the identity server mode (DESIGN-database-rules-phase4.md, section 5) and waits for running
+Shows or changes the identity server mode (off stops every identity callable) and waits for running
 requests to finish. It talks to the database through the Firebase CLI you are logged into.
 
 Usage: dart run bin/identity_mode.dart <command> [options]

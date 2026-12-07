@@ -125,8 +125,8 @@ class LinkResolution {
   final String? reason;
 }
 
-/// Finds the tipper the signed-in account belongs to (DESIGN-database-rules-phase4.md,
-/// P3), without scanning the tipper list.
+/// Finds the tipper the signed-in account belongs to, without scanning the
+/// tipper list.
 ///
 /// 1. A guest has no record and needs no server.
 /// 2. Read my own `AuthIndex` entry and the private record it names. If that record

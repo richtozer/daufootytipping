@@ -11,7 +11,7 @@
 # accepts, that the server's errors are what the client reads, and that the data the
 # callables write is data the rules accept.
 # What it cannot cover is the device: the Firebase Auth, Messaging and Database
-# plugins, Apple and Google sign-in. See DESIGN-database-rules-phase4.md, section 8.
+# plugins, Apple and Google sign-in, which need a real device.
 #
 # Usage: scripts/test-client-integration.sh [flutter test arguments...]
 #   (default: every test under test/integration)

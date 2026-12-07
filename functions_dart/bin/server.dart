@@ -193,9 +193,8 @@ void main(List<String> args) async {
     );
 
     // The identity callables (link-or-create-tipper, update-tipper-alias,
-    // register-device-token, unregister-device-token). They are deployed in
-    // mode `off`, in which every one of them refuses (section 5 of
-    // DESIGN-database-rules-phase4.md).
+    // register-device-token, unregister-device-token). In identity mode `off`
+    // every one of them refuses.
     registerIdentityCallables(
       firebase,
       openDatabase: () => _openIdentityDatabase(runtimeAdminApp),
@@ -1635,10 +1634,9 @@ Future<FixtureUrlHopResult> _requestFixtureUrlHop(Uri uri) async {
 typedef AdministratorCheck = Future<void> Function(String authUid);
 
 /// The administrator check against [db], by the same test as the identity
-/// callables and the R2 database rules (DESIGN-database-rules-phase4.md,
-/// section 8): the caller's `/AuthIndex` entry and private record must name each
-/// other and say `admin`. Nothing in public data counts, and a failed read
-/// refuses the call. (Before the cutover this was the compile-time allowlist.)
+/// callables and the R2 database rules: the caller's `/AuthIndex` entry and
+/// private record must name each other and say `admin`. Nothing in public data
+/// counts, and a failed read refuses the call.
 AdministratorCheck _requireAdministratorIn(dynamic db) =>
     (authUid) => requireAdministratorUid(
       (path) async => (await db.ref(path).once()).value as Object?,
@@ -2005,9 +2003,9 @@ Future<BackendScoringCommandResult> executeBackendScoringCommand({
   }
 }
 
-/// Derives the game's `current` live-score snapshot from its `history`
-/// (DESIGN-database-rules-phase4.md, M5). Unlike the scoring commands this takes
-/// a [RestDatabase], because the write is a compare-and-set.
+/// Derives the game's `current` live-score snapshot from its `history`. Unlike
+/// the scoring commands this takes a [RestDatabase], because the write is a
+/// compare-and-set.
 ///
 /// There is no idempotency record: every run recomputes from the whole of
 /// `history`, so a duplicated or replayed command is harmless, and a record per

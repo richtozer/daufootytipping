@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs the live-score wiring (M5) end to end on LOCAL emulators, inside the same
+# Runs the live-score wiring end to end on LOCAL emulators, inside the same
 # operating-system boundary as the rules tests (no network but loopback, no
 # credentials):
 #

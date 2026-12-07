@@ -33,7 +33,7 @@ const String deletedTipperName = 'Deleted tipper';
 /// the field lists above.
 const String tipperAccountDeletedField = 'accountDeletedUTC';
 
-/// The private part of a tipper record (DESIGN-database-rules.md, D6).
+/// The private part of a tipper record, at `/TipperPrivate/{tipperId}`.
 ///
 /// [authuid] is null for a historical tipper who has not yet signed in with a
 /// real account. A missing or unrecognised [tipperRole] is an ordinary tipper;

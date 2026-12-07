@@ -1,7 +1,7 @@
 # rules_test
 
-Automated checks for the Realtime Database rules work (see `../DESIGN-database-rules.md` and
-`../DESIGN-database-rules-phase3.md`).
+Automated checks for the Realtime Database rules (`config/database.rules.r2.template.json`) and the
+scripts that build and deploy them.
 
 ```bash
 npm test            # everything that needs only the Database and Firestore emulators (demo project)
@@ -15,7 +15,7 @@ refuse to run without it. Run the tests through npm, not with a bare `node --tes
 ## Test safety
 
 An earlier version of a deploy-script test ran a real `firebase deploy` against the production
-project (phase 3 report, section 8). Four layers now stand between a test and production. **Only the
+project. Four layers now stand between a test and production. **Only the
 first is a real boundary**; the others are checks and conventions that make mistakes fail early.
 
 1. **OS boundary (`support/isolated.sh`, macOS `sandbox-exec`).** For every process the npm test

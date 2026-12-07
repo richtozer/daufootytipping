@@ -1,6 +1,6 @@
 // The requests and results of the identity callables, shared by the functions
 // that implement them and by the R2 client that calls them, so both sides
-// read one definition (DESIGN-database-rules-phase4.md, section 6f).
+// read one definition.
 //
 // `fromJson` is strict about shape and throws a [FormatException] naming the
 // problem; the functions turn that into an invalid-argument error. Unknown

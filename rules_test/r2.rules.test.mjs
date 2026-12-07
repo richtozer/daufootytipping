@@ -1,4 +1,4 @@
-// R2 (final) rules. DESIGN-database-rules.md D1 to D8 and DESIGN-database-rules-phase4.md sections 3, 8 and 10.
+// The R2 rules: an administrator and an owner are decided by the validated private record, never by public data.
 // Generated from their own template; they take NO allowlist (FIXTURE uids only below, never real ones).
 //
 // What is proved:

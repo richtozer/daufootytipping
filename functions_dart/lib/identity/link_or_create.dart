@@ -16,7 +16,7 @@ import 'package:dart_functions/rtdb/rest_database.dart';
 import 'package:dau_shared/constants/paths.dart' as paths;
 import 'package:dau_shared/dau_shared.dart';
 
-/// `link-or-create-tipper` (DESIGN-database-rules-phase4.md, section 6f).
+/// `link-or-create-tipper`.
 ///
 /// Ties the signed-in account to its tipper record, or creates one, and is also
 /// the sign-in refresh for an account that is already linked. The caller has
@@ -56,7 +56,7 @@ Future<LinkOrCreateTipperResult> linkOrCreateTipper({
   if (resolution is UnresolvedCaller &&
       resolution.reason != CallerFailure.noMapping) {
     // An index entry that does not check out is flagged for repair, never
-    // trusted and never returned (D2).
+    // trusted and never returned.
     throw FailedPreconditionError(
       'This account needs an administrator to repair it. Please contact support.',
       reason: identityReasonNeedsAudit,
@@ -312,7 +312,7 @@ Future<LinkOrCreateTipperResult> _refresh(
   },
 );
 
-/// Create a new record for an account nothing matched. Order (D3): a durable
+/// Create a new record for an account nothing matched. Order: a durable
 /// intent so a retry reuses the same tipper id, then the alias and login
 /// claims, then the records, then the `/AuthIndex` claim as the commit, then
 /// the intent is dropped. A conflict rolls back everything claimed so far.

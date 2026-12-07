@@ -170,7 +170,7 @@ abstract interface class IdentityCallableInvoker {
   });
 }
 
-/// The identity callables of DESIGN-database-rules-phase4.md, as typed calls. Every
+/// The identity callables, as typed calls. Every
 /// method either returns the typed result or throws an [IdentityFailure]; an answer
 /// of the wrong shape is an `unexpected` failure, never a crash.
 class IdentityService {
