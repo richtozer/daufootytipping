@@ -269,7 +269,7 @@ class _StatRoundGameScoresForTipperState
       context,
       games[League.afl],
       games[League.nrl],
-      MediaQuery.of(context).size.width > 500,
+      MediaQuery.sizeOf(context).width > 500,
     );
   }
 

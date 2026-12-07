@@ -187,7 +187,7 @@ class _StatRoundPointsForTipperState extends State<StatRoundPointsForTipper> {
     return buildScaffold(
       context,
       sortedPoints ?? const <RoundStats>[],
-      MediaQuery.of(context).size.width > 500,
+      MediaQuery.sizeOf(context).width > 500,
     );
   }
 

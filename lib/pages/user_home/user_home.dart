@@ -344,7 +344,7 @@ class _HomePageState extends State<HomePage> with RestorationMixin {
   Widget build(BuildContext context) {
     List<Widget> destinationContent = content();
     final isDarkMode =
-        MediaQuery.of(context).platformBrightness == Brightness.dark;
+        MediaQuery.platformBrightnessOf(context) == Brightness.dark;
 
     return ChangeNotifierProvider<DAUCompsViewModel>.value(
       value: di<DAUCompsViewModel>(),

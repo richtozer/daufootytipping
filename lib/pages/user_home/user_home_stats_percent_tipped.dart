@@ -95,7 +95,7 @@ class StatPercentTippedState extends State<StatPercentTipped> {
 
   void _handleKeyEvent(KeyEvent event, BuildContext context) {
     if (event is KeyDownEvent) {
-      final double viewportHeight = MediaQuery.of(context).size.height;
+      final double viewportHeight = MediaQuery.sizeOf(context).height;
 
       if (event.logicalKey == LogicalKeyboardKey.arrowDown) {
         _scrollBy(100);
