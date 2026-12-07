@@ -93,7 +93,7 @@ fi
 git merge --no-edit development
 
 echo "Step 4: Deploying Firebase Hosting preview channel 'test-web'..."
-firebase hosting:channel:deploy test-web
+firebase hosting:channel:deploy test-web --expires 30d
 
 echo "Step 5: Switching back to development..."
 git checkout development

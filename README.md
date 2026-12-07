@@ -165,8 +165,16 @@ Promotion script behavior
   - Working tree must be clean (including untracked files)
 - Actions:
   - Merges `development` into `testing`
-  - Deploys Firebase Hosting preview channel `test-web` from `testing`
+  - Deploys Firebase Hosting preview channel `test-web` from `testing`, set to expire 30 days
+    after the deploy
   - Switches back to `development`
+- If test web shows "Can't reach the server" (console: "Invalid appcheck token"), check that
+  the channel's address is on the reCAPTCHA Enterprise key that web App Check uses. A channel
+  that has expired comes back under a new address, which the key does not allow until you add it:
+  - `gcloud recaptcha keys describe 6Lfv1ZYpAAAAAF7npOM-PQ_SfIJnLob02ES9On_E --project dau-footy-tipping-f8a42`
+  - `gcloud recaptcha keys update 6Lfv1ZYpAAAAAF7npOM-PQ_SfIJnLob02ES9On_E --project dau-footy-tipping-f8a42 --web --domains=dau-footy-tipping-f8a42.web.app,dau-footy-tipping-f8a42.firebaseapp.com,<channel host>`
+  - The change takes a minute or two to apply. A browser that cached the old page needs a reload
+    that bypasses the cache.
   - Runs `scripts/bump_build_number.sh`
   - Commits updated `pubspec.yaml` on `development`
 - Script: `scripts/promote-to-main.sh`
