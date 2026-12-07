@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:dart_functions/identity/faults.dart';
 import 'package:dart_functions/identity/keys.dart';
-import 'package:dart_functions/identity/server_mode.dart';
 import 'package:dart_functions/identity/tipper_lease.dart';
 import 'package:dart_functions/identity/update_alias.dart';
 import 'package:dart_functions/rtdb/rest_database.dart';
@@ -52,14 +51,13 @@ void main() {
     Future<UpdateTipperAliasResult> rename(
       String uid,
       String alias, {
-      IdentityMode mode = IdentityMode.finalShape,
       int at = _t0,
       Checkpoint? checkpoint,
     }) => updateTipperAlias(
       database: db,
       caller: callerToken(uid, 'x@example.com'),
       request: UpdateTipperAliasRequest(alias: alias),
-      admission: admissionFor(mode: mode),
+      admission: admissionFor(),
       nowMs: () => at,
       checkpoint: checkpoint,
     );
@@ -205,20 +203,16 @@ void main() {
       skip: skip,
     );
 
-    test(
-      'the final mode writes the same public name and nothing private',
-      () async {
-        await rename(_uidA, 'Patricia', mode: IdentityMode.finalShape);
-        final root = await readRoot(db);
-        expect(rowAt(root, 'AllTippers', 't1')['name'], 'Patricia');
-        expect(
-          rowAt(root, 'TipperPrivate', 't1').keys.toSet(),
-          containsAll(['authuid', 'logon']),
-        );
-        expectIdentityConsistent(root);
-      },
-      skip: skip,
-    );
+    test('a rename writes the public name and nothing private', () async {
+      await rename(_uidA, 'Patricia');
+      final root = await readRoot(db);
+      expect(rowAt(root, 'AllTippers', 't1')['name'], 'Patricia');
+      expect(
+        rowAt(root, 'TipperPrivate', 't1').keys.toSet(),
+        containsAll(['authuid', 'logon']),
+      );
+      expectIdentityConsistent(root);
+    }, skip: skip);
 
     group('a crash after any step, then a retry', () {
       for (final step in [

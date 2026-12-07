@@ -3,7 +3,6 @@ import 'package:dart_functions/identity/caller_token.dart';
 import 'package:dart_functions/identity/faults.dart';
 import 'package:dart_functions/identity/keys.dart';
 import 'package:dart_functions/identity/operation_id.dart';
-import 'package:dart_functions/identity/server_mode.dart';
 import 'package:firebase_functions/firebase_functions.dart'
     show HttpResponseException;
 import 'package:test/test.dart';
@@ -81,11 +80,7 @@ CallerToken callerToken(
   pictureUrl: picture,
 );
 
-Admission admissionFor({IdentityMode mode = IdentityMode.finalShape}) =>
-    Admission(
-      operationId: newOperationId(),
-      config: ServerModeConfig(mode: mode),
-    );
+Admission admissionFor() => Admission(operationId: newOperationId());
 
 /// A checkpoint that makes the operation "crash" right after [step].
 Checkpoint crashAfter(String step) =>

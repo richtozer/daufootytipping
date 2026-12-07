@@ -29,8 +29,7 @@ same data after startup would fire one or two triggers per tip, which the
 emulator refuses in bulk and which can overload the machine.
 
 The emulators start from a generated, gitignored `firebase.demo.json` that
-points the database at the final R2 rules. The deployable rules file and the
-production admin allowlist are untouched.
+points the database at the R2 rules. The deployable rules file is untouched.
 
 Auth emulator tokens are unsigned, so the demo start sets
 `FIREBASE_DEBUG_FEATURES={"skipTokenVerification":true}` for the emulator
@@ -75,8 +74,7 @@ The demo accounts:
 
 Every roster entry has a verified email/password account. See `auth-users.json`
 for the other addresses; they share the locally generated demo password.
-All are ordinary tippers. Admin operations remain available through Emulator UI;
-no fake user is added to the production admin allowlist.
+All are ordinary tippers. Admin operations remain available through Emulator UI.
 
 ## Main artifacts
 

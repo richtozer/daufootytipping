@@ -115,7 +115,6 @@ const seed = () => ({
   TokenOwners: { tok: { owner: 't1', seq: 1 } },
   CreateIntents: { aliceUid: { tipperId: 't1' } },
   IdentityLocks: { t1: 'op|1' },
-  IdentityOps: { op1: { step: 1 } },
 });
 
 describe('r2 structure', () => {
@@ -162,7 +161,6 @@ describe('r2 structure', () => {
       'TokenOwners',
       'CreateIntents',
       'IdentityLocks',
-      'IdentityOps',
       'AllTippersTokens',
     ]) {
       const node = r2.rules[identity];
@@ -172,7 +170,7 @@ describe('r2 structure', () => {
   });
 
   it('names no identity node it should not: the server-only nodes are not in the rules at all', () => {
-    for (const closed of ['AliasIndex', 'LogonIndex', 'Placeholders', 'ServerConfig', 'ClaimMoves', 'TokenOwners', 'CreateIntents', 'IdentityLocks', 'IdentityOps', 'AllTippersTokens']) {
+    for (const closed of ['AliasIndex', 'LogonIndex', 'Placeholders', 'ServerConfig', 'ClaimMoves', 'TokenOwners', 'CreateIntents', 'IdentityLocks', 'AllTippersTokens']) {
       assert.equal(r2.rules[closed], undefined, `${closed} must fall to default deny`);
     }
     assert.equal(r2.rules['.read'], undefined);
@@ -619,7 +617,6 @@ describe('r2 against the rules engine', () => {
       'TokenOwners',
       'CreateIntents',
       'IdentityLocks',
-      'IdentityOps',
       'AllTippersTokens',
       'AllTippersTokens/t1',
     ];

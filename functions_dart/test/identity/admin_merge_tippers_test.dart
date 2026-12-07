@@ -3,7 +3,6 @@ import 'package:dart_functions/identity/admin_merge_tippers.dart';
 import 'package:dart_functions/identity/faults.dart';
 import 'package:dart_functions/identity/keys.dart';
 import 'package:dart_functions/identity/leases.dart';
-import 'package:dart_functions/identity/server_mode.dart';
 import 'package:dart_functions/identity/tipper_lease.dart';
 import 'package:dart_functions/identity/unlink_account.dart';
 import 'package:dart_functions/rtdb/rest_database.dart';
@@ -164,14 +163,13 @@ void main() {
     Future<AdminMergeTippersResult> merge(
       AdminMergeTippersRequest request, {
       String uid = _uidAdmin,
-      IdentityMode mode = IdentityMode.finalShape,
       int at = _t0,
       Checkpoint? checkpoint,
     }) => adminMergeTippers(
       database: db,
       caller: callerToken(uid, 'x@example.com'),
       request: request,
-      admission: admissionFor(mode: mode),
+      admission: admissionFor(),
       nowMs: () => at,
       checkpoint: checkpoint,
     );
@@ -408,7 +406,6 @@ void main() {
               targetId: 'tOld',
               mergeLogon: true,
             ),
-            mode: IdentityMode.finalShape,
           );
           final root = await readRoot(db);
           expect(rowAt(root, 'TipperPrivate', 'tOld')['authuid'], _uidNew);
@@ -705,7 +702,7 @@ void main() {
         await unlinkMyAccount(
           database: db,
           caller: callerToken(_uidOld, 'pat.old@example.com'),
-          admission: admissionFor(mode: IdentityMode.finalShape),
+          admission: admissionFor(),
           nowMs: () => _t0,
         );
       }

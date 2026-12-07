@@ -54,8 +54,8 @@ class Lease {
 ///
 /// An expired lease is replaced by a compare-and-set against its exact stored
 /// value, so when several contenders find the same stale lease only one wins.
-/// A stored value that is not a lease is never replaced; the audit job reports
-/// it. [nowMs] is the caller's clock, passed in so tests control time.
+/// A stored value that is not a lease is never replaced, so the owner has to
+/// repair it by hand. [nowMs] is the caller's clock, passed in so tests control time.
 Future<LeaseOutcome> acquireLease(
   RestDatabaseReference ref, {
   required String owner,

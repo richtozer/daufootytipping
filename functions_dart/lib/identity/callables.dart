@@ -256,7 +256,6 @@ Future<CallableResult<Map<String, Object?>>> _serve<Request>(
   final result = await runAdmitted<Map<String, Object?>>(
     database: database,
     callable: callable,
-    uid: caller.uid,
     body: (admission) => handle(
       _Call<Request>(
         database: database,

@@ -7,7 +7,6 @@ import 'package:dart_functions/identity/caller_token.dart';
 import 'package:dart_functions/identity/faults.dart';
 import 'package:dart_functions/identity/keys.dart';
 import 'package:dart_functions/identity/link_or_create.dart';
-import 'package:dart_functions/identity/server_mode.dart';
 import 'package:dart_functions/identity/tipper_lease.dart';
 import 'package:dart_functions/identity/tipper_shapes.dart';
 import 'package:dart_functions/rtdb/rest_database.dart';
@@ -40,7 +39,6 @@ void main() {
     Future<LinkOrCreateTipperResult> call(
       CallerToken caller, {
       String? alias,
-      IdentityMode mode = IdentityMode.finalShape,
       int at = _t0,
       Checkpoint? checkpoint,
       RestDatabase? on,
@@ -48,7 +46,7 @@ void main() {
       database: on ?? db,
       caller: caller,
       request: LinkOrCreateTipperRequest(alias: alias),
-      admission: admissionFor(mode: mode),
+      admission: admissionFor(),
       nowMs: () => at,
       checkpoint: checkpoint,
       random: Random(_seed++),
@@ -147,7 +145,6 @@ void main() {
               'pat@example.com',
               picture: 'https://example.com/p.png',
             ),
-            mode: IdentityMode.finalShape,
             at: _t0 + 1000,
           );
           final root = await readRoot(db);
@@ -696,7 +693,6 @@ void main() {
         final created = await call(
           callerToken(_uidB, 'b@example.com'),
           alias: 'Final Fran',
-          mode: IdentityMode.finalShape,
         );
         expect(
           rowAt(

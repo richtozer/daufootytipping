@@ -172,29 +172,14 @@ A second TypeScript trigger, `liveScoreHistoryWrittenBackendScoring`, fires on
 with the same secret. The Dart worker derives the game's `current` snapshot from
 `history`. It needs no new configuration.
 
-- **Deploy the Dart codebase first, then the TypeScript one.** The other order is
-  harmless but noisy: the old worker answers `400` to the unknown command type and
-  the wrapper logs a warning per submission.
 - **Mode** is `/ServerConfig/liveScores/mode`: `shadow` (the default, and what a
   missing or unrecognised value means) writes nothing and logs one
   `[liveScores] shadow ...` line per submission; `active` writes `current`. Switching
   mode is the owner's decision and no deployment changes it. Production is `active`.
-- **Deploying it in shadow**, in this order, treating every CLI "timed out after
-  30000ms" as inconclusive:
-  1. Read `/ServerConfig/liveScores/mode` (expect `null`, or `"shadow"`). If it holds
-     anything else, stop.
-  2. `scripts/deploy-functions.sh --project dau-footy-tipping-f8a42 --only dart`, then
-     check `gcloud run services list` (every service created and ready, a new revision
-     for `backend-scoring-command`), each endpoint's unauthenticated response, and
-     `gcloud run services get-iam-policy` for any service that reports an error. Send the
-     worker a command with a wrong secret: expect `403`.
-  3. `scripts/deploy-functions.sh --project dau-footy-tipping-f8a42 --only default`, then
-     confirm `liveScoreHistoryWrittenBackendScoring` exists in `asia-southeast1` with the
-     trigger on `.../history/{entryKey}`, and that the other TypeScript triggers still
-     have theirs (`firebase functions:list`).
-  4. Read the mode again (still `null` or `"shadow"`). There are no live games to
-     exercise it until March; the first real submission will log one
-     `[liveScores] shadow ...` line and change nothing.
+- **Deploying** needs nothing of its own: the ordinary Dart and TypeScript deploys
+  carry the worker and the trigger. Afterwards, confirm with `firebase functions:list`
+  that `liveScoreHistoryWrittenBackendScoring` in `asia-southeast1` still triggers on
+  `.../history/{entryKey}`.
 - **Correcting a game by hand:** remove `current`, then fix or delete the bad
   `history` entry. That is an event, and with no `current` left the aggregator
   writes a fresh one from what remains (only in `active`).

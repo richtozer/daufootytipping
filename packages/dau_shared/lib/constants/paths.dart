@@ -45,7 +45,6 @@ const String aliasIndexPath = '/AliasIndex';
 const String logonIndexPath = '/LogonIndex';
 const String createIntentsPath = '/CreateIntents';
 const String identityLocksPath = '/IdentityLocks';
-const String identityOpsPath = '/IdentityOps';
 const String placeholdersPath = '/Placeholders';
 
 /// The journal of a claim being moved (an alias on rename, the login address

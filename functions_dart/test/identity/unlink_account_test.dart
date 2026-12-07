@@ -1,6 +1,5 @@
 import 'package:dart_functions/identity/faults.dart';
 import 'package:dart_functions/identity/link_or_create.dart';
-import 'package:dart_functions/identity/server_mode.dart';
 import 'package:dart_functions/identity/tipper_lease.dart';
 import 'package:dart_functions/identity/tipper_shapes.dart';
 import 'package:dart_functions/identity/unlink_account.dart';
@@ -70,11 +69,10 @@ void main() {
       String uid, {
       Checkpoint? checkpoint,
       int at = _t0,
-      IdentityMode mode = IdentityMode.finalShape,
     }) => unlinkMyAccount(
       database: db,
       caller: callerToken(uid, 'x@example.com'),
-      admission: admissionFor(mode: mode),
+      admission: admissionFor(),
       nowMs: () => at,
       checkpoint: checkpoint,
     );

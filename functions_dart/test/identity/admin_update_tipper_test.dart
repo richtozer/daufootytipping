@@ -2,7 +2,6 @@ import 'package:dart_functions/errors.dart';
 import 'package:dart_functions/identity/admin_update_tipper.dart';
 import 'package:dart_functions/identity/faults.dart';
 import 'package:dart_functions/identity/keys.dart';
-import 'package:dart_functions/identity/server_mode.dart';
 import 'package:dart_functions/identity/tipper_lease.dart';
 import 'package:dart_functions/rtdb/rest_database.dart';
 import 'package:dau_shared/dau_shared.dart';
@@ -66,14 +65,13 @@ void main() {
     Future<AdminUpdateTipperResult> update(
       AdminUpdateTipperRequest request, {
       String uid = _uidAdmin,
-      IdentityMode mode = IdentityMode.finalShape,
       int at = _t0,
       Checkpoint? checkpoint,
     }) => adminUpdateTipper(
       database: db,
       caller: callerToken(uid, 'x@example.com'),
       request: request,
-      admission: admissionFor(mode: mode),
+      admission: admissionFor(),
       nowMs: () => at,
       checkpoint: checkpoint,
     );
@@ -344,7 +342,6 @@ void main() {
             tipperId: 't2',
             email: 'sam.new@example.com',
           ),
-          mode: IdentityMode.finalShape,
         );
         final root = await readRoot(db);
         expect(

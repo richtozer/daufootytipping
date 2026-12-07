@@ -33,13 +33,11 @@ void main() {
 
     Future<T> admitted<T>(
       Future<T> Function(Admission admission) body, {
-      String uid = 'user-1',
       RestDatabase? on,
       Future<void> Function()? afterMarkerWritten,
     }) => runAdmitted<T>(
       database: on ?? database,
       callable: 'link-or-create-tipper',
-      uid: uid,
       body: body,
       log: log.add,
       afterMarkerWritten: afterMarkerWritten,
@@ -75,12 +73,6 @@ void main() {
         hasLength(1),
         reason: 'visible to a drain before the mode was looked at',
       );
-    }, skip: skip);
-
-    test('the body is told the mode it was admitted under', () async {
-      await setMode('final');
-      final mode = await admitted((admission) async => admission.config.mode);
-      expect(mode, IdentityMode.finalShape);
     }, skip: skip);
 
     test(
@@ -256,7 +248,6 @@ void main() {
         final slow = runAdmitted<String>(
           database: database,
           callable: 'link-or-create-tipper',
-          uid: 'slow-user',
           log: (_) {},
           body: (admission) async {
             slowStarted.complete();
@@ -273,7 +264,6 @@ void main() {
           runAdmitted<void>(
             database: database,
             callable: 'update-tipper-alias',
-            uid: 'late-user',
             log: (_) {},
             body: (_) async {},
           ),
@@ -323,7 +313,6 @@ void main() {
         await runAdmitted<void>(
           database: failing,
           callable: 'register-device-token',
-          uid: 'u',
           log: (_) {},
           body: (_) async {},
         );
@@ -401,7 +390,6 @@ void main() {
           runAdmitted<void>(
             database: gated,
             callable: 'link-or-create-tipper',
-            uid: 'user-1',
             log: log.add,
             writeSettleGrace: const Duration(milliseconds: 300),
             body: (_) async => gated.ref('/Scratch/x').set('late'),
@@ -467,7 +455,6 @@ void main() {
           runAdmitted<void>(
             database: lossy,
             callable: 'link-or-create-tipper',
-            uid: 'user-1',
             log: log.add,
             body: (_) async => lossy.ref('/Scratch/x').set('applied'),
           ),
@@ -538,7 +525,6 @@ void main() {
           runAdmitted<void>(
             database: gated,
             callable: 'link-or-create-tipper',
-            uid: 'user-1',
             log: log.add,
             writeSettleGrace: const Duration(milliseconds: 300),
             body: (_) async => gated.ref('/Scratch/x').set('late'),
@@ -586,7 +572,6 @@ void main() {
           runAdmitted<void>(
             database: gated,
             callable: 'link-or-create-tipper',
-            uid: 'user-1',
             log: log.add,
             body: (_) async => ran = true,
           ),
@@ -613,7 +598,6 @@ void main() {
         await runAdmitted<void>(
           database: database,
           callable: 'link-or-create-tipper',
-          uid: 'user-1',
           log: log.add,
           body: (_) async => database.ref('/Scratch/y').set(1),
         );

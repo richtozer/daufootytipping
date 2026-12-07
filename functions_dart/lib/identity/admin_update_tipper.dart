@@ -25,8 +25,7 @@ import 'package:dau_shared/dau_shared.dart';
 ///    first, as the same journalled, resumable claim move a tipper's own rename
 ///    uses; if it loses, nothing else has been touched;
 /// 2. the **email** and **role** are written together in one atomic update, to
-///    the private record and, in the legacy modes, to the public copy a 1.4.x
-///    client still reads.
+///    the private record.
 ///
 /// A field already holding the requested value is left alone and is not listed
 /// in the result, so asking twice changes nothing the second time and a retry

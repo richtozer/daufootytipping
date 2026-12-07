@@ -27,7 +27,7 @@ import 'package:dau_shared/constants/paths.dart' as paths;
 /// *before* the lease expired harmless when it is delivered long after. The
 /// code narrows that to a worker that dies or is frozen between the fence check
 /// and the send, with the request then held in the network for longer than the
-/// lease. The periodic audit is what catches anything that gets through.
+/// lease. Anything that gets through is repaired by hand.
 const Duration tipperLeaseTtl = Duration(minutes: 5);
 
 /// How long before its expiry the write fence closes: no write is sent in the

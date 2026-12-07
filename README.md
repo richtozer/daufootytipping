@@ -232,8 +232,7 @@ use the default Firebase project from `.firebaserc` unless `--project-id` is
 passed. Authentication uses Application Default Credentials, for example by
 setting `GOOGLE_APPLICATION_CREDENTIALS` to a service account JSON file path.
 
-For later catch-up runs while older clients may still write legacy logs, skip
-already migrated documents:
+For later catch-up runs, skip already migrated documents:
 
 ```bash
 npm run migrate:tiplogs -- --write --skip-existing --progress-interval=1000

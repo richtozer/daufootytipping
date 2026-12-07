@@ -56,15 +56,10 @@ class InflightMarker {
 
 /// What a handler is told when it has been admitted.
 class Admission {
-  const Admission({required this.operationId, required this.config});
+  const Admission({required this.operationId});
 
   /// Unique to this request: the lease owner and the log key.
   final String operationId;
-
-  /// The mode in force when the request was admitted. A handler uses it for the
-  /// whole request, because the drain waits for it before any step that
-  /// depends on the mode changing.
-  final ServerModeConfig config;
 }
 
 /// Runs [body] as an admitted mutating request.
@@ -97,7 +92,6 @@ class Admission {
 Future<T> runAdmitted<T>({
   required RestDatabase database,
   required String callable,
-  required String uid,
   required Future<T> Function(Admission admission) body,
   int Function()? nowMs,
   String Function()? newId,
@@ -153,7 +147,7 @@ Future<T> runAdmitted<T>({
       outcome = 'refused';
       rethrow;
     }
-    return await body(Admission(operationId: operationId, config: config));
+    return await body(Admission(operationId: operationId));
   } on Object {
     if (outcome == 'ok') {
       outcome = 'error';

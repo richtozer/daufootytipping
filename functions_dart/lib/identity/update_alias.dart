@@ -56,7 +56,7 @@ Future<UpdateTipperAliasResult> updateTipperAlias({
       final toKey = aliasIndexKey(alias);
       if (current == alias) {
         // Nothing to change. Make sure the claim is held; one held by someone
-        // else (a pre-existing duplicate) is left to the audit.
+        // else (a pre-existing duplicate) is left for the owner to repair.
         await claim(database.ref('${paths.aliasIndexPath}/$toKey'), tipperId);
         return UpdateTipperAliasResult(tipperId: tipperId, alias: alias);
       }
