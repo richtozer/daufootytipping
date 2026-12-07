@@ -43,9 +43,6 @@ Use the exact `run.app` Function URL printed by the Dart deployment. Do not
 substitute a `cloudfunctions.net` URL unless Firebase explicitly reports one for
 the deployed function.
 
-The code also accepts `DART_APP_BADGE_COUNT_URL` and
-`DART_APP_BADGE_COMMAND_SECRET`, but the `APP_BADGE_*` names are preferred.
-
 ## Rollout Order
 
 1. Keep `/AppConfig/outstandingTipsPushEnabled` absent or `false`.

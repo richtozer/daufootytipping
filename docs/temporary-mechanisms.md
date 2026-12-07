@@ -9,7 +9,7 @@ deferred upgrade, and the code would be simpler without it.
 
 | Mechanism | Where | Remove when |
 | --- | --- | --- |
-| TypeScript Realtime Database and scheduled triggers that hand their work to the Dart HTTPS functions | `functions/src/` | Firebase supports Realtime Database and scheduled triggers for Dart functions in production. See `DESIGN-backend-scoring-wrapper-dart.md`. |
+| TypeScript Realtime Database and scheduled triggers that hand their work to the Dart HTTPS functions | `functions/src/` | Firebase supports Realtime Database and scheduled triggers for Dart functions in production. |
 | `deprecated_member_use: ignore` for the whole app | `analysis_options.yaml` | The dependencies named beside it in that file no longer bind to `package:flutter/material.dart` types, so the app can move to `material_ui`. |
 | `prefer_initializing_formals: false` | `analysis_options.yaml` | The existing constructors are migrated. |
 | Golden images are not compared on CI runners (`SKIP_GOLDEN_COMPARISON`) | `test/flutter_test_config.dart`, `.github/workflows/checks.yml`, `.github/workflows/android-play.yml` | Golden tests render the same pixels on a runner as on the Mac, for example by generating the goldens on the runner. |

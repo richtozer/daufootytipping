@@ -92,7 +92,7 @@ jobs:
       - name: Run tests
         env:
           SKIP_GOLDEN_COMPARISON: "true"
-        run: flutter test
+        run: flutter test --exclude-tags network
 
       - name: Read app version from pubspec
         id: app_version

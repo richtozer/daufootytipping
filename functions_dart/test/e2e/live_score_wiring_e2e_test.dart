@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:dart_functions/live_scores/live_score_aggregation.dart';
 import 'package:dart_functions/rtdb/emulator_admin_client.dart';
 import 'package:dart_functions/rtdb/rest_database.dart';
 import 'package:dau_shared/constants/paths.dart' as paths;
@@ -50,7 +49,7 @@ class _AggregatorLog {
     multiLine: true,
   );
 
-  /// The verbs ("shadow", "wrote", "skipped", ...) logged for [comp], in order.
+  /// The verbs ("wrote", "unchanged", "skipped", ...) logged for [comp], in order.
   List<String> verbs(String comp) {
     final file = File(_path);
     if (!file.existsSync()) {
@@ -212,9 +211,6 @@ void main() {
     return count;
   }
 
-  Future<void> setMode(String mode) =>
-      database.ref(liveScoresModePath).set(mode);
-
   Future<http.Response> post(
     Object? body, {
     Map<String, String> headers = const <String, String>{},
@@ -297,32 +293,8 @@ void main() {
     );
 
     test(
-      'shadow (the default): a submission reaches the aggregator and changes nothing',
+      'each submission rebuilds `current`, scoring runs once per change, and aggregation never runs itself',
       () async {
-        final before = jsonDecode(jsonEncode(await value('/'))) as Map;
-
-        await submitAndAwaitRun(1, ScoringTeam.home, 6);
-        await Future<void>.delayed(_quiet);
-
-        expect(log.verbs(comp), ['shadow'], reason: 'one submission, one run');
-        final after = jsonDecode(jsonEncode(await value('/'))) as Map;
-        final stats = (after['Stats'] as Map)[comp] as Map;
-        // The submission itself is the only difference: its `history` entry.
-        // No `current`, so no rescore; every other record, the seed's scoring
-        // included, is exactly as it was.
-        final live = stats.remove(paths.liveScoresBackendRoot) as Map;
-        expect((live[_game] as Map).keys, ['history']);
-        expect(after, before);
-        expect(await completedScorings('liveScoreWritten'), 0);
-      },
-      timeout: const Timeout(Duration(minutes: 3)),
-    );
-
-    test(
-      'active: each submission rebuilds `current`, scoring runs once per change, and aggregation never runs itself',
-      () async {
-        await setMode('active');
-
         await submitAndAwaitRun(1, ScoringTeam.home, 6);
         expect(await value('${livePath()}/current'), isNotNull);
         await _until(
@@ -378,8 +350,7 @@ void main() {
       timeout: const Timeout(Duration(minutes: 5)),
     );
 
-    test('active: the same command delivered again changes nothing', () async {
-      await setMode('active');
+    test('the same command delivered again changes nothing', () async {
       await submitAndAwaitRun(1, ScoringTeam.home, 6);
       await submitAndAwaitRun(2, ScoringTeam.away, 4, tipper: 'tipper-two');
       expect(log.verbs(comp), ['wrote', 'wrote']);
@@ -403,7 +374,6 @@ void main() {
     test(
       'the fixture import clears the live node and nothing brings it back',
       () async {
-        await setMode('active');
         await submitAndAwaitRun(1, ScoringTeam.home, 6);
         await submitAndAwaitRun(2, ScoringTeam.away, 4, tipper: 'tipper-two');
         expect(

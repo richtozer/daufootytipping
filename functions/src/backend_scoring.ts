@@ -74,15 +74,8 @@ export interface TipWrittenBackendScoringDependencies {
 
 type BackendScoringDispatchOutcome = "success" | "permanentFailure";
 
-const DEFAULT_COMMAND_URL_ENV_KEYS = [
-  "BACKEND_SCORING_COMMAND_URL",
-  "DART_BACKEND_SCORING_COMMAND_URL",
-];
-
-const DEFAULT_COMMAND_SECRET_ENV_KEYS = [
-  "BACKEND_SCORING_COMMAND_SECRET",
-  "DART_BACKEND_SCORING_COMMAND_SECRET",
-];
+const COMMAND_URL_ENV_KEY = "BACKEND_SCORING_COMMAND_URL";
+const COMMAND_SECRET_ENV_KEY = "BACKEND_SCORING_COMMAND_SECRET";
 
 const BACKEND_SCORING_COMMAND_SECRET_HEADER = "x-backend-scoring-secret";
 const STATS_PATH_ROOT = "/Stats";
@@ -154,10 +147,9 @@ export const liveScoreWrittenBackendScoring = backendScoringDatabase
 
 /**
  * Fires when a live score submission is added to, changed in, or removed from a
- * game's `history`. The worker derives the game's `current` snapshot from it
- * (shadow mode unless the owner has switched it on). This path and the one
- * above never overlap: writing `current` does not touch `history`, so
- * aggregation cannot trigger itself.
+ * game's `history`. The worker derives the game's `current` snapshot from it.
+ * This path and the one above never overlap: writing `current` does not touch
+ * `history`, so aggregation cannot trigger itself.
  */
 export const liveScoreHistoryWrittenBackendScoring = backendScoringDatabase
   .ref(LIVE_SCORE_HISTORY_TRIGGER_PATH)
@@ -595,14 +587,7 @@ export function resolveBackendScoringCommandUrl(
     return localEmulatorUrl;
   }
 
-  for (const envKey of DEFAULT_COMMAND_URL_ENV_KEYS) {
-    const value = environment[envKey];
-    if (value != null && value.trim().length > 0) {
-      return value.trim();
-    }
-  }
-
-  return null;
+  return trimmedOrNull(environment[COMMAND_URL_ENV_KEY]);
 }
 
 function requiredContextParam(
@@ -635,12 +620,9 @@ function resolveBackendScoringCommandSecret(
     return overrideSecret.trim();
   }
 
-  for (const envKey of DEFAULT_COMMAND_SECRET_ENV_KEYS) {
-    const value = environment[envKey];
-    if (value != null && value.trim().length > 0) {
-      return value.trim();
-    }
-  }
+  return trimmedOrNull(environment[COMMAND_SECRET_ENV_KEY]);
+}
 
-  return null;
+function trimmedOrNull(value: string | undefined): string | null {
+  return value != null && value.trim().length > 0 ? value.trim() : null;
 }

@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:dart_functions/live_scores/live_score_aggregate.dart';
 import 'package:dart_functions/live_scores/live_score_aggregation.dart';
 import 'package:dart_functions/rtdb/rest_database.dart';
 import 'package:dau_shared/constants/paths.dart' as paths;
@@ -66,17 +65,14 @@ void main() {
     Future<Map?> currentNow() async =>
         (await db.ref('${_livePath()}/current').once()).value as Map?;
 
-    Future<AggregationResult> run([
-      LiveScoresMode? mode,
-      Future<void> Function()? beforeWrite,
-    ]) => runLiveScoreAggregation(
-      database: db,
-      compKey: _comp,
-      gameKey: _game,
-      mode: mode,
-      log: log.add,
-      beforeWrite: beforeWrite,
-    );
+    Future<AggregationOutcome> run([Future<void> Function()? beforeWrite]) =>
+        runLiveScoreAggregation(
+          database: db,
+          compKey: _comp,
+          gameKey: _game,
+          log: log.add,
+          beforeWrite: beforeWrite,
+        );
 
     int writesToCurrent() => recorder.requests
         .where((r) => r.method != 'GET' && r.path.endsWith('/current.json'))
@@ -88,229 +84,91 @@ void main() {
       _score(3, ScoringTeam.home, 12, tipper: 'tipperC'),
     ];
 
-    group('the mode', () {
-      test(
-        'is shadow when nothing is set, and when what is set is not a mode',
-        () async {
-          expect(await readLiveScoresMode(db), LiveScoresMode.shadow);
-          await db.ref(liveScoresModePath).set('banana');
-          expect(await readLiveScoresMode(db), LiveScoresMode.shadow);
-          await db.ref(liveScoresModePath).set(7);
-          expect(await readLiveScoresMode(db), LiveScoresMode.shadow);
-        },
-        skip: skip,
-      );
-
-      test('reads each of the three', () async {
-        for (final mode in LiveScoresMode.values) {
-          await db.ref(liveScoresModePath).set(mode.name);
-          expect(await readLiveScoresMode(db), mode);
-        }
-      }, skip: skip);
-
-      test('is used when the caller does not name one', () async {
+    group('writing current', () {
+      test('writes the snapshot, with the count of history it saw', () async {
         await putHistory(threeScores);
-        await db.ref(liveScoresModePath).set('active');
-        expect((await run()).outcome, AggregationOutcome.written);
+        final result = await run();
+        expect(result, AggregationOutcome.written);
+        final current = await currentNow();
+        expect(current!['homeInterimScore'], 12);
+        expect(current['awayInterimScore'], 4);
+        expect(current['tipperID'], 'tipperC');
+        expect(current['basedOnCount'], 3);
+        expect((current['crowdSourcedScores'] as List), hasLength(3));
       }, skip: skip);
-    });
 
-    group('shadow', () {
       test(
-        'writes nothing, and says the snapshot already there matches',
+        'does not rewrite a snapshot that already shows the game: a rewrite would only rescore',
         () async {
           await putHistory(threeScores);
-          final snapshot = computeLiveScoreAggregate(
-            (await db.ref('${_livePath()}/history').once()).value,
-          ).snapshot!;
-          await db.ref('${_livePath()}/current').set(snapshot);
+          await run();
           recorder.requests.clear();
 
-          final result = await run(LiveScoresMode.shadow);
-          expect(result.outcome, AggregationOutcome.shadowMatch);
+          final again = await run();
+          expect(again, AggregationOutcome.unchanged);
           expect(writesToCurrent(), 0);
-          expect(log.single, contains('match=true'));
         },
         skip: skip,
       );
 
-      test('writes nothing, and names how a stale snapshot differs', () async {
+      test('does not let an older computation undo a newer one', () async {
         await putHistory(threeScores);
-        await db.ref('${_livePath()}/current').set(<String, Object?>{
-          'homeInterimScore': 6,
-          'awayInterimScore': 4,
-          'submittedTimeUTC': threeScores[1].submittedTimeUTC.toIso8601String(),
-          'tipperID': 'tipperB',
-          'gameComplete': false,
-          'crowdSourcedScores': [
-            threeScores[0].toJson(),
-            threeScores[1].toJson(),
-          ],
-        });
-        recorder.requests.clear();
+        // A slow run has read three entries and is about to write...
+        final release = Completer<void>();
+        final slow = run(() => release.future);
+        await Future<void>.delayed(const Duration(milliseconds: 100));
 
-        final result = await run(LiveScoresMode.shadow);
-        expect(result.outcome, AggregationOutcome.shadowDiffers);
-        expect(result.differences, isNotEmpty);
+        // ...while history grows and a newer run writes first.
+        await putHistory(<CrowdSourcedScore>[_score(4, ScoringTeam.away, 10)]);
+        final newer = await run();
+        expect(newer, AggregationOutcome.written);
+        expect((await currentNow())!['basedOnCount'], 4);
+
+        release.complete();
+        final late = await slow;
+        expect(late, AggregationOutcome.unchanged);
+        final current = await currentNow();
         expect(
-          (await currentNow())!['homeInterimScore'],
-          6,
-          reason: 'left as it was',
+          current!['basedOnCount'],
+          4,
+          reason: 'the newer snapshot stands',
         );
-        expect(writesToCurrent(), 0);
-        expect(log.single, contains('match=false'));
+        expect(current['awayInterimScore'], 10);
       }, skip: skip);
 
       test(
-        'with no snapshot at all, says so and still writes nothing',
+        'duplicated, shuffled and simultaneous runs agree, and one of them writes',
         () async {
           await putHistory(threeScores);
-          final result = await run(LiveScoresMode.shadow);
-          expect(result.outcome, AggregationOutcome.shadowDiffers);
-          expect(await currentNow(), isNull);
+          final results = await Future.wait(<Future<AggregationOutcome>>[
+            run(),
+            run(),
+            run(),
+          ]);
+          expect(
+            results.where((r) => r == AggregationOutcome.written),
+            isNotEmpty,
+          );
+          final current = await currentNow();
+          expect(current!['homeInterimScore'], 12);
+          expect(current['basedOnCount'], 3);
+          expect(await run(), AggregationOutcome.unchanged);
         },
         skip: skip,
       );
     });
-
-    for (final mode in <LiveScoresMode>[LiveScoresMode.active]) {
-      group(mode.name, () {
-        test('writes the snapshot, with the count of history it saw', () async {
-          await putHistory(threeScores);
-          final result = await run(mode);
-          expect(result.outcome, AggregationOutcome.written);
-          final current = await currentNow();
-          expect(current!['homeInterimScore'], 12);
-          expect(current['awayInterimScore'], 4);
-          expect(current['tipperID'], 'tipperC');
-          expect(current['basedOnCount'], 3);
-          expect((current['crowdSourcedScores'] as List), hasLength(3));
-        }, skip: skip);
-
-        test(
-          'does not rewrite a snapshot that already shows the game: a rewrite would only rescore',
-          () async {
-            await putHistory(threeScores);
-            await run(mode);
-            recorder.requests.clear();
-
-            final again = await run(mode);
-            expect(again.outcome, AggregationOutcome.unchanged);
-            expect(writesToCurrent(), 0);
-          },
-          skip: skip,
-        );
-
-        test('does not let an older computation undo a newer one', () async {
-          await putHistory(threeScores);
-          // A slow run has read three entries and is about to write...
-          final release = Completer<void>();
-          final slow = run(mode, () => release.future);
-          await Future<void>.delayed(const Duration(milliseconds: 100));
-
-          // ...while history grows and a newer run writes first.
-          await putHistory(<CrowdSourcedScore>[
-            _score(4, ScoringTeam.away, 10),
-          ]);
-          final newer = await run(mode);
-          expect(newer.outcome, AggregationOutcome.written);
-          expect((await currentNow())!['basedOnCount'], 4);
-
-          release.complete();
-          final late = await slow;
-          expect(late.outcome, AggregationOutcome.unchanged);
-          final current = await currentNow();
-          expect(
-            current!['basedOnCount'],
-            4,
-            reason: 'the newer snapshot stands',
-          );
-          expect(current['awayInterimScore'], 10);
-        }, skip: skip);
-
-        test(
-          'leaves alone a snapshot with no count that already shows this game: rewriting it would only rescore',
-          () async {
-            await putHistory(threeScores);
-            final snapshot = computeLiveScoreAggregate(
-              (await db.ref('${_livePath()}/history').once()).value,
-            ).snapshot!;
-            // The same content, without the count.
-            await db
-                .ref('${_livePath()}/current')
-                .set(
-                  Map<String, Object?>.from(snapshot)..remove('basedOnCount'),
-                );
-            recorder.requests.clear();
-
-            final result = await run(mode);
-            expect(result.outcome, AggregationOutcome.unchanged);
-            expect(writesToCurrent(), 0);
-            expect((await currentNow())!.containsKey('basedOnCount'), false);
-          },
-          skip: skip,
-        );
-
-        test('replaces a snapshot that has no count', () async {
-          await putHistory(threeScores);
-          await db.ref('${_livePath()}/current').set(<String, Object?>{
-            'homeInterimScore': 6,
-            'awayInterimScore': 4,
-            'submittedTimeUTC': threeScores[1].submittedTimeUTC
-                .toIso8601String(),
-            'tipperID': 'tipperB',
-            'gameComplete': false,
-            'crowdSourcedScores': [
-              threeScores[0].toJson(),
-              threeScores[1].toJson(),
-            ],
-          });
-          final result = await run(mode);
-          expect(result.outcome, AggregationOutcome.written);
-          expect((await currentNow())!['homeInterimScore'], 12);
-        }, skip: skip);
-
-        test(
-          'duplicated, shuffled and simultaneous runs agree, and one of them writes',
-          () async {
-            await putHistory(threeScores);
-            final results = await Future.wait(<Future<AggregationResult>>[
-              run(mode),
-              run(mode),
-              run(mode),
-            ]);
-            expect(
-              results.where((r) => r.outcome == AggregationOutcome.written),
-              isNotEmpty,
-            );
-            final current = await currentNow();
-            expect(current!['homeInterimScore'], 12);
-            expect(current['basedOnCount'], 3);
-            expect((await run(mode)).outcome, AggregationOutcome.unchanged);
-          },
-          skip: skip,
-        );
-      });
-    }
 
     group('an official score', () {
       Future<void> official() => db.ref('/DAUCompsGames/$_comp/$_game').set(
         <String, Object?>{'HomeTeamScore': 20, 'AwayTeamScore': 14},
       );
 
-      test('overrides all of it: nothing is written in any mode', () async {
+      test('overrides all of it: nothing is written', () async {
         await putHistory(threeScores);
         await official();
-        for (final mode in LiveScoresMode.values) {
-          recorder.requests.clear();
-          final result = await run(mode);
-          expect(
-            result.outcome,
-            AggregationOutcome.skippedOfficial,
-            reason: mode.name,
-          );
-          expect(writesToCurrent(), 0, reason: mode.name);
-        }
+        recorder.requests.clear();
+        expect(await run(), AggregationOutcome.skippedOfficial);
+        expect(writesToCurrent(), 0);
         expect(await currentNow(), isNull);
       }, skip: skip);
 
@@ -319,18 +177,15 @@ void main() {
         await db.ref('/DAUCompsGames/$_comp/$_game').set(<String, Object?>{
           'HomeTeamScore': 20,
         });
-        expect(
-          (await run(LiveScoresMode.active)).outcome,
-          AggregationOutcome.written,
-        );
+        expect(await run(), AggregationOutcome.written);
       }, skip: skip);
 
       test(
         'arriving while the snapshot is being written: the snapshot is removed again',
         () async {
           await putHistory(threeScores);
-          final result = await run(LiveScoresMode.active, official);
-          expect(result.outcome, AggregationOutcome.clearedForOfficial);
+          final result = await run(official);
+          expect(result, AggregationOutcome.clearedForOfficial);
           expect(
             await currentNow(),
             isNull,
@@ -342,8 +197,8 @@ void main() {
     });
 
     test('a game with nothing in its history has nothing to do', () async {
-      final result = await run(LiveScoresMode.active);
-      expect(result.outcome, AggregationOutcome.nothingToDo);
+      final result = await run();
+      expect(result, AggregationOutcome.nothingToDo);
       expect(await currentNow(), isNull);
     }, skip: skip);
 

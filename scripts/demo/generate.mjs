@@ -190,7 +190,7 @@ export function buildDemo(source, { anchor = new Date().toISOString(), avatarHos
   const end = iso(Math.max(...Object.values(games).map(g => g.DateUtcEpochMs)) + 24 * hour);
   const database = {
     AppConfig: { currentDAUComp: COMP, createLinkedTipper: true, minAppVersion: '1.4.0' },
-    ServerConfig: { identity: { mode: 'final' }, liveScores: { mode: 'active' } },
+    ServerConfig: { identity: { mode: 'final' } },
     AllDAUComps: { [COMP]: {
       name: 'Celebrity Dream League',
       aflFixtureJsonURL: 'http://127.0.0.1:8765/fixtures/afl-2026.json',
