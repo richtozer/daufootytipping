@@ -49,19 +49,14 @@ Future<UpdateTipperAliasResult> updateTipperAlias({
     body: () async {
       // Finish what a crashed earlier request left, before deciding that
       // there is nothing to do.
-      await finishPendingClaimMove(
-        database,
-        tipperId,
-        admission.config,
-        checkpoint,
-      );
+      await finishPendingClaimMove(database, tipperId, checkpoint);
       final current =
           (await database.ref('${paths.tippersPath}/$tipperId/name').once())
               .value;
       final toKey = aliasIndexKey(alias);
       if (current == alias) {
         // Nothing to change. Make sure the claim is held; one held by someone
-        // else (a pre-existing duplicate) is left to the audit.
+        // else (a pre-existing duplicate) is left for the owner to repair.
         await claim(database.ref('${paths.aliasIndexPath}/$toKey'), tipperId);
         return UpdateTipperAliasResult(tipperId: tipperId, alias: alias);
       }
@@ -72,7 +67,6 @@ Future<UpdateTipperAliasResult> updateTipperAlias({
           kind: ClaimKind.alias,
           toKey: toKey,
           toValue: alias,
-          mode: admission.config,
           nowMs: clock(),
           checkpoint: checkpoint,
         );

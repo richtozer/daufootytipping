@@ -44,8 +44,8 @@ final class UnresolvedCaller extends CallerResolution {
 /// Finds the tipper a Firebase Auth uid belongs to, checking both directions:
 /// `/AuthIndex/{uid}` names the tipper, and that tipper's private record names
 /// the same uid. A missing record, a missing entry or a disagreement grants
-/// nothing, so partial or tampered state fails closed (DESIGN-database-rules.md,
-/// D1). Admin is the validated tipper's role, never a list in public data.
+/// nothing, so partial or tampered state fails closed. Admin is the validated
+/// tipper's role, never a list in public data.
 Future<CallerResolution> resolveCallerTipper(
   RestDatabase database,
   String uid,

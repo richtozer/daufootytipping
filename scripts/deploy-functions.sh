@@ -19,7 +19,7 @@ firebase_bin="${FIREBASE_BIN:-firebase}"
 # Support user-level npm global installs when the caller's shell startup files have not been
 # loaded into the current environment, but ONLY when no firebase is resolvable already: an
 # unconditional prepend would shadow a firebase that was put earlier on the PATH on purpose (this
-# is the pattern behind a production incident; see DESIGN-database-rules-phase3.md section 8).
+# is the pattern behind a production incident, when a test deployed to production).
 if ! command -v "$firebase_bin" >/dev/null 2>&1 && [ -d "$HOME/.npm-global/bin" ]; then
   export PATH="$HOME/.npm-global/bin:$PATH"
 fi
@@ -38,7 +38,7 @@ Usage: deploy-functions.sh --project <id> [--only default|dart|all] [--yes] [--a
   --only all       Deploy both (default)
   --yes            Skip the confirmation prompt (requires --project)
   --allow-dirty    Permit deploying with uncommitted changes
-  --dry-run        Run the argument, project and allowlist checks and stop before any build or deploy
+  --dry-run        Run the argument and project checks and stop before any build or deploy
 
 Set FIREBASE_BIN to name the firebase executable explicitly.
 EOF
@@ -163,7 +163,7 @@ if [ "$bypass_found" -eq 1 ]; then
 fi
 
 if [ "$dry_run" -eq 1 ]; then
-  echo "Dry run: the argument, project and allowlist checks passed. Nothing was built or deployed."
+  echo "Dry run: the argument and project checks passed. Nothing was built or deployed."
   exit 0
 fi
 

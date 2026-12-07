@@ -1,8 +1,6 @@
 /**
- * The name a reminder greets a tipper by. It reads only the public `name`, so
- * it gives the same answer for a legacy record and for one whose private fields
- * have been moved to /TipperPrivate. A tipper with no usable record or name is
- * greeted by their id.
+ * The name a reminder greets a tipper by: the public `name`. A tipper with no
+ * usable record or name is greeted by their id.
  * @param {unknown} tippers The value of /AllTippers, keyed by tipper id.
  * @param {string} tipperId The tipper to greet.
  * @return {string} The name to use in the reminder.

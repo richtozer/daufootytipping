@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs the live-score wiring (M5) end to end on LOCAL emulators, inside the same
+# Runs the live-score wiring end to end on LOCAL emulators, inside the same
 # operating-system boundary as the rules tests (no network but loopback, no
 # credentials):
 #
@@ -10,8 +10,8 @@
 # The test reads the emulators' console output (teed to a file) to see what the Dart
 # worker logged; the hub's debug log repeats each line and may hold environment values.
 #
-# It checks that a submission reaches the worker, that shadow mode changes nothing,
-# that writing `current` is scored without aggregating again, and that the fixture
+# It checks that a submission reaches the worker and rebuilds `current`, that
+# writing `current` is scored without aggregating again, and that the fixture
 # import's clearing of a game's live node is not undone. See
 # functions_dart/test/e2e/live_score_wiring_e2e_test.dart.
 #

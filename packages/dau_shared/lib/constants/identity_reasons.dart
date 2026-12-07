@@ -3,10 +3,10 @@
 // error's `details` (an `ErrorInfo` entry), and are a WIRE CONTRACT with the
 // R2 client: add to the list, never rename.
 
-/// The identity callables are switched off, or the caller is not a pilot user.
+/// The identity callables are switched off.
 const String identityReasonNotAvailable = 'not_available';
 
-/// A migration step is in progress; try again shortly.
+/// The server could not finish the request safely; try again shortly.
 const String identityReasonUnavailable = 'unavailable';
 
 /// Another change to this tipper is in progress; try again.

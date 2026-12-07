@@ -25,7 +25,7 @@ class AtomicUpdateResult {
 /// The Realtime Database as the deployed Dart functions use it: the REST API
 /// with an authorised [http.Client]. Conditional writes use the ETag the
 /// database returns, which is the compare-and-set the identity protocol is
-/// built on (DESIGN-database-rules.md, D3).
+/// built on.
 class RestDatabase {
   RestDatabase({
     required http.Client client,

@@ -241,21 +241,9 @@ void main() {
       );
       expect(
         resolveBackendScoringCommandSecret(
-          environment: {'DART_BACKEND_SCORING_COMMAND_SECRET': 'secret-456'},
+          environment: {'BACKEND_SCORING_COMMAND_SECRET': ''},
         ),
-        'secret-456',
-      );
-    });
-
-    test('resolveBackendScoringCommandSecrets supports key rotation', () {
-      expect(
-        resolveBackendScoringCommandSecrets(
-          environment: {
-            'BACKEND_SCORING_COMMAND_SECRET': 'new-secret',
-            'DART_BACKEND_SCORING_COMMAND_SECRET': 'old-secret',
-          },
-        ),
-        ['new-secret', 'old-secret'],
+        isNull,
       );
     });
 
@@ -267,14 +255,6 @@ void main() {
           },
         ),
         'https://backend.example.com',
-      );
-      expect(
-        resolveBackendScoringCommandUrl(
-          environment: {
-            'DART_BACKEND_SCORING_COMMAND_URL': 'https://dart.example.com',
-          },
-        ),
-        'https://dart.example.com',
       );
     });
 
@@ -332,41 +312,34 @@ void main() {
       );
     });
 
-    test('isBackendScoringCommandAuthorized accepts rollover secrets', () {
-      expect(
-        isBackendScoringCommandAuthorized(
-          {'x-backend-scoring-secret': 'old-secret'},
-          expectedSecrets: ['new-secret', 'old-secret'],
-        ),
-        isTrue,
-      );
-    });
-
-    test('app badge command secret supports rollover and header casing', () {
-      expect(
-        resolveAppBadgeCommandSecrets(
-          environment: {
-            'APP_BADGE_COMMAND_SECRET': 'new-secret',
-            'DART_APP_BADGE_COMMAND_SECRET': 'old-secret',
-          },
-        ),
-        ['new-secret', 'old-secret'],
-      );
-      expect(
-        isAppBadgeCommandAuthorized(
-          {'X-App-Badge-Secret': 'old-secret'},
-          expectedSecrets: ['new-secret', 'old-secret'],
-        ),
-        isTrue,
-      );
-      expect(
-        isAppBadgeCommandAuthorized(
-          {'x-app-badge-secret': 'wrong'},
-          expectedSecrets: ['new-secret'],
-        ),
-        isFalse,
-      );
-    });
+    test(
+      'app badge command secret is read and matched in any header casing',
+      () {
+        expect(
+          resolveAppBadgeCommandSecret(
+            environment: {'APP_BADGE_COMMAND_SECRET': 'badge-secret'},
+          ),
+          'badge-secret',
+        );
+        expect(resolveAppBadgeCommandSecret(environment: {}), isNull);
+        expect(
+          isAppBadgeCommandAuthorized({
+            'X-App-Badge-Secret': 'badge-secret',
+          }, expectedSecret: 'badge-secret'),
+          isTrue,
+        );
+        expect(
+          isAppBadgeCommandAuthorized({
+            'x-app-badge-secret': 'wrong',
+          }, expectedSecret: 'badge-secret'),
+          isFalse,
+        );
+        expect(
+          isAppBadgeCommandAuthorized({}, expectedSecret: 'badge-secret'),
+          isFalse,
+        );
+      },
+    );
 
     test('normalizeHttpHeaders accepts string and multi-value headers', () {
       expect(
@@ -829,40 +802,6 @@ void main() {
       expect(capturedUpdates, {'expired-command': null});
     });
 
-    test('prunes expired nested legacy idempotency records', () async {
-      final mockIdempotencyRef = MockDatabaseReference();
-      final mockSnapshot = MockDataSnapshot();
-      when(
-        () => mockDb.ref('/Stats/comp2026/scoring_idempotency_backend_v1'),
-      ).thenReturn(mockIdempotencyRef);
-      when(
-        () => mockIdempotencyRef.once(),
-      ).thenAnswer((_) async => mockSnapshot);
-      when(() => mockSnapshot.value).thenReturn({
-        'event': {
-          'with': {
-            'slash': {
-              'status': 'completed',
-              'expiresAt': '2026-07-11T12:00:00Z',
-            },
-          },
-        },
-      });
-      when(() => mockIdempotencyRef.update(any())).thenAnswer((_) async {});
-
-      final prunedCount = await pruneExpiredBackendScoringIdempotencyRecords(
-        compKey: 'comp2026',
-        db: mockDb,
-        now: DateTime.parse('2026-07-12T12:00:00Z'),
-      );
-
-      expect(prunedCount, 1);
-      final capturedUpdates =
-          verify(() => mockIdempotencyRef.update(captureAny())).captured.single
-              as Map<dynamic, dynamic>;
-      expect(capturedUpdates, {'event/with/slash': null});
-    });
-
     test('non-admin role throws PermissionDeniedError', () async {
       expect(
         executeFixtureDownload(
@@ -1186,7 +1125,9 @@ void main() {
       );
       expect(
         capturedUpdates,
-        isNot(contains('/AllDAUComps/comp2026/combinedRounds2/3/roundStartDate')),
+        isNot(
+          contains('/AllDAUComps/comp2026/combinedRounds2/3/roundStartDate'),
+        ),
       );
       // The comp's first download fills its empty cutoffs: AFL ends where its
       // placeholder finals start; NRL, where no team plays twice, gets none.

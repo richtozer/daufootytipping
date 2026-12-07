@@ -85,7 +85,7 @@ class IdentityFailure implements Exception {
   /// Another change to this tipper is in progress.
   bool get isBusy => reason == reasons.identityReasonBusy;
 
-  /// The identity callables are switched off or this user is not a pilot user.
+  /// The identity callables are switched off.
   bool get isNotAvailable => reason == reasons.identityReasonNotAvailable;
 
   /// Whether trying again shortly is reasonable.
@@ -170,7 +170,7 @@ abstract interface class IdentityCallableInvoker {
   });
 }
 
-/// The identity callables of DESIGN-database-rules-phase4.md, as typed calls. Every
+/// The identity callables, as typed calls. Every
 /// method either returns the typed result or throws an [IdentityFailure]; an answer
 /// of the wrong shape is an `unexpected` failure, never a crash.
 class IdentityService {
@@ -208,8 +208,8 @@ class IdentityService {
 
   /// Links the signed-in account to its tipper record, or creates one when
   /// [alias] is given and nothing matches. Without an alias and with no match,
-  /// the server refuses with `invalid_alias` (or `creation_disabled`): that is
-  /// the cue to ask the user for an alias.
+  /// it answers [LinkOutcome.needsAlias] (or refuses with `creation_disabled`):
+  /// that is the cue to ask the user for an alias.
   Future<LinkOrCreateTipperResult> linkOrCreateTipper({String? alias}) => _call(
     endpoints.linkOrCreateTipperEndpoint,
     LinkOrCreateTipperRequest(alias: alias).toJson(),

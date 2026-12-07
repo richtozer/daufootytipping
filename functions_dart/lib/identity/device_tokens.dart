@@ -19,8 +19,8 @@ import 'package:dau_shared/dau_shared.dart';
 ///   `seq` is the order in which registrations were made.
 /// * A tipper's entry `/AllTippersTokens/{tipper}/{token}` has as its value the
 ///   time of the registration that wrote it, to the microsecond, in UTC. That is
-///   still an ordinary ISO time (the 30-day stale-token cleanup parses it) and
-///   it *is* the `seq`, so an entry says which registration it belongs to.
+///   an ordinary ISO time and it *is* the `seq`, so an entry says which
+///   registration it belongs to.
 ///
 /// With that order, every step is safe whatever the others are doing:
 ///
@@ -35,17 +35,14 @@ import 'package:dau_shared/dau_shared.dart';
 ///    (only if it still holds this registration's value).
 ///
 /// So two callers registering one token at once end with exactly one holder, the
-/// later registration, however their steps interleave. Entries written directly
-/// by a 1.4.x client (a local time with no `Z`) carry no order and are always
-/// replaceable.
+/// later registration, however their steps interleave.
 ///
 /// **Accepted limitation:** knowing a push token does not prove the caller
 /// controls that device. The token still identifies the original device, so a
 /// signed-in tipper who learned another's token cannot make notifications arrive
 /// anywhere new. What they can do is change which account that device is sent
 /// notifications for: the device's owner could stop receiving their reminders,
-/// and the device could be sent the other account's. This is no weaker than
-/// before (a 1.4.x client can write the token directly) and is limited to
+/// and the device could be sent the other account's. It is limited to
 /// notifications.
 Future<RegisterDeviceTokenResult> registerDeviceToken({
   required RestDatabase database,
@@ -152,15 +149,11 @@ int _seqOf(Object? ownership) {
 String _entryValue(int seq) =>
     DateTime.fromMicrosecondsSinceEpoch(seq, isUtc: true).toIso8601String();
 
-/// The order an entry carries, or 0 if it carries none: a value written by a
-/// callable is a UTC time (it ends in `Z`); one written directly by a 1.4.x
-/// client is a local time with no zone.
-int _entrySeq(Object? entryValue) {
-  if (entryValue is String && entryValue.endsWith('Z')) {
-    return DateTime.tryParse(entryValue)?.microsecondsSinceEpoch ?? 0;
-  }
-  return 0;
-}
+/// The order an entry carries: the registration time it holds, or 0 if it is
+/// not a time.
+int _entrySeq(Object? entryValue) => entryValue is String
+    ? DateTime.tryParse(entryValue)?.microsecondsSinceEpoch ?? 0
+    : 0;
 
 /// The tippers other than [tipperId] that hold [token]. One read of the whole
 /// token tree (about sixty tippers).

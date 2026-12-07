@@ -27,7 +27,7 @@ import 'package:dau_shared/constants/paths.dart' as paths;
 /// *before* the lease expired harmless when it is delivered long after. The
 /// code narrows that to a worker that dies or is frozen between the fence check
 /// and the send, with the request then held in the network for longer than the
-/// lease. The periodic audit (M4c) is what catches anything that gets through.
+/// lease. Anything that gets through is repaired by hand.
 const Duration tipperLeaseTtl = Duration(minutes: 5);
 
 /// How long before its expiry the write fence closes: no write is sent in the
@@ -47,8 +47,7 @@ const Duration leaseWriteMargin = Duration(seconds: 30);
 /// ends; a write that has finished with an unknown outcome leaves just the
 /// lease's own remaining time. Once either has run out another operation can
 /// proceed over unresolved state, and the in-flight marker that is kept blocks a
-/// drain, not ordinary requests. The plan (section 6f, scope reset) records
-/// that as an accepted limitation, repaired by hand if it ever happens.
+/// drain, not ordinary requests. This is an accepted limitation, repaired by hand if it ever happens.
 const Duration unresolvedWriteHold = Duration(minutes: 15);
 
 /// How long the lease waits for the worker's own writes to finish before it

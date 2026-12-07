@@ -3,7 +3,6 @@ import 'package:dart_functions/identity/caller_token.dart';
 import 'package:dart_functions/identity/faults.dart';
 import 'package:dart_functions/identity/keys.dart';
 import 'package:dart_functions/identity/operation_id.dart';
-import 'package:dart_functions/identity/server_mode.dart';
 import 'package:firebase_functions/firebase_functions.dart'
     show HttpResponseException;
 import 'package:test/test.dart';
@@ -17,8 +16,9 @@ class IdentitySeed {
   Map<String, Object?> _root(String key) =>
       (data[key] ??= <String, Object?>{}) as Map<String, Object?>;
 
-  /// A tipper. By default fully audited: public and private records, and the
-  /// alias and login claims. [indexAccount] also links [authuid] in `/AuthIndex`.
+  /// A tipper in the shape production holds: the name, photo and competitions
+  /// in the public record, the identity in the private one. By default fully
+  /// audited, with the alias and login claims. [indexAccount] also links [authuid] in `/AuthIndex`.
   void tipper(
     String id, {
     String? name,
@@ -31,7 +31,6 @@ class IdentitySeed {
     bool claimLogon = true,
     bool indexAccount = false,
     String? placeholder,
-    bool legacyPublic = true,
     String? photoUrl,
     List<String>? comps,
   }) {
@@ -40,13 +39,6 @@ class IdentitySeed {
         'name': ?name,
         'photoURL': ?photoUrl,
         'compsParticipatedIn': ?comps,
-        if (legacyPublic) ...<String, Object?>{
-          'authuid': ?authuid,
-          'logon': ?logon,
-          'email': ?email,
-          'tipperRole': 'tipper',
-          'isAnonymous': false,
-        },
       };
     }
     if (hasPrivate) {
@@ -88,10 +80,7 @@ CallerToken callerToken(
   pictureUrl: picture,
 );
 
-Admission admissionFor({IdentityMode mode = IdentityMode.coexist}) => Admission(
-  operationId: newOperationId(),
-  config: ServerModeConfig(mode: mode),
-);
+Admission admissionFor() => Admission(operationId: newOperationId());
 
 /// A checkpoint that makes the operation "crash" right after [step].
 Checkpoint crashAfter(String step) =>

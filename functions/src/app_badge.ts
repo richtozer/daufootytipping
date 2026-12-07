@@ -105,14 +105,8 @@ const COLLAPSE_ID = "outstanding-tips-badge";
 const MAX_FCM_BATCH_SIZE = 500;
 const BADGE_ACTIVATION_LEAD_MS = 48 * 60 * 60 * 1000;
 const SCHEDULE_BOUNDARY_WINDOW_MS = 60 * 1000;
-const COMMAND_URL_ENV_KEYS = [
-  "APP_BADGE_COUNT_URL",
-  "DART_APP_BADGE_COUNT_URL",
-];
-const COMMAND_SECRET_ENV_KEYS = [
-  "APP_BADGE_COMMAND_SECRET",
-  "DART_APP_BADGE_COMMAND_SECRET",
-];
+const COMMAND_URL_ENV_KEY = "APP_BADGE_COUNT_URL";
+const COMMAND_SECRET_ENV_KEY = "APP_BADGE_COMMAND_SECRET";
 const PERMANENT_TOKEN_ERRORS = new Set([
   "messaging/invalid-registration-token",
   "messaging/registration-token-not-registered",
@@ -325,22 +319,7 @@ export function tipperEligibilityChanged(
     return isRecord(before) !== isRecord(after);
   }
   return JSON.stringify(before.compsParticipatedIn ?? null) !==
-    JSON.stringify(after.compsParticipatedIn ?? null) ||
-    anonymityChanged(before.isAnonymous, after.isAnonymous);
-}
-
-/**
- * `isAnonymous` moves to /TipperPrivate when the public records are purged
- * (DESIGN-database-rules-phase4.md, M3b). A flag that has simply left the
- * record has not changed, so the purge touches no tipper's badge. Only a flag
- * that is still here and now says something different is a change.
- * @param {unknown} before The flag before the write.
- * @param {unknown} after The flag after the write.
- * @return {boolean} Whether the tipper's anonymity changed.
- */
-function anonymityChanged(before: unknown, after: unknown): boolean {
-  if (typeof after !== "boolean") return false;
-  return (before === true) !== after;
+    JSON.stringify(after.compsParticipatedIn ?? null);
 }
 
 async function requestBadgeCounts(
@@ -353,9 +332,9 @@ async function requestBadgeCounts(
     // Mirrors appBadgeCountEndpoint in
     // packages/dau_shared/lib/constants/function_endpoints.dart - keep in sync.
     resolveLocalDartFunctionUrl("app-badge-count", environment) ??
-    firstEnvironmentValue(COMMAND_URL_ENV_KEYS, environment);
+    nonEmpty(environment[COMMAND_URL_ENV_KEY]);
   const commandSecret = deps.commandSecret ??
-    firstEnvironmentValue(COMMAND_SECRET_ENV_KEYS, environment);
+    nonEmpty(environment[COMMAND_SECRET_ENV_KEY]);
   if (commandUrl == null) {
     throw new Error("App badge count URL is not configured");
   }
@@ -565,13 +544,8 @@ function appBadgeDatabase(deps: AppBadgeDependencies): DatabaseLike {
   return deps.db ?? getDatabase();
 }
 
-function firstEnvironmentValue(
-  keys: string[],
-  environment: Record<string, string | undefined>,
-): string | undefined {
-  return keys.map((key) => environment[key]).find(
-    (value) => value != null && value.length > 0,
-  );
+function nonEmpty(value: string | undefined): string | undefined {
+  return value != null && value.length > 0 ? value : undefined;
 }
 
 function isBadgeCountResponse(value: unknown): value is BadgeCountResponse {

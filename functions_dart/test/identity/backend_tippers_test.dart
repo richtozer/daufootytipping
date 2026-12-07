@@ -48,7 +48,7 @@ Map<String, Object?> _privateFields(Map<String, Object?> full) => {
 const String _publicNode = 'AllTippers';
 const String _privateNode = 'TipperPrivate';
 
-final Map<String, Map<String, Object?>> _legacyTippers = {
+final Map<String, Map<String, Object?>> _tippers = {
   'paid': {
     'name': 'Paid Pat',
     'photoURL': 'https://example.com/pat.png',
@@ -76,27 +76,13 @@ final Map<String, Map<String, Object?>> _legacyTippers = {
   },
 };
 
-/// Today: everything in the public record, no private record at all.
-_Database _legacyShape() =>
-    _Database({_publicNode: Map<String, Object?>.of(_legacyTippers)});
-
-/// Coexistence: the legacy public record plus the private record beside it.
-_Database _coexistingShape() => _Database({
-  _publicNode: Map<String, Object?>.of(_legacyTippers),
-  _privateNode: {
-    for (final entry in _legacyTippers.entries)
-      entry.key: _privateFields(entry.value),
-  },
-});
-
-/// After the purge: public record holds only the public fields.
-_Database _purgedShape() => _Database({
+/// The public record holds only the public fields, the private record the rest.
+_Database _splitShape() => _Database({
   _publicNode: {
-    for (final entry in _legacyTippers.entries)
-      entry.key: _publicFields(entry.value),
+    for (final entry in _tippers.entries) entry.key: _publicFields(entry.value),
   },
   _privateNode: {
-    for (final entry in _legacyTippers.entries)
+    for (final entry in _tippers.entries)
       entry.key: _privateFields(entry.value),
   },
 });
@@ -108,16 +94,15 @@ Future<Map<String, Map<String, Object?>>> _loadAll(_Database db) async => {
 
 void main() {
   group('mergeTipperRecords', () {
-    test('a field the public record carries wins over the private copy', () {
+    test('an identity field left in the public record is ignored', () {
       final merged = mergeTipperRecords(
-        {'name': 'Pat', 'isAnonymous': false},
-        {'isAnonymous': true, 'email': 'pat@example.com'},
+        {'name': 'Pat', 'isAnonymous': false, 'email': 'old@example.com'},
+        {'isAnonymous': true},
       );
-      expect(merged['isAnonymous'], false);
-      expect(merged['email'], 'pat@example.com');
+      expect(merged, {'name': 'Pat', 'isAnonymous': true});
     });
 
-    test('the private record fills what the purge removed', () {
+    test('the private record supplies the identity fields', () {
       final merged = mergeTipperRecords(
         {
           'name': 'Pat',
@@ -155,55 +140,51 @@ void main() {
     });
   });
 
-  group('loadBackendTippers sees the same tippers in every data shape', () {
-    test('coexisting records read the same as legacy ones', () async {
-      expect(
-        await _loadAll(_coexistingShape()),
-        await _loadAll(_legacyShape()),
-      );
+  group('loadBackendTippers', () {
+    test('the public and private records are read together', () async {
+      final tippers = await _loadAll(_splitShape());
+      expect(tippers.keys, ['paid', 'anon', 'unpaid']);
+      final paid = (await loadBackendTippers(
+        _splitShape(),
+      )).firstWhere((tipper) => tipper.dbkey == 'paid');
+      expect(paid.name, 'Paid Pat');
+      expect(paid.authuid, 'auth-paid');
+      expect(paid.tipperRole, TipperRole.admin);
+      expect(paid.email, 'pat@example.com');
+      expect(tippers['paid']!['compsPaidFor'], ['comp-1', 'comp-2']);
     });
 
-    test('purged records read the same as legacy ones', () async {
-      expect(await _loadAll(_purgedShape()), await _loadAll(_legacyShape()));
+    test('an anonymous tipper stays anonymous and paid', () async {
+      final tippers = await _loadAll(_splitShape());
+      expect(tippers['anon']!['isAnonymous'], true);
+      final anonymous = (await loadBackendTippers(
+        _splitShape(),
+      )).firstWhere((tipper) => tipper.dbkey == 'anon');
+      expect(anonymous.paidForComp(null), true);
     });
 
-    test(
-      'an anonymous tipper stays anonymous and paid after the purge',
-      () async {
-        final tippers = await _loadAll(_purgedShape());
-        expect(tippers['anon']!['isAnonymous'], true);
-        final anonymous = (await loadBackendTippers(
-          _purgedShape(),
-        )).firstWhere((tipper) => tipper.dbkey == 'anon');
-        expect(anonymous.paidForComp(null), true);
-      },
-    );
+    test('without the private record a tipper reads as ordinary', () async {
+      final withoutPrivate = _Database({
+        _publicNode: {
+          for (final entry in _tippers.entries)
+            entry.key: _publicFields(entry.value),
+        },
+      });
+      final tippers = await _loadAll(withoutPrivate);
+      expect(tippers['anon']!['isAnonymous'], false);
+    });
 
-    test(
-      'without the private record a purged tipper would read as ordinary',
-      () async {
-        final withoutPrivate = _Database({
-          _publicNode: {
-            for (final entry in _legacyTippers.entries)
-              entry.key: _publicFields(entry.value),
-          },
-        });
-        final tippers = await _loadAll(withoutPrivate);
-        expect(tippers['anon']!['isAnonymous'], false);
-      },
-    );
-
-    test('a newer public write wins until the purge removes it', () async {
-      final records = Map<String, Object?>.of(_legacyTippers);
-      records['anon'] = {..._legacyTippers['anon']!, 'isAnonymous': false};
+    test('a stale identity field in the public record is ignored', () async {
+      final records = Map<String, Object?>.of(_tippers);
+      records['anon'] = {..._tippers['anon']!, 'isAnonymous': false};
       final db = _Database({
         _publicNode: records,
         _privateNode: {
-          for (final entry in _legacyTippers.entries)
+          for (final entry in _tippers.entries)
             entry.key: _privateFields(entry.value),
         },
       });
-      expect((await _loadAll(db))['anon']!['isAnonymous'], false);
+      expect((await _loadAll(db))['anon']!['isAnonymous'], true);
     });
 
     test('no tippers, no public list or a non-record entry', () async {
@@ -220,9 +201,9 @@ void main() {
 
     test('a private record with no public record is not a tipper', () async {
       final db = _Database({
-        _publicNode: {'paid': _publicFields(_legacyTippers['paid']!)},
+        _publicNode: {'paid': _publicFields(_tippers['paid']!)},
         _privateNode: {
-          'paid': _privateFields(_legacyTippers['paid']!),
+          'paid': _privateFields(_tippers['paid']!),
           'orphan': {'authuid': 'auth-orphan', 'isAnonymous': true},
         },
       });
@@ -267,24 +248,16 @@ void main() {
   });
 
   group('loadBackendTipper', () {
-    test('reads one tipper the same way in every data shape', () async {
-      final legacy = tipperView(
-        await loadBackendTipper(_legacyShape(), 'anon'),
-      );
-      expect(
-        tipperView(await loadBackendTipper(_coexistingShape(), 'anon')),
-        legacy,
-      );
-      expect(
-        tipperView(await loadBackendTipper(_purgedShape(), 'anon')),
-        legacy,
-      );
-      expect(legacy['isAnonymous'], true);
+    test('reads one tipper from both records', () async {
+      final anonymous = await loadBackendTipper(_splitShape(), 'anon');
+      expect(anonymous.isAnonymous, true);
+      expect(anonymous.authuid, 'auth-anon');
+      expect(tipperView(anonymous), (await _loadAll(_splitShape()))['anon']);
     });
 
     test('a missing tipper is a not-found error', () async {
       await expectLater(
-        loadBackendTipper(_purgedShape(), 'nobody'),
+        loadBackendTipper(_splitShape(), 'nobody'),
         throwsA(isA<NotFoundError>()),
       );
     });

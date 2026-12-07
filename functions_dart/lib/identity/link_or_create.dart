@@ -16,7 +16,7 @@ import 'package:dart_functions/rtdb/rest_database.dart';
 import 'package:dau_shared/constants/paths.dart' as paths;
 import 'package:dau_shared/dau_shared.dart';
 
-/// `link-or-create-tipper` (DESIGN-database-rules-phase4.md, section 6f).
+/// `link-or-create-tipper`.
 ///
 /// Ties the signed-in account to its tipper record, or creates one, and is also
 /// the sign-in refresh for an account that is already linked. The caller has
@@ -56,7 +56,7 @@ Future<LinkOrCreateTipperResult> linkOrCreateTipper({
   if (resolution is UnresolvedCaller &&
       resolution.reason != CallerFailure.noMapping) {
     // An index entry that does not check out is flagged for repair, never
-    // trusted and never returned (D2).
+    // trusted and never returned.
     throw FailedPreconditionError(
       'This account needs an administrator to repair it. Please contact support.',
       reason: identityReasonNeedsAudit,
@@ -108,8 +108,6 @@ class _Context {
   final int Function() clock;
   final Checkpoint? checkpoint;
 
-  bool get legacyShape => admission.config.mode.writesLegacyPublicShape;
-
   Future<void> at(String step) async => checkpoint?.call(step);
 }
 
@@ -149,12 +147,7 @@ Future<LinkOrCreateTipperResult> _link(
   body: () async {
     final database = context.database;
     final uid = context.caller.uid;
-    await finishPendingClaimMove(
-      database,
-      record.id,
-      context.admission.config,
-      context.checkpoint,
-    );
+    await finishPendingClaimMove(database, record.id, context.checkpoint);
     final authuidRef = database.ref(
       '${paths.tipperPrivatePath}/${record.id}/authuid',
     );
@@ -247,7 +240,6 @@ Future<void> _settleLogon(_Context context, TipperRecord record) async {
     kind: ClaimKind.logon,
     toKey: wantedKey,
     toValue: context.email,
-    mode: context.admission.config,
     nowMs: context.clock(),
     checkpoint: context.checkpoint,
   );
@@ -255,9 +247,8 @@ Future<void> _settleLogon(_Context context, TipperRecord record) async {
 
 /// The refresh a sign-in always does: clear `isAnonymous`, stamp the time of
 /// this sign-in, fill the contact email only when it is missing or invalid,
-/// and follow a changed photo. In the legacy modes the public record gets the
-/// same changes the 1.4.x client would have made; in `final` it only gets the
-/// photo, because the public record no longer carries private fields.
+/// and follow a changed photo. The public record only gets the photo: it
+/// carries no private field.
 Future<void> _writeProfile(_Context context, TipperRecord record) async {
   final database = context.database;
   final stamp = stampOf(context.clock());
@@ -270,19 +261,10 @@ Future<void> _writeProfile(_Context context, TipperRecord record) async {
   });
 
   final photo = context.caller.pictureUrl;
-  final publicChanges = <String, Object?>{
-    if (photo != null && photo != record.fields['photoURL']) 'photoURL': photo,
-    if (context.legacyShape) ...<String, Object?>{
-      'authuid': context.caller.uid,
-      'isAnonymous': false,
-      'acctLoggedOnUTC': stamp,
-      if (fillEmail) 'email': context.email,
-    },
-  };
-  if (publicChanges.isNotEmpty) {
-    await database
-        .ref('${paths.tippersPath}/${record.id}')
-        .update(publicChanges);
+  if (photo != null && photo != record.fields['photoURL']) {
+    await database.ref('${paths.tippersPath}/${record.id}').update({
+      'photoURL': photo,
+    });
   }
 }
 
@@ -300,7 +282,6 @@ Future<LinkOrCreateTipperResult> _refresh(
     await finishPendingClaimMove(
       context.database,
       tipperId,
-      context.admission.config,
       context.checkpoint,
     );
     final records = await loadTipperRecords(context.database);
@@ -331,7 +312,7 @@ Future<LinkOrCreateTipperResult> _refresh(
   },
 );
 
-/// Create a new record for an account nothing matched. Order (D3): a durable
+/// Create a new record for an account nothing matched. Order: a durable
 /// intent so a retry reuses the same tipper id, then the alias and login
 /// claims, then the records, then the `/AuthIndex` claim as the commit, then
 /// the intent is dropped. A conflict rolls back everything claimed so far.
@@ -343,20 +324,20 @@ Future<LinkOrCreateTipperResult> _create(
   final database = context.database;
   final uid = context.caller.uid;
 
-  final allowed =
-      (await database
-              .ref('${paths.configPathRoot}/${paths.createLinkedTipperKey}')
-              .once())
-          .value ==
-      true;
-  if (!allowed) {
+  final allowedRef = database.ref(
+    '${paths.configPathRoot}/${paths.createLinkedTipperKey}',
+  );
+  if ((await allowedRef.once()).value != true) {
     throw FailedPreconditionError(
       'New tippers cannot be created right now.',
       reason: identityReasonCreationDisabled,
     );
   }
   final alias = request.alias?.trim();
-  if (alias == null || !isValidAlias(alias)) {
+  if (alias == null) {
+    return const LinkOrCreateTipperResult.needsAlias(); // Not an error.
+  }
+  if (!isValidAlias(alias)) {
     throw InvalidArgumentError(
       'Please choose an alias that is not blank and is at most $maxAliasLength characters.',
       reason: identityReasonInvalidAlias,
@@ -475,11 +456,7 @@ Future<void> _writeNewRecords(
       ),
     if (existingPublic is! Map)
       '${_root(paths.tippersPath)}/$tipperId': newPublicRecord(
-        legacyShape: context.legacyShape,
         name: alias,
-        authuid: context.caller.uid,
-        email: context.email,
-        nowMs: now,
         photoUrl: context.caller.pictureUrl,
       ),
   };

@@ -37,7 +37,6 @@
     },
     "AllTippers": {
       ".read": "auth != null",
-      ".indexOn": ["authuid", "email", "logon"],
       "$tipperId": {
         ".validate": "newData.hasChild('name')",
         "photoURL": {
@@ -70,20 +69,13 @@
           "$game": {
             ".read": "{{IS_OWNER}} || {{IS_ADMIN}} || (auth != null && {{VALID_KICKOFF}} && now >= {{TIP_DEADLINE}})",
             ".write": "{{IS_ADMIN}} || ({{IS_OWNER}} && {{VALID_KICKOFF}} && now < {{TIP_DEADLINE}})",
-            ".validate": "(newData.hasChildren(['r', 't']) && newData.child('t').val() <= now / 1000 + 86400) || newData.hasChildren(['gameResult', 'submittedTimeUTC'])",
+            ".validate": "newData.hasChildren(['r', 't']) && newData.child('t').val() <= now / 1000 + 86400",
             "r": {
               ".validate": "newData.isString() && newData.val().matches(/^[a-ez]$/)"
             },
             "t": {
               ".validate": "newData.isNumber() && newData.val() > 0"
             },
-            "gameResult": {
-              ".validate": "newData.isString()"
-            },
-            "submittedTimeUTC": {
-              ".validate": "newData.isString()"
-            },
-            "legacyTip": {},
             "$other": {
               ".validate": "false"
             }

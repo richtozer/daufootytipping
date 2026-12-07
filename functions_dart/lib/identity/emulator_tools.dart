@@ -7,10 +7,10 @@ const String defaultEmulatorNamespace = 'demo-dau-rules';
 
 /// The Realtime Database emulator the identity tools should use, or null.
 ///
-/// The purge, restore and mode tools go through the Firebase CLI to a named
-/// project. To rehearse the cutover on a local emulator they read and write that
-/// emulator instead, when `FIREBASE_DATABASE_EMULATOR_HOST` is set (the variable
-/// the emulator suite itself exports). It can only ever point a tool at a local
+/// The identity mode tool goes through the Firebase CLI to a named project. To
+/// rehearse a mode change on a local emulator it reads and writes that emulator
+/// instead, when `FIREBASE_DATABASE_EMULATOR_HOST` is set (the variable
+/// the emulator suite itself exports). It can only ever point the tool at a local
 /// database: it names a host and port, never a project, so it cannot redirect
 /// anything at production.
 RestDatabase? emulatorDatabaseFromEnvironment(

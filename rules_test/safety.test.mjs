@@ -1,5 +1,5 @@
 // Proves the isolation itself, and enforces it across the whole test directory.
-// See support/no_production.mjs, support/safety.mjs and DESIGN-database-rules-phase3.md section 8.
+// See support/no_production.mjs, support/safety.mjs and README.md.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, copyFileSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -254,7 +254,7 @@ describe('repo-wide rules for tests', () => {
 
   it('the npm scripts preload the guard into the node processes that run the tests', () => {
     const scripts = JSON.parse(readFileSync(resolve(here, 'package.json'), 'utf8')).scripts;
-    for (const name of ['test', 'test:unit', 'test:live']) {
+    for (const name of ['test', 'test:unit']) {
       assert.match(scripts[name], /NODE_OPTIONS=--import=\.\/support\/no_production\.mjs/, `npm run ${name}`);
     }
   });

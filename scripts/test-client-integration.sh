@@ -5,16 +5,13 @@
 #
 #   the app's own client classes  ->  the REAL Dart callable server (compiled from
 #   functions_dart/bin/server.dart, started in emulator mode)  ->  a Realtime
-#   Database emulator running the REAL rulesets (config/generated/*.json).
-#
-# The same emulator is what the cutover rehearsal (test/integration/cutover_rehearsal_test.dart)
-# runs the real mode, purge and restore tools against.
+#   Database emulator running the REAL R2 rules (config/generated/database.rules.r2.json).
 #
 # It covers what fakes cannot: that what the client sends is what the server
 # accepts, that the server's errors are what the client reads, and that the data the
-# callables write is data the rulesets accept, before and after the cutover to R2.
+# callables write is data the rules accept.
 # What it cannot cover is the device: the Firebase Auth, Messaging and Database
-# plugins, Apple and Google sign-in. See DESIGN-database-rules-phase4.md, section 8.
+# plugins, Apple and Google sign-in, which need a real device.
 #
 # Usage: scripts/test-client-integration.sh [flutter test arguments...]
 #   (default: every test under test/integration)
@@ -37,14 +34,12 @@ project="demo-dau-rules"
 stage="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/client-integration.XXXXXX")" && pwd -P)"
 trap 'rm -rf "${stage}"' EXIT
 
-echo "Compiling the Dart functions server and the identity tools..."
-for program in server identity_mode identity_purge identity_restore; do
-  (cd "${repo_root}/functions_dart" && dart compile exe "bin/${program}.dart" -o "${stage}/${program}" >/dev/null)
-done
+echo "Compiling the Dart functions server..."
+(cd "${repo_root}/functions_dart" && dart compile exe bin/server.dart -o "${stage}/server" >/dev/null)
 
 cat > "${stage}/firebase.json" <<JSON
 {
-  "database": { "rules": "${repo_root}/config/generated/database.rules.r1-compat.json" },
+  "database": { "rules": "${repo_root}/config/generated/database.rules.r2.json" },
   "emulators": {
     "database": { "port": ${database_port} },
     "hub": { "port": ${hub_port} },
@@ -92,11 +87,6 @@ if [ "\${ready}" != "1" ]; then
 fi
 cd "${repo_root}"
 export INTEGRATION_SERVER_URL="http://127.0.0.1:${server_port}"
-# The identity tools, as the owner runs them; with the emulator's host variable set (it is) they
-# read and write the emulator instead of going through the Firebase CLI to a project.
-export IDENTITY_MODE_TOOL="${stage}/identity_mode"
-export IDENTITY_PURGE_TOOL="${stage}/identity_purge"
-export IDENTITY_RESTORE_TOOL="${stage}/identity_restore"
 flutter test --no-pub --suppress-analytics --concurrency=1 ${test_args}
 status=\$?
 if [ "\${status}" != "0" ]; then

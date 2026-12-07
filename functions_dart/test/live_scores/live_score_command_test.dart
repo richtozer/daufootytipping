@@ -1,5 +1,4 @@
 import 'package:dart_functions/errors.dart';
-import 'package:dart_functions/live_scores/live_score_aggregation.dart';
 import 'package:dart_functions/rtdb/rest_database.dart';
 import 'package:dau_shared/constants/paths.dart' as paths;
 import 'package:dau_shared/dau_shared.dart';
@@ -70,15 +69,12 @@ void main() {
           final at = _kickoff.add(Duration(minutes: minute));
           await db
               .ref('${_livePath()}/history/${at.microsecondsSinceEpoch}-home')
-              .set(
-                CrowdSourcedScore(
-                  at,
-                  ScoringTeam.home,
-                  'tipperA',
-                  minute * 6,
-                  false,
-                ).toJson(),
-              );
+              .set(<String, Object?>{
+                'tipperID': 'tipperA',
+                'scoreTeam': 'home',
+                'interimScore': minute * 6,
+                't': at.millisecondsSinceEpoch,
+              });
         }
       });
 
@@ -90,24 +86,16 @@ void main() {
         now: DateTime.utc(2027, 3, 7),
       );
 
-      test('is shadow by default: it reports, and changes nothing', () async {
+      test('writes `current`, and leaves it alone the second time', () async {
         final result = await deliver();
         expect(result.status, 'completed');
-        expect(result.skipped, true);
-        expect(result.message, contains('shadowDiffers'));
-        expect((await db.ref('${_livePath()}/current').once()).value, isNull);
+        expect(result.skipped, false);
+        expect(result.message, contains('written'));
         expect(
           (await db.ref('/Stats/$_comp').once()).value.toString(),
           isNot(contains('scoring_idempotency')),
           reason: 'no idempotency record per submission',
         );
-      }, skip: skip);
-
-      test('writes `current` once the mode is active, and only then', () async {
-        await db.ref(liveScoresModePath).set('active');
-        final result = await deliver();
-        expect(result.skipped, false);
-        expect(result.message, contains('written'));
         final current =
             (await db.ref('${_livePath()}/current').once()).value as Map;
         expect(current['homeInterimScore'], 12);
@@ -118,7 +106,6 @@ void main() {
       }, skip: skip);
 
       test('is not a scoring command: the scoring path is untouched', () async {
-        await db.ref(liveScoresModePath).set('active');
         await deliver();
         final stats = (await db.ref('/Stats/$_comp').once()).value as Map;
         expect(

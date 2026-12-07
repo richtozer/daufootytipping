@@ -28,19 +28,16 @@ void main() {
       log = [];
     });
 
-    Future<void> setMode(String mode, {List<String>? pilotUids}) => database
-        .ref(identityModePath)
-        .update({'mode': mode, 'pilotUids': ?pilotUids});
+    Future<void> setMode(String mode) =>
+        database.ref(identityModePath).update({'mode': mode});
 
     Future<T> admitted<T>(
       Future<T> Function(Admission admission) body, {
-      String uid = 'user-1',
       RestDatabase? on,
       Future<void> Function()? afterMarkerWritten,
     }) => runAdmitted<T>(
       database: on ?? database,
       callable: 'link-or-create-tipper',
-      uid: uid,
       body: body,
       log: log.add,
       afterMarkerWritten: afterMarkerWritten,
@@ -49,7 +46,7 @@ void main() {
     test(
       'the marker is written before the body runs, and removed after',
       () async {
-        await setMode('coexist');
+        await setMode('final');
         Map<String, Object?>? during;
         final result = await admitted((admission) async {
           during = await _markers(database);
@@ -65,7 +62,7 @@ void main() {
     );
 
     test('the marker is written BEFORE the mode is read', () async {
-      await setMode('coexist');
+      await setMode('final');
       Map<String, Object?>? atModeRead;
       await admitted(
         (_) async {},
@@ -78,16 +75,10 @@ void main() {
       );
     }, skip: skip);
 
-    test('the body is told the mode it was admitted under', () async {
-      await setMode('final');
-      final mode = await admitted((admission) async => admission.config.mode);
-      expect(mode, IdentityMode.finalShape);
-    }, skip: skip);
-
     test(
       'the marker is removed when the body throws, and the error is kept',
       () async {
-        await setMode('coexist');
+        await setMode('final');
         await expectLater(
           admitted(
             (_) async => throw AbortedError('busy', reason: identityReasonBusy),
@@ -123,53 +114,34 @@ void main() {
       );
     }, skip: skip);
 
-    test(
-      'off, pilot and freeze refuse as the plan says; coexist and final admit',
-      () async {
-        await setMode('off');
-        await expectLater(
-          admitted((_) async {}),
-          throwsA(isA<FailedPreconditionError>()),
-        );
+    test('off refuses and final admits', () async {
+      await setMode('off');
+      await expectLater(
+        admitted((_) async {}),
+        throwsA(isA<FailedPreconditionError>()),
+      );
 
-        await setMode('pilot', pilotUids: ['tester']);
-        await expectLater(
-          admitted((_) async {}, uid: 'stranger'),
-          throwsA(isA<FailedPreconditionError>()),
-        );
-        await admitted((_) async {}, uid: 'tester');
-
-        await setMode('freeze');
-        await expectLater(
-          admitted((_) async {}),
-          throwsA(isA<UnavailableError>()),
-        );
-
-        await setMode('coexist');
-        await admitted((_) async {});
-        await setMode('final');
-        await admitted((_) async {});
-        expect(await _markers(database), isEmpty);
-      },
-      skip: skip,
-    );
+      await setMode('final');
+      await admitted((_) async {});
+      expect(await _markers(database), isEmpty);
+    }, skip: skip);
 
     test(
       'a mode change between the marker and the mode read is honoured',
       () async {
-        await setMode('coexist');
+        await setMode('final');
         var ran = false;
         await expectLater(
           admitted(
             (_) async => ran = true,
-            afterMarkerWritten: () => setMode('freeze'),
+            afterMarkerWritten: () => setMode('off'),
           ),
-          throwsA(isA<UnavailableError>()),
+          throwsA(isA<FailedPreconditionError>()),
         );
         expect(
           ran,
           false,
-          reason: 'the freeze was written before the mode was read',
+          reason: 'the switch to off was written before the mode was read',
         );
         expect(await _markers(database), isEmpty);
       },
@@ -177,7 +149,7 @@ void main() {
     );
 
     test('it fails closed when the marker cannot be written', () async {
-      await setMode('coexist');
+      await setMode('final');
       final failing = openEmulatorDatabase(
         wrap: (inner) => FailRequests(
           inner,
@@ -198,7 +170,7 @@ void main() {
     test(
       'it fails closed when the mode cannot be read, and tidies its marker',
       () async {
-        await setMode('coexist');
+        await setMode('final');
         final failing = openEmulatorDatabase(
           wrap: (inner) => FailRequests(
             inner,
@@ -221,7 +193,7 @@ void main() {
     test(
       'if the marker cannot be removed it is left behind, loudly, and the result still returns',
       () async {
-        await setMode('coexist');
+        await setMode('final');
         final failing = openEmulatorDatabase(
           wrap: (inner) => FailRequests(
             inner,
@@ -243,7 +215,7 @@ void main() {
     );
 
     test('logs a start line and an end line carrying the operation id', () async {
-      await setMode('coexist');
+      await setMode('final');
       final id = await admitted((admission) async => admission.operationId);
       expect(
         log.first,
@@ -268,15 +240,14 @@ void main() {
     });
 
     test(
-      'a slow request admitted before a freeze finishes; a request after it is refused; the drain waits for the slow one',
+      'a slow request admitted before a switch to off finishes; a request after it is refused; the drain waits for the slow one',
       () async {
-        await database.ref(identityModePath).update({'mode': 'coexist'});
+        await database.ref(identityModePath).update({'mode': 'final'});
         final slowStarted = Completer<void>();
         final release = Completer<void>();
         final slow = runAdmitted<String>(
           database: database,
           callable: 'link-or-create-tipper',
-          uid: 'slow-user',
           log: (_) {},
           body: (admission) async {
             slowStarted.complete();
@@ -286,18 +257,17 @@ void main() {
         );
         await slowStarted.future;
 
-        await setIdentityMode(store, mode: IdentityMode.freeze, nowMs: now);
+        await setIdentityMode(store, mode: IdentityMode.off, nowMs: now);
 
         // A request that starts after the mode change is refused.
         await expectLater(
           runAdmitted<void>(
             database: database,
             callable: 'update-tipper-alias',
-            uid: 'late-user',
             log: (_) {},
             body: (_) async {},
           ),
-          throwsA(isA<UnavailableError>()),
+          throwsA(isA<FailedPreconditionError>()),
         );
 
         // The drain sees the slow request and waits; it finishes while the drain polls.
@@ -331,7 +301,7 @@ void main() {
     test(
       'a request whose marker is left behind keeps the drain from ever reporting quiet',
       () async {
-        await database.ref(identityModePath).update({'mode': 'coexist'});
+        await database.ref(identityModePath).update({'mode': 'final'});
         final failing = openEmulatorDatabase(
           wrap: (inner) => FailRequests(
             inner,
@@ -343,7 +313,6 @@ void main() {
         await runAdmitted<void>(
           database: failing,
           callable: 'register-device-token',
-          uid: 'u',
           log: (_) {},
           body: (_) async {},
         );
@@ -376,25 +345,19 @@ void main() {
     );
 
     test('the CLI store and the REST store agree on what is stored', () async {
-      await setIdentityMode(
-        store,
-        mode: IdentityMode.pilot,
-        pilotUids: {'b', 'a'},
-        nowMs: 99,
-      );
+      await setIdentityMode(store, mode: IdentityMode.off, nowMs: 99);
       final stored = (await database.ref(identityModePath).once()).value as Map;
-      expect(stored['mode'], 'pilot');
-      expect(stored['pilotUids'], ['a', 'b']);
-      expect((await readServerMode(database)).pilotUids, {'a', 'b'});
+      expect(stored['mode'], 'off');
+      expect((await readServerMode(database)).mode, IdentityMode.off);
       final log = (await database.ref(identityModeLogPath).once()).value as Map;
-      expect((log['99'] as Map)['to'], 'pilot');
+      expect((log['99'] as Map)['to'], 'off');
 
       // A later change merges: the in-flight markers beneath the node survive.
       await database.ref('$inflightPath/keep').set({
         'callable': 'x',
         'startedAtMs': now,
       });
-      await setIdentityMode(store, mode: IdentityMode.coexist, nowMs: 100);
+      await setIdentityMode(store, mode: IdentityMode.finalShape, nowMs: 100);
       expect((await _markers(database)).keys, ['keep']);
     }, skip: emulatorSkipReason);
   });
@@ -404,7 +367,7 @@ void main() {
 
     setUp(() async {
       await clearEmulatorDatabase(database);
-      await database.ref(identityModePath).update({'mode': 'coexist'});
+      await database.ref(identityModePath).update({'mode': 'final'});
       log = [];
     });
 
@@ -427,7 +390,6 @@ void main() {
           runAdmitted<void>(
             database: gated,
             callable: 'link-or-create-tipper',
-            uid: 'user-1',
             log: log.add,
             writeSettleGrace: const Duration(milliseconds: 300),
             body: (_) async => gated.ref('/Scratch/x').set('late'),
@@ -493,7 +455,6 @@ void main() {
           runAdmitted<void>(
             database: lossy,
             callable: 'link-or-create-tipper',
-            uid: 'user-1',
             log: log.add,
             body: (_) async => lossy.ref('/Scratch/x').set('applied'),
           ),
@@ -564,7 +525,6 @@ void main() {
           runAdmitted<void>(
             database: gated,
             callable: 'link-or-create-tipper',
-            uid: 'user-1',
             log: log.add,
             writeSettleGrace: const Duration(milliseconds: 300),
             body: (_) async => gated.ref('/Scratch/x').set('late'),
@@ -612,7 +572,6 @@ void main() {
           runAdmitted<void>(
             database: gated,
             callable: 'link-or-create-tipper',
-            uid: 'user-1',
             log: log.add,
             body: (_) async => ran = true,
           ),
@@ -639,7 +598,6 @@ void main() {
         await runAdmitted<void>(
           database: database,
           callable: 'link-or-create-tipper',
-          uid: 'user-1',
           log: log.add,
           body: (_) async => database.ref('/Scratch/y').set(1),
         );

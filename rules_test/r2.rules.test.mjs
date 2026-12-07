@@ -1,4 +1,4 @@
-// R2 (final) rules. DESIGN-database-rules.md D1 to D8 and DESIGN-database-rules-phase4.md sections 3, 8 and 10.
+// The R2 rules: an administrator and an owner are decided by the validated private record, never by public data.
 // Generated from their own template; they take NO allowlist (FIXTURE uids only below, never real ones).
 //
 // What is proved:
@@ -16,12 +16,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
-import { PATHS, buildRules } from '../scripts/build_admin_allowlist.mjs';
+import { PATHS, buildRules } from '../scripts/build_database_rules.mjs';
 
-const ALLOWLISTED_UID = 'ADMINfixtureUID000000000001'; // an R1 allowlist uid: retired in R2
-const r1Template = readFileSync(PATHS.template, 'utf8');
-const r2Template = readFileSync(PATHS.r2Template, 'utf8');
-const r2 = buildRules(r2Template, [ALLOWLISTED_UID], { variant: 'r2' });
+const ALLOWLISTED_UID = 'ADMINfixtureUID000000000001'; // stands for a uid on the retired R1 allowlist
+const r2 = buildRules(readFileSync(PATHS.template, 'utf8'));
 
 const google = { firebase: { sign_in_provider: 'google.com' } };
 const anonymous = { firebase: { sign_in_provider: 'anonymous' } };
@@ -112,12 +110,11 @@ const seed = () => ({
   AliasIndex: { alice: 't1' },
   LogonIndex: { someKey: 't1' },
   Placeholders: { t1: 'placeholder' },
-  ServerConfig: { identity: { mode: 'coexist' }, liveScores: { mode: 'active' } },
+  ServerConfig: { identity: { mode: 'final' } },
   ClaimMoves: { t1: { kind: 'alias' } },
   TokenOwners: { tok: { owner: 't1', seq: 1 } },
   CreateIntents: { aliceUid: { tipperId: 't1' } },
   IdentityLocks: { t1: 'op|1' },
-  IdentityOps: { op1: { step: 1 } },
 });
 
 describe('r2 structure', () => {
@@ -128,21 +125,12 @@ describe('r2 structure', () => {
     }
   };
 
-  it('has no allowlist in it: no uid literal anywhere, and the output ignores the allowlist entirely', () => {
-    const text = JSON.stringify(r2);
-    assert.doesNotMatch(text, /auth\.uid === '/, 'a uid literal is an allowlist');
-    assert.ok(!text.includes(ALLOWLISTED_UID));
-    for (const uids of [[], ['a'], ['a', 'b', 'c']]) {
-      assert.deepEqual(buildRules(r2Template, uids, { variant: 'r2' }), r2);
-    }
+  it('has no allowlist in it: no uid literal anywhere', () => {
+    assert.doesNotMatch(JSON.stringify(r2), /auth\.uid === '/, 'a uid literal is an allowlist');
   });
 
-  it('is not the R1 template: it differs from every R1 variant on the node that matters most', () => {
-    for (const variant of ['r1', 'r1-compat']) {
-      const other = buildRules(r1Template, [ALLOWLISTED_UID], { variant });
-      assert.notDeepEqual(r2.rules.AllTips, other.rules.AllTips);
-      assert.notDeepEqual(r2.rules.AllTippers, other.rules.AllTippers);
-    }
+  it('is the generated file: config/generated/database.rules.r2.json is what the template builds', () => {
+    assert.deepEqual(JSON.parse(readFileSync(PATHS.generated, 'utf8')), r2);
   });
 
   it('puts a .write only where a client may write, and nowhere on an identity node', () => {
@@ -173,7 +161,6 @@ describe('r2 structure', () => {
       'TokenOwners',
       'CreateIntents',
       'IdentityLocks',
-      'IdentityOps',
       'AllTippersTokens',
     ]) {
       const node = r2.rules[identity];
@@ -183,7 +170,7 @@ describe('r2 structure', () => {
   });
 
   it('names no identity node it should not: the server-only nodes are not in the rules at all', () => {
-    for (const closed of ['AliasIndex', 'LogonIndex', 'Placeholders', 'ServerConfig', 'ClaimMoves', 'TokenOwners', 'CreateIntents', 'IdentityLocks', 'IdentityOps', 'AllTippersTokens']) {
+    for (const closed of ['AliasIndex', 'LogonIndex', 'Placeholders', 'ServerConfig', 'ClaimMoves', 'TokenOwners', 'CreateIntents', 'IdentityLocks', 'AllTippersTokens']) {
       assert.equal(r2.rules[closed], undefined, `${closed} must fall to default deny`);
     }
     assert.equal(r2.rules['.read'], undefined);
@@ -522,14 +509,12 @@ describe('r2 against the rules engine', () => {
         { r: 'a', t: 0 },
         { r: 'a', t: nowSeconds(), extra: 1 },
         { r: 'a', t: nowSeconds() + 90_000 }, // more than a day ahead of the server
+        { gameResult: 'Home', submittedTimeUTC: '2027-03-07T00:00:00Z' }, // the 1.4.x shape
+        { r: 'a', t: nowSeconds(), legacyTip: 'x' },
       ];
       for (const shape of bad) await no('alice', (d) => d.ref(tip('t1/upcoming')).set(shape));
       await ok('alice', (d) => d.ref(tip('t1/upcoming')).set({ r: 'z', t: nowSeconds() }));
       await ok('alice', (d) => d.ref(tip('t1/upcoming')).set({ r: 'a', t: nowSeconds() + 3_600 })); // a fast clock
-      await ok('alice', (d) =>
-        d.ref(tip('t1/upcoming')).set({ gameResult: 'Home', submittedTimeUTC: '2027-03-07T00:00:00Z' }),
-      );
-      await ok('alice', (d) => d.ref(tip('t1/upcoming')).set({ r: 'a', t: nowSeconds(), legacyTip: 'x' }));
     });
 
     it('a root update that tips two games, one of them locked, changes neither', async () => {
@@ -627,12 +612,10 @@ describe('r2 against the rules engine', () => {
       'LogonIndex',
       'Placeholders',
       'ServerConfig',
-      'ServerConfig/liveScores/mode',
       'ClaimMoves',
       'TokenOwners',
       'CreateIntents',
       'IdentityLocks',
-      'IdentityOps',
       'AllTippersTokens',
       'AllTippersTokens/t1',
     ];

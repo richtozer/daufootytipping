@@ -4,16 +4,19 @@ import 'package:dart_functions/live_scores/live_score_aggregate.dart';
 import 'package:dau_shared/dau_shared.dart';
 import 'package:test/test.dart';
 
-import '../support/client_live_score_oracle.dart';
-
-/// A `history` entry in the 1.4.x client's shape.
-Map<String, Object?> legacy({
+/// A `history` entry as the app writes it, with `t` as the database's
+/// timestamp in milliseconds.
+Map<String, Object?> submitted({
   required DateTime at,
   required ScoringTeam team,
   required int score,
   String tipper = 'tipperA',
-  bool complete = false,
-}) => CrowdSourcedScore(at, team, tipper, score, complete).toJson();
+}) => <String, Object?>{
+  'tipperID': tipper,
+  'scoreTeam': team.name,
+  'interimScore': score,
+  't': at.millisecondsSinceEpoch,
+};
 
 String keyFor(DateTime at, ScoringTeam team) =>
     '${at.microsecondsSinceEpoch}-${team.name}';
@@ -22,34 +25,6 @@ final DateTime _kickoff = DateTime.utc(2027, 3, 7, 2, 30);
 
 void main() {
   group('reading an entry', () {
-    test('the 1.4.x shape: time from submittedTimeUTC', () {
-      final at = _kickoff.add(
-        const Duration(minutes: 12, microseconds: 123456),
-      );
-      final entry = LiveScoreEntry.tryParse(
-        keyFor(at, ScoringTeam.home),
-        legacy(at: at, team: ScoringTeam.home, score: 14),
-      )!;
-      expect(entry.micros, at.microsecondsSinceEpoch);
-      expect(entry.team, ScoringTeam.home);
-      expect(entry.score, 14);
-      expect(entry.toJson()['submittedTimeUTC'], at.toIso8601String());
-    });
-
-    test('a numeric t wins over the legacy text', () {
-      final tMicros = _kickoff
-          .add(const Duration(minutes: 5))
-          .microsecondsSinceEpoch;
-      final entry = LiveScoreEntry.tryParse('k', <String, Object?>{
-        't': tMicros,
-        'submittedTimeUTC': _kickoff.toIso8601String(),
-        'tipperID': 'a',
-        'scoreTeam': 'away',
-        'interimScore': 7,
-      })!;
-      expect(entry.micros, tMicros);
-    });
-
     test(
       'a t in milliseconds, as the R2 rules force it to be, is read as such',
       () {
@@ -65,60 +40,50 @@ void main() {
       },
     );
 
-    test(
-      'the server time orders entries, not a push key or a client clock',
-      () {
-        final early = _kickoff.add(const Duration(minutes: 1));
-        final late = _kickoff.add(const Duration(minutes: 9));
-        // The later submission has the key that sorts first, and a client clock
-        // that says it was early; only `t` says when it really was.
-        final aggregate = computeLiveScoreAggregate(<String, Object?>{
-          '-Aaaa': <String, Object?>{
-            't': late.millisecondsSinceEpoch,
-            'submittedTimeUTC': early.toIso8601String(),
-            'tipperID': 'late',
-            'scoreTeam': 'home',
-            'interimScore': 20,
-          },
-          '-Zzzz': <String, Object?>{
-            't': early.millisecondsSinceEpoch,
-            'submittedTimeUTC': late.toIso8601String(),
-            'tipperID': 'early',
-            'scoreTeam': 'home',
-            'interimScore': 10,
-          },
-        });
-        expect(aggregate.snapshot!['homeInterimScore'], 20);
-        expect(aggregate.snapshot!['tipperID'], 'late');
-      },
-    );
-
-    test('an implausible t is ignored and the legacy text is used', () {
-      final entry = LiveScoreEntry.tryParse('k', <String, Object?>{
-        't': 1772000000, // seconds: neither milliseconds nor microseconds
-        'submittedTimeUTC': _kickoff.toIso8601String(),
-        'tipperID': 'a',
-        'scoreTeam': 'away',
-        'interimScore': 7,
-      })!;
-      expect(entry.micros, _kickoff.microsecondsSinceEpoch);
+    test('the server time orders entries, not the key', () {
+      final early = _kickoff.add(const Duration(minutes: 1));
+      final late = _kickoff.add(const Duration(minutes: 9));
+      // The later submission has the key that sorts first; only `t` says
+      // when it really was.
+      final aggregate = computeLiveScoreAggregate(<String, Object?>{
+        keyFor(early, ScoringTeam.away): submitted(
+          at: late,
+          team: ScoringTeam.home,
+          score: 20,
+          tipper: 'late',
+        ),
+        keyFor(late, ScoringTeam.away): submitted(
+          at: early,
+          team: ScoringTeam.home,
+          score: 10,
+          tipper: 'early',
+        ),
+      });
+      expect(aggregate.snapshot!['homeInterimScore'], 20);
+      expect(aggregate.snapshot!['tipperID'], 'late');
     });
 
-    test('with neither, the push key says when', () {
-      final entry = LiveScoreEntry.tryParse(
-        '${_kickoff.microsecondsSinceEpoch}-home',
-        <String, Object?>{
-          'tipperID': 'a',
-          'scoreTeam': 'home',
-          'interimScore': 3,
-        },
-      )!;
-      expect(entry.micros, _kickoff.microsecondsSinceEpoch);
+    test('a t that is not milliseconds makes the entry unusable', () {
+      for (final t in <Object?>[
+        1772000000, // seconds
+        _kickoff.microsecondsSinceEpoch, // microseconds
+        _kickoff.toIso8601String(), // text
+      ]) {
+        expect(
+          LiveScoreEntry.tryParse(
+            'k',
+            submitted(at: _kickoff, team: ScoringTeam.home, score: 1)
+              ..['t'] = t,
+          ),
+          isNull,
+          reason: '$t',
+        );
+      }
     });
 
     test('an entry that cannot be used is ignored, not guessed at', () {
       Map<String, Object?> base() =>
-          legacy(at: _kickoff, team: ScoringTeam.home, score: 1);
+          submitted(at: _kickoff, team: ScoringTeam.home, score: 1);
       expect(LiveScoreEntry.tryParse('k', 'text'), isNull);
       expect(
         LiveScoreEntry.tryParse('k', base()..['scoreTeam'] = 'middle'),
@@ -132,8 +97,8 @@ void main() {
       expect(LiveScoreEntry.tryParse('k', base()..['tipperID'] = ''), isNull);
       expect(
         LiveScoreEntry.tryParse(
-          'no-micros',
-          base()..remove('submittedTimeUTC'),
+          '${_kickoff.microsecondsSinceEpoch}-home',
+          base()..remove('t'),
         ),
         isNull,
       );
@@ -142,7 +107,7 @@ void main() {
     test('a score written as text is read as a number, as the worker does', () {
       final entry = LiveScoreEntry.tryParse(
         'k',
-        legacy(at: _kickoff, team: ScoringTeam.home, score: 1)
+        submitted(at: _kickoff, team: ScoringTeam.home, score: 1)
           ..['interimScore'] = '22',
       )!;
       expect(entry.score, 22);
@@ -163,19 +128,19 @@ void main() {
         final t2 = _kickoff.add(const Duration(minutes: 2));
         final t3 = _kickoff.add(const Duration(minutes: 3));
         final snapshot = computeLiveScoreAggregate(<String, Object?>{
-          keyFor(t1, ScoringTeam.home): legacy(
+          keyFor(t1, ScoringTeam.home): submitted(
             at: t1,
             team: ScoringTeam.home,
             score: 6,
             tipper: 'x',
           ),
-          keyFor(t2, ScoringTeam.away): legacy(
+          keyFor(t2, ScoringTeam.away): submitted(
             at: t2,
             team: ScoringTeam.away,
             score: 4,
             tipper: 'y',
           ),
-          keyFor(t3, ScoringTeam.home): legacy(
+          keyFor(t3, ScoringTeam.home): submitted(
             at: t3,
             team: ScoringTeam.home,
             score: 12,
@@ -191,40 +156,9 @@ void main() {
       },
     );
 
-    test(
-      'a legacy entry that says the game is complete does not complete it',
-      () {
-        final later = _kickoff.add(const Duration(minutes: 5));
-        final aggregate = computeLiveScoreAggregate(<String, Object?>{
-          keyFor(_kickoff, ScoringTeam.home): legacy(
-            at: _kickoff,
-            team: ScoringTeam.home,
-            score: 6,
-            complete: true,
-          ),
-          keyFor(later, ScoringTeam.away): legacy(
-            at: later,
-            team: ScoringTeam.away,
-            score: 4,
-            complete: true,
-          ),
-        });
-        final snapshot = aggregate.snapshot!;
-
-        // The latest entry, the one that sets the snapshot's flag, says true.
-        expect(aggregate.latest!.gameComplete, true);
-        expect(snapshot['gameComplete'], false);
-        for (final score in snapshot['crowdSourcedScores'] as List) {
-          expect((score as Map)['gameComplete'], false);
-        }
-        expect(snapshot['homeInterimScore'], 6);
-        expect(snapshot['awayInterimScore'], 4);
-      },
-    );
-
     test('a team nobody has scored for has no score in the snapshot', () {
       final snapshot = computeLiveScoreAggregate(<String, Object?>{
-        keyFor(_kickoff, ScoringTeam.home): legacy(
+        keyFor(_kickoff, ScoringTeam.home): submitted(
           at: _kickoff,
           team: ScoringTeam.home,
           score: 6,
@@ -239,7 +173,7 @@ void main() {
         final history = <String, Object?>{};
         for (var i = 0; i < 5; i++) {
           final at = _kickoff.add(Duration(minutes: i));
-          history[keyFor(at, ScoringTeam.home)] = legacy(
+          history[keyFor(at, ScoringTeam.home)] = submitted(
             at: at,
             team: ScoringTeam.home,
             score: i,
@@ -247,7 +181,7 @@ void main() {
         }
         for (var i = 0; i < 2; i++) {
           final at = _kickoff.add(Duration(minutes: 10 + i));
-          history[keyFor(at, ScoringTeam.away)] = legacy(
+          history[keyFor(at, ScoringTeam.away)] = submitted(
             at: at,
             team: ScoringTeam.away,
             score: i,
@@ -270,7 +204,7 @@ void main() {
 
     test('entries it cannot read are counted, not used', () {
       final aggregate = computeLiveScoreAggregate(<String, Object?>{
-        keyFor(_kickoff, ScoringTeam.home): legacy(
+        keyFor(_kickoff, ScoringTeam.home): submitted(
           at: _kickoff,
           team: ScoringTeam.home,
           score: 1,
@@ -290,13 +224,13 @@ void main() {
         final earlier = _kickoff.add(const Duration(minutes: 1));
         final later = _kickoff.add(const Duration(minutes: 9));
         final snapshot = computeLiveScoreAggregate(<String, Object?>{
-          'zzzz-sorts-last': legacy(
+          'zzzz-sorts-last': submitted(
             at: earlier,
             team: ScoringTeam.home,
             score: 3,
             tipper: 'first',
           ),
-          'aaaa-sorts-first': legacy(
+          'aaaa-sorts-first': submitted(
             at: later,
             team: ScoringTeam.home,
             score: 9,
@@ -314,7 +248,7 @@ void main() {
       for (var i = 0; i < 5; i++) {
         final at = _kickoff.add(Duration(minutes: i));
         // Later submissions get keys that sort EARLIER.
-        history['key-${9 - i}'] = legacy(
+        history['key-${9 - i}'] = submitted(
           at: at,
           team: ScoringTeam.home,
           score: i,
@@ -327,7 +261,7 @@ void main() {
     test(
       'two submissions at the same instant: the same one wins however they arrive',
       () {
-        Map<String, Object?> entry(String tipper, int score) => legacy(
+        Map<String, Object?> entry(String tipper, int score) => submitted(
           at: _kickoff,
           team: ScoringTeam.home,
           score: score,
@@ -353,7 +287,7 @@ void main() {
         for (var i = 0; i < 6; i++) {
           final at = _kickoff.add(Duration(seconds: 17 * i));
           final team = i.isEven ? ScoringTeam.home : ScoringTeam.away;
-          history[keyFor(at, team)] = legacy(
+          history[keyFor(at, team)] = submitted(
             at: at,
             team: team,
             score: i * 3,
@@ -373,7 +307,7 @@ void main() {
   group('comparing two snapshots', () {
     Map<String, Object?> snapshot() =>
         computeLiveScoreAggregate(<String, Object?>{
-          keyFor(_kickoff, ScoringTeam.home): legacy(
+          keyFor(_kickoff, ScoringTeam.home): submitted(
             at: _kickoff,
             team: ScoringTeam.home,
             score: 6,
@@ -381,7 +315,7 @@ void main() {
           keyFor(
             _kickoff.add(const Duration(minutes: 1)),
             ScoringTeam.away,
-          ): legacy(
+          ): submitted(
             at: _kickoff.add(const Duration(minutes: 1)),
             team: ScoringTeam.away,
             score: 4,
@@ -394,9 +328,9 @@ void main() {
         final expected = snapshot();
         expect(liveScoreDifferences(expected, expected), isEmpty);
 
-        final legacyShaped = Map<String, Object?>.from(expected)
+        final uncounted = Map<String, Object?>.from(expected)
           ..remove('basedOnCount');
-        expect(liveScoreDifferences(legacyShaped, expected), isEmpty);
+        expect(liveScoreDifferences(uncounted, expected), isEmpty);
 
         final reordered = Map<String, Object?>.from(expected)
           ..['crowdSourcedScores'] = (expected['crowdSourcedScores'] as List)
@@ -464,63 +398,56 @@ void main() {
     });
   });
 
-  group('held to the client\'s own algorithm', () {
-    // The reference is a port of the 1.4.x client. A game-day is played through
-    // it, one submission at a time, and the history it writes is handed to the
-    // server's calculation, which must show the same game as the client's own
-    // `current` snapshot. Submissions come from several tippers whose clocks
-    // disagree, so some arrive out of order.
-    test('three hundred random game days', () {
-      for (var seed = 0; seed < 300; seed++) {
-        final random = Random(seed);
-        final oracle = ClientLiveScoreOracle();
-        final tippers = List<String>.generate(
-          2 + random.nextInt(5),
-          (i) => 'tipper$i',
-        );
-        final skew = {
-          for (final t in tippers) t: random.nextInt(4000000) - 2000000,
-        };
-        final submissions = 1 + random.nextInt(30);
-        var elapsed = 0;
-
-        for (var i = 0; i < submissions; i++) {
-          elapsed += 5000000 + random.nextInt(120000000); // 5 s to 2 min apart
-          final tipper = tippers[random.nextInt(tippers.length)];
-          // The client's clock; the sequence number keeps every instant distinct.
-          final at = DateTime.fromMicrosecondsSinceEpoch(
-            _kickoff.microsecondsSinceEpoch + elapsed + skew[tipper]! + i,
-            isUtc: true,
+  group('a game day', () {
+    test(
+      'two tippers whose clocks disagree, arriving out of order, show one game',
+      () {
+        // Tipper a's clock runs 90 s fast and tipper b's 60 s slow, so the
+        // order the entries arrive in is not the order of their times.
+        final history = <String, Object?>{};
+        var arrival = 0;
+        void submit(String tipper, Duration at, ScoringTeam team, int score) {
+          final time = _kickoff.add(at);
+          history['arrival-${arrival++}'] = submitted(
+            at: time,
+            team: team,
+            score: score,
+            tipper: tipper,
           );
-          final teams = switch (random.nextInt(3)) {
-            0 => <ScoringTeam>[ScoringTeam.home],
-            1 => <ScoringTeam>[ScoringTeam.away],
-            _ => <ScoringTeam>[ScoringTeam.home, ScoringTeam.away],
-          };
-          oracle.submit(<CrowdSourcedScore>[
-            for (var j = 0; j < teams.length; j++)
-              // Two scores in one submission are a moment apart, as in the client.
-              CrowdSourcedScore(
-                at.add(Duration(microseconds: j)),
-                teams[j],
-                tipper,
-                random.nextInt(80),
-                false,
-              ),
-          ]);
         }
 
-        final shuffled = Map<String, Object?>.fromEntries(
-          oracle.history.entries.toList()..shuffle(Random(seed + 1)),
+        const minute = Duration(minutes: 1);
+        submit('a', minute * 6.5, ScoringTeam.home, 6);
+        submit('b', minute * 5, ScoringTeam.away, 4);
+        // One submission with both teams, a moment apart.
+        submit('b', minute * 7, ScoringTeam.home, 12);
+        submit(
+          'b',
+          minute * 7 + const Duration(milliseconds: 1),
+          ScoringTeam.away,
+          4,
         );
-        final serverSnapshot = computeLiveScoreAggregate(shuffled).snapshot!;
+        submit('a', minute * 10.5, ScoringTeam.home, 16);
+        submit('b', minute * 11, ScoringTeam.away, 10);
+        submit('a', minute * 14, ScoringTeam.home, 22);
+
+        final aggregate = computeLiveScoreAggregate(history);
+        final snapshot = aggregate.snapshot!;
+        expect(snapshot['homeInterimScore'], 22);
+        expect(snapshot['awayInterimScore'], 10);
+        expect(snapshot['tipperID'], 'a');
         expect(
-          liveScoreDifferences(oracle.current, serverSnapshot),
-          isEmpty,
-          reason:
-              'seed $seed: the server\'s snapshot differs from the client\'s',
+          snapshot['submittedTimeUTC'],
+          _kickoff.add(minute * 14).toIso8601String(),
         );
-      }
-    });
+        List<int> byTeam(ScoringTeam team) => aggregate.kept
+            .where((e) => e.team == team)
+            .map((e) => e.score)
+            .toList();
+        expect(byTeam(ScoringTeam.home), [12, 16, 22], reason: 'the 6 is gone');
+        expect(byTeam(ScoringTeam.away), [4, 4, 10]);
+        expect(aggregate.basedOnCount, 7);
+      },
+    );
   });
 }

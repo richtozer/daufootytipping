@@ -226,9 +226,8 @@ class _FormEditTipperState extends State<TipperAdminEditPage> {
       // Paid competitions are the one thing an administrator still writes
       // directly.
       if (!setEquals(_paidCompKeys, _originalPaidCompKeys)) {
-        await tippersViewModel.updateTipperAttribute(
+        await tippersViewModel.updatePaidComps(
           tipper.dbkey!,
-          "compsParticipatedIn",
           _paidCompKeys.toList(),
         );
         await tippersViewModel.saveBatchOfTipperChangesToDb(

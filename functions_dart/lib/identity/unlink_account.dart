@@ -24,8 +24,8 @@ import 'package:dau_shared/dau_shared.dart';
 /// as a claim to respect), so signing up again with the same email would be
 /// refused. The client calls this first, then deletes the account.
 ///
-/// What is removed: the private `email` and `logon`, the public `photoURL` and
-/// legacy `email` and `logon`; the public name becomes [deletedTipperName]; the
+/// What is removed: the private `email` and `logon`, the public `photoURL`; the
+/// public name becomes [deletedTipperName]; the
 /// claims on the old name and login in the alias and login indexes are released
 /// (so the same email signs up as a new tipper, and the name can be taken again).
 /// The private record gains `accountDeletedUTC` so that an administrator can see
@@ -34,8 +34,8 @@ import 'package:dau_shared/dau_shared.dart';
 /// is not touched here.
 ///
 /// The records are found from the verified uid alone, never from the request,
-/// and from **both sides**: the account's `/AuthIndex` entry and every record
-/// whose private or public half names it. Only a record that **names this
+/// and from **both sides**: the account's `/AuthIndex` entry and every private
+/// record that names it. Only a record that **names this
 /// account** is anonymised; one that was linked to someone else in the meantime
 /// is never touched. That makes a retry able to finish a call that was cut short
 /// at any step, because the account id is removed **last**: until then the record
@@ -49,11 +49,8 @@ import 'package:dau_shared/dau_shared.dart';
 ///    and login they are made from (each only if it is held by this record);
 /// 3. remove the private `email` and `logon`, and set `accountDeletedUTC` (once:
 ///    a retry keeps the first time);
-/// 4. rename the public record and remove its photo and legacy contact fields;
-/// 5. the private link goes: **removed**, because only a missing value is free;
-/// 6. the public copy is **blanked**, never removed: the 1.4.x client needs a
-///    string. After the purge the public record has no such field, and this step
-///    does nothing.
+/// 4. rename the public record and remove its photo;
+/// 5. the private link goes: **removed**, because only a missing value is free.
 ///
 /// Every step is idempotent or a compare-and-set on the value it expects. An
 /// account with nothing attached is not an error: the result says
@@ -80,12 +77,7 @@ Future<UnlinkMyAccountResult> unlinkMyAccount({
       nowMs: clock,
       body: () async {
         // Finish what a crashed earlier request left on this record first.
-        await finishPendingClaimMove(
-          database,
-          tipperId,
-          admission.config,
-          checkpoint,
-        );
+        await finishPendingClaimMove(database, tipperId, checkpoint);
         await _detach(database, tipperId, uid, clock(), checkpoint);
       },
     );
@@ -94,20 +86,18 @@ Future<UnlinkMyAccountResult> unlinkMyAccount({
 }
 
 /// The ids of every record this account is attached to: its index entry, and
-/// any record whose private or public half names it.
+/// any private record that names it.
 Future<List<String>> _recordsAttachedTo(
   RestDatabase database,
   String uid,
 ) async {
   final indexed =
       (await database.ref('${paths.authIndexPath}/$uid').once()).value;
-  final publicRecords = (await database.ref(paths.tippersPath).once()).value;
   final privateRecords =
       (await database.ref(paths.tipperPrivatePath).once()).value;
 
   final ids = <String>{
     if (indexed is String && indexed.isNotEmpty) indexed,
-    ..._idsNaming(publicRecords, uid),
     ..._idsNaming(privateRecords, uid),
   };
   return ids.toList()..sort();
@@ -144,7 +134,7 @@ Future<void> _detach(
   // Only a record that names this account is the person's to anonymise. The
   // index entry alone does not make it theirs: the record may since have been
   // linked to someone else.
-  if (_names(privateRecord, uid) || _names(publicRecord, uid)) {
+  if (_names(privateRecord, uid)) {
     // 2. The claims go while the record still holds what they are made from.
     await _releaseClaims(database, tipperId, publicRecord, privateRecord);
     await checkpoint?.call('unlink:claims');
@@ -168,8 +158,6 @@ Future<void> _detach(
     if (publicRecord is Map) {
       await publicRef.child('name').set(deletedTipperName);
       await publicRef.child('photoURL').remove();
-      await publicRef.child('email').remove();
-      await publicRef.child('logon').remove();
     }
     await checkpoint?.call('unlink:public-identity');
   }
@@ -179,18 +167,13 @@ Future<void> _detach(
       .child('authuid')
       .atomicUpdate((current) => current == uid ? null : keepCurrentValue);
   await checkpoint?.call('unlink:private');
-
-  // 6. The public copy is blanked, never removed: the 1.4.x client needs a string.
-  await publicRef
-      .child('authuid')
-      .atomicUpdate((current) => current == uid ? '' : keepCurrentValue);
 }
 
 bool _names(Object? record, String uid) =>
     record is Map && record['authuid'] == uid;
 
 /// Releases the alias claim (from the public name) and the login claims (from
-/// the private, then the public, login and email) that [tipperId] holds. Each
+/// the private login and email) that [tipperId] holds. Each
 /// release is owner-checked, so a claim held by anyone else is not touched, and a
 /// value that cannot be a key is skipped.
 Future<void> _releaseClaims(
@@ -207,12 +190,11 @@ Future<void> _releaseClaims(
     );
   }
   final addresses = <String>{
-    for (final record in <Object?>[privateRecord, publicRecord])
-      if (record is Map)
-        for (final field in const <String>['logon', 'email'])
-          if (record[field] is String &&
-              (record[field] as String).trim().isNotEmpty)
-            logonIndexKey(record[field] as String),
+    if (privateRecord is Map)
+      for (final field in const <String>['logon', 'email'])
+        if (privateRecord[field] is String &&
+            (privateRecord[field] as String).trim().isNotEmpty)
+          logonIndexKey(privateRecord[field] as String),
   };
   for (final key in addresses) {
     await release(database.ref('${paths.logonIndexPath}/$key'), tipperId);

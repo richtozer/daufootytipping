@@ -2,7 +2,6 @@ import 'package:dart_functions/errors.dart';
 import 'package:dart_functions/identity/admin_update_tipper.dart';
 import 'package:dart_functions/identity/faults.dart';
 import 'package:dart_functions/identity/keys.dart';
-import 'package:dart_functions/identity/server_mode.dart';
 import 'package:dart_functions/identity/tipper_lease.dart';
 import 'package:dart_functions/rtdb/rest_database.dart';
 import 'package:dau_shared/dau_shared.dart';
@@ -66,14 +65,13 @@ void main() {
     Future<AdminUpdateTipperResult> update(
       AdminUpdateTipperRequest request, {
       String uid = _uidAdmin,
-      IdentityMode mode = IdentityMode.coexist,
       int at = _t0,
       Checkpoint? checkpoint,
     }) => adminUpdateTipper(
       database: db,
       caller: callerToken(uid, 'x@example.com'),
       request: request,
-      admission: admissionFor(mode: mode),
+      admission: admissionFor(),
       nowMs: () => at,
       checkpoint: checkpoint,
     );
@@ -269,39 +267,32 @@ void main() {
     });
 
     group('the email', () {
-      test(
-        'is written to the private record and, in the legacy modes, the public copy',
-        () async {
-          final result = await update(
-            const AdminUpdateTipperRequest(
-              tipperId: 't2',
-              email: ' sam.new@example.com ',
-            ),
-          );
-          expect(result.changed, ['email']);
-          final root = await readRoot(db);
-          expect(
-            rowAt(root, 'TipperPrivate', 't2')['email'],
-            'sam.new@example.com',
-          );
-          expect(
-            rowAt(root, 'AllTippers', 't2')['email'],
-            'sam.new@example.com',
-          );
-          expect(
-            rowAt(root, 'TipperPrivate', 't2')['logon'],
-            'sam@example.com',
-            reason: 'the login address is a different thing and is not changed',
-          );
-          expect(
-            (root['LogonIndex'] as Map).length,
-            3,
-            reason: 'no login claim moved',
-          );
-          expectIdentityConsistent(root);
-        },
-        skip: skip,
-      );
+      test('is written to the private record only', () async {
+        final result = await update(
+          const AdminUpdateTipperRequest(
+            tipperId: 't2',
+            email: ' sam.new@example.com ',
+          ),
+        );
+        expect(result.changed, ['email']);
+        final root = await readRoot(db);
+        expect(
+          rowAt(root, 'TipperPrivate', 't2')['email'],
+          'sam.new@example.com',
+        );
+        expect(rowAt(root, 'AllTippers', 't2').containsKey('email'), false);
+        expect(
+          rowAt(root, 'TipperPrivate', 't2')['logon'],
+          'sam@example.com',
+          reason: 'the login address is a different thing and is not changed',
+        );
+        expect(
+          (root['LogonIndex'] as Map).length,
+          3,
+          reason: 'no login claim moved',
+        );
+        expectIdentityConsistent(root);
+      }, skip: skip);
 
       test(
         'an address another tipper already shares does not stop a change that leaves the email alone',
@@ -344,7 +335,6 @@ void main() {
               logon: 'sam@example.com',
               email: 'sam@example.com',
               indexAccount: true,
-              legacyPublic: false,
             ),
         );
         await update(
@@ -352,7 +342,6 @@ void main() {
             tipperId: 't2',
             email: 'sam.new@example.com',
           ),
-          mode: IdentityMode.finalShape,
         );
         final root = await readRoot(db);
         expect(
@@ -411,7 +400,7 @@ void main() {
     );
 
     group('the role', () {
-      test('promotes a tipper, in both halves', () async {
+      test('promotes a tipper in the private record', () async {
         final result = await update(
           const AdminUpdateTipperRequest(
             tipperId: 't2',
@@ -421,7 +410,10 @@ void main() {
         expect(result.changed, ['role']);
         final root = await readRoot(db);
         expect(rowAt(root, 'TipperPrivate', 't2')['tipperRole'], 'admin');
-        expect(rowAt(root, 'AllTippers', 't2')['tipperRole'], 'admin');
+        expect(
+          rowAt(root, 'AllTippers', 't2').containsKey('tipperRole'),
+          false,
+        );
       }, skip: skip);
 
       test('demotes an administrator while another remains', () async {

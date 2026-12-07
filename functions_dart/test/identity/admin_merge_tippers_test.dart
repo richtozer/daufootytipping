@@ -3,7 +3,6 @@ import 'package:dart_functions/identity/admin_merge_tippers.dart';
 import 'package:dart_functions/identity/faults.dart';
 import 'package:dart_functions/identity/keys.dart';
 import 'package:dart_functions/identity/leases.dart';
-import 'package:dart_functions/identity/server_mode.dart';
 import 'package:dart_functions/identity/tipper_lease.dart';
 import 'package:dart_functions/identity/unlink_account.dart';
 import 'package:dart_functions/rtdb/rest_database.dart';
@@ -164,14 +163,13 @@ void main() {
     Future<AdminMergeTippersResult> merge(
       AdminMergeTippersRequest request, {
       String uid = _uidAdmin,
-      IdentityMode mode = IdentityMode.coexist,
       int at = _t0,
       Checkpoint? checkpoint,
     }) => adminMergeTippers(
       database: db,
       caller: callerToken(uid, 'x@example.com'),
       request: request,
-      admission: admissionFor(mode: mode),
+      admission: admissionFor(),
       nowMs: () => at,
       checkpoint: checkpoint,
     );
@@ -222,10 +220,7 @@ void main() {
             rowAt(root, 'TipperPrivate', 'tOld')['logon'],
             'pat.new@example.com',
           );
-          expect(
-            rowAt(root, 'AllTippers', 'tOld')['logon'],
-            'pat.new@example.com',
-          );
+          expect(rowAt(root, 'AllTippers', 'tOld').containsKey('logon'), false);
           final logons = root['LogonIndex'] as Map;
           expect(logons[logonIndexKey('pat.new@example.com')], 'tOld');
           expect(
@@ -238,7 +233,10 @@ void main() {
           expect(authIndex[_uidNew], 'tOld');
           expect(authIndex.containsKey(_uidOld), false);
           expect(rowAt(root, 'TipperPrivate', 'tOld')['authuid'], _uidNew);
-          expect(rowAt(root, 'AllTippers', 'tOld')['authuid'], _uidNew);
+          expect(
+            rowAt(root, 'AllTippers', 'tOld').containsKey('authuid'),
+            false,
+          );
 
           // The name: the target keeps its own, and the original's alias is free.
           expect(rowAt(root, 'AllTippers', 'tOld')['name'], 'Pat');
@@ -393,7 +391,6 @@ void main() {
                 authuid: _uidOld,
                 logon: 'pat.old@example.com',
                 indexAccount: true,
-                legacyPublic: false,
               )
               ..tipper(
                 'tNew',
@@ -401,7 +398,6 @@ void main() {
                 authuid: _uidNew,
                 logon: 'pat.new@example.com',
                 indexAccount: true,
-                legacyPublic: false,
               ),
           );
           await merge(
@@ -410,7 +406,6 @@ void main() {
               targetId: 'tOld',
               mergeLogon: true,
             ),
-            mode: IdentityMode.finalShape,
           );
           final root = await readRoot(db);
           expect(rowAt(root, 'TipperPrivate', 'tOld')['authuid'], _uidNew);
@@ -707,7 +702,7 @@ void main() {
         await unlinkMyAccount(
           database: db,
           caller: callerToken(_uidOld, 'pat.old@example.com'),
-          admission: admissionFor(mode: IdentityMode.coexist),
+          admission: admissionFor(),
           nowMs: () => _t0,
         );
       }

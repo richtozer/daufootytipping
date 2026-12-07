@@ -25,8 +25,7 @@ import 'package:dau_shared/dau_shared.dart';
 ///    first, as the same journalled, resumable claim move a tipper's own rename
 ///    uses; if it loses, nothing else has been touched;
 /// 2. the **email** and **role** are written together in one atomic update, to
-///    the private record and, in the legacy modes, to the public copy a 1.4.x
-///    client still reads.
+///    the private record.
 ///
 /// A field already holding the requested value is left alone and is not listed
 /// in the result, so asking twice changes nothing the second time and a retry
@@ -74,12 +73,7 @@ Future<AdminUpdateTipperResult> adminUpdateTipper({
     operationId: admission.operationId,
     nowMs: clock,
     body: () async {
-      await finishPendingClaimMove(
-        database,
-        tipperId,
-        admission.config,
-        checkpoint,
-      );
+      await finishPendingClaimMove(database, tipperId, checkpoint);
 
       final records = await loadTipperRecords(database);
       final target = records[tipperId];
@@ -146,7 +140,6 @@ Future<AdminUpdateTipperResult> adminUpdateTipper({
               kind: ClaimKind.alias,
               toKey: toKey,
               toValue: name,
-              mode: admission.config,
               nowMs: clock(),
               checkpoint: checkpoint,
             );
@@ -162,22 +155,14 @@ Future<AdminUpdateTipperResult> adminUpdateTipper({
       }
 
       // 2. The email and the role, together.
-      final legacy = admission.config.mode.writesLegacyPublicShape;
       final privateBase = '${_root(paths.tipperPrivatePath)}/$tipperId';
-      final publicBase = '${_root(paths.tippersPath)}/$tipperId';
       final writes = <Object?, Object?>{};
       if (email != null && target.email != email) {
         writes['$privateBase/email'] = email;
-        if (legacy) {
-          writes['$publicBase/email'] = email;
-        }
         changed.add('email');
       }
       if (role != null && currentRole != role.name) {
         writes['$privateBase/tipperRole'] = role.name;
-        if (legacy) {
-          writes['$publicBase/tipperRole'] = role.name;
-        }
         changed.add('role');
       }
       if (writes.isNotEmpty) {

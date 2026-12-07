@@ -1,11 +1,11 @@
 {
   "largeFiles": {
-    "functions/src/backend_scoring.ts": 646,
-    "functions_dart/bin/server.dart": 3320,
-    "functions_dart/lib/identity/link_or_create.dart": 693,
-    "lib/main.dart": 672,
+    "functions/src/backend_scoring.ts": 628,
+    "functions_dart/bin/server.dart": 3169,
+    "functions_dart/lib/identity/link_or_create.dart": 670,
+    "lib/main.dart": 671,
     "lib/pages/admin_daucomps/admin_daucomps_edit.dart": 685,
-    "lib/pages/admin_tippers/admin_tippers_edit_add.dart": 713,
+    "lib/pages/admin_tippers/admin_tippers_edit_add.dart": 712,
     "lib/pages/user_auth/user_auth_sign_in_form.dart": 732,
     "lib/view_models/daucomps_viewmodel.dart": 1437,
     "lib/view_models/games_viewmodel.dart": 650,
@@ -16,7 +16,7 @@
   },
   "counts": {
     "Provider widgets in lib": 25,
-    "dynamic in lib": 88,
-    "service locator in view models": 40
+    "dynamic in lib": 86,
+    "service locator in view models": 39
   }
 }

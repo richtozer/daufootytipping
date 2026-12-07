@@ -24,28 +24,9 @@ Map<String, Object?> newPrivateRecord({
   'acctLoggedOnUTC': stampOf(nowMs),
 };
 
-/// The public record of a new tipper (`/AllTippers/{id}`).
-///
-/// With [legacyShape] (modes `pilot` and `coexist`) it carries every field the
-/// 1.4.x client writes, so that client still finds the tipper by scanning the
-/// public list. Without it (mode `final`) only the public fields.
+/// The public record of a new tipper (`/AllTippers/{id}`): only the public
+/// fields. Everything else is in its private record.
 Map<String, Object?> newPublicRecord({
-  required bool legacyShape,
   required String name,
-  required String authuid,
-  required String email,
-  required int nowMs,
   String? photoUrl,
-}) => <String, Object?>{
-  'name': name,
-  'photoURL': ?photoUrl,
-  if (legacyShape) ...<String, Object?>{
-    'authuid': authuid,
-    'email': email,
-    'logon': email,
-    'tipperRole': TipperRole.tipper.name,
-    'isAnonymous': false,
-    'acctCreatedUTC': stampOf(nowMs),
-    'acctLoggedOnUTC': stampOf(nowMs),
-  },
-};
+}) => <String, Object?>{'name': name, 'photoURL': ?photoUrl};

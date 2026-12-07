@@ -9,7 +9,7 @@ import 'package:dart_functions/rtdb/rest_database.dart';
 /// over the REST handle (tests, against the emulator) and one over the Firebase
 /// CLI the owner is already logged into (production, so no extra credentials).
 abstract interface class ModeStore {
-  /// The mode and pilot list as stored.
+  /// The mode as stored.
   Future<ServerModeConfig> readMode();
 
   /// Every in-flight marker.
@@ -90,10 +90,7 @@ class CliModeStore implements ModeStore {
     if (node is! Map) {
       return const ServerModeConfig.off();
     }
-    return ServerModeConfig.parse(
-      mode: node['mode'],
-      pilotUids: node['pilotUids'],
-    );
+    return ServerModeConfig.parse(mode: node['mode']);
   }
 
   @override
@@ -164,28 +161,20 @@ List<InflightMarker> parseInflight(Object? raw) {
 Future<ServerModeConfig> setIdentityMode(
   ModeStore store, {
   required IdentityMode mode,
-  Set<String>? pilotUids,
   required int nowMs,
   String changedBy = 'owner',
 }) async {
-  if (mode == IdentityMode.pilot &&
-      (pilotUids == null || pilotUids.isEmpty) &&
-      (await store.readMode()).pilotUids.isEmpty) {
-    throw ArgumentError('pilot mode needs at least one pilot uid.');
-  }
   final previous = await store.readMode();
   final fields = <String, Object?>{
     'mode': mode.wire,
     'changedAtMs': nowMs,
     'changedBy': changedBy,
-    if (pilotUids != null) 'pilotUids': pilotUids.toList()..sort(),
   };
   await store.updateIdentityNode(fields);
   await store.appendModeLog(nowMs, <String, Object?>{
     'from': previous.mode.wire,
     'to': mode.wire,
     'changedBy': changedBy,
-    if (pilotUids != null) 'pilotUids': pilotUids.toList()..sort(),
   });
   return previous;
 }
@@ -217,7 +206,7 @@ class DrainResult {
   final List<String> refusedAcknowledgements;
 }
 
-/// Waits for every admitted request to finish (section 5, step 2).
+/// Waits for every admitted request to finish.
 ///
 /// It polls the in-flight markers. A marker is **never** removed on age alone,
 /// and the system is never reported quiet while one remains: a timed-out Cloud

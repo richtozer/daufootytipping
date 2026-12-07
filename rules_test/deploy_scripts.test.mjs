@@ -1,6 +1,6 @@
 // scripts/deploy-database-rules.sh run end to end in a throwaway git repository.
 //
-// SAFETY (see support/safety.mjs and DESIGN-database-rules-phase3.md section 8): every spawned
+// SAFETY (see support/safety.mjs and README.md): every spawned
 // process gets `sandboxEnv`, never `process.env`: no credentials, an empty HOME, a PATH of only
 // the sandbox bin and /usr/bin:/bin, an explicit FIREBASE_BIN stub, the no-network preload, and a
 // demo- project. The stub refuses any deploy that is not aimed at an explicit demo- project, so
@@ -11,7 +11,6 @@ import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rm
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { describe, it } from 'node:test';
-import { allowlistRevision } from '../scripts/build_admin_allowlist.mjs';
 import {
   PRODUCTION_PROJECT_ID,
   SANDBOX_PROJECT_ID,
@@ -21,16 +20,14 @@ import {
   writeSandboxFirebaserc,
 } from './support/safety.mjs';
 
-const UID_A = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAA';
 const repoRoot = resolve(import.meta.dirname, '..');
 
-function makeSandbox(adminUids, extraEnv = {}) {
+function makeSandbox(extraEnv = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'deploy-'));
   for (const rel of ['scripts', 'config', 'functions_dart/bin', 'firebase.json', 'database.rules.json']) {
     cpSync(resolve(repoRoot, rel), join(dir, rel), { recursive: true });
   }
   rmSync(join(dir, 'config', 'deployments'), { recursive: true, force: true });
-  writeFileSync(join(dir, 'config', 'admin-auth-uids.json'), JSON.stringify({ adminAuthUids: adminUids }));
   writeSandboxFirebaserc(dir); // never copied from the repo
   assertSandboxProject(dir);
   const env = sandboxEnv(dir, { extra: extraEnv });
@@ -42,7 +39,7 @@ function makeSandbox(adminUids, extraEnv = {}) {
 }
 
 const node = (sb, ...args) =>
-  spawnSync(process.execPath, [join(sb.dir, 'scripts', 'build_admin_allowlist.mjs'), ...args], { cwd: sb.dir, encoding: 'utf8', env: sb.env });
+  spawnSync(process.execPath, [join(sb.dir, 'scripts', 'build_database_rules.mjs'), ...args], { cwd: sb.dir, encoding: 'utf8', env: sb.env });
 const commitAll = (sb) => {
   sb.git('add', '-A');
   sb.git('commit', '-q', '-m', 'sandbox');
@@ -60,24 +57,24 @@ const recordLines = (sb) => {
   const text = read(sb, 'config/deployments/allowlist-deployments.jsonl');
   return text ? text.split('\n').map((l) => JSON.parse(l)) : [];
 };
-const withSandbox = (adminUids, fn, extraEnv) => {
-  const sb = makeSandbox(adminUids, extraEnv);
+const withSandbox = (fn, extraEnv) => {
+  const sb = makeSandbox(extraEnv);
   try {
     return fn(sb);
   } finally {
     rmSync(sb.dir, { recursive: true, force: true });
   }
 };
-const prepare = (sb, variant = 'r1') => {
+const prepare = (sb) => {
   node(sb); // generate
-  node(sb, '--install-rules', '--variant', variant);
+  node(sb, '--install-rules');
   commitAll(sb);
 };
 const DEMO = ['--project', SANDBOX_PROJECT_ID];
 
 describe('test isolation (these must hold before anything is deployed)', () => {
   it('the sandbox environment passes the isolation check and names only demo projects', () => {
-    withSandbox([UID_A], (sb) => {
+    withSandbox((sb) => {
       assert.doesNotThrow(() => assertIsolated(sb.env));
       assert.equal(sb.env.ADMIN_SCRIPTS_PROJECT_ID, SANDBOX_PROJECT_ID);
       assert.ok(sb.env.FIREBASE_BIN.startsWith(sb.dir) || sb.env.FIREBASE_BIN.includes(tmpdir().replace(/^\/private/, '')));
@@ -87,7 +84,7 @@ describe('test isolation (these must hold before anything is deployed)', () => {
   });
 
   it('the firebase on the sandbox PATH is the stub, and no gcloud is reachable', () => {
-    withSandbox([UID_A], (sb) => {
+    withSandbox((sb) => {
       const resolved = spawnSync('/bin/bash', ['-c', 'command -v firebase; command -v gcloud || echo NO-GCLOUD'], { env: sb.env, encoding: 'utf8' });
       const [firebasePath, gcloudResult] = resolved.stdout.trim().split('\n');
       assert.equal(firebasePath, join(sb.dir, 'bin', 'firebase'));
@@ -96,7 +93,7 @@ describe('test isolation (these must hold before anything is deployed)', () => {
   });
 
   it('the stub refuses any deploy that is not aimed at an explicit demo- project, including production', () => {
-    withSandbox([UID_A], (sb) => {
+    withSandbox((sb) => {
       const stub = sb.env.FIREBASE_BIN;
       // Run the stub script through bash: this tests the stub's own refusal logic. (Executing the
       // stub directly from THIS process is correctly refused by the preload, which is only
@@ -111,7 +108,7 @@ describe('test isolation (these must hold before anything is deployed)', () => {
   });
 
   it('assertIsolated rejects every way the environment could reach production', () => {
-    withSandbox([UID_A], (sb) => {
+    withSandbox((sb) => {
       const bad = {
         'a credentials file': { ...sb.env, GOOGLE_APPLICATION_CREDENTIALS: '/x.json' },
         'a firebase token': { ...sb.env, FIREBASE_TOKEN: 'abc' },
@@ -130,7 +127,7 @@ describe('test isolation (these must hold before anything is deployed)', () => {
   });
 
   it('assertIsolated rejects a PATH that contains a real firebase or gcloud', () => {
-    withSandbox([UID_A], (sb) => {
+    withSandbox((sb) => {
       const fake = mkdtempSync(join(tmpdir(), 'fake-cli-'));
       try {
         for (const name of ['firebase', 'gcloud']) {
@@ -177,28 +174,22 @@ describe('validate-database-rules.sh (asks the service to validate; never deploy
     });
   const calls = (sb) => deployed(sb).split('\n').filter(Boolean);
 
-  it('validates freeze and r2 by default, each as a dry run to the explicit project', () => {
-    withSandbox([UID_A], (sb) => {
+  it('validates the generated rules as a dry run to the explicit project', () => {
+    withSandbox((sb) => {
       node(sb);
       const r = validate(sb, DEMO);
       assert.equal(r.status, 0, r.stdout + r.stderr);
-      assert.deepEqual(calls(sb), [
-        `deploy --only database --project ${SANDBOX_PROJECT_ID} --dry-run`,
-        `deploy --only database --project ${SANDBOX_PROJECT_ID} --dry-run`,
-      ]);
-      assert.match(r.stdout, /Validating 'freeze'/);
-      assert.match(r.stdout, /Validating 'r2'/);
+      assert.deepEqual(calls(sb), [`deploy --only database --project ${SANDBOX_PROJECT_ID} --dry-run`]);
       assert.match(r.stdout, /Nothing was deployed/);
     });
   });
 
-  it('points each validation at the generated file, and never touches database.rules.json or the record', () => {
-    withSandbox([UID_A], (sb) => {
-      prepare(sb, 'r1-compat'); // the installed ruleset is r1-compat, as in production
+  it('points the validation at the generated file, and never touches database.rules.json or the record', () => {
+    withSandbox((sb) => {
+      prepare(sb);
       const installed = read(sb, 'database.rules.json');
-      const r = validate(sb, [...DEMO, '--variant', 'freeze', '--variant', 'r2']);
+      const r = validate(sb, DEMO);
       assert.equal(r.status, 0, r.stdout + r.stderr);
-      assert.match(r.stdout, /rules file: .*config\/generated\/database\.rules\.freeze\.json/);
       assert.match(r.stdout, /rules file: .*config\/generated\/database\.rules\.r2\.json/);
       assert.doesNotMatch(r.stdout, /rules file: .*\/database\.rules\.json\b(?!\.)/);
       assert.equal(read(sb, 'database.rules.json'), installed, 'the installed rules are not replaced');
@@ -208,43 +199,31 @@ describe('validate-database-rules.sh (asks the service to validate; never deploy
     });
   });
 
-  it('--variant all validates the five, and every call is a dry run', () => {
-    withSandbox([UID_A], (sb) => {
-      node(sb);
-      const r = validate(sb, [...DEMO, '--variant', 'all']);
-      assert.equal(r.status, 0, r.stdout + r.stderr);
-      assert.equal(calls(sb).length, 5);
-      for (const call of calls(sb)) assert.match(call, /--dry-run$/);
-    });
-  });
-
-  it('a variant the service rejects fails the run, and the others are still reported', () => {
-    withSandbox([UID_A], (sb) => {
+  it('rules the service rejects fail the run', () => {
+    withSandbox((sb) => {
       node(sb);
       // The stub refuses any project that is not a demo- one, standing in for a rejection.
       const r = validate(sb, ['--project', 'not-a-demo-project']);
       assert.equal(r.status, 1);
-      assert.match(r.stderr, /RESULT freeze: FAILED/);
-      assert.match(r.stderr, /RESULT r2: FAILED/);
-      assert.match(r.stderr, /At least one rule set was rejected/);
+      assert.match(r.stderr, /The rules were rejected/);
       assert.equal(deployed(sb), '', 'the stub recorded no deploy');
     });
   });
 
-  it('requires an explicit project and a known variant, and calls firebase for neither', () => {
-    withSandbox([UID_A], (sb) => {
+  it('requires an explicit project, refuses an unknown argument, and then calls firebase for neither', () => {
+    withSandbox((sb) => {
       node(sb);
       const noProject = validate(sb, []);
       assert.equal(noProject.status, 2);
       assert.match(noProject.stderr, /--project <id> is required/);
-      const unknown = validate(sb, [...DEMO, '--variant', 'open']);
+      const unknown = validate(sb, [...DEMO, '--variant', 'r2']);
       assert.equal(unknown.status, 2);
       assert.equal(deployed(sb), '');
     });
   });
 
   it('refuses when the generated rules are stale, validating nothing', () => {
-    withSandbox([UID_A], (sb) => {
+    withSandbox((sb) => {
       node(sb);
       const path = join(sb.dir, 'config', 'generated', 'database.rules.r2.json');
       writeFileSync(path, readFileSync(path, 'utf8').replace('"auth != null"', '"true"'));
@@ -265,18 +244,8 @@ describe('validate-database-rules.sh (asks the service to validate; never deploy
 });
 
 describe('deploy-database-rules.sh', () => {
-  it('refuses an empty allowlist and never reaches firebase deploy', () => {
-    withSandbox([], (sb) => {
-      commitAll(sb);
-      const r = deploy(sb, ['--yes', ...DEMO]);
-      assert.equal(r.status, 1, r.stdout + r.stderr);
-      assert.match(r.stderr, /empty/);
-      assert.equal(deployed(sb), '');
-    });
-  });
-
   it('refuses while database.rules.json is still the open rules (the file Firebase would ship)', () => {
-    withSandbox([UID_A], (sb) => {
+    withSandbox((sb) => {
       node(sb); // generated outputs exist, but database.rules.json has NOT been installed
       writeFileSync(join(sb.dir, 'database.rules.json'), '{"rules":{".read":"true",".write":"true"}}\n');
       commitAll(sb);
@@ -288,7 +257,7 @@ describe('deploy-database-rules.sh', () => {
   });
 
   it('refuses a dirty working tree unless --allow-dirty', () => {
-    withSandbox([UID_A], (sb) => {
+    withSandbox((sb) => {
       prepare(sb);
       writeFileSync(join(sb.dir, 'scripts', 'noise.txt'), 'y');
       sb.git('add', 'scripts/noise.txt');
@@ -300,7 +269,7 @@ describe('deploy-database-rules.sh', () => {
   });
 
   it('--yes without --project is refused (a non-interactive run can never use an implicit project)', () => {
-    withSandbox([UID_A], (sb) => {
+    withSandbox((sb) => {
       prepare(sb);
       const r = deploy(sb, ['--yes']);
       assert.equal(r.status, 1);
@@ -310,7 +279,7 @@ describe('deploy-database-rules.sh', () => {
   });
 
   it('a --project that is not the active firebase project is refused', () => {
-    withSandbox([UID_A], (sb) => {
+    withSandbox((sb) => {
       prepare(sb);
       const r = deploy(sb, ['--yes', '--project', 'demo-some-other-project']);
       assert.equal(r.status, 1);
@@ -320,7 +289,7 @@ describe('deploy-database-rules.sh', () => {
   });
 
   it('a --project that merely contains, or is contained in, the active project is refused (exact match)', () => {
-    withSandbox([UID_A], (sb) => {
+    withSandbox((sb) => {
       prepare(sb);
       for (const wrong of [`${SANDBOX_PROJECT_ID}-extra`, 'demo-sandbox', 'never-deploy', `x${SANDBOX_PROJECT_ID}`, SANDBOX_PROJECT_ID.toUpperCase()]) {
         const r = deploy(sb, ['--yes', '--project', wrong]);
@@ -333,7 +302,7 @@ describe('deploy-database-rules.sh', () => {
 
   it('accepts the exact active project in both shapes `firebase use` prints', () => {
     for (const style of ['plain', 'verbose']) {
-      withSandbox([UID_A], (sb) => {
+      withSandbox((sb) => {
         prepare(sb);
         const r = deploy(sb, ['--yes', ...DEMO]);
         assert.equal(r.status, 0, `${style}: ${r.stdout}${r.stderr}`);
@@ -343,7 +312,7 @@ describe('deploy-database-rules.sh', () => {
   });
 
   it('even interactively, a deploy needs --project', () => {
-    withSandbox([UID_A], (sb) => {
+    withSandbox((sb) => {
       prepare(sb);
       const r = deploy(sb, [], 'deploy\n');
       assert.equal(r.status, 1);
@@ -353,19 +322,18 @@ describe('deploy-database-rules.sh', () => {
   });
 
   it('--dry-run runs every check, deploys nothing and records nothing', () => {
-    withSandbox([UID_A], (sb) => {
+    withSandbox((sb) => {
       prepare(sb);
       const r = deploy(sb, ['--dry-run']);
       assert.equal(r.status, 0, r.stdout + r.stderr);
       assert.match(r.stdout, /Dry run: all checks passed/);
-      assert.match(r.stdout, new RegExp(`Allowlist revision: ${allowlistRevision([UID_A])}`));
       assert.equal(deployed(sb), '');
       assert.equal(recordLines(sb).length, 0);
     });
   });
 
   it('declining the confirmation prompt aborts without deploying', () => {
-    withSandbox([UID_A], (sb) => {
+    withSandbox((sb) => {
       prepare(sb);
       const r = deploy(sb, [...DEMO], 'no\n');
       assert.equal(r.status, 1);
@@ -374,8 +342,8 @@ describe('deploy-database-rules.sh', () => {
     });
   });
 
-  it('deploys exactly the database target to the explicit project and records the allowlist revision', () => {
-    withSandbox([UID_A], (sb) => {
+  it('deploys exactly the database target to the explicit project and records it', () => {
+    withSandbox((sb) => {
       prepare(sb);
       const r = deploy(sb, ['--yes', ...DEMO]);
       assert.equal(r.status, 0, r.stdout + r.stderr);
@@ -383,148 +351,37 @@ describe('deploy-database-rules.sh', () => {
       const [entry, ...rest] = recordLines(sb);
       assert.equal(rest.length, 0);
       assert.equal(entry.kind, 'rules');
-      assert.equal(entry.variant, 'r1');
-      assert.equal(entry.allowlistRevision, allowlistRevision([UID_A]));
+      assert.equal(entry.variant, 'r2');
       assert.equal(entry.project, SANDBOX_PROJECT_ID);
       assert.match(entry.rulesSha256, /^[0-9a-f]{64}$/);
     });
   });
 
-  it('the recovery variant is deployable only after it is installed, and says what it relaxes', () => {
-    withSandbox([UID_A], (sb) => {
-      prepare(sb, 'r1');
-      const wrong = deploy(sb, ['--yes', '--variant', 'r1-recovery', ...DEMO]);
-      assert.equal(wrong.status, 1, 'R1 is installed, so a recovery deploy must be refused');
-      assert.equal(deployed(sb), '');
+  it('records the project the deploy was aimed at, and refuses to record without one', () => {
+    withSandbox((sb) => {
+      prepare(sb);
+      const missing = node(sb, '--record');
+      assert.equal(missing.status, 1);
+      assert.match(missing.stderr, /--record needs --project/);
+      assert.equal(recordLines(sb).length, 0);
 
-      node(sb, '--install-rules', '--variant', 'r1-recovery');
-      commitAll(sb);
-      const r = deploy(sb, ['--yes', '--variant', 'r1-recovery', ...DEMO]);
+      const r = node(sb, '--record', '--project', 'demo-elsewhere');
       assert.equal(r.status, 0, r.stdout + r.stderr);
-      assert.match(r.stdout, /RECOVERY ruleset/);
-      assert.equal(deployed(sb), `deploy --only database --project ${SANDBOX_PROJECT_ID}`);
-      assert.equal(recordLines(sb)[0].variant, 'r1-recovery');
+      assert.equal(recordLines(sb)[0].project, 'demo-elsewhere', 'not the .firebaserc default');
     });
   });
 
-  it('the compat variant is deployable only after it is installed, and says what it adds', () => {
-    withSandbox([UID_A], (sb) => {
-      prepare(sb, 'r1');
-      const wrong = deploy(sb, ['--yes', '--variant', 'r1-compat', ...DEMO]);
-      assert.equal(wrong.status, 1, 'R1 is installed, so a compat deploy must be refused');
-      assert.equal(deployed(sb), '');
-
-      node(sb, '--install-rules', '--variant', 'r1-compat');
-      commitAll(sb);
-      const r = deploy(sb, ['--yes', '--variant', 'r1-compat', ...DEMO]);
-      assert.equal(r.status, 0, r.stdout + r.stderr);
-      assert.match(r.stdout, /R1-COMPAT ruleset/);
-      assert.match(r.stdout, /No new write permission/);
-      assert.equal(deployed(sb), `deploy --only database --project ${SANDBOX_PROJECT_ID}`);
-      assert.equal(recordLines(sb)[0].variant, 'r1-compat');
-    });
-  });
-
-  describe('the cutover rulesets go out in order', () => {
-    const install = (sb, variant) => {
-      node(sb, '--install-rules', '--variant', variant);
-      commitAll(sb);
-    };
-    const go = (sb, variant, ...extra) => deploy(sb, ['--yes', '--variant', variant, ...DEMO, ...extra]);
-
-    it('r1-compat, then freeze, then r2, each recorded, each saying what it is', () => {
-      withSandbox([UID_A], (sb) => {
-        prepare(sb, 'r1-compat');
-        assert.equal(go(sb, 'r1-compat').status, 0);
-
-        install(sb, 'freeze');
-        const frozen = go(sb, 'freeze');
-        assert.equal(frozen.status, 0, frozen.stdout + frozen.stderr);
-        assert.match(frozen.stdout, /FREEZE ruleset/);
-
-        install(sb, 'r2');
-        const final = go(sb, 'r2');
-        assert.equal(final.status, 0, final.stdout + final.stderr);
-        assert.match(final.stdout, /R2 \(FINAL\) ruleset/);
-        assert.match(final.stdout, /Rollback is r1-compat, never plain r1/);
-
-        assert.deepEqual(recordLines(sb).map((entry) => entry.variant), ['r1-compat', 'freeze', 'r2']);
-      });
-    });
-
-    it('r2 is refused straight after r1-compat, with the reason, and nothing is deployed', () => {
-      withSandbox([UID_A], (sb) => {
-        prepare(sb, 'r1-compat');
-        assert.equal(go(sb, 'r1-compat').status, 0);
-        install(sb, 'r2');
-        const refused = go(sb, 'r2');
-        assert.equal(refused.status, 1);
-        assert.match(refused.stderr, /deployed straight after freeze/);
-        assert.match(refused.stderr, /last recorded rules\s+deployment is 'r1-compat'/);
-        assert.equal(recordLines(sb).length, 1, 'only the r1-compat deployment is recorded');
-      });
-    });
-
-    it('freeze is refused when nothing is recorded, or when the last deployment was r1', () => {
-      withSandbox([UID_A], (sb) => {
-        prepare(sb, 'freeze');
-        const none = go(sb, 'freeze');
-        assert.equal(none.status, 1);
-        assert.equal(deployed(sb), '');
-        assert.match(none.stderr, /'none'/);
-      });
-      withSandbox([UID_A], (sb) => {
-        prepare(sb, 'r1');
-        assert.equal(go(sb, 'r1').status, 0);
-        install(sb, 'freeze');
-        assert.equal(go(sb, 'freeze').status, 1);
-      });
-    });
-
-    it('--out-of-order overrides the order, with a warning, and the dry run checks the order too', () => {
-      withSandbox([UID_A], (sb) => {
-        prepare(sb, 'r2');
-        assert.equal(go(sb, 'r2', '--dry-run').status, 1, 'a dry run must tell you it would be refused');
-        const forced = go(sb, 'r2', '--out-of-order');
-        assert.equal(forced.status, 0, forced.stdout + forced.stderr);
-        assert.match(forced.stdout, /WARNING: --out-of-order/);
-        assert.equal(recordLines(sb)[0].variant, 'r2');
-      });
-    });
-
-    it('redeploying the same cutover ruleset, and rolling back to r1-compat, are never refused', () => {
-      withSandbox([UID_A], (sb) => {
-        // A deploy leaves the log uncommitted, and the script refuses a dirty tree, so commit between.
-        const goClean = (variant) => {
-          const result = go(sb, variant);
-          commitAll(sb);
-          return result.status;
-        };
-        prepare(sb, 'r1-compat');
-        assert.equal(goClean('r1-compat'), 0);
-        install(sb, 'freeze');
-        assert.equal(goClean('freeze'), 0);
-        assert.equal(goClean('freeze'), 0, 'a retry of the same ruleset');
-        install(sb, 'r2');
-        assert.equal(goClean('r2'), 0);
-        assert.equal(goClean('r2'), 0, 'a retry of r2');
-        install(sb, 'r1-compat');
-        assert.equal(goClean('r1-compat'), 0, 'the rollback target');
-        assert.deepEqual(recordLines(sb).map((entry) => entry.variant), ['r1-compat', 'freeze', 'freeze', 'r2', 'r2', 'r1-compat']);
-      });
-    });
-  });
-
-  it('rejects an unknown variant', () => {
-    withSandbox([UID_A], (sb) => {
-      const r = deploy(sb, ['--yes', '--variant', 'open', ...DEMO]);
+  it('rejects an unknown argument, such as the retired --variant', () => {
+    withSandbox((sb) => {
+      prepare(sb);
+      const r = deploy(sb, ['--yes', '--variant', 'r2', ...DEMO]);
       assert.equal(r.status, 1);
       assert.equal(deployed(sb), '');
     });
   });
 
   it('a hand edit to the installed rules after committing is caught before deploy', () => {
-    withSandbox([UID_A], (sb) => {
+    withSandbox((sb) => {
       prepare(sb);
       const p = join(sb.dir, 'database.rules.json');
       writeFileSync(p, readFileSync(p, 'utf8').replace('"AppConfig"', '"AppConfigX"'));
@@ -538,7 +395,7 @@ describe('deploy-database-rules.sh', () => {
   it('without FIREBASE_BIN, a firebase placed earlier on the PATH is never shadowed by a user npm bin', () => {
     // This tests the PATH logic on its own (the explicit FIREBASE_BIN would otherwise mask it).
     // The decoy only logs and exits; it cannot deploy anything.
-    withSandbox([UID_A], (sb) => {
+    withSandbox((sb) => {
       prepare(sb);
       const decoyBin = join(sb.env.HOME, '.npm-global', 'bin');
       mkdirSync(decoyBin, { recursive: true });
@@ -559,7 +416,7 @@ describe('deploy-database-rules.sh', () => {
   });
 
   it('the script does not prepend a user npm bin that could shadow the explicit firebase', () => {
-    withSandbox([UID_A], (sb) => {
+    withSandbox((sb) => {
       prepare(sb);
       // Even with a decoy npm-global dir containing a "firebase" in HOME, the explicit stub wins.
       const decoyBin = join(sb.env.HOME, '.npm-global', 'bin');

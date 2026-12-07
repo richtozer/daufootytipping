@@ -2,7 +2,6 @@ import 'package:dart_functions/errors.dart';
 import 'package:dart_functions/identity/claim_moves.dart';
 import 'package:dart_functions/identity/faults.dart';
 import 'package:dart_functions/identity/keys.dart';
-import 'package:dart_functions/identity/server_mode.dart';
 import 'package:dart_functions/identity/tipper_lease.dart';
 import 'package:dart_functions/rtdb/rest_database.dart';
 import 'package:test/test.dart';
@@ -11,7 +10,6 @@ import '../support/emulator.dart';
 import '../support/identity_invariants.dart';
 
 const int _t0 = 1700000000000;
-const ServerModeConfig _coexist = ServerModeConfig(mode: IdentityMode.coexist);
 
 Checkpoint _crashAfter(String step) =>
     (reached) async => reached == step ? throw SimulatedCrash(step) : null;
@@ -62,7 +60,6 @@ void main() {
         kind: ClaimKind.alias,
         toKey: aliasIndexKey(to),
         toValue: to,
-        mode: _coexist,
         nowMs: at,
         checkpoint: checkpoint,
       ),
@@ -188,7 +185,6 @@ void main() {
               kind: ClaimKind.alias,
               toKey: aliasIndexKey('Trish'),
               toValue: 'Trish',
-              mode: _coexist,
               nowMs: _t0 + tipperLeaseTtl.inMilliseconds + 1,
             );
           },
@@ -246,7 +242,7 @@ void main() {
     );
 
     test(
-      'a login address moves the same way, into the private record and the legacy public one',
+      'a login address moves the same way, into the private record only',
       () async {
         await withTipperLease(
           db,
@@ -259,7 +255,6 @@ void main() {
             kind: ClaimKind.logon,
             toKey: logonIndexKey('new@example.com'),
             toValue: 'new@example.com',
-            mode: _coexist,
             nowMs: _t0,
           ),
         );
@@ -268,7 +263,7 @@ void main() {
           (root['TipperPrivate'] as Map)['t1']['logon'],
           'new@example.com',
         );
-        expect((root['AllTippers'] as Map)['t1']['logon'], 'new@example.com');
+        expect((root['AllTippers'] as Map)['t1'].containsKey('logon'), false);
         expect(
           (root['LogonIndex'] as Map).containsKey(
             logonIndexKey('pat@example.com'),
@@ -279,27 +274,6 @@ void main() {
       },
       skip: skip,
     );
-
-    test('in the final mode the public record gets no login', () async {
-      await withTipperLease(
-        db,
-        tipperId: 't1',
-        operationId: 'op-one',
-        nowMs: () => _t0,
-        body: () => performClaimMove(
-          db,
-          tipperId: 't1',
-          kind: ClaimKind.logon,
-          toKey: logonIndexKey('new@example.com'),
-          toValue: 'new@example.com',
-          mode: const ServerModeConfig(mode: IdentityMode.finalShape),
-          nowMs: _t0,
-        ),
-      );
-      final root = await readRoot(db);
-      expect((root['TipperPrivate'] as Map)['t1']['logon'], 'new@example.com');
-      expect((root['AllTippers'] as Map)['t1'].containsKey('logon'), false);
-    }, skip: skip);
 
     test('a tipper with no earlier claim just claims the new key', () async {
       await db.ref('/LogonIndex/${logonIndexKey('pat@example.com')}').remove();
@@ -314,11 +288,15 @@ void main() {
           kind: ClaimKind.logon,
           toKey: logonIndexKey('pat@example.com'),
           toValue: 'pat@example.com',
-          mode: _coexist,
           nowMs: _t0,
         ),
       );
-      expectIdentityConsistent(await readRoot(db));
+      final root = await readRoot(db);
+      expect(
+        (root['LogonIndex'] as Map?)?[logonIndexKey('pat@example.com')],
+        't1',
+      );
+      expectIdentityConsistent(root);
     }, skip: skip);
   });
 

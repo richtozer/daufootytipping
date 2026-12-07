@@ -111,6 +111,59 @@ void main() {
     expect(display.away.score, 6);
   });
 
+  test('an interim score gives a provisional result and points', () {
+    final game = _game(
+      startTimeUTC: past,
+      scoring: Scoring(
+        crowdSourcedScores: [
+          CrowdSourcedScore(
+            DateTime.now().toUtc(),
+            ScoringTeam.home,
+            'tipper-1',
+            12,
+            false,
+          ),
+          CrowdSourcedScore(
+            DateTime.now().toUtc(),
+            ScoringTeam.away,
+            'tipper-1',
+            6,
+            false,
+          ),
+        ],
+      ),
+    );
+    final tip = _tip(game);
+    final display = _display(game, tip: tip);
+
+    expect(display.result, GameResult.b);
+    expect(
+      display.points,
+      '${tip.getTipPointsCalculated()} / ${tip.getMaxPointsCalculated()}',
+    );
+  });
+
+  test('a live game with only one team scored has no result yet', () {
+    final game = _game(
+      startTimeUTC: past,
+      scoring: Scoring(
+        crowdSourcedScores: [
+          CrowdSourcedScore(
+            DateTime.now().toUtc(),
+            ScoringTeam.home,
+            'tipper-1',
+            12,
+            false,
+          ),
+        ],
+      ),
+    );
+    final display = _display(game, tip: _tip(game));
+
+    expect(display.result, isNull);
+    expect(display.points, '? / ?');
+  });
+
   test('a final fixture score reports finalScore and marks the winner', () {
     final display = _display(
       _game(

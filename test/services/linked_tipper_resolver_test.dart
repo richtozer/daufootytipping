@@ -253,14 +253,14 @@ void main() {
       expect(resolution.tipper!.name, 'Old Timer');
     });
 
-    test('with no match and no alias, the server\'s invalid_alias means: ask for one', () async {
-      invoker.failWith = _refusal(
-        identityReasonInvalidAlias,
-        code: 'invalid-argument',
-      );
-      final resolution = await resolver.resolve(_alice);
-      expect(resolution.status, LinkStatus.needsAlias);
-    });
+    test(
+      'with no match and no alias, the server\'s needsAlias means: ask for one',
+      () async {
+        invoker.answer = <String, Object?>{'outcome': 'needsAlias'};
+        final resolution = await resolver.resolve(_alice);
+        expect(resolution.status, LinkStatus.needsAlias);
+      },
+    );
 
     test('with an alias, a record is created', () async {
       reads.publicRecords['t10'] = <String, dynamic>{'name': 'The Oracle'};
@@ -424,10 +424,7 @@ void main() {
 
     test('a successful read of nothing is the only thing that sends the account to be linked', () async {
       // No entry at all: the read works and finds nothing.
-      invoker.failWith = _refusal(
-        identityReasonInvalidAlias,
-        code: 'invalid-argument',
-      );
+      invoker.answer = <String, Object?>{'outcome': 'needsAlias'};
       final resolution = await resolver.resolve(_alice);
       expect(reads.counts['index'], 1);
       expect(invoker.requests, hasLength(1));

@@ -18,7 +18,6 @@ const String _uidB = 'uidB00000000000000000000002';
 const String _uidC = 'uidC00000000000000000000003';
 const String _token = 'dXYZ:APA91bExample-0001_aaaaaaaaaaaaaaaa';
 const String _other = 'dXYZ:APA91bExample-0002_bbbbbbbbbbbbbbbb';
-const String _legacy = 'dXYZ:APA91bLegacy-0003_cccccccccccccccc';
 
 String _iso(int ms) =>
     DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true).toIso8601String();
@@ -29,8 +28,7 @@ void main() {
   group('device tokens', () {
     late final RestDatabase db = openEmulatorDatabase();
 
-    /// Three linked tippers; t3 holds a token written directly by a 1.4.x client,
-    /// so the ownership index has never heard of it.
+    /// Three linked tippers with no tokens.
     IdentitySeed baseline() {
       final seed = IdentitySeed()
         ..tipper(
@@ -54,9 +52,6 @@ void main() {
           logon: 'lou@example.com',
           indexAccount: true,
         );
-      seed.data['AllTippersTokens'] = {
-        't3': {_legacy: '2026-03-01T00:00:00.000'},
-      };
       return seed;
     }
 
@@ -135,28 +130,15 @@ void main() {
         skip: skip,
       );
 
-      test(
-        'moves the token from the tipper that had it, and from a holder the index never knew about',
-        () async {
-          await register(_uidA, _token);
-          await register(_uidB, _token);
-          var root = await readRoot(db);
-          expect(tokensOf(root, 't1'), isEmpty);
-          expect(tokensOf(root, 't2').keys, [_token]);
-          expect(ownerOf(root, _token), 't2');
-
-          await register(_uidA, _legacy); // t3 wrote this one directly
-          root = await readRoot(db);
-          expect(
-            tokensOf(root, 't3'),
-            isEmpty,
-            reason: 'the unindexed legacy holder is cleared too',
-          );
-          expect(tokensOf(root, 't1').keys, [_legacy]);
-          expectTokensConsistent(root);
-        },
-        skip: skip,
-      );
+      test('moves the token from the tipper that had it', () async {
+        await register(_uidA, _token);
+        await register(_uidB, _token);
+        final root = await readRoot(db);
+        expect(tokensOf(root, 't1'), isEmpty);
+        expect(tokensOf(root, 't2').keys, [_token]);
+        expect(ownerOf(root, _token), 't2');
+        expectTokensConsistent(root);
+      }, skip: skip);
 
       test(
         'registering again refreshes the time and leaves one entry',
@@ -229,7 +211,7 @@ void main() {
         'ACCEPTED LIMITATION: knowing another tipper\'s token is enough to move it to your account',
         () async {
           // Possession of a push token does not prove control of the device. This documents the behaviour
-          // (the token moves to the caller's account, as it does today when a 1.4.x client writes it directly; it still identifies the original device, so nothing new is delivered to the caller).
+          // (the token moves to the caller's account; it still identifies the original device, so nothing new is delivered to the caller).
           await register(_uidA, _token);
           await register(_uidB, _token);
           final root = await readRoot(db);
@@ -259,12 +241,6 @@ void main() {
         },
         skip: skip,
       );
-
-      test('removes an entry the index never knew about', () async {
-        final result = await unregister(_uidC, _legacy);
-        expect(result.removed, true);
-        expect(tokensOf(await readRoot(db), 't3'), isEmpty);
-      }, skip: skip);
 
       test('only ever touches the caller\'s own entry', () async {
         await register(_uidA, _token);
@@ -354,28 +330,24 @@ void main() {
         skip: skip,
       );
 
-      test(
-        'five callers at once for one token, and the unindexed legacy holder, end with one holder',
-        () async {
-          final uids = [_uidA, _uidB, _uidC];
-          for (var round = 0; round < 10; round++) {
-            await seed();
-            await Future.wait([
-              for (final uid in uids) register(uid, _legacy),
-              for (final uid in uids) register(uid, _legacy),
-            ]);
-            final root = await readRoot(db);
-            final holders = [
-              for (final id in ['t1', 't2', 't3'])
-                if (tokensOf(root, id).containsKey(_legacy)) id,
-            ];
-            expect(holders, hasLength(1), reason: 'round $round');
-            expect(ownerOf(root, _legacy), holders.single);
-            expectTokensConsistent(root);
-          }
-        },
-        skip: skip,
-      );
+      test('six callers at once for one token end with one holder', () async {
+        final uids = [_uidA, _uidB, _uidC];
+        for (var round = 0; round < 10; round++) {
+          await seed();
+          await Future.wait([
+            for (final uid in uids) register(uid, _token),
+            for (final uid in uids) register(uid, _token),
+          ]);
+          final root = await readRoot(db);
+          final holders = [
+            for (final id in ['t1', 't2', 't3'])
+              if (tokensOf(root, id).containsKey(_token)) id,
+          ];
+          expect(holders, hasLength(1), reason: 'round $round');
+          expect(ownerOf(root, _token), holders.single);
+          expectTokensConsistent(root);
+        }
+      }, skip: skip);
 
       test(
         'a register racing an unregister of the same token ends consistent',
@@ -546,28 +518,12 @@ void main() {
         skip: skip,
       );
 
-      test(
-        'an entry written directly by a 1.4.x client carries no order and is always replaced',
-        () async {
-          await register(_uidA, _legacy);
-          final root = await readRoot(db);
-          expect(tokensOf(root, 't3'), isEmpty);
-          expect(tokensOf(root, 't1').keys, [_legacy]);
-          expect(seqOf(root, _legacy), greaterThan(0));
-        },
-        skip: skip,
-      );
-
-      test(
-        'every entry the callables write is a UTC time the stale-token cleanup can parse',
-        () async {
-          await register(_uidA, _token, at: _t0 + 123);
-          final value = tokensOf(await readRoot(db), 't1')[_token]! as String;
-          expect(value.endsWith('Z'), true);
-          expect(DateTime.tryParse(value), isNotNull);
-        },
-        skip: skip,
-      );
+      test('every entry the callables write is a UTC time', () async {
+        await register(_uidA, _token, at: _t0 + 123);
+        final value = tokensOf(await readRoot(db), 't1')[_token]! as String;
+        expect(value.endsWith('Z'), true);
+        expect(DateTime.tryParse(value), isNotNull);
+      }, skip: skip);
     });
 
     group('a crash after any step, then a retry', () {

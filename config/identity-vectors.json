@@ -1,5 +1,5 @@
 {
-  "_about": "Test vectors for normaliseAlias, normaliseEmail and logonIndexKey. Generated with Node (regex engine and crypto) and asserted by the Dart tests in packages/dau_shared and functions_dart. Dart is authoritative for alias keys: where the plain JavaScript toLowerCase differs (U+0130 and a final capital sigma, in aliases and in email addresses) the entry carries nodeNormalised; Node code must lower-case per code point like Dart (see lowerCaseLikeDart in scripts/audit_identity.mjs) and must not compute index keys otherwise. logonIndexKey is base64url(SHA-256(normalisedEmail)) without padding.",
+  "_about": "Test vectors for normaliseAlias, normaliseEmail and logonIndexKey. Generated with Node (regex engine and crypto) and asserted by the Dart tests in packages/dau_shared and functions_dart. Dart is authoritative for alias keys: where the plain JavaScript toLowerCase differs (U+0130 and a final capital sigma, in aliases and in email addresses) the entry carries nodeNormalised; Node code must lower-case per code point like Dart and must not compute index keys otherwise. logonIndexKey is base64url(SHA-256(normalisedEmail)) without padding.",
   "aliases": [
     {
       "input": "Reisy",

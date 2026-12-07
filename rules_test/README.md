@@ -1,13 +1,12 @@
 # rules_test
 
-Automated checks for the Realtime Database rules work (see `../DESIGN-database-rules.md` and
-`../DESIGN-database-rules-phase3.md`).
+Automated checks for the Realtime Database rules (`config/database.rules.r2.template.json`) and the
+scripts that build and deploy them.
 
 ```bash
 npm test            # everything that needs only the Database and Firestore emulators (demo project)
-npm run test:unit   # no emulator needed: boundary canaries, generator, audit, deploy scripts, safety checks
+npm run test:unit   # no emulator needed: boundary canaries, deploy scripts, safety checks
 npm run test:dart   # the functions_dart identity tests against the Database emulator
-npm run test:live   # the live CLI paths against the Auth + Database emulators (see "Not run")
 ```
 
 Every npm script runs through `support/isolated.sh`, an operating-system boundary. Spawning tests
@@ -16,7 +15,7 @@ refuse to run without it. Run the tests through npm, not with a bare `node --tes
 ## Test safety
 
 An earlier version of a deploy-script test ran a real `firebase deploy` against the production
-project (phase 3 report, section 8). Four layers now stand between a test and production. **Only the
+project. Four layers now stand between a test and production. **Only the
 first is a real boundary**; the others are checks and conventions that make mistakes fail early.
 
 1. **OS boundary (`support/isolated.sh`, macOS `sandbox-exec`).** For every process the npm test
@@ -48,14 +47,3 @@ runner, the preload and `demo-` projects only. The emulator launcher reads the d
 **Limits.** The boundary covers what the npm scripts launch, not your shell or `npm` itself, and it
 allows loopback and unix sockets (so it does not stop talking to other local services). Passing these
 checks proves the cases tested, not that every other path is impossible.
-
-## Real-client smoke test
-
-`smoke/` runs the released app through its own UI against the emulators with the R1 rules, inside the
-same boundary. It is a separate, slower, on-demand check, not part of `npm test`; see
-`smoke/README.md` for how to run it, what is patched, and what it cannot cover.
-
-## Not run
-
-`npm run test:live` is isolated as above but should not be run until its isolation has been reviewed
-by the repository owner.

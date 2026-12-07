@@ -149,12 +149,11 @@ void main() {
       expect(merged.name, deletedTipperName);
     });
 
-    test('is never written into the public record', () {
+    test('is never written into the cache', () {
       final tipper = Tipper.fromJson(<String, dynamic>{
         'name': 'Bob',
         tipperAccountDeletedField: '2026-11-11 09:00:00.000Z',
       }, 't1');
-      expect(tipper.toJson().containsKey(tipperAccountDeletedField), isFalse);
       expect(
         tipper.toCacheJson().containsKey(tipperAccountDeletedField),
         isFalse,

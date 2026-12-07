@@ -1,5 +1,5 @@
 {
-  "_about": "Test vectors for the kickoff time parser (kickoffEpochMsFromDateUtc in packages/dau_shared, kickoffEpochMs in scripts/backfill_kickoff_epoch.mjs). Generated with Node and asserted by the Dart and Node tests so both read exactly the same strings and give the same milliseconds.",
+  "_about": "Test vectors for the kickoff time parser (kickoffEpochMsFromDateUtc in packages/dau_shared, a Node parser that has since been retired). Generated with Node; the Dart tests assert them.",
   "valid": [
     {
       "input": "2026-03-01 02:15:00Z",

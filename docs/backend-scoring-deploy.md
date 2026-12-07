@@ -46,10 +46,6 @@ BACKEND_SCORING_COMMAND_URL=<deployed Dart backend-scoring-command URL>
 BACKEND_SCORING_COMMAND_SECRET=<same shared secret>
 ```
 
-The code also accepts `DART_BACKEND_SCORING_COMMAND_SECRET` and
-`DART_BACKEND_SCORING_COMMAND_URL`, but prefer the `BACKEND_SCORING_*` names so
-both runtimes use the same convention.
-
 ## First Deployment Sequence
 
 The TypeScript wrappers need the Dart HTTPS URL, so the first deployment is a
@@ -115,58 +111,6 @@ gcloud run services get-iam-policy <name> --project dau-footy-tipping-f8a42 --re
 gcloud run services add-iam-policy-binding <name> --project dau-footy-tipping-f8a42 --region asia-southeast1 --member=allUsers --role=roles/run.invoker
 ```
 
-If the deploy script stopped, also run `node scripts/build_admin_allowlist.mjs --record functions` yourself so the
-deployment record is written.
-
-## Region Migration Notes
-
-Changing function regions creates new functions in the new region rather than
-renaming the old regional functions in place.
-
-When moving backend scoring from `us-central1` to `asia-southeast1`:
-
-1. Deploy Dart functions first:
-
-   ```bash
-   scripts/deploy-functions.sh --only dart
-   ```
-
-2. Get the new `asia-southeast1` `backend-scoring-command` HTTPS URL.
-
-3. Update ignored local runtime config:
-
-   ```bash
-   # functions/.env
-   BACKEND_SCORING_COMMAND_URL=<asia-southeast1 backend-scoring-command URL>
-   BACKEND_SCORING_COMMAND_SECRET=<same shared secret>
-   ```
-
-4. Deploy TypeScript wrappers:
-
-   ```bash
-   scripts/deploy-functions.sh --only default
-   ```
-
-5. Smoke test the new region before deleting old regional functions.
-
-6. Delete old `us-central1` backend scoring functions only after the new
-   `asia-southeast1` functions are verified:
-
-   ```bash
-   firebase functions:delete tipWrittenBackendScoring --region us-central1
-   firebase functions:delete officialScoreWrittenBackendScoring --region us-central1
-   firebase functions:delete liveScoreWrittenBackendScoring --region us-central1
-   firebase functions:delete backend-scoring-command --region us-central1
-   ```
-
-7. If the admin fixture callable is used by clients/admin tools, update
-   `/config/cloudFunctionsBaseURL` to the new `asia-southeast1` base URL before
-   deleting the old `admin-fixture-download` function:
-
-   ```bash
-   firebase functions:delete admin-fixture-download --region us-central1
-   ```
-
 ## Live-score aggregator (`liveScoreHistoryWrittenBackendScoring`)
 
 A second TypeScript trigger, `liveScoreHistoryWrittenBackendScoring`, fires on
@@ -175,35 +119,13 @@ A second TypeScript trigger, `liveScoreHistoryWrittenBackendScoring`, fires on
 with the same secret. The Dart worker derives the game's `current` snapshot from
 `history`. It needs no new configuration.
 
-- **Deploy the Dart codebase first, then the TypeScript one.** The other order is
-  harmless but noisy: the old worker answers `400` to the unknown command type and
-  the wrapper logs a warning per submission.
-- **Mode** is `/ServerConfig/liveScores/mode`: `shadow` (the default, and what a
-  missing or unrecognised value means) writes nothing and logs one
-  `[liveScores] shadow ...` line per submission; `active` and `compat` write
-  `current`. `compat` is the fallback for while 1.4.x clients can still write
-  `current` (possibly before the R2 rules); `active` belongs after the R2 rules close
-  those writes. Each is the owner's separate decision and neither is enabled by a
-  deployment (see `DESIGN-database-rules-phase4.md`, section 6i).
-- **Deploying it in shadow**, in this order, treating every CLI "timed out after
-  30000ms" as inconclusive:
-  1. Read `/ServerConfig/liveScores/mode` (expect `null`, or `"shadow"`). If it holds
-     anything else, stop.
-  2. `scripts/deploy-functions.sh --project dau-footy-tipping-f8a42 --only dart`, then
-     check `gcloud run services list` (every service created and ready, a new revision
-     for `backend-scoring-command`), each endpoint's unauthenticated response, and
-     `gcloud run services get-iam-policy` for any service that reports an error. Send the
-     worker a command with a wrong secret: expect `403`.
-  3. `scripts/deploy-functions.sh --project dau-footy-tipping-f8a42 --only default`, then
-     confirm `liveScoreHistoryWrittenBackendScoring` exists in `asia-southeast1` with the
-     trigger on `.../history/{entryKey}`, and that the other TypeScript triggers still
-     have theirs (`firebase functions:list`).
-  4. Read the mode again (still `null` or `"shadow"`). There are no live games to
-     exercise it until March; the first real submission will log one
-     `[liveScores] shadow ...` line and change nothing.
+- **Deploying** needs nothing of its own: the ordinary Dart and TypeScript deploys
+  carry the worker and the trigger. Afterwards, confirm with `firebase functions:list`
+  that `liveScoreHistoryWrittenBackendScoring` in `asia-southeast1` still triggers on
+  `.../history/{entryKey}`.
 - **Correcting a game by hand:** remove `current`, then fix or delete the bad
   `history` entry. That is an event, and with no `current` left the aggregator
-  writes a fresh one from what remains (only in `active` or `compat`).
+  writes a fresh one from what remains.
 - **Local end-to-end check** (emulators only, no network, no credentials):
 
   ```bash
@@ -225,7 +147,7 @@ Use a non-production test comp first if available.
 
 2. Confirm the response is `200 OK` with `"status":"completed"`.
 
-3. Confirm RTDB shadow branches update under:
+3. Confirm the backend scoring nodes update under:
 
    ```text
    /Stats/<compKey>/round_stats_backend_v1

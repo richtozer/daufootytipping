@@ -103,12 +103,10 @@ Future<AdminMergeTippersResult> _merge(
 ) async {
   final originalId = request.originalId;
   final targetId = request.targetId;
-  final mode = admission.config;
-  final legacy = mode.mode.writesLegacyPublicShape;
 
   // What an earlier, interrupted request on either record left half done.
-  await finishPendingClaimMove(database, originalId, mode, checkpoint);
-  await finishPendingClaimMove(database, targetId, mode, checkpoint);
+  await finishPendingClaimMove(database, originalId, checkpoint);
+  await finishPendingClaimMove(database, targetId, checkpoint);
 
   final pair = await _loadPair(database, originalId, targetId);
   final original = pair.original;
@@ -154,7 +152,6 @@ Future<AdminMergeTippersResult> _merge(
         kind: ClaimKind.logon,
         toKey: key,
         toValue: originalLogon,
-        mode: mode,
         nowMs: clock(),
         checkpoint: checkpoint,
       );
@@ -192,14 +189,6 @@ Future<AdminMergeTippersResult> _merge(
     );
     if (!taken.applied && taken.value != originalUid) {
       throw _claimed();
-    }
-    if (legacy) {
-      await database
-          .ref('${paths.tippersPath}/$targetId/authuid')
-          .atomicUpdate(
-            (current) =>
-                current == originalUid ? keepCurrentValue : originalUid,
-          );
     }
     await checkpoint?.call('merge:authuid');
 

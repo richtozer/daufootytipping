@@ -1,6 +1,5 @@
 import 'package:dart_functions/identity/faults.dart';
 import 'package:dart_functions/identity/link_or_create.dart';
-import 'package:dart_functions/identity/server_mode.dart';
 import 'package:dart_functions/identity/tipper_lease.dart';
 import 'package:dart_functions/identity/tipper_shapes.dart';
 import 'package:dart_functions/identity/unlink_account.dart';
@@ -70,11 +69,10 @@ void main() {
       String uid, {
       Checkpoint? checkpoint,
       int at = _t0,
-      IdentityMode mode = IdentityMode.coexist,
     }) => unlinkMyAccount(
       database: db,
       caller: callerToken(uid, 'x@example.com'),
-      admission: admissionFor(mode: mode),
+      admission: admissionFor(),
       nowMs: () => at,
       checkpoint: checkpoint,
     );
@@ -120,12 +118,6 @@ void main() {
         expect(private['acctCreatedUTC'], '2025-02-01 03:04:05.000Z');
 
         final public = rowAt(root, 'AllTippers', 't1');
-        expect(
-          public['authuid'],
-          '',
-          reason:
-              'blanked, never removed: the 1.4.x client reads it as a string',
-        );
         expect(public['name'], deletedTipperName);
         expect(public.containsKey('photoURL'), false);
         expect(public.containsKey('email'), false);
@@ -171,12 +163,13 @@ void main() {
           nowMs: () => _t0,
         );
         expect(result.outcome, LinkOutcome.created);
-        expect(result.tipperId, isNot('t1'));
+        final id = result.tipperId ?? fail('a created record has an id');
+        expect(id, isNot('t1'));
 
         final root = await readRoot(db);
-        expect((root['AuthIndex'] as Map)[_uidNew], result.tipperId);
+        expect((root['AuthIndex'] as Map)[_uidNew], id);
         expect(
-          rowAt(root, 'AllTippers', result.tipperId)['name'],
+          rowAt(root, 'AllTippers', id)['name'],
           'Pat',
           reason: 'the name could be taken again',
         );
@@ -251,7 +244,6 @@ void main() {
         final root = await readRoot(db);
         expect((root['AuthIndex'] as Map).containsKey(_uidA), false);
         expect(rowAt(root, 'TipperPrivate', 't1')['authuid'], _uidOther);
-        expect(rowAt(root, 'AllTippers', 't1')['authuid'], _uidOther);
         expect(
           rowAt(root, 'AllTippers', 't1')['name'],
           'Pat',
@@ -267,40 +259,30 @@ void main() {
       skip: skip,
     );
 
-    test(
-      'the 1.5 shape, where the public record has no authuid, does not grow one',
-      () async {
-        await seed(
-          IdentitySeed()..tipper(
-            't1',
-            name: 'Pat',
-            authuid: _uidA,
-            logon: 'pat@example.com',
-            indexAccount: true,
-            legacyPublic: false,
-          ),
-        );
-        await unlink(_uidA, mode: IdentityMode.finalShape);
-        final root = await readRoot(db);
-        expect(rowAt(root, 'AllTippers', 't1').containsKey('authuid'), false);
-        expect(
-          rowAt(root, 'TipperPrivate', 't1').containsKey('authuid'),
-          false,
-        );
-        expect(rowAt(root, 'AllTippers', 't1')['name'], deletedTipperName);
-        expect(
-          rowAt(root, 'AllTippers', 't1').keys.toSet(),
-          {'name'},
-          reason: 'the public record grows no legacy field',
-        );
-        expect(rowAt(root, 'TipperPrivate', 't1').containsKey('logon'), false);
-        expect(
-          rowAt(root, 'TipperPrivate', 't1')['accountDeletedUTC'],
-          stampOf(_t0),
-        );
-      },
-      skip: skip,
-    );
+    test('the public record grows no identity field', () async {
+      await seed(
+        IdentitySeed()..tipper(
+          't1',
+          name: 'Pat',
+          authuid: _uidA,
+          logon: 'pat@example.com',
+          indexAccount: true,
+        ),
+      );
+      await unlink(_uidA);
+      final root = await readRoot(db);
+      expect(rowAt(root, 'AllTippers', 't1').containsKey('authuid'), false);
+      expect(rowAt(root, 'TipperPrivate', 't1').containsKey('authuid'), false);
+      expect(rowAt(root, 'AllTippers', 't1')['name'], deletedTipperName);
+      expect(rowAt(root, 'AllTippers', 't1').keys.toSet(), {
+        'name',
+      }, reason: 'the public record grows no legacy field');
+      expect(rowAt(root, 'TipperPrivate', 't1').containsKey('logon'), false);
+      expect(
+        rowAt(root, 'TipperPrivate', 't1')['accountDeletedUTC'],
+        stampOf(_t0),
+      );
+    }, skip: skip);
 
     group('a call that was cut short is finished by a retry', () {
       // A retry cannot find the record by the index any more once step 1 is done,
@@ -323,27 +305,17 @@ void main() {
             rowAt(root, 'TipperPrivate', 't1').containsKey('authuid'),
             false,
           );
-          expect(rowAt(root, 'AllTippers', 't1')['authuid'], '');
+          expect(rowAt(root, 'AllTippers', 't1')['name'], deletedTipperName);
         },
         skip: skip,
       );
-
-      test('only the public copy still naming the account', () async {
-        await unlink(_uidA);
-        await db
-            .ref('AllTippers/t1/authuid')
-            .set(_uidA); // as if step 3 had not run
-        final result = await unlink(_uidA);
-        expect(result.unlinked, true);
-        expect(rowAt(await readRoot(db), 'AllTippers', 't1')['authuid'], '');
-      }, skip: skip);
 
       for (final step in <String>[
         'unlink:index',
         'unlink:claims',
         'unlink:private-identity',
         'unlink:public-identity',
-        'unlink:private',
+        // 'unlink:private' is the last step: see the test after this loop.
       ]) {
         test('crashed after $step: the retry completes it', () async {
           await expectLater(
@@ -361,7 +333,6 @@ void main() {
             rowAt(root, 'TipperPrivate', 't1').containsKey('authuid'),
             false,
           );
-          expect(rowAt(root, 'AllTippers', 't1')['authuid'], '');
           expect(rowAt(root, 'AllTippers', 't1')['name'], deletedTipperName);
           expect(
             rowAt(root, 'TipperPrivate', 't1').containsKey('logon'),
@@ -380,9 +351,7 @@ void main() {
           expect(
             rowAt(root, 'TipperPrivate', 't1')['accountDeletedUTC'],
             stampOf(
-              step == 'unlink:index' || step == 'unlink:claims'
-                  ? retryAt
-                  : _t0,
+              step == 'unlink:index' || step == 'unlink:claims' ? retryAt : _t0,
             ),
             reason: 'written once: the first time is kept across a retry',
           );
@@ -391,6 +360,37 @@ void main() {
         }, skip: skip);
       }
     });
+
+    test(
+      'crashed after the last step: the work is done, so a retry finds nothing',
+      () async {
+        await expectLater(
+          unlink(_uidA, checkpoint: crashAfter('unlink:private')),
+          throwsA(isA<SimulatedCrash>()),
+        );
+        final retryAt = _t0 + tipperLeaseTtl.inMilliseconds + 1000;
+        final result = await unlink(_uidA, at: retryAt);
+        expect(result.unlinked, false, reason: 'nothing names the account');
+
+        final root = await readRoot(db);
+        expect((root['AuthIndex'] as Map).containsKey(_uidA), false);
+        expect(
+          rowAt(root, 'TipperPrivate', 't1').containsKey('authuid'),
+          false,
+        );
+        expect(rowAt(root, 'AllTippers', 't1')['name'], deletedTipperName);
+        expect((root['LogonIndex'] as Map).values, isNot(contains('t1')));
+        expect(root['AliasIndex'], isNot(containsPair('pat', 't1')));
+        expect(
+          rowAt(root, 'TipperPrivate', 't1')['accountDeletedUTC'],
+          stampOf(_t0),
+        );
+        // The crashed call's lease stays until it runs out; the next operation
+        // on the tipper takes it over then.
+        expect((root['IdentityLocks'] as Map).keys, ['t1']);
+      },
+      skip: skip,
+    );
 
     test(
       'a stale duplicate record naming the same account is detached too',
@@ -412,7 +412,6 @@ void main() {
             false,
             reason: id,
           );
-          expect(rowAt(root, 'AllTippers', id)['authuid'], '', reason: id);
           expect(
             rowAt(root, 'AllTippers', id)['name'],
             deletedTipperName,
@@ -431,31 +430,6 @@ void main() {
         await unlink(_uidA);
         final root = await readRoot(db);
         expect(root['AliasIndex'], containsPair('pat', 't2'));
-        expect(rowAt(root, 'AllTippers', 't1')['name'], deletedTipperName);
-      },
-      skip: skip,
-    );
-
-    test(
-      'a record that has no private half is not given one',
-      () async {
-        await seed(
-          IdentitySeed()..tipper(
-            't1',
-            name: 'Pat',
-            authuid: _uidA,
-            logon: 'pat@example.com',
-            hasPrivate: false,
-            indexAccount: false,
-          ),
-        );
-        await unlink(_uidA);
-        final root = await readRoot(db);
-        expect(
-          (root['TipperPrivate'] as Map?)?.containsKey('t1') ?? false,
-          false,
-          reason: 'nothing is created from nothing',
-        );
         expect(rowAt(root, 'AllTippers', 't1')['name'], deletedTipperName);
       },
       skip: skip,

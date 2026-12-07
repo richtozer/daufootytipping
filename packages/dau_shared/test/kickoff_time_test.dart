@@ -61,7 +61,7 @@ void main() {
     });
   });
 
-  group('shared vectors (also asserted by the Node backfill script)', () {
+  group('vectors generated with Node', () {
     final vectors =
         jsonDecode(File('../../config/kickoff-vectors.json').readAsStringSync())
             as Map<String, Object?>;

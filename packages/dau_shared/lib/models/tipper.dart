@@ -200,21 +200,6 @@ class Tipper implements Comparable<Tipper> {
     );
   }
 
-  Map<String, dynamic> toJson() {
-    return {
-      "authuid": authuid,
-      "email": email,
-      "logon": logon, // this is the email address used for login
-      "name": name,
-      "tipperRole": tipperRole.name,
-      "photoURL": photoURL,
-      "compsParticipatedIn": compsPaidFor.map((comp) => comp.dbkey).toList(),
-      "acctCreatedUTC": acctCreatedUTC?.toString(),
-      "acctLoggedOnUTC": acctLoggedOnUTC?.toString(),
-      "isAnonymous": isAnonymous,
-    };
-  }
-
   /// Two tippers are the same tipper when they have the same record key. The
   /// account id is not compared when both have a key, because only the signed-in
   /// tipper's own object knows it (everyone else's is private). A tipper with no

@@ -4,8 +4,7 @@ import 'dart:developer' as developer;
 import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:firebase_functions/firebase_functions.dart'
-    hide Credential, DataSnapshot;
-import 'package:firebase_admin/firebase_admin.dart';
+    hide DataSnapshot;
 import 'package:firebase_dart/standalone_database.dart';
 import 'package:dart_functions/auth_bypass_guard.dart';
 import 'package:dart_functions/errors.dart';
@@ -193,9 +192,8 @@ void main(List<String> args) async {
     );
 
     // The identity callables (link-or-create-tipper, update-tipper-alias,
-    // register-device-token, unregister-device-token). They are deployed in
-    // mode `off`, in which every one of them refuses (section 5 of
-    // DESIGN-database-rules-phase4.md).
+    // register-device-token, unregister-device-token). In identity mode `off`
+    // every one of them refuses.
     registerIdentityCallables(
       firebase,
       openDatabase: () => _openIdentityDatabase(runtimeAdminApp),
@@ -283,57 +281,26 @@ String resolveDatabaseUrl({Map<String, String>? environment}) {
 
 const String _backendScoringCommandSecretHeader = 'x-backend-scoring-secret';
 const String _appBadgeCommandSecretHeader = 'x-app-badge-secret';
-const List<String> _backendScoringCommandSecretEnvKeys = [
-  'BACKEND_SCORING_COMMAND_SECRET',
-  'DART_BACKEND_SCORING_COMMAND_SECRET',
-];
-
-const List<String> _backendScoringCommandUrlEnvKeys = [
-  'BACKEND_SCORING_COMMAND_URL',
-  'DART_BACKEND_SCORING_COMMAND_URL',
-];
-const List<String> _appBadgeCommandSecretEnvKeys = [
-  'APP_BADGE_COMMAND_SECRET',
-  'DART_APP_BADGE_COMMAND_SECRET',
-];
+const String _backendScoringCommandSecretEnvKey =
+    'BACKEND_SCORING_COMMAND_SECRET';
+const String _backendScoringCommandUrlEnvKey = 'BACKEND_SCORING_COMMAND_URL';
+const String _appBadgeCommandSecretEnvKey = 'APP_BADGE_COMMAND_SECRET';
 const String _defaultProjectId = 'dau-footy-tipping-f8a42';
 const String _defaultFunctionRegion = 'asia-southeast1';
 const String _defaultFunctionsEmulatorOrigin = 'http://127.0.0.1:9229';
 
 String? resolveBackendScoringCommandSecret({
   Map<String, String>? environment,
-}) {
-  final secrets = resolveBackendScoringCommandSecrets(environment: environment);
-  return secrets.isEmpty ? null : secrets.first;
-}
+}) =>
+    _nonEmpty((environment ?? Platform.environment)[_backendScoringCommandSecretEnvKey]);
 
-List<String> resolveBackendScoringCommandSecrets({
+String? resolveAppBadgeCommandSecret({
   Map<String, String>? environment,
-}) {
-  final env = environment ?? Platform.environment;
-  final secrets = <String>[];
-  for (final key in _backendScoringCommandSecretEnvKeys) {
-    final value = env[key];
-    if (value != null && value.isNotEmpty && !secrets.contains(value)) {
-      secrets.add(value);
-    }
-  }
-  return secrets;
-}
+}) =>
+    _nonEmpty((environment ?? Platform.environment)[_appBadgeCommandSecretEnvKey]);
 
-List<String> resolveAppBadgeCommandSecrets({
-  Map<String, String>? environment,
-}) {
-  final env = environment ?? Platform.environment;
-  final secrets = <String>[];
-  for (final key in _appBadgeCommandSecretEnvKeys) {
-    final value = env[key];
-    if (value != null && value.isNotEmpty && !secrets.contains(value)) {
-      secrets.add(value);
-    }
-  }
-  return secrets;
-}
+String? _nonEmpty(String? value) =>
+    value == null || value.isEmpty ? null : value;
 
 String? resolveBackendScoringCommandUrl({
   Map<String, String>? environment,
@@ -347,13 +314,7 @@ String? resolveBackendScoringCommandUrl({
     return localUrl;
   }
 
-  for (final key in _backendScoringCommandUrlEnvKeys) {
-    final value = env[key];
-    if (value != null && value.isNotEmpty) {
-      return value;
-    }
-  }
-  return null;
+  return _nonEmpty(env[_backendScoringCommandUrlEnvKey]);
 }
 
 bool isRunningInFirebaseFunctionsEmulator({
@@ -417,43 +378,19 @@ String _normalizeOrigin(String value) {
 
 bool isBackendScoringCommandAuthorized(
   Map<String, String> headers, {
-  String? expectedSecret,
-  List<String>? expectedSecrets,
-}) {
-  final secrets = expectedSecrets ??
-      (expectedSecret == null
-          ? resolveBackendScoringCommandSecrets()
-          : <String>[expectedSecret]);
-  if (secrets.isEmpty) {
-    return false;
-  }
-
-  final providedSecret = _headerValueCaseInsensitive(
-    headers,
-    _backendScoringCommandSecretHeader,
-  );
-  var authorized = false;
-  for (final secret in secrets) {
-    authorized = _constantTimeStringEquals(providedSecret, secret) || authorized;
-  }
-  return authorized;
-}
+  required String expectedSecret,
+}) => _constantTimeStringEquals(
+  _headerValueCaseInsensitive(headers, _backendScoringCommandSecretHeader),
+  expectedSecret,
+);
 
 bool isAppBadgeCommandAuthorized(
   Map<String, String> headers, {
-  required Iterable<String> expectedSecrets,
-}) {
-  final suppliedSecret = _headerValueCaseInsensitive(
-    headers,
-    _appBadgeCommandSecretHeader,
-  );
-  var authorized = false;
-  for (final secret in expectedSecrets) {
-    authorized =
-        _constantTimeStringEquals(suppliedSecret, secret) || authorized;
-  }
-  return authorized;
-}
+  required String expectedSecret,
+}) => _constantTimeStringEquals(
+  _headerValueCaseInsensitive(headers, _appBadgeCommandSecretHeader),
+  expectedSecret,
+);
 
 bool _constantTimeStringEquals(String? left, String right) {
   if (left == null) {
@@ -513,8 +450,8 @@ Future<Response> _handleBackendScoringCommandRequestWithRuntimeApp(
       );
     }
 
-    final commandSecrets = resolveBackendScoringCommandSecrets();
-    if (commandSecrets.isEmpty) {
+    final commandSecret = resolveBackendScoringCommandSecret();
+    if (commandSecret == null) {
       return _backendScoringErrorResponse(
         400,
         'FAILED_PRECONDITION',
@@ -525,7 +462,7 @@ Future<Response> _handleBackendScoringCommandRequestWithRuntimeApp(
     final headers = Map<String, String>.from(request.headers as Map);
     if (!isBackendScoringCommandAuthorized(
       headers,
-      expectedSecrets: commandSecrets,
+      expectedSecret: commandSecret,
     )) {
       throw PermissionDeniedError('Unauthorized backend scoring command request');
     }
@@ -644,8 +581,8 @@ Future<Response> _handleAppBadgeCountRequestWithRuntimeApp(
       );
     }
 
-    final commandSecrets = resolveAppBadgeCommandSecrets();
-    if (commandSecrets.isEmpty) {
+    final commandSecret = resolveAppBadgeCommandSecret();
+    if (commandSecret == null) {
       return _backendScoringErrorResponse(
         400,
         'FAILED_PRECONDITION',
@@ -656,7 +593,7 @@ Future<Response> _handleAppBadgeCountRequestWithRuntimeApp(
     final headers = normalizeHttpHeaders(request.headers);
     if (!isAppBadgeCommandAuthorized(
       headers,
-      expectedSecrets: commandSecrets,
+      expectedSecret: commandSecret,
     )) {
       throw PermissionDeniedError('Unauthorized app badge count request');
     }
@@ -843,8 +780,8 @@ Future<Response> _handleScheduledFixtureDownloadRequestWithRuntimeApp(
       );
     }
 
-    final commandSecrets = resolveBackendScoringCommandSecrets();
-    if (commandSecrets.isEmpty) {
+    final commandSecret = resolveBackendScoringCommandSecret();
+    if (commandSecret == null) {
       logScheduledFixtureDownload('backend command secret is not configured');
       return _backendScoringErrorResponse(
         400,
@@ -856,7 +793,7 @@ Future<Response> _handleScheduledFixtureDownloadRequestWithRuntimeApp(
     final headers = normalizeHttpHeaders(request.headers);
     if (!isBackendScoringCommandAuthorized(
       headers,
-      expectedSecrets: commandSecrets,
+      expectedSecret: commandSecret,
     )) {
       logScheduledFixtureDownload('request authorization failed');
       throw PermissionDeniedError('Unauthorized scheduled fixture request');
@@ -1218,19 +1155,6 @@ abstract class _BackendScoringDatabaseHandle {
   dynamic get database => this;
 }
 
-class _AdminBackendScoringDatabaseHandle
-    extends _BackendScoringDatabaseHandle {
-  _AdminBackendScoringDatabaseHandle(this._adminApp);
-
-  final dynamic _adminApp;
-
-  @override
-  dynamic ref(String path) => _adminApp.database().ref(path);
-
-  @override
-  Future<void> close() => _adminApp.delete();
-}
-
 class _StandaloneBackendScoringDatabaseHandle
     extends _BackendScoringDatabaseHandle {
   _StandaloneBackendScoringDatabaseHandle(this._database);
@@ -1273,59 +1197,9 @@ class _RestBackendScoringDatabaseHandle extends _BackendScoringDatabaseHandle {
   Future<void> close() async {}
 }
 
-class _RuntimeAdminCredential implements Credential {
-  _RuntimeAdminCredential(this._runtimeAdminApp);
-
-  final dynamic _runtimeAdminApp;
-
-  @override
-  Future<AccessToken> getAccessToken() async {
-    final client = await _runtimeAdminApp.client;
-    final token = client.credentials.accessToken;
-    return _RuntimeAccessToken(
-      token.data as String,
-      token.expiry as DateTime,
-    );
-  }
-}
-
-class _RuntimeAccessToken implements AccessToken {
-  _RuntimeAccessToken(this.accessToken, this.expirationTime);
-
-  @override
-  final String accessToken;
-
-  @override
-  final DateTime expirationTime;
-}
-
-dynamic _initializeLegacyAdminApp(
-  dynamic runtimeAdminApp, {
-  Map<String, String>? environment,
-}) {
-  final env = environment ?? Platform.environment;
-  final Credential? credential = runtimeAdminApp == null
-      ? Credentials.applicationDefault()
-      : _RuntimeAdminCredential(runtimeAdminApp);
-  if (credential == null) {
-    throw InternalError('Failed to load application default credentials');
-  }
-
-  final appName = 'legacy-rtdb-${DateTime.now().microsecondsSinceEpoch}';
-  return FirebaseAdmin.instance.initializeApp(
-    AppOptions(
-      credential: credential,
-      databaseUrl: resolveDatabaseUrl(environment: env),
-      projectId: resolveProjectId(environment: env),
-    ),
-    appName,
-  );
-}
-
 /// The database handle for one identity request: a new [RestDatabase] each time,
 /// so the writes it tracks are that request's own. [runtimeAdminApp] is untyped
-/// for the same reason as in [_openBackendScoringDatabase]: its type belongs to
-/// a package this one does not depend on directly.
+/// because its type belongs to a package this one does not depend on directly.
 Future<RestDatabase> _openIdentityDatabase(dynamic runtimeAdminApp) async {
   final env = Platform.environment;
   final databaseUrl = resolveDatabaseUrl(environment: env);
@@ -1343,8 +1217,11 @@ Future<RestDatabase> _openIdentityDatabase(dynamic runtimeAdminApp) async {
 /// Shared by every identity request in the emulator: one connection pool.
 EmulatorAdminClient? _emulatorClient;
 
+/// The database for a scoring or fixture command: the emulator through the
+/// standalone client, otherwise REST with [runtimeAdminApp]'s credentials
+/// (untyped, as in [_openIdentityDatabase]).
 Future<_BackendScoringDatabaseHandle> _openBackendScoringDatabase({
-  dynamic runtimeAdminApp,
+  required dynamic runtimeAdminApp,
 }) async {
   final env = Platform.environment;
   final emulatorHost = env['FIREBASE_DATABASE_EMULATOR_HOST'];
@@ -1360,23 +1237,10 @@ Future<_BackendScoringDatabaseHandle> _openBackendScoringDatabase({
     return _StandaloneBackendScoringDatabaseHandle(db);
   }
 
-  if (runtimeAdminApp != null) {
-    developer.log(
-      'backendScoringCommand: using RTDB REST client',
-      name: 'backendScoringCommand',
-    );
-    return _RestBackendScoringDatabaseHandle.create(
-      runtimeAdminApp: runtimeAdminApp,
-      databaseUrl: resolveDatabaseUrl(environment: env),
-    );
-  }
-
-  final adminApp = _initializeLegacyAdminApp(null, environment: env);
-  developer.log(
-    'backendScoringCommand: using runtime Firebase Admin SDK client',
-    name: 'backendScoringCommand',
+  return _RestBackendScoringDatabaseHandle.create(
+    runtimeAdminApp: runtimeAdminApp,
+    databaseUrl: resolveDatabaseUrl(environment: env),
   );
-  return _AdminBackendScoringDatabaseHandle(adminApp);
 }
 
 Future<FixtureDownloadResult> executeScheduledFixtureDownload({
@@ -1635,10 +1499,9 @@ Future<FixtureUrlHopResult> _requestFixtureUrlHop(Uri uri) async {
 typedef AdministratorCheck = Future<void> Function(String authUid);
 
 /// The administrator check against [db], by the same test as the identity
-/// callables and the R2 database rules (DESIGN-database-rules-phase4.md,
-/// section 8): the caller's `/AuthIndex` entry and private record must name each
-/// other and say `admin`. Nothing in public data counts, and a failed read
-/// refuses the call. (Before the cutover this was the compile-time allowlist.)
+/// callables and the R2 database rules: the caller's `/AuthIndex` entry and
+/// private record must name each other and say `admin`. Nothing in public data
+/// counts, and a failed read refuses the call.
 AdministratorCheck _requireAdministratorIn(dynamic db) =>
     (authUid) => requireAdministratorUid(
       (path) async => (await db.ref(path).once()).value as Object?,
@@ -1876,36 +1739,23 @@ Future<int> pruneExpiredBackendScoringIdempotencyRecords({
     return 0;
   }
 
+  // One record per command id, which is always a single key.
   final updates = <String, dynamic>{};
-  void collectExpired(dynamic rawValue, String relativePath) {
-    if (updates.length >= limit || rawValue is! Map) {
-      return;
+  for (final MapEntry(:key, :value) in rawRecords.entries) {
+    if (updates.length >= limit) {
+      break;
     }
-
-    final value = Map<dynamic, dynamic>.from(rawValue);
+    if (key is! String || value is! Map) {
+      continue;
+    }
     final expiresAtRaw = value['expiresAt'];
-    if (expiresAtRaw is String) {
-      final expiresAt = DateTime.tryParse(expiresAtRaw)?.toUtc();
-      if (expiresAt != null && !expiresAt.isAfter(now.toUtc())) {
-        updates[relativePath] = null;
-      }
-      return;
-    }
-
-    for (final entry in value.entries) {
-      if (updates.length >= limit) {
-        return;
-      }
-      final key = entry.key;
-      if (key is! String || key.isEmpty) {
-        continue;
-      }
-      final childPath = relativePath.isEmpty ? key : '$relativePath/$key';
-      collectExpired(entry.value, childPath);
+    final expiresAt = expiresAtRaw is String
+        ? DateTime.tryParse(expiresAtRaw)?.toUtc()
+        : null;
+    if (expiresAt != null && !expiresAt.isAfter(now.toUtc())) {
+      updates[key] = null;
     }
   }
-
-  collectExpired(rawRecords, '');
   if (updates.isEmpty) {
     return 0;
   }
@@ -2005,14 +1855,13 @@ Future<BackendScoringCommandResult> executeBackendScoringCommand({
   }
 }
 
-/// Derives the game's `current` live-score snapshot from its `history`
-/// (DESIGN-database-rules-phase4.md, M5). Unlike the scoring commands this takes
-/// a [RestDatabase], because the write is a compare-and-set.
+/// Derives the game's `current` live-score snapshot from its `history`. Unlike
+/// the scoring commands this takes a [RestDatabase], because the write is a
+/// compare-and-set.
 ///
 /// There is no idempotency record: every run recomputes from the whole of
 /// `history`, so a duplicated or replayed command is harmless, and a record per
-/// submission would only be more writes. What the run does is set by the mode at
-/// `/ServerConfig/liveScores/mode` (shadow unless it says otherwise).
+/// submission would only be more writes.
 Future<BackendScoringCommandResult>
 _handleLiveScoreHistoryWrittenBackendScoringCommand({
   required dynamic db,
@@ -2025,9 +1874,9 @@ _handleLiveScoreHistoryWrittenBackendScoringCommand({
   if (gameKey == null) {
     throw InvalidArgumentError('liveScoreHistoryWritten requires gameKey');
   }
-  final AggregationResult result;
+  final AggregationOutcome outcome;
   try {
-    result = await runLiveScoreAggregation(
+    outcome = await runLiveScoreAggregation(
       database: db,
       compKey: command.compKey,
       gameKey: gameKey,
@@ -2035,8 +1884,8 @@ _handleLiveScoreHistoryWrittenBackendScoringCommand({
   } on ArgumentError catch (error) {
     throw InvalidArgumentError(error.message.toString());
   }
-  final changedNothing = result.outcome != AggregationOutcome.written &&
-      result.outcome != AggregationOutcome.clearedForOfficial;
+  final changedNothing = outcome != AggregationOutcome.written &&
+      outcome != AggregationOutcome.clearedForOfficial;
   return BackendScoringCommandResult(
     status: 'completed',
     skipped: changedNothing,
@@ -2044,7 +1893,7 @@ _handleLiveScoreHistoryWrittenBackendScoringCommand({
     commandType: command.commandType.apiValue,
     scopeKey: command.scopeKey,
     compKey: command.compKey,
-    message: 'Live score aggregation: ${result.outcome.name}.',
+    message: 'Live score aggregation: ${outcome.name}.',
   );
 }
 

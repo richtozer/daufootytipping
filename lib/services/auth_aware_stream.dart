@@ -10,7 +10,7 @@ Stream<bool> firebaseSignedInStream() =>
     FirebaseAuth.instance.idTokenChanges().map((User? user) => user != null);
 
 /// A stream of events from a database listener that is opened **only while a user
-/// is signed in** (DESIGN-database-rules-phase4.md, D10).
+/// is signed in**.
 ///
 /// A Realtime Database listener attached before a session exists is cancelled by an
 /// auth-required rule and is never re-attached by the SDK, so the data it was for

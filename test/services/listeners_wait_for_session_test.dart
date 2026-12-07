@@ -3,8 +3,8 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 /// The public tipper list, the teams and the competitions need a session under
-/// the R2 rules, and a listener attached before one exists is cancelled for good
-/// (DESIGN-database-rules-phase4.md, D10). The three that the app opens at start-up,
+/// the R2 rules, and a listener attached before one exists is cancelled for good.
+/// The three that the app opens at start-up,
 /// before anyone has signed in, must therefore go through `authAwareStream`. The
 /// stream itself is tested in `auth_aware_stream_test.dart`; this keeps the three
 /// call sites from quietly reverting to a bare database listener.

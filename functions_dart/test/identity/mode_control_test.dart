@@ -37,57 +37,24 @@ void main() {
       'merges the new fields and logs the change, never replaces the node',
       () async {
         final store = FakeModeStore(
-          config: const ServerModeConfig(mode: IdentityMode.coexist),
+          config: const ServerModeConfig(mode: IdentityMode.finalShape),
         );
         final previous = await setIdentityMode(
           store,
-          mode: IdentityMode.freeze,
+          mode: IdentityMode.off,
           nowMs: 42,
         );
 
-        expect(previous.mode, IdentityMode.coexist);
+        expect(previous.mode, IdentityMode.finalShape);
         expect(store.updates.single, {
-          'mode': 'freeze',
+          'mode': 'off',
           'changedAtMs': 42,
           'changedBy': 'owner',
         });
-        expect(store.log.single, containsPair('from', 'coexist'));
-        expect(store.log.single, containsPair('to', 'freeze'));
+        expect(store.log.single, containsPair('from', 'final'));
+        expect(store.log.single, containsPair('to', 'off'));
       },
     );
-
-    test('the pilot list is written sorted, and only when given', () async {
-      final store = FakeModeStore();
-      await setIdentityMode(
-        store,
-        mode: IdentityMode.pilot,
-        pilotUids: {'b', 'a'},
-        nowMs: 1,
-      );
-      expect(store.updates.single['pilotUids'], ['a', 'b']);
-
-      await setIdentityMode(store, mode: IdentityMode.coexist, nowMs: 2);
-      expect(store.updates.last.containsKey('pilotUids'), false);
-    });
-
-    test('pilot with nobody to pilot is refused', () async {
-      expect(
-        () => setIdentityMode(
-          FakeModeStore(),
-          mode: IdentityMode.pilot,
-          nowMs: 1,
-        ),
-        throwsArgumentError,
-      );
-      // An existing list is enough.
-      final store = FakeModeStore(
-        config: const ServerModeConfig(
-          mode: IdentityMode.off,
-          pilotUids: {'tester'},
-        ),
-      );
-      await setIdentityMode(store, mode: IdentityMode.pilot, nowMs: 1);
-    });
   });
 
   group('the drain', () {
@@ -324,8 +291,7 @@ void main() {
       'reads the mode and the in-flight markers with database:get',
       () async {
         answers['database:get /ServerConfig/identity'] = jsonEncode({
-          'mode': 'pilot',
-          'pilotUids': ['tester'],
+          'mode': 'final',
           'inflight': {
             'x': {'callable': 'link', 'startedAtMs': 1},
           },
@@ -337,8 +303,7 @@ void main() {
         final config = await store().readMode();
         final markers = await store().readInflight();
 
-        expect(config.mode, IdentityMode.pilot);
-        expect(config.pilotUids, {'tester'});
+        expect(config.mode, IdentityMode.finalShape);
         expect(markers.map((m) => m.operationId), ['broken', 'x']);
         expect(
           markers.firstWhere((m) => m.operationId == 'broken').startedAtMs,
@@ -362,8 +327,8 @@ void main() {
     test(
       'updates by merging, logs by key, and removes one marker with --force',
       () async {
-        await store().updateIdentityNode({'mode': 'freeze'});
-        await store().appendModeLog(7, {'to': 'freeze'});
+        await store().updateIdentityNode({'mode': 'off'});
+        await store().appendModeLog(7, {'to': 'off'});
         await store().removeMarker('abc');
 
         expect(calls[0], [
@@ -371,13 +336,13 @@ void main() {
           'database:update',
           '/ServerConfig/identity',
           '--data',
-          '{"mode":"freeze"}',
+          '{"mode":"off"}',
           '--force',
           '--project',
           'demo-project',
         ]);
         expect(calls[1][2], '/ServerConfig/identityModeLog');
-        expect(calls[1][4], '{"7":{"to":"freeze"}}');
+        expect(calls[1][4], '{"7":{"to":"off"}}');
         expect(calls[2], [
           'firebase',
           'database:remove',

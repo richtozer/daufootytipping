@@ -54,7 +54,7 @@ here's the complete dependency structure between the view models:
   | GamesViewModel 🏈      | DAUCompsViewModel, TeamsViewModel                        | Depends on teams for game  construction  |
   | TippersViewModel 👤    | DAUCompsViewModel (in merge operations), ConfigViewModel | Used for user linking      |
   | TipsViewModel 💡       | GamesViewModel, TippersViewModel, DAUCompsViewModel      | Core game/tip linkage        |
-  | StatsViewModel 📊      | GamesViewModel, TippersViewModel, DAUCompsViewModel      | Calculates scoring across all data        |
+  | StatsViewModel 📊      | GamesViewModel, TippersViewModel, DAUCompsViewModel      | Reads the scores the backend calculates  |
   | TeamsViewModel 📋      | None (data layer)                                        | Provides teams to GamesViewModel        |
   | GameTipViewModel 🎯    | TipsViewModel + all its dependencies                     | Higher-level tip management        |
   | SearchQueryProvider 🔍 | None (UI state only)                                     | Independent utility        |
@@ -119,7 +119,7 @@ iOS (`.github/workflows/ios-testflight.yml`)
   - Automatic on push to `testing`
   - Manual via `workflow_dispatch`
 - Runner:
-  - `macos-26` with enforced Xcode/iOS SDK 26 checks
+  - `xcode-27`, selecting Xcode 27.3 or 27.2 (needed to build for the iPhone Duo)
 - Output:
   - IPA artifact upload
   - TestFlight upload (unless manual run sets `upload_to_testflight=false`)
@@ -232,8 +232,7 @@ use the default Firebase project from `.firebaserc` unless `--project-id` is
 passed. Authentication uses Application Default Credentials, for example by
 setting `GOOGLE_APPLICATION_CREDENTIALS` to a service account JSON file path.
 
-For later catch-up runs while older clients may still write legacy logs, skip
-already migrated documents:
+For later catch-up runs, skip already migrated documents:
 
 ```bash
 npm run migrate:tiplogs -- --write --skip-existing --progress-interval=1000

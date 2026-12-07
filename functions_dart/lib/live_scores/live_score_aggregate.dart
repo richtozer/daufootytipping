@@ -1,7 +1,6 @@
 import 'package:dau_shared/dau_shared.dart';
 
-/// The live-score calculation, moved from the client to the server
-/// (DESIGN-database-rules-phase4.md, M5).
+/// The live-score calculation, which the server does for every client.
 ///
 /// Tippers submit the score they see as the game goes on. Every submission is a
 /// `history` entry under `Stats/{comp}/live_scores_backend_v1/{game}/history`.
@@ -42,35 +41,23 @@ class LiveScoreEntry implements Comparable<LiveScoreEntry> {
 
   /// The flag as found in the entry (or in a `current` snapshot being compared).
   /// **Never written back as true**: a game is completed by its official score
-  /// alone, so [toJson] and the aggregate's snapshot always say `false`, whatever
-  /// a legacy client left in `history`.
+  /// alone, so [toJson] and the aggregate's snapshot always say `false`.
   final bool gameComplete;
 
-  /// The earliest instant microseconds since the epoch can mean here (year
-  /// 2001). A `t` of at least this is read as microseconds.
-  static const int _plausibleMicros = 1000000000000000;
-
-  /// Milliseconds since the epoch, for `t` as the R2 rules require it: the
-  /// database's own server timestamp (`t === now`), the one time a client cannot
-  /// choose. From year 2001 up to (not including) the microsecond range; a
-  /// number in seconds is smaller and is not a plausible `t`.
+  /// The range a plausible `t` falls in, in milliseconds since the epoch: from
+  /// year 2001 up to the microsecond range. A number in seconds or microseconds
+  /// is not the database's timestamp.
   static const int _plausibleMillis = 1000000000000;
   static const int _implausibleMillis = 100000000000000;
 
-  /// Reads an entry, or returns null if it cannot be used. The time comes from,
-  /// in this order:
-  ///
-  /// 1. a numeric `t`: the database's server timestamp in milliseconds (the R2
-  ///    client's field, which the R2 rules force to equal the server's `now`), or
-  ///    microseconds since the epoch;
-  /// 2. the legacy `submittedTimeUTC` text (the 1.4.x client's field, from the
-  ///    client's own clock);
-  /// 3. the push key itself, which the client builds as `{micros}-{team}`.
+  /// Reads an entry, or returns null if it cannot be used. Its time is `t`, the
+  /// database's server timestamp in milliseconds, which the rules force to
+  /// equal the server's `now`: the one time a client cannot choose.
   static LiveScoreEntry? tryParse(String key, Object? raw) {
     if (raw is! Map) {
       return null;
     }
-    final micros = _micros(key, raw);
+    final micros = _micros(raw['t']);
     final teamName = raw['scoreTeam'];
     final tipperId = raw['tipperID'];
     final score = _int(raw['interimScore']);
@@ -95,29 +82,15 @@ class LiveScoreEntry implements Comparable<LiveScoreEntry> {
     );
   }
 
-  static int? _micros(String key, Map raw) {
-    final t = raw['t'];
-    if (t is num) {
-      final value = t.toInt();
-      if (value >= _plausibleMicros) {
-        return value;
-      }
-      if (value >= _plausibleMillis && value < _implausibleMillis) {
-        return value * 1000;
-      }
+  static int? _micros(Object? t) {
+    if (t is! num) {
+      return null;
     }
-    final text = raw['submittedTimeUTC'];
-    if (text is String) {
-      final parsed = DateTime.tryParse(text);
-      if (parsed != null) {
-        return parsed.toUtc().microsecondsSinceEpoch;
-      }
+    final millis = t.toInt();
+    if (millis < _plausibleMillis || millis >= _implausibleMillis) {
+      return null;
     }
-    final fromKey = RegExp(r'^(\d{15,17})-').firstMatch(key);
-    if (fromKey != null) {
-      return int.parse(fromKey.group(1)!);
-    }
-    return null;
+    return millis * 1000;
   }
 
   static int? _int(Object? value) {
@@ -187,9 +160,8 @@ class LiveScoreAggregate {
     return null;
   }
 
-  /// The `current` snapshot, in the shape the client has always written (plus
-  /// `basedOnCount`, which a legacy client's write leaves out). Null if there
-  /// is nothing to show.
+  /// The `current` snapshot, in the shape the scoring worker reads, with
+  /// `basedOnCount`. Null if there is nothing to show.
   Map<String, Object?>? get snapshot {
     final latest = this.latest;
     if (latest == null) {
@@ -292,22 +264,21 @@ int? _timeOf(Object? text) => text is String
     ? DateTime.tryParse(text)?.toUtc().microsecondsSinceEpoch
     : null;
 
+/// A snapshot's `crowdSourcedScores`, each reduced to one comparable line and
+/// sorted. These are in the shape [LiveScoreEntry.toJson] writes, with the time
+/// as `submittedTimeUTC` text; an item that cannot be read is left out.
 List<String> _canonicalScores(Object? raw) {
   final values = raw is List
       ? raw
       : raw is Map
       ? raw.values.toList()
       : const <Object?>[];
-  final entries = <LiveScoreEntry>[];
-  for (final value in values) {
-    final entry = LiveScoreEntry.tryParse('-', value);
-    if (entry != null) {
-      entries.add(entry);
-    }
-  }
-  entries.sort();
-  return <String>[
-    for (final e in entries)
-      '${e.micros}|${e.team.name}|${e.tipperId}|${e.score}|${e.gameComplete}',
+  final lines = <String>[
+    for (final value in values)
+      if (value is Map && _timeOf(value['submittedTimeUTC']) != null)
+        '${_timeOf(value['submittedTimeUTC'])}|${value['scoreTeam']}|'
+            '${value['tipperID']}|${LiveScoreEntry._int(value['interimScore'])}|'
+            '${value['gameComplete'] == true}',
   ];
+  return lines..sort();
 }
