@@ -34,6 +34,10 @@ class _Account implements DeletableAccount {
   }
 }
 
+/// The database key of a tipper that has signed up.
+String _requiredId(String? key) =>
+    key ?? fail('The signed-up tipper has no database key');
+
 void main() {
   if (integrationSkipReason != null) {
     test('client integration tests', () {}, skip: integrationSkipReason);
@@ -64,7 +68,10 @@ void main() {
           .register(_token);
 
       expect(registered, isTrue);
-      expect((await tokensOf(tipper.dbkey!)) as Map, contains(_token));
+      expect(
+        (await tokensOf(_requiredId(tipper.dbkey))) as Map,
+        contains(_token),
+      );
     });
 
     test('the next tipper to register the same token takes it', () async {
@@ -76,8 +83,11 @@ void main() {
 
       await DeviceTokenRegistrar(identity: bob.identity).register(_token);
 
-      expect(await tokensOf(annTipper.dbkey!), isNull);
-      expect((await tokensOf(bobTipper.dbkey!)) as Map, contains(_token));
+      expect(await tokensOf(_requiredId(annTipper.dbkey)), isNull);
+      expect(
+        (await tokensOf(_requiredId(bobTipper.dbkey))) as Map,
+        contains(_token),
+      );
     });
 
     test('removing it leaves the tipper without it', () async {
@@ -88,7 +98,7 @@ void main() {
 
       await registrar.unregister(_token);
 
-      expect(await tokensOf(tipper.dbkey!), isNull);
+      expect(await tokensOf(_requiredId(tipper.dbkey)), isNull);
     });
 
     test('with the callables switched off nothing is stored, and the app is not stopped', () async {
@@ -100,7 +110,7 @@ void main() {
           .register(_token);
 
       expect(registered, isFalse);
-      expect(await tokensOf(tipper.dbkey!), isNull);
+      expect(await tokensOf(_requiredId(tipper.dbkey)), isNull);
     });
   });
 
@@ -119,7 +129,7 @@ void main() {
 
     setUp(() async {
       ann = person('uidAnn0000000000000000000001', email: 'ann@example.test');
-      tipperId = (await ann.signUp('Ann')).dbkey!;
+      tipperId = _requiredId((await ann.signUp('Ann')).dbkey);
       registrar = DeviceTokenRegistrar(identity: ann.identity);
       await registrar.register(_token);
       events = <String>[];

@@ -15,6 +15,10 @@ Future<IdentityFailure> _failureOf(Future<Object?> call) =>
       onError: (Object e) => e as IdentityFailure,
     );
 
+/// The database key of a tipper that has signed up.
+String _idOf(Tipper tipper) =>
+    tipper.dbkey ?? fail('${tipper.name} has no database key');
+
 void main() {
   if (integrationSkipReason != null) {
     test('client integration tests', () {}, skip: integrationSkipReason);
@@ -53,13 +57,13 @@ void main() {
     adminTipper = await admin.signUp('Admin');
     annTipper = await ann.signUp('Ann');
     bobTipper = await bob.signUp('Bob');
-    await database.makeAdministrator(adminTipper.dbkey!);
+    await database.makeAdministrator(_idOf(adminTipper));
   });
 
   group('editing a tipper', () {
     test('changes name, email and role in one call, and says which', () async {
       final result = await admin.identity.adminUpdateTipper(
-        tipperId: annTipper.dbkey!,
+        tipperId: _idOf(annTipper),
         name: 'Annabel',
         email: 'annabel@example.test',
         role: TipperRole.admin,
@@ -81,7 +85,7 @@ void main() {
       'a field that already holds the value is not reported as changed',
       () async {
         final result = await admin.identity.adminUpdateTipper(
-          tipperId: annTipper.dbkey!,
+          tipperId: _idOf(annTipper),
           name: 'Ann',
         );
 
@@ -94,7 +98,7 @@ void main() {
       () async {
         final failure = await _failureOf(
           admin.identity.adminUpdateTipper(
-            tipperId: annTipper.dbkey!,
+            tipperId: _idOf(annTipper),
             name: 'bob',
           ),
         );
@@ -110,7 +114,7 @@ void main() {
     test('an email address that is not valid is refused', () async {
       final failure = await _failureOf(
         admin.identity.adminUpdateTipper(
-          tipperId: annTipper.dbkey!,
+          tipperId: _idOf(annTipper),
           email: 'not an address',
         ),
       );
@@ -122,7 +126,7 @@ void main() {
     test('the only administrator cannot be made an ordinary tipper', () async {
       final failure = await _failureOf(
         admin.identity.adminUpdateTipper(
-          tipperId: adminTipper.dbkey!,
+          tipperId: _idOf(adminTipper),
           role: TipperRole.tipper,
         ),
       );
@@ -138,12 +142,12 @@ void main() {
       'once another administrator can sign in, the first can step down',
       () async {
         await admin.identity.adminUpdateTipper(
-          tipperId: bobTipper.dbkey!,
+          tipperId: _idOf(bobTipper),
           role: TipperRole.admin,
         );
 
         final result = await admin.identity.adminUpdateTipper(
-          tipperId: adminTipper.dbkey!,
+          tipperId: _idOf(adminTipper),
           role: TipperRole.tipper,
         );
 
@@ -154,7 +158,7 @@ void main() {
     test('someone who is not an administrator is refused', () async {
       final failure = await _failureOf(
         ann.identity.adminUpdateTipper(
-          tipperId: bobTipper.dbkey!,
+          tipperId: _idOf(bobTipper),
           name: 'Robert',
         ),
       );
@@ -196,8 +200,8 @@ void main() {
       await seedTips();
 
       final preview = await admin.identity.adminMergeTippers(
-        originalId: annTipper.dbkey!,
-        targetId: bobTipper.dbkey!,
+        originalId: _idOf(annTipper),
+        targetId: _idOf(bobTipper),
         mergeTips: true,
         mergeLogon: true,
         dryRun: true,
@@ -221,8 +225,8 @@ void main() {
         await seedTips();
 
         final done = await admin.identity.adminMergeTippers(
-          originalId: annTipper.dbkey!,
-          targetId: bobTipper.dbkey!,
+          originalId: _idOf(annTipper),
+          targetId: _idOf(bobTipper),
           mergeTips: true,
           mergeLogon: true,
         );
@@ -257,8 +261,8 @@ void main() {
         await seedTips();
 
         await admin.identity.adminMergeTippers(
-          originalId: annTipper.dbkey!,
-          targetId: bobTipper.dbkey!,
+          originalId: _idOf(annTipper),
+          targetId: _idOf(bobTipper),
           mergeTips: true,
           mergeLogon: true,
         );
@@ -277,8 +281,8 @@ void main() {
     test('someone who is not an administrator cannot merge', () async {
       final failure = await _failureOf(
         ann.identity.adminMergeTippers(
-          originalId: bobTipper.dbkey!,
-          targetId: annTipper.dbkey!,
+          originalId: _idOf(bobTipper),
+          targetId: _idOf(annTipper),
           dryRun: true,
         ),
       );

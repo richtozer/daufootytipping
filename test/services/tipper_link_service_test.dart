@@ -59,8 +59,9 @@ void main() {
       'keeps a linked tipper and gives it back for the same account',
       () async {
         await cache.save(_tipper());
-        final loaded = await cache.load('uidA');
-        expect(loaded!.dbkey, 't1');
+        final loaded =
+            await cache.load('uidA') ?? fail('No cached tipper for uidA');
+        expect(loaded.dbkey, 't1');
         expect(loaded.name, 'Alice');
         expect(loaded.tipperRole, TipperRole.admin);
       },
@@ -119,7 +120,7 @@ void main() {
       await cache.save(_tipper());
       final start = await service.begin(_alice);
       expect(start.isCached, true);
-      expect(start.cachedTipper!.dbkey, 't1');
+      expect(start.cachedTipper?.dbkey, 't1');
       verifyNever(() => resolver.resolve(any(), alias: any(named: 'alias')));
     });
 
@@ -129,8 +130,8 @@ void main() {
         resolvesTo(LinkResolution.linked(_tipper(name: 'Fresh')));
         final start = await service.begin(_alice);
         expect(start.isCached, false);
-        expect(start.resolution!.status, LinkStatus.linked);
-        expect((await cache.load('uidA'))!.name, 'Fresh');
+        expect(start.resolution?.status, LinkStatus.linked);
+        expect((await cache.load('uidA'))?.name, 'Fresh');
       },
     );
 
@@ -143,7 +144,7 @@ void main() {
         resolvesTo(resolution);
         final start = await service.begin(_alice);
         expect(start.isCached, false);
-        expect(start.resolution!.status, resolution.status);
+        expect(start.resolution?.status, resolution.status);
         expect(await _stored(), isNull);
       }
     });
@@ -161,7 +162,7 @@ void main() {
           const LinkAccount(uid: 'guestUid', isAnonymous: true),
         );
         expect(start.isCached, false);
-        expect(start.resolution!.status, LinkStatus.guest);
+        expect(start.resolution?.status, LinkStatus.guest);
       },
     );
 
@@ -174,7 +175,7 @@ void main() {
           const LinkAccount(uid: 'uidB', isAnonymous: false),
         );
         expect(start.isCached, false);
-        expect(start.resolution!.status, LinkStatus.needsAlias);
+        expect(start.resolution?.status, LinkStatus.needsAlias);
         expect(await _stored(), isNull);
       },
     );
@@ -191,7 +192,7 @@ void main() {
         resolvesTo(LinkResolution.linked(_tipper(name: 'New name')));
         final resolution = await service.refreshCached(_alice);
         expect(resolution.status, LinkStatus.linked);
-        expect((await cache.load('uidA'))!.name, 'New name');
+        expect((await cache.load('uidA'))?.name, 'New name');
       });
 
       test(
@@ -200,7 +201,7 @@ void main() {
           resolvesTo(const LinkResolution.unavailable('busy'));
           final resolution = await service.refreshCached(_alice);
           expect(resolution.status, LinkStatus.unavailable);
-          expect((await cache.load('uidA'))!.name, 'Old name');
+          expect((await cache.load('uidA'))?.name, 'Old name');
         },
       );
 
@@ -231,7 +232,7 @@ void main() {
         final resolution = await service.createWithAlias(_alice, 'The Oracle');
         verify(() => resolver.resolve(_alice, alias: 'The Oracle')).called(1);
         expect(resolution.status, LinkStatus.linked);
-        expect((await cache.load('uidA'))!.name, 'The Oracle');
+        expect((await cache.load('uidA'))?.name, 'The Oracle');
       },
     );
 

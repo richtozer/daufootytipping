@@ -55,7 +55,7 @@ void main() {
           viewModel: viewModel,
           observer: observer,
           notice: notice,
-          child: child!,
+          child: child ?? fail('MaterialApp built no child'),
         ),
       ),
       home: home,
@@ -417,7 +417,7 @@ void main() {
           child: AppControlsHost(
             viewModel: viewModel,
             observer: observer,
-            child: child!,
+            child: child ?? fail('MaterialApp built no child'),
           ),
         ),
         home: homeWithTabs(),
@@ -442,7 +442,7 @@ void main() {
           child: AppControlsHost(
             viewModel: viewModel,
             observer: observer,
-            child: child!,
+            child: child ?? fail('MaterialApp built no child'),
           ),
         ),
         home: homeWithTabs(),
@@ -467,7 +467,7 @@ void main() {
             child: AppControlsHost(
               viewModel: viewModel,
               observer: observer,
-              child: child!,
+              child: child ?? fail('MaterialApp built no child'),
             ),
           ),
           home: homeWithTabs(),
@@ -532,7 +532,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      seen!.bottom,
+      seen?.bottom,
       kControlsEdgeMargin + kGlassHorizontalThickness + kControlsEdgeMargin,
     );
   });
@@ -618,7 +618,7 @@ void main() {
             child: AppControlsHost(
               viewModel: viewModel,
               observer: observer,
-              child: child!,
+              child: child ?? fail('MaterialApp built no child'),
             ),
           ),
           home: AppNavTabsScope(
@@ -642,7 +642,9 @@ void main() {
       final pill = tester.getRect(find.byType(AppGlassPill));
       expect(
         pill.left,
-        greaterThanOrEqualTo(844 - seen!.right),
+        greaterThanOrEqualTo(
+          844 - (seen ?? fail('The content padding was never seen')).right,
+        ),
         reason: 'the content ends where the pill begins, or before',
       );
     });

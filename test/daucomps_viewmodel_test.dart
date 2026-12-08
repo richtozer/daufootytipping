@@ -142,9 +142,9 @@ void main() {
       final groupedGames = _groupGamesByLeagueAndRound(games);
 
       expect(groupedGames.length, 3);
-      expect(groupedGames['nrl-1']!.length, 2);
-      expect(groupedGames['afl-1']!.length, 1);
-      expect(groupedGames['nrl-2']!.length, 1);
+      expect(groupedGames['nrl-1']?.length, 2);
+      expect(groupedGames['afl-1']?.length, 1);
+      expect(groupedGames['nrl-2']?.length, 1);
     });
 
     test('calculateStartEndTimes calculates correct times', () {
@@ -177,9 +177,9 @@ void main() {
       final sortedGroups = _sortGameGroupsByStartTimeThenMatchNumber(groups);
 
       expect(sortedGroups.length, 3);
-      expect(sortedGroups[0]!['league-round'], 'nrl-2');
-      expect(sortedGroups[1]!['league-round'], 'nrl-1');
-      expect(sortedGroups[2]!['league-round'], 'afl-1');
+      expect(sortedGroups[0]?['league-round'], 'nrl-2');
+      expect(sortedGroups[1]?['league-round'], 'nrl-1');
+      expect(sortedGroups[2]?['league-round'], 'afl-1');
     });
 
     test(

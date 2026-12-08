@@ -87,9 +87,15 @@ _Database _splitShape() => _Database({
   },
 });
 
+/// The fixture record for [key], which the test needs to exist.
+Map<String, Object?> _fixture(String key) =>
+    _tippers[key] ?? fail('No tipper fixture $key');
+
 Future<Map<String, Map<String, Object?>>> _loadAll(_Database db) async => {
   for (final tipper in await loadBackendTippers(db))
-    tipper.dbkey!: tipperView(tipper),
+    tipper.dbkey ?? fail('A loaded tipper has no database key'): tipperView(
+      tipper,
+    ),
 };
 
 void main() {
@@ -151,12 +157,12 @@ void main() {
       expect(paid.authuid, 'auth-paid');
       expect(paid.tipperRole, TipperRole.admin);
       expect(paid.email, 'pat@example.com');
-      expect(tippers['paid']!['compsPaidFor'], ['comp-1', 'comp-2']);
+      expect(tippers['paid']?['compsPaidFor'], ['comp-1', 'comp-2']);
     });
 
     test('an anonymous tipper stays anonymous and paid', () async {
       final tippers = await _loadAll(_splitShape());
-      expect(tippers['anon']!['isAnonymous'], true);
+      expect(tippers['anon']?['isAnonymous'], true);
       final anonymous = (await loadBackendTippers(
         _splitShape(),
       )).firstWhere((tipper) => tipper.dbkey == 'anon');
@@ -171,12 +177,12 @@ void main() {
         },
       });
       final tippers = await _loadAll(withoutPrivate);
-      expect(tippers['anon']!['isAnonymous'], false);
+      expect(tippers['anon']?['isAnonymous'], false);
     });
 
     test('a stale identity field in the public record is ignored', () async {
       final records = Map<String, Object?>.of(_tippers);
-      records['anon'] = {..._tippers['anon']!, 'isAnonymous': false};
+      records['anon'] = {..._fixture('anon'), 'isAnonymous': false};
       final db = _Database({
         _publicNode: records,
         _privateNode: {
@@ -184,7 +190,7 @@ void main() {
             entry.key: _privateFields(entry.value),
         },
       });
-      expect((await _loadAll(db))['anon']!['isAnonymous'], true);
+      expect((await _loadAll(db))['anon']?['isAnonymous'], true);
     });
 
     test('no tippers, no public list or a non-record entry', () async {
@@ -201,9 +207,9 @@ void main() {
 
     test('a private record with no public record is not a tipper', () async {
       final db = _Database({
-        _publicNode: {'paid': _publicFields(_tippers['paid']!)},
+        _publicNode: {'paid': _publicFields(_fixture('paid'))},
         _privateNode: {
-          'paid': _privateFields(_tippers['paid']!),
+          'paid': _privateFields(_fixture('paid')),
           'orphan': {'authuid': 'auth-orphan', 'isAnonymous': true},
         },
       });
@@ -242,8 +248,8 @@ void main() {
         },
       });
       final byKey = await _loadAll(db);
-      expect(byKey['list']!['compsPaidFor'], ['a', 'b']);
-      expect(byKey['map']!['compsPaidFor'], ['c', 'd']);
+      expect(byKey['list']?['compsPaidFor'], ['a', 'b']);
+      expect(byKey['map']?['compsPaidFor'], ['c', 'd']);
     });
   });
 

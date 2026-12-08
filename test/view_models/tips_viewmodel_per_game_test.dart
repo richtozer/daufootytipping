@@ -40,6 +40,12 @@ class _FakeEvent extends Fake implements DatabaseEvent {
 
 DatabaseEvent _event(Object? value) => _FakeEvent(value);
 
+/// The stream opened at [path]: the view model has to have listened there.
+StreamController<DatabaseEvent> _controllerAt(
+  Map<String, StreamController<DatabaseEvent>> controllers,
+  String path,
+) => controllers[path] ?? fail('No listener was opened at $path');
+
 /// A database that records which paths were listened to and lets a test push an
 /// event or an error to any of them.
 class _FakeTipsDatabase {
@@ -63,13 +69,13 @@ class _FakeTipsDatabase {
 
   Future<void> emit(String path, Object? value) async {
     await Future<void>.delayed(Duration.zero); // wait for the auth event
-    controllers[path]!.add(_event(value));
+    _controllerAt(controllers, path).add(_event(value));
     await Future<void>.delayed(Duration.zero);
   }
 
   Future<void> fail(String path) async {
     await Future<void>.delayed(Duration.zero);
-    controllers[path]!.addError(Exception('permission-denied'));
+    _controllerAt(controllers, path).addError(Exception('permission-denied'));
     await Future<void>.delayed(Duration.zero);
   }
 }
@@ -154,7 +160,7 @@ void main() {
         await tips.initialLoadCompleted;
         auth.add(false);
         await Future<void>.delayed(Duration.zero);
-        expect(database.controllers[path]!.hasListener, isFalse);
+        expect(database.controllers[path]?.hasListener, isFalse);
         auth.add(true);
         await database.emit(path, null);
         expect(database.requestedPaths, [path, path]);
@@ -172,11 +178,11 @@ void main() {
       await loaded;
       auth.add(false);
       await Future<void>.delayed(Duration.zero);
-      expect(database.controllers[tipPath(started)]!.hasListener, isFalse);
+      expect(database.controllers[tipPath(started)]?.hasListener, isFalse);
       auth.add(true);
       await database.emit(tipPath(started), {'r': 'd', 't': 1700000001});
       expect(database.requestedPaths, [tipPath(started), tipPath(started)]);
-      expect((await tips.findTip(started, tipper))!.tip, GameResult.d);
+      expect((await tips.findTip(started, tipper))?.tip, GameResult.d);
       tips.dispose();
       await auth.close();
     });
@@ -246,12 +252,12 @@ void main() {
       await database.emit(tipPath(started), {'r': 'a', 't': 1700000000});
       await database.emit(tipPath(alsoStarted), {'r': 'a', 't': 1700000000});
       await loaded;
-      expect(database.controllers[tipPath(alsoStarted)]!.hasListener, isTrue);
+      expect(database.controllers[tipPath(alsoStarted)]?.hasListener, isTrue);
 
       await tips.watchGames([started]);
 
-      expect(database.controllers[tipPath(alsoStarted)]!.hasListener, isFalse);
-      expect(database.controllers[tipPath(started)]!.hasListener, isTrue);
+      expect(database.controllers[tipPath(alsoStarted)]?.hasListener, isFalse);
+      expect(database.controllers[tipPath(started)]?.hasListener, isTrue);
       expect(
         (await tips.findTip(
           alsoStarted,
@@ -328,14 +334,14 @@ void main() {
         final loaded = tips.watchGames([started]);
         await database.fail(tipPath(started));
         await loaded;
-        expect(database.controllers[tipPath(started)]!.hasListener, isFalse);
+        expect(database.controllers[tipPath(started)]?.hasListener, isFalse);
 
         final again = tips.watchGames([started]);
         await database.emit(tipPath(started), {'r': 'a', 't': 1700000000});
         await again;
 
         expect(database.requestedPaths, [tipPath(started), tipPath(started)]);
-        expect(database.controllers[tipPath(started)]!.hasListener, isTrue);
+        expect(database.controllers[tipPath(started)]?.hasListener, isTrue);
         expect((await tips.findTip(started, tipper))?.tip.name, 'a');
       });
 
@@ -418,8 +424,8 @@ void main() {
 
       tips.dispose();
       await Future<void>.delayed(Duration.zero);
-      expect(database.controllers[tipPath(started)]!.hasListener, isFalse);
-      expect(database.controllers[tipPath(alsoStarted)]!.hasListener, isFalse);
+      expect(database.controllers[tipPath(started)]?.hasListener, isFalse);
+      expect(database.controllers[tipPath(alsoStarted)]?.hasListener, isFalse);
     });
 
     test('a view model for the whole tipper node ignores watchGames', () async {

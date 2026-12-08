@@ -78,7 +78,7 @@ void main() {
       fromThePublicList(name: 'Alice (renamed)', comps: [comp]),
     ]);
 
-    final tipper = vm.authenticatedTipper!;
+    final tipper = vm.authenticatedTipper ?? fail('No authenticated tipper');
     expect(tipper.tipperRole, TipperRole.admin);
     expect(tipper.logon, 'login@example.test');
     expect(tipper.email, 'a@example.test');
@@ -99,8 +99,8 @@ void main() {
     for (var i = 0; i < 3; i++) {
       vm.applyTippersSnapshotForTest([fromThePublicList(name: 'Alice $i')]);
     }
-    expect(vm.authenticatedTipper!.tipperRole, TipperRole.admin);
-    expect(vm.authenticatedTipper!.name, 'Alice 2');
+    expect(vm.authenticatedTipper?.tipperRole, TipperRole.admin);
+    expect(vm.authenticatedTipper?.name, 'Alice 2');
   });
 
   test('opening from the kept tipper promotes it to the list\'s copy without losing its role', () async {
@@ -114,10 +114,12 @@ void main() {
 
     vm.setAuthenticatedTipper(own());
 
-    expect(vm.authenticatedTipper!.tipperRole, TipperRole.admin);
-    expect(vm.authenticatedTipper!.logon, 'login@example.test');
+    expect(vm.authenticatedTipper?.tipperRole, TipperRole.admin);
+    expect(vm.authenticatedTipper?.logon, 'login@example.test');
     expect(
-      vm.authenticatedTipper!.paidForComp(comp),
+      (vm.authenticatedTipper ?? fail('No authenticated tipper')).paidForComp(
+        comp,
+      ),
       true,
       reason: 'the fresh paid comps',
     );
@@ -144,7 +146,7 @@ void main() {
 
     expect(vm.selectedTipper.dbkey, 't2');
     expect(vm.selectedTipper.tipperRole, TipperRole.tipper);
-    expect(vm.authenticatedTipper!.tipperRole, TipperRole.admin);
+    expect(vm.authenticatedTipper?.tipperRole, TipperRole.admin);
     expect(vm.inGodMode, true);
   });
 
@@ -159,7 +161,7 @@ void main() {
       Tipper.fromJson(<String, dynamic>{'name': 'Bob'}, 't2'),
     ]);
 
-    expect((await vm.findTipperByUid('uidA'))!.dbkey, 't1');
+    expect((await vm.findTipperByUid('uidA'))?.dbkey, 't1');
     expect(await vm.findTipperByUid('uidB'), isNull);
     expect(
       await vm.findTipperByUid(''),

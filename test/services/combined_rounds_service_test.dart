@@ -16,9 +16,9 @@ void main() {
       ];
       final grouped = svc.groupGamesByLeagueAndRound(games);
       expect(grouped.length, 3);
-      expect(grouped['nrl-1']!.length, 2);
-      expect(grouped['afl-1']!.length, 1);
-      expect(grouped['nrl-2']!.length, 1);
+      expect(grouped['nrl-1']?.length, 2);
+      expect(grouped['afl-1']?.length, 1);
+      expect(grouped['nrl-2']?.length, 1);
     });
 
     test('sortGameGroupsByStartTimeThenMatchNumber sorts as expected', () {
@@ -36,9 +36,9 @@ void main() {
       };
       final sorted = svc.sortGameGroupsByStartTimeThenMatchNumber(groups);
       expect(sorted.length, 3);
-      expect(sorted[0]!['league-round'], 'nrl-2');
-      expect(sorted[1]!['league-round'], 'nrl-1');
-      expect(sorted[2]!['league-round'], 'afl-1');
+      expect(sorted[0]?['league-round'], 'nrl-2');
+      expect(sorted[1]?['league-round'], 'nrl-1');
+      expect(sorted[2]?['league-round'], 'afl-1');
     });
 
     test('sortGameGroupsByStartTimeThenMatchNumber tiebreaks by MatchNumber', () {
@@ -53,8 +53,8 @@ void main() {
       final sorted = svc.sortGameGroupsByStartTimeThenMatchNumber(groups);
       expect(sorted.length, 2);
       // Same minStartTime, 'nrl-2' first because its first MatchNumber is lower
-      expect(sorted[0]!['league-round'], 'nrl-2');
-      expect(sorted[1]!['league-round'], 'nrl-1');
+      expect(sorted[0]?['league-round'], 'nrl-2');
+      expect(sorted[1]?['league-round'], 'nrl-1');
     });
 
     test('combineGameGroupsIntoRounds merges overlapping groups and buffers times', () {

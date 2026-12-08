@@ -34,7 +34,7 @@ void main() {
           'tipperID': 'a',
           'scoreTeam': 'home',
           'interimScore': 7,
-        })!;
+        }) ?? fail('Expected a valid live score entry');
         expect(entry.micros, at.microsecondsSinceEpoch);
         expect(entry.toJson()['submittedTimeUTC'], at.toIso8601String());
       },
@@ -59,8 +59,8 @@ void main() {
           tipper: 'early',
         ),
       });
-      expect(aggregate.snapshot!['homeInterimScore'], 20);
-      expect(aggregate.snapshot!['tipperID'], 'late');
+      expect(aggregate.snapshot?['homeInterimScore'], 20);
+      expect(aggregate.snapshot?['tipperID'], 'late');
     });
 
     test('a t that is not milliseconds makes the entry unusable', () {
@@ -109,7 +109,7 @@ void main() {
         'k',
         submitted(at: _kickoff, team: ScoringTeam.home, score: 1)
           ..['interimScore'] = '22',
-      )!;
+      ) ?? fail('Expected a valid live score entry');
       expect(entry.score, 22);
     });
   });
@@ -146,7 +146,7 @@ void main() {
             score: 12,
             tipper: 'z',
           ),
-        }).snapshot!;
+        }).snapshot ?? fail('Expected a live score snapshot');
         expect(snapshot['homeInterimScore'], 12);
         expect(snapshot['awayInterimScore'], 4);
         expect(snapshot['tipperID'], 'z');
@@ -163,7 +163,7 @@ void main() {
           team: ScoringTeam.home,
           score: 6,
         ),
-      }).snapshot!;
+      }).snapshot ?? fail('Expected a live score snapshot');
       expect(snapshot.containsKey('awayInterimScore'), false);
     });
 
@@ -236,7 +236,7 @@ void main() {
             score: 9,
             tipper: 'second',
           ),
-        }).snapshot!;
+        }).snapshot ?? fail('Expected a live score snapshot');
         expect(snapshot['homeInterimScore'], 9);
         expect(snapshot['tipperID'], 'second');
         expect(snapshot['submittedTimeUTC'], later.toIso8601String());
@@ -270,11 +270,11 @@ void main() {
         final forwards = computeLiveScoreAggregate(<String, Object?>{
           'a': entry('x', 1),
           'b': entry('y', 2),
-        }).snapshot!;
+        }).snapshot ?? fail('Expected a live score snapshot');
         final backwards = computeLiveScoreAggregate(<String, Object?>{
           'b': entry('y', 2),
           'a': entry('x', 1),
-        }).snapshot!;
+        }).snapshot ?? fail('Expected a live score snapshot');
         expect(forwards['homeInterimScore'], backwards['homeInterimScore']);
         expect(forwards['tipperID'], backwards['tipperID']);
       },
@@ -320,7 +320,7 @@ void main() {
             team: ScoringTeam.away,
             score: 4,
           ),
-        }).snapshot!;
+        }).snapshot ?? fail('Expected a live score snapshot');
 
     test(
       'the same snapshot, or one without the count, or with its list in another order, is no different',
@@ -432,7 +432,8 @@ void main() {
         submit('a', minute * 14, ScoringTeam.home, 22);
 
         final aggregate = computeLiveScoreAggregate(history);
-        final snapshot = aggregate.snapshot!;
+        final snapshot =
+        aggregate.snapshot ?? fail('Expected a live score snapshot');
         expect(snapshot['homeInterimScore'], 22);
         expect(snapshot['awayInterimScore'], 10);
         expect(snapshot['tipperID'], 'a');

@@ -90,14 +90,14 @@ void main() {
 
       final grouped = vm.groupGamesIntoLeagues(round);
 
-      expect(grouped[League.nrl]!.length, 2);
-      expect(grouped[League.afl]!.length, 2);
+      expect(grouped[League.nrl]?.length, 2);
+      expect(grouped[League.afl]?.length, 2);
 
       // Verify intra-league sorting by start time then match number
-      expect(grouped[League.nrl]![0].fixtureMatchNumber, 1);
-      expect(grouped[League.nrl]![1].fixtureMatchNumber, 2);
-      expect(grouped[League.afl]![0].fixtureMatchNumber, 1);
-      expect(grouped[League.afl]![1].fixtureMatchNumber, 2);
+      expect(grouped[League.nrl]?[0].fixtureMatchNumber, 1);
+      expect(grouped[League.nrl]?[1].fixtureMatchNumber, 2);
+      expect(grouped[League.afl]?[0].fixtureMatchNumber, 1);
+      expect(grouped[League.afl]?[1].fixtureMatchNumber, 2);
     });
 
     test(
@@ -135,11 +135,11 @@ void main() {
         );
 
         final firstGrouped = vm.groupGamesIntoLeagues(round);
-        firstGrouped[League.nrl]!.clear();
+        (firstGrouped[League.nrl] ?? fail('No NRL group')).clear();
 
         final secondGrouped = vm.groupGamesIntoLeagues(round);
 
-        expect(secondGrouped[League.nrl]!.length, 1);
+        expect(secondGrouped[League.nrl]?.length, 1);
       },
     );
 

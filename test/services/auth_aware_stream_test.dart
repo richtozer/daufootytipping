@@ -9,6 +9,10 @@ class _Source {
   int opened = 0;
   int cancelled = 0;
   StreamController<int>? current;
+
+  /// The stream that is open now: the test needs one to have been opened.
+  StreamController<int> get live =>
+      current ?? fail('No source stream has been opened');
   bool failToOpen = false;
 
   Stream<int> open() {
@@ -79,8 +83,8 @@ void main() {
       auth.add(true);
       await settle();
       expect(source.opened, 1);
-      source.current!.add(1);
-      source.current!.add(2);
+      source.live.add(1);
+      source.live.add(2);
       await settle();
       expect(received, [1, 2]);
     },
@@ -111,7 +115,7 @@ void main() {
     auth.add(false);
     await settle();
     expect(source.cancelled, 1);
-    source.current!.add(
+    source.live.add(
       99,
     ); // a late event from the closed listener is not delivered
     await settle();
@@ -119,7 +123,7 @@ void main() {
     auth.add(true);
     await settle();
     expect(source.opened, 2);
-    source.current!.add(7);
+    source.live.add(7);
     await settle();
     expect(received, [7]);
   });
@@ -128,7 +132,7 @@ void main() {
     listen(make());
     auth.add(true);
     await settle();
-    source.current!.addError(StateError('permission-denied'));
+    source.live.addError(StateError('permission-denied'));
     await settle();
     expect(reported, hasLength(1));
     expect(
@@ -142,7 +146,7 @@ void main() {
     auth.add(true); // the next token refresh
     await settle();
     expect(source.opened, 2);
-    source.current!.add(5);
+    source.live.add(5);
     await settle();
     expect(received, [5]);
   });
@@ -164,7 +168,7 @@ void main() {
     listen(make());
     auth.add(true);
     await settle();
-    await source.current!.close();
+    await source.live.close();
     await settle();
     auth.add(true);
     await settle();
@@ -177,7 +181,7 @@ void main() {
       listen(make());
       auth.add(true);
       await settle();
-      await subscription!.cancel();
+      await (subscription ?? fail('The test did not subscribe')).cancel();
       subscription = null;
       expect(source.cancelled, 1);
       expect(auth.hasListener, false);
@@ -194,7 +198,7 @@ void main() {
   test('cancelling before anyone signed in leaves nothing behind', () async {
     listen(make());
     await settle();
-    await subscription!.cancel();
+    await (subscription ?? fail('The test did not subscribe')).cancel();
     subscription = null;
     expect(auth.hasListener, false);
     expect(source.opened, 0);
@@ -208,7 +212,7 @@ void main() {
     subscription = stream.listen(received.add);
     auth.add(true);
     await settle();
-    source.current!.addError(StateError('boom'));
+    source.live.addError(StateError('boom'));
     await settle();
     auth.add(true);
     await settle();
