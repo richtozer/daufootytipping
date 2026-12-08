@@ -324,4 +324,7 @@ class _ReadFailed implements Exception {
   const _ReadFailed(this.cause);
 
   final Object cause;
+
+  @override
+  String toString() => 'Tipper read failed: $cause';
 }

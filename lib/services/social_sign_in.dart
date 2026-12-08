@@ -31,6 +31,9 @@ enum SocialProvider {
 /// The person closed the Google or Apple sign-in sheet.
 class SocialSignInCancelled implements Exception {
   const SocialSignInCancelled();
+
+  @override
+  String toString() => 'Social sign-in cancelled';
 }
 
 /// Gets a credential from the platform's own Google or Apple sign-in sheet.

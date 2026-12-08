@@ -158,7 +158,7 @@ class AdminDaucompsEditForm extends StatelessWidget {
                       if (value != null && value.isNotEmpty) {
                         try {
                           DateFormat('yyyy-MM-dd').parse(value);
-                        } catch (e) {
+                        } on FormatException {
                           return 'Invalid date format';
                         }
                       }
@@ -208,7 +208,7 @@ class AdminDaucompsEditForm extends StatelessWidget {
                       if (value != null && value.isNotEmpty) {
                         try {
                           DateFormat('yyyy-MM-dd').parse(value);
-                        } catch (e) {
+                        } on FormatException {
                           return 'Invalid date format';
                         }
                       }

@@ -112,7 +112,8 @@ class StartupProfiling {
         return payload.length;
       }
       return utf8.encode(jsonEncode(payload)).length;
-    } catch (_) {
+    } on JsonUnsupportedObjectError {
+      // The payload holds something JSON cannot encode; leave it unsized.
       return null;
     }
   }

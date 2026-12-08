@@ -206,8 +206,9 @@ class _LeagueLadderPageState extends State<LeagueLadderPage> {
       setState(() {
         _comparisonTeamNamesText = '${teamNames[0]} v ${teamNames[1]}';
       });
-    } catch (_) {
+    } catch (error) {
       // Fall back to ladder-derived names if team lookup is unavailable.
+      debugPrint('Team lookup for the comparison failed: $error');
     }
   }
 

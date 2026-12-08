@@ -1,3 +1,5 @@
+import 'dart:developer';
+
 import 'package:dio/dio.dart';
 
 typedef FixtureUrlRemoteChecker = Future<bool> Function(Uri uri);
@@ -29,15 +31,17 @@ class UrlHealthChecker {
       }
       try {
         return await remoteChecker(uri);
-      } catch (_) {
+      } catch (error) {
         // Fall through to a direct check.
+        log('Remote URL check failed, checking directly: $error');
       }
     }
 
     try {
       final res = await _dio.getUri(uri);
       return res.statusCode == 200;
-    } catch (_) {
+    } catch (error) {
+      log('URL check for $uri failed: $error');
       return false;
     }
   }

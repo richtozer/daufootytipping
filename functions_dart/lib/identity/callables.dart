@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:dart_functions/errors.dart';
 import 'package:dart_functions/identity/admin_merge_tippers.dart';
@@ -245,7 +246,8 @@ Future<CallableResult<Map<String, Object?>>> _serve<Request>(
   final RestDatabase database;
   try {
     database = await openDatabase();
-  } on Object {
+  } on Object catch (error) {
+    stdout.writeln('[identity] database open failed: $error');
     throw UnavailableError(
       'Please try again shortly.',
       reason: identityReasonUnavailable,
@@ -295,7 +297,12 @@ Map<String, dynamic>? withSignInProvider(
     return firebase is Map
         ? <String, dynamic>{...claims, 'firebase': firebase}
         : claims;
-  } on Object {
+  } on FormatException {
+    // Not a JWT payload; keep the claims. The error is not logged because its
+    // message can quote token content.
+    return claims;
+  } on RangeError {
+    // The token has no payload segment.
     return claims;
   }
 }

@@ -48,10 +48,5 @@ Widget circleAvatarWithFallback({
 }
 
 String sanitizeString(String input) {
-  try {
-    return String.fromCharCodes(input.codeUnits);
-  } catch (e) {
-    debugPrint('Invalid string detected: $input');
-    return '??'; // Fallback initials
-  }
+  return String.fromCharCodes(input.codeUnits);
 }

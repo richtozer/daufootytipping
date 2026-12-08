@@ -1,3 +1,5 @@
+import 'dart:developer';
+
 import 'package:daufootytipping/models/team.dart';
 import 'package:daufootytipping/services/team_logo_validator.dart';
 import 'package:daufootytipping/view_models/team_logos_viewmodel.dart';
@@ -65,7 +67,8 @@ class _TeamEditPageState extends State<TeamEditPage> {
 
       // navigate to the previous page
       if (context.mounted) Navigator.of(context).pop(true);
-    } on Exception {
+    } on Exception catch (error) {
+      log('Team update failed: $error');
       setState(() {
         isSaving = false;
         disableBackButton = false;
@@ -120,7 +123,8 @@ class _TeamEditPageState extends State<TeamEditPage> {
       }
     } on TeamLogoRejected catch (rejection) {
       message = rejection.message;
-    } on Exception {
+    } on Exception catch (error) {
+      log('Team logo save failed: $error');
       message = 'The logo could not be saved.';
     }
     if (!mounted) return;

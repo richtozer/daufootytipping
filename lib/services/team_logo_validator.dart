@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:developer';
 import 'dart:typed_data';
 
 import 'package:daufootytipping/view_models/team_logos_viewmodel.dart';
@@ -53,7 +54,8 @@ Future<String> validateTeamLogo(Uint8List bytes) async {
       'The SVG uses something the app cannot draw ($error). '
       'Save it as a plain SVG with paths and flat colours.',
     );
-  } on Exception {
+  } on Exception catch (error) {
+    log('Team logo parse failed: $error');
     throw const TeamLogoRejected('The SVG could not be read.');
   }
   if (drawing.width <= 0 || drawing.height <= 0) {

@@ -1,3 +1,5 @@
+import 'dart:developer';
+
 import 'package:daufootytipping/pages/user_auth/auth_fade_route.dart';
 import 'package:daufootytipping/pages/user_auth/user_auth.dart';
 import 'package:daufootytipping/pages/user_auth/user_auth_background.dart';
@@ -38,7 +40,8 @@ class LoginIssueScreen extends StatelessWidget {
     bool opened;
     try {
       opened = await openUrl(Uri.parse(p.supportUrl));
-    } on Object {
+    } on Object catch (error) {
+      log('Opening the support page failed: $error');
       opened = false;
     }
     if (!opened) {

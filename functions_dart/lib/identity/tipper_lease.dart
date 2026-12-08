@@ -177,8 +177,9 @@ Future<void> _finish(
   );
   try {
     await acquireLease(ref, owner: operationId, nowMs: nowMs(), ttl: hold);
-  } on Object {
+  } on Object catch (error) {
     // The lease keeps its own expiry.
+    write('[identity] lease extend failed op=$operationId: $error');
   }
   _releaseWhenConfirmed(database, ref, operationId, hold);
 }
@@ -198,8 +199,9 @@ void _releaseWhenConfirmed(
       if (settled && database.writes.uncertainCount == 0) {
         await releaseLease(ref, owner: operationId);
       }
-    } on Object {
+    } on Object catch (error) {
       // The lease runs out on its own.
+      stdout.writeln('[identity] lease release failed op=$operationId: $error');
     }
   }());
 }

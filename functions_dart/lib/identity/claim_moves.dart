@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:dart_functions/identity/claims.dart';
 import 'package:dart_functions/identity/faults.dart';
 import 'package:dart_functions/identity/keys.dart';
@@ -226,7 +228,8 @@ Future<void> finishPendingClaimMove(
   }
   try {
     await _finish(database, tipperId, pending, checkpoint);
-  } on ClaimMoveConflict {
+  } on ClaimMoveConflict catch (conflict) {
     // _finish has already dropped the journal.
+    stdout.writeln('[identity] claim move for $tipperId dropped: $conflict');
   }
 }
