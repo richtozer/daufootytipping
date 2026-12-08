@@ -98,8 +98,6 @@ class GameTipViewModel extends ChangeNotifier {
   bool get savingTip => _savingTip;
 
   final Completer<void> _initialLoadCompleter = Completer();
-  Future<bool> get initialLoadCompleted async =>
-      _initialLoadCompleter.isCompleted;
 
   //constructor
   GameTipViewModel(

@@ -11,9 +11,6 @@ class RoundWinnerEntry {
   int nrlMargins;
   int nrlUPS;
 
-  int? sortColumnIndex;
-  bool isAscending = false;
-
   //constructor
   RoundWinnerEntry({
     required this.roundNumber,

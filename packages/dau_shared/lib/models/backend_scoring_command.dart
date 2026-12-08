@@ -15,11 +15,7 @@ extension BackendScoringCommandTypeApi on BackendScoringCommandType {
   String get apiValue => name;
 }
 
-enum BackendScoringIdempotencyStatus {
-  started,
-  completed,
-  failed,
-}
+enum BackendScoringIdempotencyStatus { started, completed, failed }
 
 extension BackendScoringIdempotencyStatusApi
     on BackendScoringIdempotencyStatus {
@@ -48,8 +44,6 @@ class BackendScoringCommand {
     required this.scopeKey,
     required this.commandId,
   });
-
-  bool get isTipWritten => commandType == BackendScoringCommandType.tipWritten;
 
   factory BackendScoringCommand.fromJson(Map<String, dynamic> json) {
     final commandType = _parseCommandType(json['commandType']);
@@ -146,9 +140,7 @@ class BackendScoringIdempotencyRecord {
     this.error,
   });
 
-  factory BackendScoringIdempotencyRecord.fromJson(
-    Map<String, dynamic> json,
-  ) {
+  factory BackendScoringIdempotencyRecord.fromJson(Map<String, dynamic> json) {
     final status = _parseIdempotencyStatus(json['status']);
     return BackendScoringIdempotencyRecord(
       status: status,
@@ -165,10 +157,6 @@ class BackendScoringIdempotencyRecord {
       error: _optionalString(json, 'error'),
     );
   }
-
-  bool get isCompleted =>
-      status == BackendScoringIdempotencyStatus.completed;
-  bool get isStarted => status == BackendScoringIdempotencyStatus.started;
 
   Map<String, dynamic> toJson() => <String, dynamic>{
     'status': status.apiValue,
@@ -220,7 +208,9 @@ String _requireString(Map<String, dynamic> json, String key) {
 
 void _validateRtdbKey(String value, String key) {
   if (value.contains(RegExp(r'[.#$/\[\]]'))) {
-    throw ArgumentError('$key contains characters that are invalid in RTDB keys');
+    throw ArgumentError(
+      '$key contains characters that are invalid in RTDB keys',
+    );
   }
 }
 

@@ -8,7 +8,6 @@
     "lib/pages/admin_tippers/admin_tippers_edit_add.dart": 712,
     "lib/pages/user_auth/user_auth_sign_in_form.dart": 732,
     "lib/view_models/daucomps_viewmodel.dart": 1437,
-    "lib/view_models/games_viewmodel.dart": 650,
     "lib/view_models/stats_viewmodel.dart": 1408,
     "lib/view_models/tips_viewmodel.dart": 612,
     "lib/widgets/app_table/app_table.dart": 652,

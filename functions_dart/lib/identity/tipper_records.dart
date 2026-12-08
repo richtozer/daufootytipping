@@ -26,7 +26,6 @@ class TipperRecord {
   String? get logon => _text(fields['logon']);
   String? get email => _text(fields['email']);
   String? get name => _text(fields['name']);
-  String? get authuid => _text(fields['authuid']);
 
   /// Whether this record's login or contact email is [normalisedEmail].
   bool matchesEmail(String normalisedEmail) =>

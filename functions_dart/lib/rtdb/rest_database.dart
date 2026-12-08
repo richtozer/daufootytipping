@@ -175,8 +175,6 @@ class RestDatabaseReference {
           isUncertain: (response) => response.statusCode >= 500,
         );
 
-  String get path => _path;
-
   String? get _key {
     final segments = _path.split('/').where((segment) => segment.isNotEmpty);
     return segments.isEmpty ? null : segments.last;

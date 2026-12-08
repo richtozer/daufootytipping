@@ -302,72 +302,6 @@ class GamesViewModel extends ChangeNotifier {
     return "Draw";
   }
 
-  Future<List<TeamGameHistoryItem>> getTeamGameHistory(
-    Team targetTeam,
-    League league,
-  ) async {
-    await initialLoadComplete;
-
-    List<TeamGameHistoryItem> historyItems = [];
-
-    // Filter games
-    List<Game> relevantGames = _games.where((game) {
-      bool isTargetTeamInvolved =
-          game.homeTeam.dbkey == targetTeam.dbkey ||
-          game.awayTeam.dbkey == targetTeam.dbkey;
-      bool isCorrectLeague = game.league == league;
-      bool hasScores =
-          game.scoring != null &&
-          game.scoring!.homeTeamScore != null &&
-          game.scoring!.awayTeamScore != null;
-      return isTargetTeamInvolved && isCorrectLeague && hasScores;
-    }).toList();
-
-    // Process filtered games
-    for (Game game in relevantGames) {
-      Team opponentTeam;
-      int teamScore;
-      int opponentScore;
-      bool isHomeGame;
-
-      if (game.homeTeam.dbkey == targetTeam.dbkey) {
-        opponentTeam = game.awayTeam;
-        teamScore = game.scoring!.homeTeamScore!;
-        opponentScore = game.scoring!.awayTeamScore!;
-        isHomeGame = true;
-      } else {
-        opponentTeam = game.homeTeam;
-        teamScore = game.scoring!.awayTeamScore!;
-        opponentScore = game.scoring!.homeTeamScore!;
-        isHomeGame = false;
-      }
-
-      String result = _determineResult(game, targetTeam);
-      int ladderPoints = _calculateLadderPoints(game, targetTeam, league);
-
-      historyItems.add(
-        TeamGameHistoryItem(
-          opponentName: opponentTeam.name,
-          opponentDbKey: opponentTeam.dbkey,
-          teamScore: teamScore,
-          opponentScore: opponentScore,
-          result: result,
-          ladderPoints: ladderPoints,
-          gameDate: game.startTimeUTC,
-          roundNumber: game.fixtureRoundNumber,
-          competitionName:
-              null, // Current year method doesn't have competition name
-          isHomeGame: isHomeGame,
-        ),
-      );
-    }
-
-    // Sort results by gameDate in descending order
-    historyItems.sort((a, b) => b.gameDate.compareTo(a.gameDate));
-
-    return historyItems;
-  }
-
   Future<List<TeamGameHistoryItem>> getCompleteTeamGameHistory(
     Team targetTeam,
     League league,
@@ -602,25 +536,6 @@ class GamesViewModel extends ChangeNotifier {
     return allMatchupGames;
   }
 
-  Future<List<Game>> getMatchupHistory(
-    Team teamA,
-    Team teamB,
-    League league,
-  ) async {
-    await initialLoadComplete;
-
-    List<Game> relevantGames = _filterGamesForMatchup(
-      _games,
-      teamA,
-      teamB,
-      league,
-    );
-
-    relevantGames.sort((a, b) => b.startTimeUTC.compareTo(a.startTimeUTC));
-
-    return relevantGames;
-  }
-
   @override
   void dispose() {
     unawaited(_gamesStream.cancel());
@@ -631,12 +546,6 @@ class GamesViewModel extends ChangeNotifier {
   }
 
   // --- Testability additions ---
-  @visibleForTesting
-  set testGames(List<Game> games) {
-    _games = games;
-    _games.sort();
-  }
-
   @visibleForTesting
   void completeInitialLoadForTest() {
     if (!_initialLoadCompleter.isCompleted) {

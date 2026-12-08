@@ -213,24 +213,3 @@ class _StatRoundWinnersState extends State<StatRoundWinners> {
     );
   }
 }
-
-class CellContents extends StatelessWidget {
-  const CellContents({
-    super.key,
-    required this.currentColor,
-    required this.cellText,
-  });
-
-  final Color currentColor;
-  final String cellText;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox.expand(
-      child: Container(
-        color: currentColor,
-        child: Text(cellText, textAlign: TextAlign.right),
-      ),
-    );
-  }
-}

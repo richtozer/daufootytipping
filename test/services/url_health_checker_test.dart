@@ -5,7 +5,6 @@ import 'package:dio/dio.dart';
 import 'package:daufootytipping/services/url_health_checker.dart';
 
 class MockDio extends Mock implements Dio {}
-class MockResponse extends Mock implements Response {}
 
 void main() {
   setUpAll(() {
@@ -23,14 +22,20 @@ void main() {
 
     test('returns true for 200 responses', () async {
       final uri = Uri.parse('https://example.com');
-      final resp = Response(requestOptions: RequestOptions(path: uri.toString()), statusCode: 200);
+      final resp = Response(
+        requestOptions: RequestOptions(path: uri.toString()),
+        statusCode: 200,
+      );
       when(() => dio.getUri(uri)).thenAnswer((_) async => resp);
       expect(await checker.isActive(uri), isTrue);
     });
 
     test('returns false for non-200 status', () async {
       final uri = Uri.parse('https://example.com');
-      final resp = Response(requestOptions: RequestOptions(path: uri.toString()), statusCode: 404);
+      final resp = Response(
+        requestOptions: RequestOptions(path: uri.toString()),
+        statusCode: 404,
+      );
       when(() => dio.getUri(uri)).thenAnswer((_) async => resp);
       expect(await checker.isActive(uri), isFalse);
     });
@@ -100,36 +105,30 @@ void main() {
       },
     );
 
-    test(
-      'propagates the remote checker failure instead of falling back when direct fallback is disallowed',
-      () async {
-        final uri = Uri.parse('https://example.com');
-        final remoteChecker = UrlHealthChecker(
-          dio: dio,
-          remoteChecker: (_) async => throw Exception('cloud function down'),
-          allowDirectFallback: false,
-        );
+    test('propagates the remote checker failure instead of falling back when direct fallback is disallowed', () async {
+      final uri = Uri.parse('https://example.com');
+      final remoteChecker = UrlHealthChecker(
+        dio: dio,
+        remoteChecker: (_) async => throw Exception('cloud function down'),
+        allowDirectFallback: false,
+      );
 
-        await expectLater(remoteChecker.isActive(uri), throwsException);
+      await expectLater(remoteChecker.isActive(uri), throwsException);
 
-        verifyNever(() => dio.getUri(any()));
-      },
-    );
+      verifyNever(() => dio.getUri(any()));
+    });
 
-    test(
-      'uses the remote checker result without a direct check when fallback is disallowed',
-      () async {
-        final uri = Uri.parse('https://example.com');
-        final remoteChecker = UrlHealthChecker(
-          dio: dio,
-          remoteChecker: (_) async => true,
-          allowDirectFallback: false,
-        );
+    test('uses the remote checker result without a direct check when fallback is disallowed', () async {
+      final uri = Uri.parse('https://example.com');
+      final remoteChecker = UrlHealthChecker(
+        dio: dio,
+        remoteChecker: (_) async => true,
+        allowDirectFallback: false,
+      );
 
-        expect(await remoteChecker.isActive(uri), isTrue);
+      expect(await remoteChecker.isActive(uri), isTrue);
 
-        verifyNever(() => dio.getUri(any()));
-      },
-    );
+      verifyNever(() => dio.getUri(any()));
+    });
   });
 }
