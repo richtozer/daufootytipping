@@ -334,7 +334,7 @@ class UserAuthPageState extends State<UserAuthPage> {
             );
             return ListenableBuilder(
               listenable: controller,
-              builder: (context, _) => _buildForLinkPhase(context),
+              builder: (context, _) => _buildForLinkPhase(context, controller),
             );
           },
         ),
@@ -343,8 +343,10 @@ class UserAuthPageState extends State<UserAuthPage> {
   }
 
   /// Draws where linking the account to its tipper has got to.
-  Widget _buildForLinkPhase(BuildContext context) {
-    final controller = _linkController!;
+  Widget _buildForLinkPhase(
+    BuildContext context,
+    SignInLinkController controller,
+  ) {
     switch (controller.phase) {
       case LinkPhase.resolving:
         return const AppLoadingScreen();

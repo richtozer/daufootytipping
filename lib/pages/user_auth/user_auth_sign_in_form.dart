@@ -710,7 +710,7 @@ class _UserAuthSignInFormState extends State<UserAuthSignInForm> {
                           ),
                         );
                       } else {
-                        final PackageInfo packageInfo = snapshot.data!;
+                        final packageInfo = snapshot.requireData;
                         return Padding(
                           padding: const EdgeInsets.only(top: 8),
                           child: Text(

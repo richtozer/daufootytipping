@@ -333,7 +333,8 @@ class Profile extends StatelessWidget with WatchItMixin {
                                           ),
                                         );
                                       } else {
-                                        final packageInfo = snapshot.data!;
+                                        final packageInfo =
+                                            snapshot.requireData;
                                         return Padding(
                                           padding: const EdgeInsets.only(
                                             top: 16,
