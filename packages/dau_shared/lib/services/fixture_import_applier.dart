@@ -34,16 +34,16 @@ class FixtureImportApplier {
   };
 
   List<GameUpdate> buildGameUpdates(
-    List<dynamic> nrlGames,
-    List<dynamic> aflGames, {
+    List<Object?> nrlGames,
+    List<Object?> aflGames, {
     Map<String, dynamic> existingGames = const <String, dynamic>{},
     DateTime? now,
     void Function(String message)? log,
   }) {
     final updates = <GameUpdate>[];
 
-    void addUpdates(List<dynamic> games, String league) {
-      for (final gamejson in games.cast<Map<dynamic, dynamic>>()) {
+    void addUpdates(List<Object?> games, String league) {
+      for (final gamejson in games.cast<Map<Object?, Object?>>()) {
         final dbkey =
             '$league-${gamejson['RoundNumber'].toString().padLeft(2, '0')}-${gamejson['MatchNumber'].toString().padLeft(3, '0')}';
         final attributes = Map<String, dynamic>.fromEntries(
@@ -53,7 +53,7 @@ class FixtureImportApplier {
                     _persistedGameAttributeKeys.contains(entry.key.toString()),
               )
               .map(
-                (entry) => MapEntry<String, dynamic>(
+                (entry) => MapEntry<String, Object?>(
                   entry.key.toString(),
                   entry.value,
                 ),
@@ -81,7 +81,7 @@ class FixtureImportApplier {
   void _freezeKickoffIfNeeded({
     required String dbkey,
     required Map<String, dynamic> attributes,
-    required dynamic existingGame,
+    required Object? existingGame,
     required DateTime? now,
     required void Function(String message)? log,
   }) {
@@ -280,7 +280,7 @@ class FixtureImportApplier {
     }
   }
 
-  void tagGamesWithLeagueInPlace(List<dynamic> games, String league) {
+  void tagGamesWithLeagueInPlace(List<Object?> games, String league) {
     for (final game in games) {
       if (game is Map) {
         game['league'] = league;
@@ -294,10 +294,10 @@ class FixtureImportApplier {
   /// cutoffs to the administrator.
   List<DAURound>? computeCombinedRoundsIfMissing(
     DAUComp comp,
-    List<dynamic> allGames,
+    List<Object?> allGames,
   ) {
     if (comp.daurounds.isNotEmpty) return null;
-    List<dynamic> gamesOf(String league) => [
+    List<Object?> gamesOf(String league) => [
       for (final game in allGames)
         if (game is Map && game['league'] == league) game,
     ];
@@ -325,7 +325,7 @@ class FixtureImportApplier {
   /// day until they are set, so the finals' start is the safer boundary. A
   /// feed with no such round ends the day after its last game. Returns null
   /// when no team plays in more than one round, as nothing can be told apart.
-  DateTime? regularSeasonCutoffUTC(List<dynamic> leagueGames) {
+  DateTime? regularSeasonCutoffUTC(List<Object?> leagueGames) {
     final games = [
       for (final game in leagueGames)
         if (game is Map &&
