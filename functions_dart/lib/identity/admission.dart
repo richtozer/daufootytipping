@@ -93,16 +93,14 @@ Future<T> runAdmitted<T>({
   required RestDatabase database,
   required String callable,
   required Future<T> Function(Admission admission) body,
-  int Function()? nowMs,
-  String Function()? newId,
   void Function(String line)? log,
   Future<void> Function()? afterMarkerWritten,
   Duration writeSettleGrace = const Duration(seconds: 5),
 }) async {
-  final clock = nowMs ?? () => DateTime.now().millisecondsSinceEpoch;
+  int clock() => DateTime.now().millisecondsSinceEpoch;
   final void Function(String line) write =
       log ?? (String line) => stdout.writeln(line);
-  final operationId = (newId ?? newOperationId)();
+  final operationId = newOperationId();
   final markerRef = database.ref('$inflightPath/$operationId');
 
   try {

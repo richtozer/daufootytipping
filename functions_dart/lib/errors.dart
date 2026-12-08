@@ -34,7 +34,7 @@ class InvalidArgumentError extends HttpResponseException {
 /// The system is not in a state for this request (for example the identity
 /// callables are switched off). Not retryable until something changes.
 class FailedPreconditionError extends HttpResponseException {
-  FailedPreconditionError(String message, {String? reason})
+  FailedPreconditionError(String message, {required String reason})
     : super(
         400,
         message,

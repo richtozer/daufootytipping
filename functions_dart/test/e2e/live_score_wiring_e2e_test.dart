@@ -64,10 +64,9 @@ class _AggregatorLog {
 
 Future<void> _until(
   FutureOr<bool> Function() condition,
-  String what, {
-  Duration? timeout,
-}) async {
-  final deadline = DateTime.now().add(timeout ?? _patience);
+  String what,
+) async {
+  final deadline = DateTime.now().add(_patience);
   while (DateTime.now().isBefore(deadline)) {
     if (await condition()) {
       return;

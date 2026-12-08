@@ -59,11 +59,10 @@ class HoldRequests extends http.BaseClient {
   }
 }
 
-/// Polls [check] until it is true, failing the test if it is not within [within].
-Future<void> eventually(
-  Future<bool> Function() check, {
-  Duration within = const Duration(seconds: 5),
-}) async {
+/// Polls [check] until it is true, failing the test if it is not within five
+/// seconds.
+Future<void> eventually(Future<bool> Function() check) async {
+  const within = Duration(seconds: 5);
   final deadline = DateTime.now().add(within);
   while (!await check()) {
     if (DateTime.now().isAfter(deadline)) {

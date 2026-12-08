@@ -21,7 +21,7 @@ class IdentitySeed {
   /// audited, with the alias and login claims. [indexAccount] also links [authuid] in `/AuthIndex`.
   void tipper(
     String id, {
-    String? name,
+    required String name,
     String? authuid,
     String? logon,
     String? email,
@@ -36,7 +36,7 @@ class IdentitySeed {
   }) {
     if (hasPublic) {
       _root('AllTippers')[id] = <String, Object?>{
-        'name': ?name,
+        'name': name,
         'photoURL': ?photoUrl,
         'compsParticipatedIn': ?comps,
       };
@@ -51,7 +51,7 @@ class IdentitySeed {
         'acctCreatedUTC': '2025-02-01 03:04:05.000Z',
       };
     }
-    if (claimAlias && name != null) {
+    if (claimAlias) {
       _root('AliasIndex')[aliasIndexKey(name)] = id;
     }
     if (claimLogon && logon != null && hasPrivate) {

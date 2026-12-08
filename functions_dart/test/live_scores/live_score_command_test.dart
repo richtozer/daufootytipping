@@ -13,9 +13,9 @@ final DateTime _kickoff = DateTime.utc(2027, 3, 7, 2, 30);
 
 String _livePath() => '/Stats/$_comp/${paths.liveScoresBackendRoot}/$_game';
 
-BackendScoringCommand _command({String type = 'liveScoreHistoryWritten'}) =>
+BackendScoringCommand _command() =>
     BackendScoringCommand.fromJson(<String, dynamic>{
-      'commandType': type,
+      'commandType': 'liveScoreHistoryWritten',
       'compKey': _comp,
       'gameKey': _game,
       'sourceEventId': 'event-1',

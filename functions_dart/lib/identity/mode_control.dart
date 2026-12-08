@@ -162,8 +162,8 @@ Future<ServerModeConfig> setIdentityMode(
   ModeStore store, {
   required IdentityMode mode,
   required int nowMs,
-  String changedBy = 'owner',
 }) async {
+  const changedBy = 'owner';
   final previous = await store.readMode();
   final fields = <String, Object?>{
     'mode': mode.wire,

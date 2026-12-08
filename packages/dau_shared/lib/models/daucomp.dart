@@ -51,9 +51,9 @@ class DAUComp implements Comparable<DAUComp> {
   // it does not require gamesViewModel to fully load all games
   // tips page calls this method ahead of gamesViewModel loading all games
   // we will add an arbitrary 6 hours to the round end date to ensure the round is considered past
-  int latestsCompletedRoundNumber([DateTime? now]) {
+  int latestsCompletedRoundNumber() {
     int highestRoundNumber = 0;
-    final DateTime targetTime = now ?? DateTime.now().toUtc();
+    final DateTime targetTime = DateTime.now().toUtc();
 
     //find the highest round number where roundEndDate + 6 hours is the past UTC
     for (var dauround in daurounds) {

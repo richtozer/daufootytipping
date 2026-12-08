@@ -234,12 +234,9 @@ class RoundsLinkingService {
   String? validateLeagueCutoffEdit({
     required League league,
     DateTime? oldCutoffUTC,
-    required DateTime? newCutoffUTC,
+    required DateTime newCutoffUTC,
     required List<Game> allGames,
   }) {
-    if (newCutoffUTC == null) {
-      return null;
-    }
     for (final game in allGames) {
       if (game.league != league || !game.hasOfficialScore) {
         continue;

@@ -16,7 +16,7 @@ Map<String, Object?> _node(Map<String, Object?> root, String key) {
 }
 
 /// A canonical text of [value], so two databases can be compared exactly.
-String canonical(Object? value) => jsonEncode(_sorted(value));
+String canonical(Object value) => jsonEncode(_sorted(value));
 
 Object? _sorted(Object? value) {
   if (value is Map) {

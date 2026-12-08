@@ -244,8 +244,8 @@ String? extractAdminCheckFixtureUrlUrl(Object? data) {
   return url is String ? url : null;
 }
 
-String resolveProjectId({Map<String, String>? environment}) {
-  final env = environment ?? Platform.environment;
+String resolveProjectId({required Map<String, String> environment}) {
+  final env = environment;
   return env['GCLOUD_PROJECT'] ??
       env['GOOGLE_CLOUD_PROJECT'] ??
       env['GCP_PROJECT'] ??
@@ -253,8 +253,8 @@ String resolveProjectId({Map<String, String>? environment}) {
       'dau-footy-tipping-f8a42';
 }
 
-String resolveDatabaseUrl({Map<String, String>? environment}) {
-  final env = environment ?? Platform.environment;
+String resolveDatabaseUrl({required Map<String, String> environment}) {
+  final env = environment;
   final emulatorHost = env['FIREBASE_DATABASE_EMULATOR_HOST'];
   if (emulatorHost != null && emulatorHost.isNotEmpty) {
     final namespace = env['RTDB_EMULATOR_NAMESPACE'] ??
@@ -318,18 +318,18 @@ String? resolveBackendScoringCommandUrl({
 }
 
 bool isRunningInFirebaseFunctionsEmulator({
-  Map<String, String>? environment,
+  required Map<String, String> environment,
 }) {
-  final env = environment ?? Platform.environment;
+  final env = environment;
   final value = env['FUNCTIONS_EMULATOR'];
   return value != null && value.isNotEmpty && value != 'false' && value != '0';
 }
 
 String? resolveLocalDartFunctionUrl(
   String functionName, {
-  Map<String, String>? environment,
+  required Map<String, String> environment,
 }) {
-  final env = environment ?? Platform.environment;
+  final env = environment;
   if (!isRunningInFirebaseFunctionsEmulator(environment: env)) {
     return null;
   }
@@ -1124,7 +1124,7 @@ Future<void> _writeFixtureDownloadStatus(
   required String state,
   required DateTime now,
   required String triggeredBy,
-  String? message,
+  required String message,
   String? error,
   DateTime? lastAppliedAt,
 }) async {
@@ -1134,12 +1134,10 @@ Future<void> _writeFixtureDownloadStatus(
     'inProgress': state == 'downloading',
     'triggeredBy': triggeredBy,
     'lastCheckedAt': now.toIso8601String(),
+    'message': message,
   };
   if (lastAppliedAt != null) {
     status['lastAppliedAt'] = lastAppliedAt.toIso8601String();
-  }
-  if (message != null) {
-    status['message'] = message;
   }
   if (error != null) {
     status['error'] = error;
@@ -1723,11 +1721,7 @@ Future<int> pruneExpiredBackendScoringIdempotencyRecords({
   required String compKey,
   required dynamic db,
   required DateTime now,
-  int limit = _idempotencyPruneLimit,
 }) async {
-  if (limit <= 0) {
-    return 0;
-  }
 
   final idempotencyRef = db.ref(
     '${paths.statsPathRoot}/$compKey/'
@@ -1742,7 +1736,7 @@ Future<int> pruneExpiredBackendScoringIdempotencyRecords({
   // One record per command id, which is always a single key.
   final updates = <String, dynamic>{};
   for (final MapEntry(:key, :value) in rawRecords.entries) {
-    if (updates.length >= limit) {
+    if (updates.length >= _idempotencyPruneLimit) {
       break;
     }
     if (key is! String || value is! Map) {

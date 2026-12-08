@@ -21,13 +21,9 @@ class _Clock {
   }
 }
 
-InflightMarker _marker(
-  String id, {
-  required int startedAtMs,
-  String callable = 'link',
-}) => InflightMarker(
+InflightMarker _marker(String id, {required int startedAtMs}) => InflightMarker(
   operationId: id,
-  callable: callable,
+  callable: 'link',
   startedAtMs: startedAtMs,
 );
 

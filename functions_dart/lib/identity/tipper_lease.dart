@@ -87,20 +87,16 @@ Future<T> withTipperLease<T>(
   required String operationId,
   required int Function() nowMs,
   required Future<T> Function() body,
-  Duration ttl = tipperLeaseTtl,
   Duration settleGrace = leaseSettleGrace,
-  Duration writeMargin = leaseWriteMargin,
-  Duration hold = unresolvedWriteHold,
-  void Function(String line)? log,
 }) async {
-  final write = log ?? (String line) => stdout.writeln(line);
+  void write(String line) => stdout.writeln(line);
   final ref = database.ref('${paths.identityLocksPath}/$tipperId');
   final acquiredAtMs = nowMs();
   final outcome = await acquireLease(
     ref,
     owner: operationId,
     nowMs: acquiredAtMs,
-    ttl: ttl,
+    ttl: tipperLeaseTtl,
   );
   if (outcome == LeaseOutcome.heldByOther) {
     throw AbortedError(
@@ -110,7 +106,9 @@ Future<T> withTipperLease<T>(
   }
 
   final fenceClosesAtMs =
-      acquiredAtMs + ttl.inMilliseconds - writeMargin.inMilliseconds;
+      acquiredAtMs +
+      tipperLeaseTtl.inMilliseconds -
+      leaseWriteMargin.inMilliseconds;
   final ledger = database.writes;
   final outerFence = ledger.fence;
   ledger.fence = () {
@@ -142,7 +140,7 @@ Future<T> withTipperLease<T>(
         operationId,
         nowMs: nowMs,
         settleGrace: settleGrace,
-        hold: hold,
+        hold: unresolvedWriteHold,
         write: write,
       );
     }

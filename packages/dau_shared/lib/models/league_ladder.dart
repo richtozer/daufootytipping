@@ -96,7 +96,7 @@ class LeagueLadder {
 
   String? cutoffLabelForRank(
     int rank, {
-    int? seasonYear,
+    required int seasonYear,
   }) {
     if (!usesAflWildcardFormat(seasonYear: seasonYear)) {
       return null;

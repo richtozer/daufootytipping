@@ -12,7 +12,6 @@ class LadderCalculationService {
     required List<Team> leagueTeams,
     required League league,
     DateTime? cutoffDate,
-    DateTime? now,
   }) {
     // 1. Filter games by cutoff date
     if (cutoffDate != null) {
@@ -54,7 +53,7 @@ class LadderCalculationService {
     }
 
     // 4. Identify completed rounds
-    final targetTime = now ?? DateTime.now().toUtc();
+    final targetTime = DateTime.now().toUtc();
     final completedRoundNumbers = gamesByRound.entries
         .where((entry) {
           if (entry.value.isEmpty) return false;

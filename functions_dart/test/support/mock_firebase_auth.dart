@@ -158,8 +158,8 @@ String mintIdToken({
   int? exp,
   int? iat,
   String? projectId,
-  String kid = mockCertKid,
 }) {
+  const kid = mockCertKid;
   final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
   final project = projectId ?? mockProjectId;
   final payload = <String, Object?>{
@@ -184,12 +184,10 @@ String mintIdToken({
 }
 
 /// An App Check token for [appId], signed with the test key.
-String mintAppCheckToken({
-  String appId = mockAppId,
-  String projectNumber = mockProjectNumber,
-  String kid = mockAppCheckKid,
-  int? exp,
-}) {
+String mintAppCheckToken({int? exp}) {
+  const appId = mockAppId;
+  const projectNumber = mockProjectNumber;
+  const kid = mockAppCheckKid;
   final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
   return JWT(
     <String, Object?>{

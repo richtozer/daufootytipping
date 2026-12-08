@@ -7,11 +7,11 @@ import '../support/emulator.dart';
 
 Future<void> _seed(
   RestDatabase database, {
-  String uid = 'uid-1',
-  String tipperId = 'tipper-1',
   Object? indexed = const _Same(),
   Object? record = const _Same(),
 }) async {
+  const uid = 'uid-1';
+  const tipperId = 'tipper-1';
   final index = indexed is _Same ? tipperId : indexed;
   final privateRecord = record is _Same
       ? <String, Object?>{'authuid': uid, 'tipperRole': 'tipper'}
