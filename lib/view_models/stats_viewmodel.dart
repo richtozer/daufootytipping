@@ -386,11 +386,10 @@ class StatsViewModel extends ChangeNotifier {
         'StatsViewModel()._updateLeaderAndRoundAndRank() Tipper ${di<TippersViewModel>().selectedTipper.name} paid status is $_isSelectedTipperPaidUpMember',
       );
 
-      // Essential stats first - for immediate UI display
-      _updateEssentialStats();
-
-      // Defer expensive calculations to background
-      _updateDetailedStatsBackground();
+      _updateLeaderboardForComp();
+      _updateRoundWinners();
+      _rankTippersPerRound();
+      notifyListeners();
     } catch (e) {
       log('Error: $e');
       rethrow;
@@ -398,32 +397,6 @@ class StatsViewModel extends ChangeNotifier {
       _updateLock?.complete();
       _updateLock = null;
     }
-  }
-
-  void _updateEssentialStats() {
-    // Essential stats that must be available immediately
-    _updateLeaderboardForComp();
-    notifyListeners();
-    log('StatsViewModel._updateEssentialStats() Essential stats updated');
-  }
-
-  void _updateDetailedStatsBackground() {
-    // Defer expensive calculations to background using microtask
-    scheduleMicrotask(() {
-      try {
-        log(
-          'StatsViewModel._updateDetailedStatsBackground() Starting background stats',
-        );
-        _updateRoundWinners();
-        _rankTippersPerRound();
-        notifyListeners();
-        log(
-          'StatsViewModel._updateDetailedStatsBackground() Background stats completed',
-        );
-      } catch (e) {
-        log('StatsViewModel._updateDetailedStatsBackground() Error: $e');
-      }
-    });
   }
 
   Future<void> _handleEventLiveScores(DatabaseEvent event) async {
