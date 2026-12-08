@@ -8,7 +8,8 @@ void main() {
   final theme = Typography.material2021().black;
 
   List<InlineSpan> spansOf(TipsTeamDisplay team, {Color? highlight}) =>
-      team.text(theme, highlight: highlight ?? kSelectionLightColor).children!;
+      team.text(theme, highlight: highlight ?? kSelectionLightColor).children ??
+      fail('The team text has no spans');
 
   test('a winning score is a rounded badge in the highlight colour', () {
     const team = TipsTeamDisplay('Storm', 'nrl-Storm', score: 23, winner: true);

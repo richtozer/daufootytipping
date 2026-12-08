@@ -349,10 +349,10 @@ void main() {
       find.byKey(const Key('appTableVerticalScrollbar')),
     );
     final list = tester.getRect(find.byType(ListView));
-    final position = tester
-        .widget<ListView>(find.byType(ListView))
-        .controller!
-        .position;
+    final position =
+        (tester.widget<ListView>(find.byType(ListView)).controller ??
+                fail('The list has no scroll controller'))
+            .position;
     // RawScrollbar measures its track from the scrollable's viewport rather
     // than from its own box, so a bar wrapping the heading as well subtracts
     // that height twice -- once because the rows exclude it, again from any

@@ -137,7 +137,10 @@ void main() {
 
       final initialLadder = await vm.getOrCalculateLeagueLadder(League.nrl);
       expect(initialLadder, isNotNull);
-      expect(initialLadder!.teams.firstWhere((team) => team.dbkey == a.dbkey).played, 1);
+      expect(
+        initialLadder?.teams.firstWhere((team) => team.dbkey == a.dbkey).played,
+        1,
+      );
       expect(vm.leagueLadderRevision.value, 0);
 
       games.add(
@@ -149,7 +152,10 @@ void main() {
       final updatedLadder = await vm.getOrCalculateLeagueLadder(League.nrl);
       expect(updatedLadder, isNotNull);
       expect(updatedLadder, isNot(same(initialLadder)));
-      expect(updatedLadder!.teams.firstWhere((team) => team.dbkey == a.dbkey).played, 2);
+      expect(
+        updatedLadder?.teams.firstWhere((team) => team.dbkey == a.dbkey).played,
+        2,
+      );
       verify(() => mockGamesVM.getGames()).called(2);
     });
 

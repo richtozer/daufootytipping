@@ -29,10 +29,12 @@ void main() {
     expect(avatar.foregroundImage, isA<CachedNetworkImageProvider>());
     expect(avatar.onForegroundImageError, isNotNull);
     expect(
-      () => avatar.onForegroundImageError!(
-        const FormatException('decode failed'),
-        StackTrace.empty,
-      ),
+      () =>
+          (avatar.onForegroundImageError ??
+          fail('The avatar has no image error handler'))(
+            const FormatException('decode failed'),
+            StackTrace.empty,
+          ),
       returnsNormally,
     );
   });

@@ -243,7 +243,7 @@ void main() {
           final lease = Lease.tryParse(await lockOf());
           expect(lease, isNotNull);
           expect(
-            lease!.expiresAtMs,
+            lease?.expiresAtMs,
             _t0 + unresolvedWriteHold.inMilliseconds,
             reason: 'extended to the hold, well past its own five minutes',
           );

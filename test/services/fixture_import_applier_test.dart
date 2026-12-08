@@ -80,7 +80,7 @@ void main() {
       name: 'Comp2',
       aflFixtureJsonURL: Uri.parse('https://afl'),
       nrlFixtureJsonURL: Uri.parse('https://nrl'),
-      daurounds: computed!,
+      daurounds: computed ?? fail('No combined rounds were computed'),
     );
     final none = applier.computeCombinedRoundsIfMissing(comp2, [
       game(round: 2, match: 2),
@@ -494,7 +494,7 @@ void main() {
       expect(comp.aflRegularCompEndDateUTC, DateTime.utc(2027, 9, 2));
       expect(rounds, isNotNull);
       expect(
-        rounds!.every(
+        rounds?.every(
           (r) => r.firstGameKickOffUTC.isBefore(DateTime.utc(2027, 9, 2)),
         ),
         isTrue,

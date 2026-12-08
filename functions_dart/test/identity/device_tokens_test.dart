@@ -508,7 +508,7 @@ void main() {
           expect(seqOf(root, _token), greaterThan(firstSeq));
           expect(
             DateTime.parse(
-              tokensOf(root, 't1')[_token]! as String,
+              tokensOf(root, 't1')[_token] as String,
             ).microsecondsSinceEpoch,
             seqOf(root, _token),
             reason: 'the entry belongs to the later registration',
@@ -520,7 +520,7 @@ void main() {
 
       test('every entry the callables write is a UTC time', () async {
         await register(_uidA, _token, at: _t0 + 123);
-        final value = tokensOf(await readRoot(db), 't1')[_token]! as String;
+        final value = tokensOf(await readRoot(db), 't1')[_token] as String;
         expect(value.endsWith('Z'), true);
         expect(DateTime.tryParse(value), isNotNull);
       }, skip: skip);

@@ -53,9 +53,11 @@ void main() {
           return admission.operationId;
         });
 
-        expect(during!.keys, [result]);
-        expect((during![result]! as Map)['callable'], 'link-or-create-tipper');
-        expect((during![result]! as Map)['startedAtMs'], isA<int>());
+        expect(during?.keys, [result]);
+        final marker =
+            (during ?? fail('No admission markers captured'))[result] as Map;
+        expect(marker['callable'], 'link-or-create-tipper');
+        expect(marker['startedAtMs'], isA<int>());
         expect(await _markers(database), isEmpty);
       },
       skip: skip,

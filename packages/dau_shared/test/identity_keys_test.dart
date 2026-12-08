@@ -14,12 +14,12 @@ Map<String, Object?> _vectors() {
 void main() {
   group('normaliseAlias', () {
     test('matches the shared vectors', () {
-      final aliases = (_vectors()['aliases']! as List)
+      final aliases = (_vectors()['aliases'] as List)
           .cast<Map<String, Object?>>();
       expect(aliases, isNotEmpty);
       for (final vector in aliases) {
         expect(
-          normaliseAlias(vector['input']! as String),
+          normaliseAlias(vector['input'] as String),
           vector['normalised'],
           reason: 'input: ${vector['input']}',
         );
@@ -88,11 +88,11 @@ void main() {
 
   group('normaliseEmail', () {
     test('matches the shared vectors', () {
-      final emails = (_vectors()['emails']! as List)
+      final emails = (_vectors()['emails'] as List)
           .cast<Map<String, Object?>>();
       for (final vector in emails) {
         expect(
-          normaliseEmail(vector['input']! as String),
+          normaliseEmail(vector['input'] as String),
           vector['normalised'],
           reason: 'input: ${vector['input']}',
         );

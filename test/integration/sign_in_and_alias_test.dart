@@ -143,7 +143,7 @@ void main() {
 
       expect(failure?.reason, reasons.identityReasonAliasTaken);
       expect(
-        aliasFailureMessage(failure!),
+        aliasFailureMessage(failure ?? fail('Expected an alias failure')),
         contains('already used by another tipper'),
       );
     });
@@ -160,7 +160,10 @@ void main() {
           );
 
       expect(failure?.reason, reasons.identityReasonInvalidAlias);
-      expect(aliasFailureMessage(failure!), contains('letter or number'));
+      expect(
+        aliasFailureMessage(failure ?? fail('Expected an alias failure')),
+        contains('letter or number'),
+      );
     });
 
     test('a person who is not linked cannot change an alias', () async {

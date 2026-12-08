@@ -26,7 +26,9 @@ void main() {
         }),
       );
 
-      await database!.ref('/AllTippers').once();
+      await (database ?? fail('No emulator database'))
+          .ref('/AllTippers')
+          .once();
 
       expect(seen.url.host, '127.0.0.1');
       expect(seen.url.port, 9361);
@@ -48,7 +50,7 @@ void main() {
       }),
     );
 
-    await database!.ref('/x').once();
+    await (database ?? fail('No emulator database')).ref('/x').once();
 
     expect(seen.url.queryParameters['ns'], 'demo-other');
   });

@@ -71,7 +71,7 @@ void main() {
     test('stops counting an untipped game once it has started', () {
       expect(round.getGamesForLeague(League.nrl), hasLength(2));
       expect(
-        tipsViewModel!.numberOfOutstandingTipsForUpcomingGamesInRoundAndLeague(
+        tipsViewModel?.numberOfOutstandingTipsForUpcomingGamesInRoundAndLeague(
           round,
           League.nrl,
         ),

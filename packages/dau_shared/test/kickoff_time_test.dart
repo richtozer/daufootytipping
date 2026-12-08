@@ -67,11 +67,11 @@ void main() {
             as Map<String, Object?>;
 
     test('every valid string gives the same milliseconds as Node', () {
-      final valid = (vectors['valid']! as List).cast<Map<String, Object?>>();
+      final valid = (vectors['valid'] as List).cast<Map<String, Object?>>();
       expect(valid, isNotEmpty);
       for (final vector in valid) {
         expect(
-          kickoffEpochMsFromDateUtc(vector['input']! as String),
+          kickoffEpochMsFromDateUtc(vector['input'] as String),
           vector['epochMs'],
           reason: 'input: ${vector['input']}',
         );
@@ -79,7 +79,7 @@ void main() {
     });
 
     test('every invalid string is refused, as in Node', () {
-      final invalid = (vectors['invalid']! as List).cast<String>();
+      final invalid = (vectors['invalid'] as List).cast<String>();
       expect(invalid, isNotEmpty);
       for (final value in invalid) {
         expect(

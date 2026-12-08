@@ -84,6 +84,6 @@ void main() {
 
     expect(vm.isUserLinkedCompletedForTest, isTrue);
     expect(vm.selectedTipper.paidForComp(comp), isTrue);
-    expect(vm.authenticatedTipper!.paidForComp(comp), isTrue);
+    expect(vm.authenticatedTipper?.paidForComp(comp), isTrue);
   });
 }

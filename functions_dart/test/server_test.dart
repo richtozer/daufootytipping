@@ -2806,10 +2806,12 @@ void main() {
           expect(captured, containsPair('aTo', 0));
           expect(captured, containsPair('nTo', 0));
           expect(capturedStartedIdempotencyRecord, isNotNull);
-          expect(capturedStartedIdempotencyRecord!['status'], 'started');
+          expect(capturedStartedIdempotencyRecord?['status'], 'started');
           expect(
             DateTime.parse(
-              capturedStartedIdempotencyRecord!['expiresAt'] as String,
+              (capturedStartedIdempotencyRecord ??
+                      fail('No started idempotency record'))['expiresAt']
+                  as String,
             ).toUtc(),
             DateTime.parse('2026-01-04T12:00:00Z'),
           );
@@ -3092,7 +3094,7 @@ void main() {
           0,
         );
         expect(capturedStartedIdempotencyRecord, isNotNull);
-        expect(capturedStartedIdempotencyRecord!['status'], 'started');
+        expect(capturedStartedIdempotencyRecord?['status'], 'started');
         verify(() => mockIdempotencyRef.set(any())).called(1);
         verify(() => mockStatusRef.set(any())).called(1);
       },

@@ -74,9 +74,9 @@ void main() {
           find.byKey(const Key('picture')),
         );
         final image = await boundary.toImage();
-        final data = (await image.toByteData(
-          format: ui.ImageByteFormat.rawRgba,
-        ))!;
+        final data =
+            (await image.toByteData(format: ui.ImageByteFormat.rawRgba)) ??
+            fail('No RGBA data for the card image');
         Color at(Offset point) {
           final index = (point.dy.toInt() * image.width + point.dx.toInt()) * 4;
           return Color.fromARGB(

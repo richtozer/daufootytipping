@@ -68,7 +68,7 @@ void main() {
           navigatorObservers: [AppControlsObserver(controls)],
           builder: (_, child) => AppVersionGate(
             readInstalledVersion: readVersion ?? () async => '1.4.1',
-            child: child!,
+            child: child ?? fail('MaterialApp built no child'),
           ),
           home: const Scaffold(body: Text('Tips')),
         ),
@@ -82,7 +82,7 @@ void main() {
       (tester) async {
         await openApp(tester);
         await setMinimum(tester, '1.4.1');
-        navigator.currentState!.push(
+        (navigator.currentState ?? fail('No navigator state')).push(
           MaterialPageRoute<void>(
             builder: (_) => const Scaffold(body: Text('Game details')),
           ),

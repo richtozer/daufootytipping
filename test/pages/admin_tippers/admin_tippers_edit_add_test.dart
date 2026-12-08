@@ -224,7 +224,10 @@ void main() {
     expect(logonField.controller?.text, 'login@example.com');
     expect(
       lastLoginField.controller?.text,
-      DateFormat('dd MMM yy HH:mm').format(tipper.acctLoggedOnUTC!.toLocal()),
+      DateFormat('dd MMM yy HH:mm').format(
+        (tipper.acctLoggedOnUTC ?? fail('The tipper has no last login time'))
+            .toLocal(),
+      ),
     );
     expect(logonField.readOnly, isTrue);
     expect(logonField.decoration?.border, InputBorder.none);

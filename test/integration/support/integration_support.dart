@@ -15,6 +15,7 @@ import 'dart:io';
 import 'package:daufootytipping/services/identity_service.dart';
 import 'package:daufootytipping/services/linked_tipper_resolver.dart';
 import 'package:dau_shared/constants/paths.dart' as paths;
+import 'package:flutter_test/flutter_test.dart' show fail;
 
 /// Why the integration tests are skipped, or null when they will run.
 final String? integrationSkipReason =
@@ -80,7 +81,7 @@ class DbResult {
   bool get denied => status == 401 || status == 403;
 
   Map<String, dynamic>? get map =>
-      body is Map ? Map<String, dynamic>.from(body! as Map) : null;
+      body is Map ? Map<String, dynamic>.from(body as Map) : null;
 }
 
 /// The emulator's REST interface, as an administrator (rules do not apply) or as
@@ -89,7 +90,8 @@ class EmulatorDatabase {
   EmulatorDatabase._(this._host);
 
   factory EmulatorDatabase.fromEnvironment() => EmulatorDatabase._(
-    Platform.environment['FIREBASE_DATABASE_EMULATOR_HOST']!,
+    Platform.environment['FIREBASE_DATABASE_EMULATOR_HOST'] ??
+        fail('FIREBASE_DATABASE_EMULATOR_HOST is missing'),
   );
 
   final String _host;
@@ -250,7 +252,10 @@ class RestIdentityReads implements IdentityReads {
 /// failures the way the client reads those of the `cloud_functions` plugin.
 class HttpIdentityCallableInvoker implements IdentityCallableInvoker {
   HttpIdentityCallableInvoker(this.account, {String? serverUrl})
-    : _serverUrl = serverUrl ?? Platform.environment['INTEGRATION_SERVER_URL']!;
+    : _serverUrl =
+          serverUrl ??
+          Platform.environment['INTEGRATION_SERVER_URL'] ??
+          fail('INTEGRATION_SERVER_URL is missing');
 
   final Account account;
   final String _serverUrl;

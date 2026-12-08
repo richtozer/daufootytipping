@@ -615,7 +615,8 @@ void main() {
             CrowdSourcedScore(
               DateTime.now().toUtc(),
               ScoringTeam.home,
-              currentTipper.dbkey!,
+              currentTipper.dbkey ??
+                  fail('The current tipper has no database key'),
               20,
               false,
             ),
@@ -675,7 +676,8 @@ void main() {
           CrowdSourcedScore(
             DateTime.now().toUtc(),
             ScoringTeam.home,
-            currentTipper.dbkey!,
+            currentTipper.dbkey ??
+                fail('The current tipper has no database key'),
             20,
             false,
           ),

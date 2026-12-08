@@ -294,18 +294,19 @@ void main() {
         await settleAsyncWork();
         notifications = 0;
 
-        currentGame.scoring!.crowdSourcedScores = [
+        (currentGame.scoring ?? fail('The current game has no scoring'))
+            .crowdSourcedScores = [
           CrowdSourcedScore(
             DateTime.now().toUtc(),
             ScoringTeam.home,
-            tipper.dbkey!,
+            tipper.dbkey ?? fail('The tipper has no database key'),
             6,
             false,
           ),
           CrowdSourcedScore(
             DateTime.now().toUtc(),
             ScoringTeam.away,
-            tipper.dbkey!,
+            tipper.dbkey ?? fail('The tipper has no database key'),
             4,
             false,
           ),

@@ -139,7 +139,7 @@ void main() {
       final result = await vm.findTip(historicalSeasonGame, tipper);
 
       expect(result, isNotNull);
-      expect(result!.isDefaultTip(), isTrue);
+      expect((result ?? fail('No historical tip')).isDefaultTip(), isTrue);
       expect(result.game.startTimeUTC, historicalSeasonGame.startTimeUTC);
     });
 
@@ -174,7 +174,7 @@ void main() {
       final result = await vm.findTip(rescheduledGame, tipper);
 
       expect(result, isNotNull);
-      expect(result!.isDefaultTip(), isFalse);
+      expect((result ?? fail('No historical tip')).isDefaultTip(), isFalse);
       expect(result.tip, GameResult.b);
       expect(result.game.startTimeUTC, rescheduledGame.startTimeUTC);
     });
@@ -218,7 +218,10 @@ void main() {
       );
 
       expect(firstResult, isNotNull);
-      expect(firstResult!.isDefaultTip(), isFalse);
+      expect(
+        (firstResult ?? fail('No first historical tip')).isDefaultTip(),
+        isFalse,
+      );
       expect(firstResult.tip, GameResult.b);
       expect(firstResult.game.startTimeUTC, historicalSeasonGame.startTimeUTC);
       expect(secondResult?.tip, GameResult.b);

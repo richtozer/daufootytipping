@@ -332,7 +332,9 @@ void main() {
       );
 
       expect(ladder, isNotNull);
-      final ltA = ladder!.teams.firstWhere((t) => t.teamName == 'NRL Team A');
+      final ltA = (ladder ?? fail('No ladder was calculated')).teams.firstWhere(
+        (t) => t.teamName == 'NRL Team A',
+      );
       final ltB = ladder.teams.firstWhere((t) => t.teamName == 'NRL Team B');
       final ltC = ladder.teams.firstWhere((t) => t.teamName == 'NRL Team C');
 
@@ -399,7 +401,9 @@ void main() {
       );
 
       expect(ladder, isNotNull);
-      final ltC = ladder!.teams.firstWhere((t) => t.teamName == 'NRL Team C');
+      final ltC = (ladder ?? fail('No ladder was calculated')).teams.firstWhere(
+        (t) => t.teamName == 'NRL Team C',
+      );
       // Team C has a bye in round 1 (completed) and round 4 (future)
       // Only the bye from round 1 should be counted.
       expect(ltC.byes, 1);
@@ -449,7 +453,7 @@ void main() {
 
         expect(ladder, isNotNull);
         expect(ladder?.teams.length, 2);
-        expect(ladder!.teams.any((t) => t.teamName == 'Dolphins'), isFalse);
+        expect(ladder?.teams.any((t) => t.teamName == 'Dolphins'), isFalse);
       },
     );
 
@@ -492,8 +496,8 @@ void main() {
       );
       expect(ladder, isNotNull);
       expect(ladder?.teams.length, 2);
-      final hasDummyTeam =
-          ladder!.teams.any((t) => t.teamName == 'To be announced');
+      final hasDummyTeam = (ladder ?? fail('No ladder was calculated')).teams
+          .any((t) => t.teamName == 'To be announced');
       expect(hasDummyTeam, isFalse);
     });
 
@@ -549,7 +553,8 @@ void main() {
       // Ladder should be calculated, but only with games before the cutoff.
       expect(ladder, isNotNull);
       expect(ladder?.teams.length, 2);
-      final ladderTeamA = ladder!.teams.firstWhere((t) => t.teamName == 'NRL Team A');
+      final ladderTeamA = (ladder ?? fail('No ladder was calculated')).teams
+          .firstWhere((t) => t.teamName == 'NRL Team A');
       // Team A won 3 games before the cutoff.
       expect(ladderTeamA.won, 3);
       expect(ladderTeamA.played, 3);

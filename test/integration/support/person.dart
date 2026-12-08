@@ -35,13 +35,13 @@ class Person {
     expect(first.status, LinkStatus.needsAlias, reason: 'a new account');
     final created = await resolver.resolve(link, alias: alias);
     expect(created.status, LinkStatus.linked, reason: created.message);
-    return created.tipper!;
+    return created.tipper ?? fail('No linked tipper');
   }
 
   /// The tipper record this account is linked to, by a fresh sign-in.
   Future<Tipper> signIn() async {
     final resolution = await resolver.resolve(link);
     expect(resolution.status, LinkStatus.linked, reason: resolution.message);
-    return resolution.tipper!;
+    return resolution.tipper ?? fail('No linked tipper');
   }
 }

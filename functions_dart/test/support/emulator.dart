@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:dart_functions/rtdb/emulator_admin_client.dart';
 import 'package:dart_functions/rtdb/rest_database.dart';
 import 'package:http/http.dart' as http;
+import 'package:test/test.dart' show fail;
 
 /// Namespace of the demo project the rules_test emulator runs.
 const String emulatorNamespace = 'demo-dau-rules';
@@ -26,7 +27,9 @@ RestDatabase openEmulatorDatabase({
 }) {
   final host = _emulatorHost;
   if (host == null) {
-    throw StateError(emulatorSkipReason!);
+    throw StateError(
+      emulatorSkipReason ?? fail('No skip reason for the missing emulator'),
+    );
   }
   final admin = EmulatorAdminClient(http.Client());
   return RestDatabase(

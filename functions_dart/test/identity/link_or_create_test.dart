@@ -1105,7 +1105,7 @@ void main() {
           'a stranger who matches the same address still counts: refused as claimed, not resumed over them',
           () async {
             final data = halfCreated();
-            (data['TipperPrivate']! as Map)['stranger'] = {
+            (data['TipperPrivate'] as Map)['stranger'] = {
               'authuid': 'x@example.com',
               'logon': 'new@example.com',
               'tipperRole': 'tipper',

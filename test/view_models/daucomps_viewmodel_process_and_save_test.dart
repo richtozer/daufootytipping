@@ -89,7 +89,10 @@ void main() {
       final updates = repo.capturedUpdates;
       expect(updates, isNotNull);
       expect(
-        updates!['/AllDAUComps/comp-2026/nrlRegularCompEndDateUTC'],
+        (updates ??
+            fail(
+              'No competition updates were captured',
+            ))['/AllDAUComps/comp-2026/nrlRegularCompEndDateUTC'],
         '2026-08-31T00:00:00.000Z',
       );
       expect(

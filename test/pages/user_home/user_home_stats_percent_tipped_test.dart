@@ -127,8 +127,8 @@ void main() {
                 Game(
                   dbkey: '${league.name}-$roundNumber-$match',
                   league: league,
-                  homeTeam: teams[league]!.$1,
-                  awayTeam: teams[league]!.$2,
+                  homeTeam: (teams[league] ?? fail('No teams for $league')).$1,
+                  awayTeam: (teams[league] ?? fail('No teams for $league')).$2,
                   location: 'Ground',
                   startTimeUTC: roundStart(roundNumber),
                   fixtureRoundNumber: roundNumber,

@@ -310,7 +310,9 @@ void main() {
         toValue: 'B',
         startedAtMs: 5,
       );
-      final copy = ClaimMove.tryParse(move.toJson())!;
+      final copy =
+          ClaimMove.tryParse(move.toJson()) ??
+          fail('Could not parse the serialized claim move');
       expect(
         (copy.kind, copy.fromKey, copy.toKey, copy.toValue, copy.startedAtMs),
         (ClaimKind.alias, 'a', 'b', 'B', 5),

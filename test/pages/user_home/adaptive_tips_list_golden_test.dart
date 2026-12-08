@@ -19,12 +19,10 @@ void main() {
         addTearDown(tester.view.resetDevicePixelRatio);
         await tester.pumpWidget(const AdaptiveTipsPrototypeApp());
         await tester.pumpAndSettle();
-        tester.widget<Slider>(find.byKey(const Key('width'))).onChanged!(
-          width.toDouble(),
-        );
-        tester.widget<Slider>(find.byKey(const Key('text-scale'))).onChanged!(
-          scale,
-        );
+        (tester.widget<Slider>(find.byKey(const Key('width'))).onChanged ??
+            fail('The width slider has no change callback'))(width.toDouble());
+        (tester.widget<Slider>(find.byKey(const Key('text-scale'))).onChanged ??
+            fail('The text-scale slider has no change callback'))(scale);
         await tester.pumpAndSettle();
         final boundary = find.byKey(const Key('sample-list-visual'));
         final list = find.byKey(const Key('sample-list'));

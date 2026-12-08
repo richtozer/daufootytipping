@@ -46,7 +46,7 @@ void main() {
 
     expect(light, kPanelLightColor);
     expect(dark, kPanelDarkColor);
-    expect(dark!.a, lessThan(light!.a / 2));
+    expect(dark?.a, lessThan((light ?? fail('No light panel colour')).a / 2));
   });
 
   testWidgets('heads the page with the competition name', (tester) async {

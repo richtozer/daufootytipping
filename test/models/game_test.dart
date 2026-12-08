@@ -189,8 +189,8 @@ void main() {
         );
 
         expect(gBeforeStart.getDAURound(comp), isNull);
-        expect(gAtStart.getDAURound(comp)!.dAUroundNumber, 1);
-        expect(gAtEnd.getDAURound(comp)!.dAUroundNumber, 1);
+        expect(gAtStart.getDAURound(comp)?.dAUroundNumber, 1);
+        expect(gAtEnd.getDAURound(comp)?.dAUroundNumber, 1);
       },
     );
 

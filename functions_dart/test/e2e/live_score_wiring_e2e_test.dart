@@ -57,7 +57,8 @@ class _AggregatorLog {
     }
     return <String>[
       for (final match in _line.allMatches(file.readAsStringSync()))
-        if (match.group(2) == comp) match.group(1)!,
+        if (match.group(2) == comp)
+          match.group(1) ?? fail('No verb in the live score log match'),
     ];
   }
 }

@@ -2,6 +2,7 @@ import 'package:daufootytipping/view_models/app_controls_viewmodel.dart';
 import 'package:daufootytipping/widgets/app_nav/app_controls_host.dart';
 import 'package:daufootytipping/widgets/app_nav/app_controls_observer.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart' show fail;
 import 'package:watch_it/watch_it.dart';
 
 /// Registers a fresh [AppControlsViewModel] for pages that hand their actions
@@ -26,7 +27,7 @@ Widget appWithControls(
       viewModel: viewModel,
       observer: observer,
       notice: notice,
-      child: navigator!,
+      child: navigator ?? fail('MaterialApp built no navigator'),
     ),
     home: home,
   );
