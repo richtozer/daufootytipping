@@ -732,8 +732,8 @@ class StatsViewModel extends ChangeNotifier {
         RoundStats roundPoints = tipperEntry.value;
         int totalPoints = roundPoints.aflPoints + roundPoints.nrlPoints;
 
-        if (maxRoundPoints[roundNumber] == null ||
-            totalPoints > maxRoundPoints[roundNumber]!) {
+        final previousMax = maxRoundPoints[roundNumber];
+        if (previousMax == null || totalPoints > previousMax) {
           maxRoundPoints[roundNumber] = totalPoints;
         }
       }
@@ -762,8 +762,7 @@ class StatsViewModel extends ChangeNotifier {
 
         if (totalPoints == maxRoundPoints[roundNumber]! &&
             (roundPoints.nrlMaxPoints + roundPoints.aflMaxPoints > 0)) {
-          roundWinners[roundNumber] ??= [];
-          roundWinners[roundNumber]!.add(
+          (roundWinners[roundNumber] ??= []).add(
             RoundWinnerEntry(
               roundNumber: roundPoints.roundNumber,
               tipper: tipper,
@@ -912,8 +911,9 @@ class StatsViewModel extends ChangeNotifier {
         }
 
         // Initialize leaderboard entry if not already present
-        if (!leaderboardMap.containsKey(tipper)) {
-          leaderboardMap[tipper] = LeaderboardEntry(
+        final entry = leaderboardMap.putIfAbsent(
+          tipper,
+          () => LeaderboardEntry(
             rank: 0, // to be replaced later with actual rank calculation
             tipper: tipper,
             total: 0,
@@ -925,18 +925,17 @@ class StatsViewModel extends ChangeNotifier {
             nrlMargins: 0,
             nrlUPS: 0,
             previousRank: previousRoundRanks[tipper],
-          );
-        }
+          ),
+        );
 
         // Update leaderboard entry with round points
-        leaderboardMap[tipper]!.total +=
-            roundPoints.aflPoints + roundPoints.nrlPoints;
-        leaderboardMap[tipper]!.nRL += roundPoints.nrlPoints;
-        leaderboardMap[tipper]!.aFL += roundPoints.aflPoints;
-        leaderboardMap[tipper]!.aflMargins += roundPoints.aflMarginTips;
-        leaderboardMap[tipper]!.aflUPS += roundPoints.aflMarginUPS;
-        leaderboardMap[tipper]!.nrlMargins += roundPoints.nrlMarginTips;
-        leaderboardMap[tipper]!.nrlUPS += roundPoints.nrlMarginUPS;
+        entry.total += roundPoints.aflPoints + roundPoints.nrlPoints;
+        entry.nRL += roundPoints.nrlPoints;
+        entry.aFL += roundPoints.aflPoints;
+        entry.aflMargins += roundPoints.aflMarginTips;
+        entry.aflUPS += roundPoints.aflMarginUPS;
+        entry.nrlMargins += roundPoints.nrlMarginTips;
+        entry.nrlUPS += roundPoints.nrlMarginUPS;
       }
     }
 
@@ -957,8 +956,8 @@ class StatsViewModel extends ChangeNotifier {
       leaderboard[i].rank = rank;
 
       // Calculate rank change
-      if (leaderboard[i].previousRank != null) {
-        leaderboard[i].rankChange = leaderboard[i].previousRank! - rank;
+      if (leaderboard[i].previousRank case final previousRank?) {
+        leaderboard[i].rankChange = previousRank - rank;
       }
     }
 
@@ -1183,17 +1182,11 @@ class StatsViewModel extends ChangeNotifier {
             tipper.paidForComp(selectedDAUComp)) {
           continue;
         }
-        if (_allTipperRoundStats[roundIndex] == null ||
-            _allTipperRoundStats[roundIndex]![tipper] == null) {
+        final stats = _allTipperRoundStats[roundIndex]?[tipper];
+        if (stats == null) {
           continue;
         }
-        roundPoints.add(
-          MapEntry(
-            tipper,
-            _allTipperRoundStats[roundIndex]![tipper]!.aflPoints +
-                _allTipperRoundStats[roundIndex]![tipper]!.nrlPoints,
-          ),
-        );
+        roundPoints.add(MapEntry(tipper, stats.aflPoints + stats.nrlPoints));
       }
 
       roundPoints.sort((a, b) => b.value.compareTo(a.value));

@@ -1,5 +1,3 @@
-import 'dart:collection';
-
 import 'package:daufootytipping/models/daucomp.dart';
 import 'package:daufootytipping/models/dauround.dart';
 import 'package:daufootytipping/services/daucomps_rounds_parser.dart';
@@ -26,9 +24,9 @@ class DauCompsSnapshotApplier {
       return const DauCompsApplyResult(comps: <DAUComp>[], compKeysNeedingRelink: <String>{});
     }
 
-    final existing = LinkedHashMap<String, DAUComp>.fromEntries(
-      currentComps.where((c) => c.dbkey != null).map((c) => MapEntry(c.dbkey!, c)),
-    );
+    final existing = <String, DAUComp>{
+      for (final c in currentComps) ?c.dbkey: c,
+    };
     final processed = <String>{};
     final relink = <String>{};
 
@@ -42,8 +40,7 @@ class DauCompsSnapshotApplier {
       final dbComp = DAUComp.fromJson(Map<String, dynamic>.from(json as Map), dbKey, dbRounds);
       _parser.applyCutoffFilter(dbComp);
 
-      if (existing.containsKey(dbKey)) {
-        final existingComp = existing[dbKey]!;
+      if (existing[dbKey] case final existingComp?) {
         final finalChanged = _finalFieldsChanged(existingComp, dbComp);
         if (finalChanged) {
           existing[dbKey] = dbComp;
@@ -97,8 +94,8 @@ class DauCompsSnapshotApplier {
 
     for (final dbRound in databaseRounds) {
       final n = dbRound.dAUroundNumber;
-      if (existingRoundsMap.containsKey(n)) {
-        if (_updateSingleRound(existingRoundsMap[n]!, dbRound)) {
+      if (existingRoundsMap[n] case final existingRound?) {
+        if (_updateSingleRound(existingRound, dbRound)) {
           roundsChanged = true;
         }
       } else {

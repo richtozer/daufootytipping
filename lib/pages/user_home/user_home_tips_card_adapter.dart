@@ -200,7 +200,7 @@ List<double>? _percentages(GameStatsEntry? gameStatsEntry) {
   if (values.any((value) => value == null)) {
     return null;
   }
-  return [for (final value in values) value! * 100];
+  return [for (final value in values.whereType<double>()) value * 100];
 }
 
 String _infoParagraph(GameTipViewModel gameTipViewModel) {

@@ -3,6 +3,7 @@ import '../models/team.dart';
 import '../models/league.dart';
 import '../models/ladder_team.dart';
 import '../models/league_ladder.dart';
+import '../models/scoring.dart';
 
 class LadderCalculationService {
   // Method to calculate the league ladder
@@ -113,13 +114,16 @@ class LadderCalculationService {
     }
 
     // 8. Process games
-    List<Game> relevantGames = seasonLeagueGames.where((game) {
-      return game.scoring != null &&
-          game.scoring!.homeTeamScore != null &&
-          game.scoring!.awayTeamScore != null;
-    }).toList();
+    final relevantGames = [
+      for (final game in seasonLeagueGames)
+        if (game.scoring case Scoring(
+          homeTeamScore: final homeScore?,
+          awayTeamScore: final awayScore?,
+        ))
+          (game, homeScore, awayScore),
+    ];
 
-    for (var game in relevantGames) {
+    for (final (game, homeScore, awayScore) in relevantGames) {
       LadderTeam? homeLadderTeam = ladderTeamsMap[game.homeTeam.dbkey];
       LadderTeam? awayLadderTeam = ladderTeamsMap[game.awayTeam.dbkey];
 
@@ -130,12 +134,12 @@ class LadderCalculationService {
       homeLadderTeam.played++;
       awayLadderTeam.played++;
 
-      homeLadderTeam.pointsFor += game.scoring!.homeTeamScore!;
-      homeLadderTeam.pointsAgainst += game.scoring!.awayTeamScore!;
-      awayLadderTeam.pointsFor += game.scoring!.awayTeamScore!;
-      awayLadderTeam.pointsAgainst += game.scoring!.homeTeamScore!;
+      homeLadderTeam.pointsFor += homeScore;
+      homeLadderTeam.pointsAgainst += awayScore;
+      awayLadderTeam.pointsFor += awayScore;
+      awayLadderTeam.pointsAgainst += homeScore;
 
-      if (game.scoring!.homeTeamScore! > game.scoring!.awayTeamScore!) {
+      if (homeScore > awayScore) {
         homeLadderTeam.won++;
         awayLadderTeam.lost++;
         if (league == League.afl) {
@@ -143,7 +147,7 @@ class LadderCalculationService {
         } else {
           homeLadderTeam.points += 2;
         }
-      } else if (game.scoring!.awayTeamScore! > game.scoring!.homeTeamScore!) {
+      } else if (awayScore > homeScore) {
         awayLadderTeam.won++;
         homeLadderTeam.lost++;
         if (league == League.afl) {
