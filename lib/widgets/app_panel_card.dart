@@ -8,16 +8,10 @@ import 'package:flutter/material.dart';
 ///
 /// With an [onTap] the whole card is a button.
 class AppPanelCard extends StatelessWidget {
-  const AppPanelCard({
-    super.key,
-    required this.child,
-    this.onTap,
-    this.margin = const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-  });
+  const AppPanelCard({super.key, required this.child, this.onTap});
 
   final Widget child;
   final VoidCallback? onTap;
-  final EdgeInsetsGeometry margin;
 
   @override
   Widget build(BuildContext context) {
@@ -30,7 +24,7 @@ class AppPanelCard extends StatelessWidget {
       ),
     );
     return Card(
-      margin: margin,
+      margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
       color: appPanelColor(context),
       surfaceTintColor: League.nrl.colour,
       shape: RoundedRectangleBorder(

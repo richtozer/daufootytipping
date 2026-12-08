@@ -27,11 +27,9 @@ class ConnectionLossMonitor extends ChangeNotifier {
   ConnectionLossMonitor({
     required Stream<bool?> connectionStates,
     this.threshold = defaultConnectionLossThreshold,
-    bool foreground = true,
     AnalyticsService? analytics,
     DateTime Function() clock = DateTime.now,
-  }) : _foreground = foreground,
-       _analytics = analytics,
+  }) : _analytics = analytics,
        _clock = clock {
     _subscription = connectionStates.listen(
       (connected) {
@@ -64,7 +62,7 @@ class ConnectionLossMonitor extends ChangeNotifier {
   DateTime? _shownAt;
   bool _shownThisOutage = false;
   Timer? _timer;
-  bool _foreground;
+  bool _foreground = true;
   bool _connected = false;
   bool _dismissed = false;
   bool _connectionLost = false;

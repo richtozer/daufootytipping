@@ -11,8 +11,7 @@ class AppGlassAction {
     required IconData this.icon,
     required this.label,
     required this.onPressed,
-    this.colour,
-  });
+  }) : colour = null;
 
   /// An action with no fitting symbol, which shows its [label] instead, one
   /// word to a line, in a button the same size as the others.

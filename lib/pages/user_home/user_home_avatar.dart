@@ -3,13 +3,12 @@ import 'package:flutter/material.dart';
 
 Widget circleAvatarWithFallback({
   String? imageUrl,
-  String? text,
+  required String text,
   double radius = 35,
-  Color? backgroundColor,
 }) {
   String initials = '';
-  text = text != null ? sanitizeString(text) : null;
-  if (text != null && text.isNotEmpty) {
+  text = sanitizeString(text);
+  if (text.isNotEmpty) {
     List<String> nameParts = text.split(' ');
 
     if (nameParts.length > 1) {
@@ -39,7 +38,6 @@ Widget circleAvatarWithFallback({
     onForegroundImageError: foregroundImage == null
         ? null
         : (error, stackTrace) {},
-    backgroundColor: backgroundColor,
     child: Center(
       child: Text(
         initials,

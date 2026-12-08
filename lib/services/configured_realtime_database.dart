@@ -58,8 +58,8 @@ Future<DataSnapshot> readOnce(DatabaseReference reference) async {
 
 /// Whether the database has a live connection to the server, as it changes: true
 /// or false, or null if the database reports something else.
-Stream<bool?> realtimeDatabaseConnectionStates([FirebaseDatabase? database]) {
-  return (database ?? configuredRealtimeDatabase)
+Stream<bool?> realtimeDatabaseConnectionStates() {
+  return configuredRealtimeDatabase
       .ref('.info/connected')
       .onValue
       .map<bool?>(
@@ -115,14 +115,17 @@ Future<void> _waitUntilRealtimeDatabaseConnected(
 void configureRealtimeDatabasePersistence(
   FirebaseDatabase database, {
   required TargetPlatform platform,
-  int cacheSizeBytes = realtimeDatabasePersistenceCacheSizeBytes,
 }) {
   if (platform == TargetPlatform.android) {
-    database.setPersistenceCacheSizeBytes(cacheSizeBytes);
+    database.setPersistenceCacheSizeBytes(
+      realtimeDatabasePersistenceCacheSizeBytes,
+    );
     database.setPersistenceEnabled(true);
     return;
   }
 
   database.setPersistenceEnabled(true);
-  database.setPersistenceCacheSizeBytes(cacheSizeBytes);
+  database.setPersistenceCacheSizeBytes(
+    realtimeDatabasePersistenceCacheSizeBytes,
+  );
 }

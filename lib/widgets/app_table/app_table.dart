@@ -27,8 +27,6 @@ class AppTable extends StatefulWidget {
     this.sort,
     this.onSort,
     this.empty,
-    this.sortAscendingLabel = 'Ascending',
-    this.sortDescendingLabel = 'Descending',
     this.fitToRows = false,
     this.scrollbarColour,
   });
@@ -49,8 +47,8 @@ class AppTable extends StatefulWidget {
   final Color? scrollbarColour;
 
   /// Localizable descriptions for assistive technology.
-  final String sortAscendingLabel;
-  final String sortDescendingLabel;
+  static const String sortAscendingLabel = 'Ascending';
+  static const String sortDescendingLabel = 'Descending';
 
   @override
   State<AppTable> createState() => _AppTableState();
@@ -532,8 +530,8 @@ class _AppTableState extends State<AppTable> {
       label: column.label,
       value: selected
           ? (widget.sort?.ascending == true
-                ? widget.sortAscendingLabel
-                : widget.sortDescendingLabel)
+                ? AppTable.sortAscendingLabel
+                : AppTable.sortDescendingLabel)
           : null,
       child: Tooltip(
         message: column.label,

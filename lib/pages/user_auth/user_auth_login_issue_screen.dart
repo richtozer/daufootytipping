@@ -15,7 +15,6 @@ Future<bool> openSupportSite(Uri url) =>
 class LoginIssueScreen extends StatelessWidget {
   final String message;
   final bool displaySignOutButton;
-  final String googleClientId;
   final Color msgColor;
   final VoidCallback? onRetry;
 
@@ -29,7 +28,6 @@ class LoginIssueScreen extends StatelessWidget {
     super.key,
     required this.message,
     this.displaySignOutButton = true,
-    this.googleClientId = '',
     this.msgColor = Colors.red,
     this.onRetry,
     this.openUrl = openSupportSite,

@@ -10,11 +10,9 @@ abstract interface class BadgeCountWriter {
 }
 
 class AppBadgeService implements BadgeCountWriter {
-  AppBadgeService({MethodChannel? channel})
-    : _channel = channel ?? const MethodChannel(_channelName);
-
-  static const String _channelName = 'coach.interview.daufootytipping/app_badge';
-  final MethodChannel _channel;
+  static const String _channelName =
+      'coach.interview.daufootytipping/app_badge';
+  static const MethodChannel _channel = MethodChannel(_channelName);
 
   @override
   Future<bool> setCount(int count) async {

@@ -25,7 +25,6 @@ class RoundLeagueHeaderListTile extends StatelessWidget {
     required this.selectedTipper,
     this.inlineRoundLabel = false,
     this.margin = const EdgeInsets.all(4.0),
-    this.backgroundColor,
     super.key,
   });
 
@@ -40,7 +39,6 @@ class RoundLeagueHeaderListTile extends StatelessWidget {
   final DAUCompsViewModel dauCompsViewModel;
   final Tipper selectedTipper;
   final EdgeInsetsGeometry margin;
-  final Color? backgroundColor;
 
   @override
   Widget build(BuildContext context) {
@@ -84,7 +82,7 @@ class RoundLeagueHeaderListTile extends StatelessWidget {
 
     return Card(
       margin: margin,
-      color: backgroundColor ?? Colors.black54,
+      color: Colors.black54,
       surfaceTintColor: League.nrl.colour,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(kCardCornerRadius),

@@ -1180,9 +1180,9 @@ class StatsViewModel extends ChangeNotifier {
     );
   }
 
-  bool _hasOfficialFixtureScores(Game? game) {
-    return game?.scoring != null &&
-        game!.scoring!.homeTeamScore != null &&
+  bool _hasOfficialFixtureScores(Game game) {
+    return game.scoring != null &&
+        game.scoring!.homeTeamScore != null &&
         game.scoring!.awayTeamScore != null;
   }
 

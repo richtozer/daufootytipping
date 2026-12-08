@@ -11,8 +11,8 @@ class AppRootNavigator {
   AppRootNavigator({
     required this.navigatorKey,
     required WidgetBuilder rootBuilder,
-    VoidCallback? onReturn,
-    VoidCallback? onOldRoutesGone,
+    required VoidCallback onReturn,
+    required VoidCallback onOldRoutesGone,
   }) : _rootBuilder = rootBuilder,
        _onReturn = onReturn,
        _onOldRoutesGone = onOldRoutesGone;
@@ -24,17 +24,17 @@ class AppRootNavigator {
 
   /// Runs before the routes are cleared, so the app can let go of state that
   /// belonged to the signed-out user before the root page is built.
-  final VoidCallback? _onReturn;
+  final VoidCallback _onReturn;
 
   /// Runs once the old routes have faded out and been disposed, so what they
   /// were still drawing from while fading out can be released safely.
-  final VoidCallback? _onOldRoutesGone;
+  final VoidCallback _onOldRoutesGone;
 
   void returnToRoot() {
-    _onReturn?.call();
+    _onReturn();
     final NavigatorState? navigator = navigatorKey.currentState;
     if (navigator == null) {
-      _onOldRoutesGone?.call();
+      _onOldRoutesGone();
       return;
     }
     final PageRouteBuilder<void> rootRoute = authFadeRoute<void>(_rootBuilder);
@@ -76,11 +76,7 @@ class AppRootNavigator {
   /// The removed routes are disposed in the frame after the new one finishes
   /// arriving, so the release waits for that frame.
   void _releaseAfterNextFrame() {
-    final VoidCallback? release = _onOldRoutesGone;
-    if (release == null) {
-      return;
-    }
-    WidgetsBinding.instance.addPostFrameCallback((_) => release());
+    WidgetsBinding.instance.addPostFrameCallback((_) => _onOldRoutesGone());
     WidgetsBinding.instance.scheduleFrame();
   }
 }

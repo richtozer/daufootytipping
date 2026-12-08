@@ -103,10 +103,9 @@ class _FormEditTipperState extends State<TipperAdminEditPage> {
         '${DateFormat('dd MMM yy').format(joined.toLocal())}';
   }
 
-  bool _sameEmail(String? firstEmail, String? secondEmail) {
-    final String normalizedFirstEmail = firstEmail?.trim().toLowerCase() ?? '';
-    final String normalizedSecondEmail =
-        secondEmail?.trim().toLowerCase() ?? '';
+  bool _sameEmail(String firstEmail, String secondEmail) {
+    final String normalizedFirstEmail = firstEmail.trim().toLowerCase();
+    final String normalizedSecondEmail = secondEmail.trim().toLowerCase();
     return normalizedFirstEmail.isNotEmpty &&
         normalizedFirstEmail == normalizedSecondEmail;
   }

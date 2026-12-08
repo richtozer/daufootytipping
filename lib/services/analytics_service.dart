@@ -5,12 +5,11 @@ abstract class AnalyticsService {
 }
 
 class FirebaseAnalyticsService implements AnalyticsService {
-  final FirebaseAnalytics? _analytics;
-  FirebaseAnalyticsService({FirebaseAnalytics? analytics}) : _analytics = analytics;
-
   @override
   Future<void> logEvent(String name, {Map<String, Object>? parameters}) {
-    final analytics = _analytics ?? FirebaseAnalytics.instance;
-    return analytics.logEvent(name: name, parameters: parameters);
+    return FirebaseAnalytics.instance.logEvent(
+      name: name,
+      parameters: parameters,
+    );
   }
 }

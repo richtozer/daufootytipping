@@ -112,7 +112,8 @@ class NativeCredentials {
     );
   }
 
-  static String _nonce([int length = 32]) {
+  static String _nonce() {
+    const int length = 32;
     const String charset =
         '0123456789ABCDEFGHIJKLMNOPQRSTUVXYZabcdefghijklmnopqrstuvwxyz-._';
     final math.Random random = math.Random.secure();

@@ -100,7 +100,6 @@ class DAUCompsViewModel extends ChangeNotifier {
     this._adminMode, {
     bool skipInit = false,
     DauCompsRepository? repo,
-    TippersViewModel Function()? tippers,
     SelectionInitCoordinator? selectionInit,
     UrlHealthChecker? urlHealthChecker,
     String? cloudFunctionsBaseURLOverride,
@@ -112,7 +111,7 @@ class DAUCompsViewModel extends ChangeNotifier {
     Future<String> Function(DAUComp comp)? networkFixtureDownloader,
     KickoffRefreshScheduler? kickoffRefreshScheduler,
   }) : _repo = repo ?? FirebaseDauCompsRepository(),
-       _tippers = tippers ?? (() => di<TippersViewModel>()),
+       _tippers = (() => di<TippersViewModel>()),
        _selectionInit = selectionInit ?? const SelectionInitCoordinator(),
        _kickoffRefreshScheduler =
            kickoffRefreshScheduler ?? KickoffRefreshScheduler(),
@@ -185,7 +184,7 @@ class DAUCompsViewModel extends ChangeNotifier {
   }
 
   Future<void> changeDisplayedDAUComp(
-    DAUComp? changeToDAUComp,
+    DAUComp changeToDAUComp,
     bool changingActiveComp,
   ) async {
     _selectedDAUComp = changeToDAUComp;
@@ -628,17 +627,15 @@ class DAUCompsViewModel extends ChangeNotifier {
   static String? resolveDefaultCloudFunctionsBaseURLOverride({
     bool? useFirebaseEmulators,
     String? configuredFirebaseEmulatorHost,
-    Object? configuredOverride,
     bool? isDebugMode,
     bool? isWeb,
     TargetPlatform? targetPlatform,
   }) {
     final parsedOverride = parseCloudFunctionsBaseURLValue(
-      configuredOverride ??
-          const String.fromEnvironment(
-            'CLOUD_FUNCTIONS_BASE_URL_OVERRIDE',
-            defaultValue: '',
-          ),
+      const String.fromEnvironment(
+        'CLOUD_FUNCTIONS_BASE_URL_OVERRIDE',
+        defaultValue: '',
+      ),
     );
     if (parsedOverride != null) {
       return parsedOverride;

@@ -9,10 +9,7 @@ abstract class DauCompsRepository {
 }
 
 class FirebaseDauCompsRepository implements DauCompsRepository {
-  final FirebaseDatabase? _db;
-  FirebaseDauCompsRepository({FirebaseDatabase? db}) : _db = db;
-
-  FirebaseDatabase get _database => _db ?? configuredRealtimeDatabase;
+  FirebaseDatabase get _database => configuredRealtimeDatabase;
 
   /// Opens the listener only once a user is signed in: the competitions need a
   /// session under the R2 rules, and a listener attached before one is cancelled

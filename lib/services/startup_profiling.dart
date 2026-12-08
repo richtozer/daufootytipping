@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:developer';
+
 import 'package:flutter/foundation.dart';
 
 /// Lightweight startup instrumentation that can be enabled with:
@@ -70,15 +71,11 @@ class StartupProfiling {
     }
   }
 
-  static T trackSync<T>(
-    String phase,
-    T Function() body, {
-    Map<String, Object?> arguments = const <String, Object?>{},
-  }) {
+  static T trackSync<T>(String phase, T Function() body) {
     if (!enabled) {
       return body();
     }
-    start(phase, arguments: arguments);
+    start(phase);
     try {
       return body();
     } finally {

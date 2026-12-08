@@ -18,20 +18,18 @@ IdentityFailure identityFailureFromFunctionsException(
 /// the signed-in user's ID token and the App Check token, which the identity
 /// callables require.
 class FunctionsIdentityCallableInvoker implements IdentityCallableInvoker {
-  /// [emulatorHost] and [emulatorPort] point at the local Functions emulator
-  /// instead of the deployed services (debug builds only).
+  /// [emulatorHost] points at the local Functions emulator, on
+  /// [emulatorPort], instead of the deployed services (debug builds only).
   FunctionsIdentityCallableInvoker({
     required this.endpoints,
-    this.region = 'asia-southeast1',
     this.emulatorHost,
-    this.emulatorPort = 9229,
   });
 
   /// Evaluated on each call, so an address changed in `AppConfig` applies at once.
   final IdentityEndpoints Function() endpoints;
-  final String region;
+  static const String region = 'asia-southeast1';
+  static const int emulatorPort = 9229;
   final String? emulatorHost;
-  final int emulatorPort;
 
   FirebaseFunctions? _emulatorFunctions;
 

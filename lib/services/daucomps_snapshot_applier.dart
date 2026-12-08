@@ -13,17 +13,16 @@ class DauCompsApplyResult {
 }
 
 class DauCompsSnapshotApplier {
-  final DaucompsRoundsParser _parser;
+  final DaucompsRoundsParser _parser = const DaucompsRoundsParser();
 
-  const DauCompsSnapshotApplier({DaucompsRoundsParser parser = const DaucompsRoundsParser()})
-      : _parser = parser;
+  const DauCompsSnapshotApplier();
 
   DauCompsApplyResult apply({
-    required Map<String, dynamic>? databaseValue,
+    required Map<String, dynamic> databaseValue,
     required List<DAUComp> currentComps,
     String combinedRoundsPath = p.combinedRoundsPath,
   }) {
-    if (databaseValue == null || databaseValue.isEmpty) {
+    if (databaseValue.isEmpty) {
       return const DauCompsApplyResult(comps: <DAUComp>[], compKeysNeedingRelink: <String>{});
     }
 

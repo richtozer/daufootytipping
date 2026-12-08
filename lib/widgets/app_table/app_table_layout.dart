@@ -196,9 +196,7 @@ class AppTableLayout {
     required TextScaler textScaler,
     required TextStyle headingStyle,
     required TextStyle cellStyle,
-    TextDirection direction = TextDirection.ltr,
     int frozenLeading = 1,
-    bool scrollsVertically = true,
   }) {
     return resolve(
       metrics: AppTableMetrics.extract(
@@ -207,11 +205,11 @@ class AppTableLayout {
         textScaler: textScaler,
         headingStyle: headingStyle,
         cellStyle: cellStyle,
-        direction: direction,
+        direction: TextDirection.ltr,
       ),
       width: width,
       frozenLeading: frozenLeading,
-      scrollsVertically: scrollsVertically,
+      scrollsVertically: true,
     );
   }
 
