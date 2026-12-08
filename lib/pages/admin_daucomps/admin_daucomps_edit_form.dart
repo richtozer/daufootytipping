@@ -227,7 +227,7 @@ class AdminDaucompsEditForm extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 20.0),
-          if (daucomp == null) ...[
+          if (daucomp == null)
             const Text(
               'Save downloads the fixture and sets each league\'s regular '
               'comp cutoff from it. Open the comp again from the list to check '
@@ -235,7 +235,6 @@ class AdminDaucompsEditForm extends StatelessWidget {
               'regular comp fixture changes.',
               style: TextStyle(fontWeight: FontWeight.bold),
             ),
-          ],
         ],
       ),
     );

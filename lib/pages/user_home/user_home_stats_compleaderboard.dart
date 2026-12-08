@@ -171,7 +171,7 @@ class _StatCompLeaderboardState extends State<StatCompLeaderboard> {
   }
 
   void _refreshLeaderboard() {
-    sortedLeaderboard = List<LeaderboardEntry>.from(
+    sortedLeaderboard = List<LeaderboardEntry>.of(
       statsViewModel.compLeaderboard,
     );
     _sortLeaderboard(sortColumnIndex!, isAscending);

@@ -97,7 +97,6 @@ class _LiveScoringModalState extends State<LiveScoringModal> {
                       setState(() {
                         enableKeypad = true;
                         activeScoreField = _ActiveScoreField.home;
-                        //positionHomeScore = 0;
                       });
                     },
                     activeScoreField == _ActiveScoreField.home
@@ -122,7 +121,6 @@ class _LiveScoringModalState extends State<LiveScoringModal> {
                       setState(() {
                         enableKeypad = true;
                         activeScoreField = _ActiveScoreField.away;
-                        //positionAwayScore = 0;
                       });
                     },
                     activeScoreField == _ActiveScoreField.away

@@ -135,7 +135,7 @@ class _LeagueLadderPageState extends State<LeagueLadderPage> {
           widget.teamDbKeysToDisplay != null &&
           widget.teamDbKeysToDisplay!.isNotEmpty) {
         // Make a deep copy of the teams list to avoid modifying the cached ladder directly
-        List<LadderTeam> filteredTeams = List<LadderTeam>.from(
+        List<LadderTeam> filteredTeams = List<LadderTeam>.of(
           calculatedLadder.teams,
         );
         filteredTeams.retainWhere(
@@ -255,7 +255,7 @@ class _LeagueLadderPageState extends State<LeagueLadderPage> {
 
   /// Rebuilds the display order from the ladder, leaving the ladder alone.
   void _applySort() {
-    final List<LadderTeam> teams = List<LadderTeam>.from(
+    final List<LadderTeam> teams = List<LadderTeam>.of(
       _leagueLadder?.teams ?? const <LadderTeam>[],
     );
     final int? column = _sortColumnIndex;

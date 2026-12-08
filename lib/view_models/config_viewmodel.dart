@@ -263,10 +263,10 @@ class ConfigViewModel extends ChangeNotifier {
     try {
       unawaited(_configStream.cancel());
       _listenToConfigChanges();
-    } catch (e) {
+    } catch (e, stackTrace) {
       log('Failed to reconnect database: $e');
       if (!_initialLoadCompleter.isCompleted) {
-        _initialLoadCompleter.completeError(e);
+        _initialLoadCompleter.completeError(e, stackTrace);
         notifyListeners();
       }
     }

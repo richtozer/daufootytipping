@@ -816,8 +816,8 @@ class DAUCompsViewModel extends ChangeNotifier {
 
   Map<League, List<Game>> _copyGroupedGames(Map<League, List<Game>> grouped) {
     return {
-      League.nrl: List<Game>.from(grouped[League.nrl] ?? const <Game>[]),
-      League.afl: List<Game>.from(grouped[League.afl] ?? const <Game>[]),
+      League.nrl: List<Game>.of(grouped[League.nrl] ?? const <Game>[]),
+      League.afl: List<Game>.of(grouped[League.afl] ?? const <Game>[]),
     };
   }
 

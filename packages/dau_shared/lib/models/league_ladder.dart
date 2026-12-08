@@ -30,7 +30,7 @@ class LeagueLadder {
   void sortLadder() {
     teams.sort((a, b) {
       // Primary sort: points (descending)
-      if (b.points.compareTo(a.points) != 0) {
+      if (b.points != a.points) {
         return b.points.compareTo(a.points);
       }
 
@@ -54,7 +54,7 @@ class LeagueLadder {
       }
 
       // Next tie-break: higher scoring output.
-      if (b.pointsFor.compareTo(a.pointsFor) != 0) {
+      if (b.pointsFor != a.pointsFor) {
         return b.pointsFor.compareTo(a.pointsFor);
       }
 

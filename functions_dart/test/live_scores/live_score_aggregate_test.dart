@@ -328,11 +328,11 @@ void main() {
         final expected = snapshot();
         expect(liveScoreDifferences(expected, expected), isEmpty);
 
-        final uncounted = Map<String, Object?>.from(expected)
+        final uncounted = Map<String, Object?>.of(expected)
           ..remove('basedOnCount');
         expect(liveScoreDifferences(uncounted, expected), isEmpty);
 
-        final reordered = Map<String, Object?>.from(expected)
+        final reordered = Map<String, Object?>.of(expected)
           ..['crowdSourcedScores'] = (expected['crowdSourcedScores'] as List)
               .reversed
               .toList();
@@ -344,21 +344,21 @@ void main() {
       final expected = snapshot();
       expect(
         liveScoreDifferences(
-          Map<String, Object?>.from(expected)..['homeInterimScore'] = 7,
+          Map<String, Object?>.of(expected)..['homeInterimScore'] = 7,
           expected,
         ),
         isNotEmpty,
       );
       expect(
         liveScoreDifferences(
-          Map<String, Object?>.from(expected)..['tipperID'] = 'someone',
+          Map<String, Object?>.of(expected)..['tipperID'] = 'someone',
           expected,
         ),
         isNotEmpty,
       );
       expect(
         liveScoreDifferences(
-          Map<String, Object?>.from(expected)
+          Map<String, Object?>.of(expected)
             ..['crowdSourcedScores'] = (expected['crowdSourcedScores'] as List)
                 .sublist(1),
           expected,
@@ -373,7 +373,7 @@ void main() {
         final expected = snapshot();
         expect(
           liveScoreDifferences(
-            Map<String, Object?>.from(expected)..['gameComplete'] = true,
+            Map<String, Object?>.of(expected)..['gameComplete'] = true,
             expected,
           ),
           ['gameComplete differs'],
@@ -384,7 +384,7 @@ void main() {
         scores.first['gameComplete'] = true;
         expect(
           liveScoreDifferences(
-            Map<String, Object?>.from(expected)
+            Map<String, Object?>.of(expected)
               ..['crowdSourcedScores'] = scores,
             expected,
           ),

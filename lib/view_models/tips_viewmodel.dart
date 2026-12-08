@@ -605,7 +605,7 @@ class TipsViewModel extends ChangeNotifier {
 
   @visibleForTesting
   void setTipsForTest(List<Tip?> tips) {
-    _listOfTips = List<Tip?>.from(tips);
+    _listOfTips = List<Tip?>.of(tips);
     _tipsByGameAndTipper = null;
     _completeInitialLoadIfNeeded();
   }

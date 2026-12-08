@@ -437,7 +437,7 @@ class TippersViewModel extends ChangeNotifier {
 
   @visibleForTesting
   void applyTippersSnapshotForTest(List<Tipper> tippers) {
-    _publicTippers = List<Tipper>.from(tippers);
+    _publicTippers = List<Tipper>.of(tippers);
     _rebuildTippers();
     _refreshAuthenticatedTipperReference();
     if (!_initialLoadCompleter.isCompleted) {

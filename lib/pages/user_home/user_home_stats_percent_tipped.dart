@@ -41,8 +41,8 @@ class StatPercentTippedState extends State<StatPercentTipped> {
 
   @override
   void initState() {
-    log('StatPercentTipped.constructor()');
     super.initState();
+    log('StatPercentTipped.constructor()');
 
     focusNode = FocusNode();
     scrollController = ScrollController();

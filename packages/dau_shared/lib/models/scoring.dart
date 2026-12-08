@@ -179,7 +179,7 @@ class Scoring {
       homeTeamScore: data['homeTeamScore'],
       awayTeamScore: data['awayTeamScore'],
       crowdSourcedScores: data['crowdSourcedScores'] != null
-          ? List<CrowdSourcedScore>.from(
+          ? List<CrowdSourcedScore>.of(
               (data['crowdSourcedScores'] as List)
                   .where((x) => x != null)
                   .map((x) => CrowdSourcedScore.fromJson(x as Map))

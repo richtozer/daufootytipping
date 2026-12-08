@@ -1049,13 +1049,11 @@ class StatsViewModel extends ChangeNotifier {
 
     final newScoring = oldScoring == null
         ? Scoring(
-            crowdSourcedScores: List<CrowdSourcedScore>.from(
-              crowdSourcedScores,
-            ),
+            crowdSourcedScores: List<CrowdSourcedScore>.of(crowdSourcedScores),
           )
         : oldScoring.copyWith(
             crowdSourcedScores: oldScoring.crowdSourcedScores == null
-                ? List<CrowdSourcedScore>.from(crowdSourcedScores)
+                ? List<CrowdSourcedScore>.of(crowdSourcedScores)
                 : [...oldScoring.crowdSourcedScores!, ...crowdSourcedScores],
           );
 
@@ -1244,7 +1242,6 @@ class StatsViewModel extends ChangeNotifier {
         if (roundIndex > 0) {
           if (_allTipperRoundStats[roundIndex - 1] == null ||
               _allTipperRoundStats[roundIndex - 1]![entry.key] == null) {
-            //log('No scores for tipper ${entry.key.name} in round $roundIndex');
             continue;
           }
           int? lastRank =

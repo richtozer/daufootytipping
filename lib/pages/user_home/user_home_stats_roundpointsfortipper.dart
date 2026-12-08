@@ -143,7 +143,7 @@ class _StatRoundPointsForTipperState extends State<StatRoundPointsForTipper> {
       widget.statsTipper,
     )..removeWhere((element) => element.roundNumber > highestRoundNumber + 1);
 
-    sortedPoints = List<RoundStats>.from(rawPoints);
+    sortedPoints = List<RoundStats>.of(rawPoints);
     _sortPoints(sortColumnIndex!, isAscending);
   }
 

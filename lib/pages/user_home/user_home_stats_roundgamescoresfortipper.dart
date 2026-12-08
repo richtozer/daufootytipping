@@ -201,8 +201,8 @@ class _StatRoundGameScoresForTipperState
       roundToDisplay,
     );
     final filteredGames = <League, List<Game>>{
-      League.nrl: List<Game>.from(groupedGames[League.nrl] ?? const <Game>[]),
-      League.afl: List<Game>.from(groupedGames[League.afl] ?? const <Game>[]),
+      League.nrl: List<Game>.of(groupedGames[League.nrl] ?? const <Game>[]),
+      League.afl: List<Game>.of(groupedGames[League.afl] ?? const <Game>[]),
     };
 
     // Revisit the screen at the next tipping deadline even if no score changes.

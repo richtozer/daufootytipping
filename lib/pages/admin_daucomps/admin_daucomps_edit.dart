@@ -332,7 +332,7 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
         }
 
         if (targetCompDbKey != null) {
-          bool persistedActiveStatus = false;
+          bool persistedActiveStatus;
           final globalDauCompsVM = di<DAUCompsViewModel>();
           persistedActiveStatus =
               targetCompDbKey == globalDauCompsVM.activeDAUComp?.dbkey;

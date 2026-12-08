@@ -410,7 +410,7 @@ class GamesViewModel extends ChangeNotifier {
     if (cachedGames != null) return cachedGames;
     // A copy of the games a test supplies for this comp, if any.
     final testGames = testGamesByCompKey?[dauCompDbKey];
-    if (testGames != null) return List<Game>.from(testGames);
+    if (testGames != null) return List<Game>.of(testGames);
 
     List<Game> fetchedGames = [];
     try {
@@ -497,7 +497,6 @@ class GamesViewModel extends ChangeNotifier {
 
     List<Game> allMatchupGames = [];
 
-    //await _dauCompsViewModel.initialDAUCompLoadComplete;
     List<DAUComp> allDAUComps = _dauCompsViewModel.daucomps;
 
     log(
