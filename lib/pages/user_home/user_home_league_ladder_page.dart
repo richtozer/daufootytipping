@@ -84,9 +84,12 @@ class _LeagueLadderPageState extends State<LeagueLadderPage> {
   List<Object?> _renderedValues = const [];
   List<AppRow> _rows = const [];
 
-  bool get _isComparisonMode =>
-      widget.teamDbKeysToDisplay != null &&
-      widget.teamDbKeysToDisplay!.length == 2;
+  List<String>? get _comparisonTeamKeys {
+    final keys = widget.teamDbKeysToDisplay;
+    return keys?.length == 2 ? keys : null;
+  }
+
+  bool get _isComparisonMode => _comparisonTeamKeys != null;
 
   @override
   void initState() {
@@ -131,21 +134,16 @@ class _LeagueLadderPageState extends State<LeagueLadderPage> {
       );
 
       // Create a new LeagueLadder instance if filtering is needed to avoid modifying the cached version.
-      if (calculatedLadder != null &&
-          widget.teamDbKeysToDisplay != null &&
-          widget.teamDbKeysToDisplay!.isNotEmpty) {
+      if ((calculatedLadder, widget.teamDbKeysToDisplay)
+          case (final ladder?, final teamKeys?) when teamKeys.isNotEmpty) {
         // Make a deep copy of the teams list to avoid modifying the cached ladder directly
-        List<LadderTeam> filteredTeams = List<LadderTeam>.of(
-          calculatedLadder.teams,
-        );
-        filteredTeams.retainWhere(
-          (team) => widget.teamDbKeysToDisplay!.contains(team.dbkey),
-        );
+        List<LadderTeam> filteredTeams = List<LadderTeam>.of(ladder.teams);
+        filteredTeams.retainWhere((team) => teamKeys.contains(team.dbkey));
 
         // Create a new LeagueLadder instance with the filtered teams
         // This ensures that the original cached ladder (with all teams and originalRanks) is not modified.
         _leagueLadder = LeagueLadder(
-          league: calculatedLadder.league,
+          league: ladder.league,
           teams: filteredTeams,
         );
       } else {
@@ -213,12 +211,13 @@ class _LeagueLadderPageState extends State<LeagueLadderPage> {
   }
 
   String? _comparisonTeamNamesFromLadder() {
-    if (!_isComparisonMode || _leagueLadder == null) {
+    final teamKeys = _comparisonTeamKeys;
+    if (teamKeys == null || _leagueLadder == null) {
       return null;
     }
 
     final List<String> teamNames = <String>[];
-    for (final String teamDbKey in widget.teamDbKeysToDisplay!) {
+    for (final String teamDbKey in teamKeys) {
       LadderTeam? matchingTeam;
       for (final LadderTeam team in _leagueLadder!.teams) {
         if (team.dbkey == teamDbKey) {

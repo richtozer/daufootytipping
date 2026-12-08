@@ -27,25 +27,27 @@ class CombinedRoundsService {
   List<Map<String, Object>?> sortGameGroupsByStartTimeThenMatchNumber(
     Map<String, List<Map<dynamic, dynamic>>> groups,
   ) {
-    return groups.entries
-        .map((e) {
-          if (e.value.isEmpty) return null;
-          final times = calculateStartEndTimes(e.value);
-          return {'league-round': e.key, 'games': e.value, ...times};
-        })
-        .where((group) => group != null)
-        .toList()
-      ..sort((a, b) {
-        final startTimeCompare = (a!['minStartTime'] as DateTime).compareTo(
-          b!['minStartTime'] as DateTime,
-        );
-        if (startTimeCompare == 0) {
-          return (a['games'] as List<Map>).first['MatchNumber'].compareTo(
-            (b['games'] as List<Map>).first['MatchNumber'],
-          );
-        }
-        return startTimeCompare;
-      });
+    final sorted =
+        groups.entries
+            .map((e) {
+              if (e.value.isEmpty) return null;
+              final times = calculateStartEndTimes(e.value);
+              return {'league-round': e.key, 'games': e.value, ...times};
+            })
+            .whereType<Map<String, Object>>()
+            .toList()
+          ..sort((a, b) {
+            final startTimeCompare = (a['minStartTime'] as DateTime).compareTo(
+              b['minStartTime'] as DateTime,
+            );
+            if (startTimeCompare == 0) {
+              return (a['games'] as List<Map>).first['MatchNumber'].compareTo(
+                (b['games'] as List<Map>).first['MatchNumber'],
+              );
+            }
+            return startTimeCompare;
+          });
+    return List<Map<String, Object>?>.of(sorted);
   }
 
   List<Map<String, dynamic>> fixOverlappingLeagueGameGroups(

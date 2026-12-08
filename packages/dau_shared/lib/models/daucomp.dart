@@ -23,7 +23,8 @@ class DAUComp implements Comparable<DAUComp> {
       if (matches.isEmpty) {
         return null;
       }
-      return int.tryParse(matches.last.group(1)!);
+      final year = matches.last.group(1);
+      return year == null ? null : int.tryParse(year);
     }
 
     final aflYear = yearFrom(aflFixtureJsonURL);

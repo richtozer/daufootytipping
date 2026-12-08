@@ -26,7 +26,7 @@ class _RoundMissingTipsStatsState extends State<RoundMissingTipsStats> {
   Map<Tipper, RoundStats> roundLeaderboard = {};
 
   bool isAscending = false; // Default to descending
-  int? sortColumnIndex = 1;
+  int sortColumnIndex = 1;
 
   static const columns = [
     AppColumn.text('Name', sortable: true),
@@ -118,7 +118,7 @@ class _RoundMissingTipsStatsState extends State<RoundMissingTipsStats> {
     roundLeaderboard = statsViewModel.getRoundLeaderBoard(
       widget.roundNumberToDisplay,
     );
-    _sortLeaderboard(sortColumnIndex!, isAscending);
+    _sortLeaderboard(sortColumnIndex, isAscending);
   }
 
   @override
@@ -180,7 +180,7 @@ class _RoundMissingTipsStatsState extends State<RoundMissingTipsStats> {
                     rows: rows,
                     frozenLeading: 1,
                     sort: AppSort(
-                      column: sortColumnIndex ?? 1,
+                      column: sortColumnIndex,
                       ascending: isAscending,
                     ),
                     onSort: onSort,

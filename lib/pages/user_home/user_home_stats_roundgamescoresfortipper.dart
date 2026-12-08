@@ -168,7 +168,7 @@ class _StatRoundGameScoresForTipperState
     allTipsViewModel?.removeListener(_refreshTableData);
     allTipsViewModel?.dispose();
 
-    allTipsViewModel =
+    final tipsViewModel =
         widget.createTipsViewModel?.call(selectedComp, widget.statsTipper) ??
         TipsViewModel.forTipperGames(
           di<TippersViewModel>(),
@@ -176,8 +176,9 @@ class _StatRoundGameScoresForTipperState
           dauCompsViewModel.gamesViewModel!,
           widget.statsTipper,
         );
+    allTipsViewModel = tipsViewModel;
     _allTipsViewModelCompDbKey = selectedComp.dbkey;
-    allTipsViewModel!.addListener(_refreshTableData);
+    tipsViewModel.addListener(_refreshTableData);
   }
 
   Timer? _tipDeadlineRefresh;

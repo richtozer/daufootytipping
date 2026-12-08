@@ -43,10 +43,6 @@ class RoundLeagueHeaderListTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final List<Game> gamesForLeague = dauRound.getGamesForLeague(league);
-    DateTime? firstGameStart;
-    if (gamesForLeague.isNotEmpty) {
-      firstGameStart = gamesForLeague.first.startTimeUTC;
-    }
     // Rank is live/provisional once any game in this league has a result.
     final bool hasScoredGame = gamesForLeague.any(
       (game) => game.gameState == GameState.startedResultKnown,
@@ -128,7 +124,8 @@ class RoundLeagueHeaderListTile extends StatelessWidget {
                                 runSpacing: 2,
                                 children: [
                                   KickoffCountdown(
-                                    kickoffDate: firstGameStart!,
+                                    kickoffDate:
+                                        gamesForLeague.first.startTimeUTC,
                                   ),
                                   Text(
                                     style: const TextStyle(

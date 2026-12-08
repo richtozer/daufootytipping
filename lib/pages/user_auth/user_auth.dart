@@ -85,7 +85,7 @@ class UserAuthPageState extends State<UserAuthPage> {
       ? user.providerData[0].providerId
       : 'unknown';
 
-  void _ensureLinkControllerForUser(User user) {
+  SignInLinkController _ensureLinkControllerForUser(User user) {
     if (_authFlowUid != user.uid) {
       _linkController?.dispose();
       _linkController = null;
@@ -96,8 +96,8 @@ class UserAuthPageState extends State<UserAuthPage> {
         arguments: <String, Object?>{'isAnonymous': user.isAnonymous},
       );
     }
-    if (_linkController != null) {
-      return;
+    if (_linkController case final controller?) {
+      return controller;
     }
     final account = LinkAccount(
       uid: user.uid,
@@ -119,6 +119,7 @@ class UserAuthPageState extends State<UserAuthPage> {
         arguments: <String, Object?>{'isAnonymous': user.isAnonymous},
       ),
     );
+    return controller;
   }
 
   void _navigateToAppRoot() {
@@ -328,9 +329,11 @@ class UserAuthPageState extends State<UserAuthPage> {
               ),
             );
 
-            _ensureLinkControllerForUser(authenticatedFirebaseUser);
+            final controller = _ensureLinkControllerForUser(
+              authenticatedFirebaseUser,
+            );
             return ListenableBuilder(
-              listenable: _linkController!,
+              listenable: controller,
               builder: (context, _) => _buildForLinkPhase(context),
             );
           },

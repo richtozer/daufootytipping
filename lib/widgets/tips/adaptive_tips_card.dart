@@ -532,13 +532,13 @@ class AdaptiveTipsCard extends StatelessWidget {
               textScaler: MediaQuery.textScalerOf(context),
               textAlign: TextAlign.center,
             );
-            bool fits(TextStyle style) {
+            bool fits(TextStyle? style) {
               painter.text = TextSpan(text: data.info, style: style);
               painter.layout(maxWidth: bounds.maxWidth);
               return painter.height <= bounds.maxHeight;
             }
 
-            var style = target;
+            TextStyle? style = target;
             if (!fits(target)) {
               var low = 0.0;
               var high = 1.0;
@@ -546,13 +546,13 @@ class AdaptiveTipsCard extends StatelessWidget {
               // reducing text below its previous size. Respect the user's scaler.
               for (var step = 0; step < 12; step++) {
                 final middle = (low + high) / 2;
-                if (fits(TextStyle.lerp(small, target, middle)!)) {
+                if (fits(TextStyle.lerp(small, target, middle))) {
                   low = middle;
                 } else {
                   high = middle;
                 }
               }
-              style = TextStyle.lerp(small, target, low)!;
+              style = TextStyle.lerp(small, target, low);
             }
             painter.dispose();
             return Center(

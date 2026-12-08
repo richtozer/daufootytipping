@@ -36,8 +36,7 @@ class FirebaseMessagingService {
   String? get fbmToken => _fbmToken;
 
   Future<void> initializeFirebaseMessaging() {
-    _initializationFuture ??= _initializeFirebaseMessagingInternal();
-    return _initializationFuture!;
+    return _initializationFuture ??= _initializeFirebaseMessagingInternal();
   }
 
   Future<void> _initializeFirebaseMessagingInternal() async {

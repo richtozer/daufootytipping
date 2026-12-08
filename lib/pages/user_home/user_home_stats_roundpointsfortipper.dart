@@ -27,7 +27,7 @@ class StatRoundPointsForTipper extends StatefulWidget {
 class _StatRoundPointsForTipperState extends State<StatRoundPointsForTipper> {
   StatsViewModel? statsViewModel;
   bool isAscending = false;
-  int? sortColumnIndex = 0;
+  int sortColumnIndex = 0;
   int highestRoundNumber = 0;
   List<RoundStats>? sortedPoints;
 
@@ -102,8 +102,9 @@ class _StatRoundPointsForTipperState extends State<StatRoundPointsForTipper> {
     if (di<DAUCompsViewModel>().selectedDAUComp == null) {
       return;
     }
-    statsViewModel = di<StatsViewModel>();
-    statsViewModel!.addListener(_handlePointsChanged);
+    final stats = di<StatsViewModel>();
+    statsViewModel = stats;
+    stats.addListener(_handlePointsChanged);
     _refreshPoints();
   }
 
@@ -144,7 +145,7 @@ class _StatRoundPointsForTipperState extends State<StatRoundPointsForTipper> {
     )..removeWhere((element) => element.roundNumber > highestRoundNumber + 1);
 
     sortedPoints = List<RoundStats>.of(rawPoints);
-    _sortPoints(sortColumnIndex!, isAscending);
+    _sortPoints(sortColumnIndex, isAscending);
   }
 
   /// Each round's points added to those of the rounds before it, by round
@@ -215,10 +216,7 @@ class _StatRoundPointsForTipperState extends State<StatRoundPointsForTipper> {
               columns: columns,
               rows: _tableRows(points),
               frozenLeading: 1,
-              sort: AppSort(
-                column: sortColumnIndex ?? 0,
-                ascending: isAscending,
-              ),
+              sort: AppSort(column: sortColumnIndex, ascending: isAscending),
               onSort: onSort,
             ),
           ),

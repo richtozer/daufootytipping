@@ -399,8 +399,9 @@ class TipsViewModel extends ChangeNotifier {
   }
 
   Map<String, Tip> _tipsForGameByTipper(Game game) {
-    _tipsByGameAndTipper ??= _buildTipsByGameAndTipper();
-    return _tipsByGameAndTipper![_gameTipCacheKey(game)] ?? const {};
+    final tipsByGameAndTipper = _tipsByGameAndTipper ??=
+        _buildTipsByGameAndTipper();
+    return tipsByGameAndTipper[_gameTipCacheKey(game)] ?? const {};
   }
 
   Map<String, Map<String, Tip>> _buildTipsByGameAndTipper() {
@@ -464,8 +465,7 @@ class TipsViewModel extends ChangeNotifier {
       }
 
       final cacheKey = _crossCompCacheKey(compDbKey, game, tipper);
-      if (_crossCompTipCache.containsKey(cacheKey)) {
-        final cachedEntry = _crossCompTipCache[cacheKey]!;
+      if (_crossCompTipCache[cacheKey] case final cachedEntry?) {
         final cacheAge = DateTime.now().toUtc().difference(
           cachedEntry.cachedAtUtc,
         );

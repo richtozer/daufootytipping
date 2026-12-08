@@ -113,11 +113,11 @@ Future<void> runAdminUpdates({
       if (!context.mounted) {
         return;
       }
-      if (scoringResult != null || fixtureResult != null) {
+      if (scoringResult ?? fixtureResult case final message?) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             backgroundColor: Colors.green,
-            content: Text(scoringResult ?? fixtureResult!),
+            content: Text(message),
             duration: const Duration(seconds: 4),
           ),
         );

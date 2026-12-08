@@ -193,11 +193,10 @@ class _LeagueLadderHistoricalMatchupsState
         String winningTeamName;
         String winType;
 
-        if (game.scoring?.homeTeamScore != null &&
-            game.scoring?.awayTeamScore != null) {
-          final int homeScore = game.scoring!.homeTeamScore!;
-          final int awayScore = game.scoring!.awayTeamScore!;
-
+        if (game.scoring case Scoring(
+          homeTeamScore: final homeScore?,
+          awayTeamScore: final awayScore?,
+        )) {
           if (homeScore > awayScore) {
             winningTeamName = game.homeTeam.name;
             winType = 'Home';
@@ -214,11 +213,10 @@ class _LeagueLadderHistoricalMatchupsState
         }
 
         String userTipTeamName = '';
-        if (dauCompsViewModel.selectedTipperTipsViewModel != null) {
+        if (dauCompsViewModel.selectedTipperTipsViewModel case final allTips?) {
           try {
             final TippersViewModel tippersViewModel = di<TippersViewModel>();
-            final allTips = dauCompsViewModel.selectedTipperTipsViewModel;
-            await allTips!.initialLoadCompleted;
+            await allTips.initialLoadCompleted;
             final tip = await allTips.findTipAcrossCompetitions(
               game,
               tippersViewModel.selectedTipper,

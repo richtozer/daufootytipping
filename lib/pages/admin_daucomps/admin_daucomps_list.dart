@@ -47,10 +47,10 @@ class DAUCompsListPage extends StatelessWidget with WatchItMixin {
                 child: CircularProgressIndicator(color: League.nrl.colour),
               );
             }
-            if (!snapshot.hasData || snapshot.data!.isEmpty) {
+            final daucomps = snapshot.data;
+            if (daucomps == null || daucomps.isEmpty) {
               return const Text('No Records');
             }
-            List<DAUComp> daucomps = snapshot.data!;
             // sort by name descending
             daucomps.sort((a, b) => b.name.compareTo(a.name));
             // Rows sit at the bottom, within thumb reach.

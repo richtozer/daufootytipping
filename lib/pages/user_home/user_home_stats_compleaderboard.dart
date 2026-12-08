@@ -30,7 +30,7 @@ class _StatCompLeaderboardState extends State<StatCompLeaderboard> {
   late StatsViewModel statsViewModel;
   List<LeaderboardEntry> sortedLeaderboard = [];
   bool isAscending = true;
-  int? sortColumnIndex = 1;
+  int sortColumnIndex = 1;
 
   static const columns = [
     AppColumn.text('Name', sortable: true),
@@ -174,7 +174,7 @@ class _StatCompLeaderboardState extends State<StatCompLeaderboard> {
     sortedLeaderboard = List<LeaderboardEntry>.of(
       statsViewModel.compLeaderboard,
     );
-    _sortLeaderboard(sortColumnIndex!, isAscending);
+    _sortLeaderboard(sortColumnIndex, isAscending);
   }
 
   void _sortLeaderboard(int columnIndex, bool ascending) {
@@ -290,7 +290,7 @@ class _StatCompLeaderboardState extends State<StatCompLeaderboard> {
                     rows: _tableRows(context, dbkey, color),
                     frozenLeading: 1,
                     sort: AppSort(
-                      column: sortColumnIndex ?? 1,
+                      column: sortColumnIndex,
                       ascending: isAscending,
                     ),
                     onSort: onSort,

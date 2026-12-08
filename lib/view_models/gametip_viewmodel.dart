@@ -134,8 +134,8 @@ class GameTipViewModel extends ChangeNotifier {
     _findTip();
     _gameStartedTrigger();
     if (di.isRegistered<ConfigViewModel>()) {
-      _deadlineConfig = di<ConfigViewModel>();
-      _deadlineConfig!.addListener(_scheduleTipDeadline);
+      _deadlineConfig = di<ConfigViewModel>()
+        ..addListener(_scheduleTipDeadline);
     }
     _scheduleTipDeadline();
   }

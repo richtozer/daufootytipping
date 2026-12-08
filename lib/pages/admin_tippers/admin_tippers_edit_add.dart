@@ -199,7 +199,8 @@ class _FormEditTipperState extends State<TipperAdminEditPage> {
 
   Future<_SaveOutcome> _saveTipper(BuildContext context) async {
     try {
-      if (tipper.dbkey == null) {
+      final tipperId = tipper.dbkey;
+      if (tipperId == null) {
         return _SaveOutcome.notSaved;
       }
 
@@ -213,7 +214,7 @@ class _FormEditTipperState extends State<TipperAdminEditPage> {
       final bool roleChanged = admin != _originalAdmin;
       if (nameChanged || emailChanged || roleChanged) {
         await di<IdentityService>().adminUpdateTipper(
-          tipperId: tipper.dbkey!,
+          tipperId: tipperId,
           name: nameChanged ? newName : null,
           email: emailChanged ? newEmail : null,
           role: roleChanged
@@ -222,11 +223,10 @@ class _FormEditTipperState extends State<TipperAdminEditPage> {
         );
       }
 
-      // Paid competitions are the one thing an administrator still writes
-      // directly.
+      // Administrators still write paid competitions directly.
       if (!setEquals(_paidCompKeys, _originalPaidCompKeys)) {
         await tippersViewModel.updatePaidComps(
-          tipper.dbkey!,
+          tipperId,
           _paidCompKeys.toList(),
         );
         await tippersViewModel.saveBatchOfTipperChangesToDb(
@@ -638,10 +638,10 @@ class _FormEditTipperState extends State<TipperAdminEditPage> {
                                 ),
                               );
                             }
-                            if (!snapshot.hasData || snapshot.data!.isEmpty) {
+                            final comps = snapshot.data;
+                            if (comps == null || comps.isEmpty) {
                               return const Text('No Records');
                             } else {
-                              final List<DAUComp> comps = snapshot.data!;
                               // sort the comps by name descending
                               comps.sort(
                                 (a, b) => b.name.toLowerCase().compareTo(

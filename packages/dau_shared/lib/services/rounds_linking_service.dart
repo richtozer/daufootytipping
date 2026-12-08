@@ -113,8 +113,9 @@ class RoundsLinkingService {
 
     final homeRoundByLeagueRound = <({League league, int fixtureRound}), int>{};
     for (final entry in countsByLeagueRound.entries) {
-      var bestRound = entry.value.keys.first;
-      var bestCount = entry.value[bestRound]!;
+      final first = entry.value.entries.first;
+      var bestRound = first.key;
+      var bestCount = first.value;
       for (final countEntry in entry.value.entries) {
         if (countEntry.value > bestCount ||
             (countEntry.value == bestCount && countEntry.key < bestRound)) {
@@ -139,7 +140,8 @@ class RoundsLinkingService {
           homeRoundByLeagueRound[(
             league: game.league,
             fixtureRound: game.fixtureRoundNumber,
-          )]!;
+          )];
+      if (homeRound == null) continue;
       if (entry.assignedRoundNumber != homeRound) {
         result.add(
           SplitRoundGame(
