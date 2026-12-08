@@ -9,11 +9,7 @@ import 'package:dau_shared/services/fixture_import_applier.dart';
 import 'package:dau_shared/services/kickoff_time.dart';
 
 void main() {
-  Map<String, dynamic> game({
-    required int round,
-    required int match,
-    String league = 'nrl',
-  }) => {
+  Map<String, dynamic> game({required int round, required int match}) => {
     'RoundNumber': round,
     'MatchNumber': match,
     'Location': 'X',
@@ -23,7 +19,7 @@ void main() {
   test('buildGameUpdates creates dbkeys and attributes for both leagues', () {
     final applier = const FixtureImportApplier();
     final nrl = [game(round: 1, match: 2)];
-    final afl = [game(round: 3, match: 4, league: 'afl')];
+    final afl = [game(round: 3, match: 4)];
 
     final ops = applier.buildGameUpdates(nrl, afl);
     expect(ops.length, 2);

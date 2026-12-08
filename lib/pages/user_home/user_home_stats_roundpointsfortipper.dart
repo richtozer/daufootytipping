@@ -219,7 +219,7 @@ class _StatRoundPointsForTipperState extends State<StatRoundPointsForTipper> {
                 column: sortColumnIndex ?? 0,
                 ascending: isAscending,
               ),
-              onSort: (column, ascending) => onSort(column, ascending, points),
+              onSort: onSort,
             ),
           ),
         ),
@@ -227,7 +227,7 @@ class _StatRoundPointsForTipperState extends State<StatRoundPointsForTipper> {
     );
   }
 
-  void onSort(int columnIndex, bool ascending, List<RoundStats> points) {
+  void onSort(int columnIndex, bool ascending) {
     setState(() {
       _sortPoints(columnIndex, ascending);
       sortColumnIndex = columnIndex;

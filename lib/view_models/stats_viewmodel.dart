@@ -1098,7 +1098,6 @@ class StatsViewModel extends ChangeNotifier {
     required String awayScore,
     required String originalHomeScore,
     required String originalAwayScore,
-    required DAUComp selectedDAUComp,
   }) async {
     await _submitLock.synchronized(() async {
       if (tippingIsOpen(tip.game.startTimeUTC)) {

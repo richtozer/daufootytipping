@@ -76,7 +76,7 @@ class _ThrowingDatabase {
 
   final void Function() onRead;
 
-  Never ref(String path) {
+  Never ref(String _) {
     onRead();
     throw StateError('The database could not be read');
   }

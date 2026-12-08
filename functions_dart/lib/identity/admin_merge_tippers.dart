@@ -78,7 +78,7 @@ Future<AdminMergeTippersResult> adminMergeTippers({
 
   final ids = <String>[originalId, targetId]..sort();
   Future<AdminMergeTippersResult> merge() =>
-      _merge(database, request, admission, clock, checkpoint);
+      _merge(database, request, clock, checkpoint);
   return withTipperLease(
     database,
     tipperId: ids.first,
@@ -97,7 +97,6 @@ Future<AdminMergeTippersResult> adminMergeTippers({
 Future<AdminMergeTippersResult> _merge(
   RestDatabase database,
   AdminMergeTippersRequest request,
-  Admission admission,
   int Function() clock,
   Checkpoint? checkpoint,
 ) async {

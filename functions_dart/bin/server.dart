@@ -2781,7 +2781,6 @@ Future<void> rebuildBackendGameStatsForRound({
       final gameStatsEntry = ScoringCalculator.calculateGameStatsEntry(
         cohortTippers: cohort.value,
         tipsForCohort: tipsForCohort,
-        league: game.league,
       );
       updates['${cohort.key}/${game.dbkey}'] = gameStatsEntry.toJson();
     }

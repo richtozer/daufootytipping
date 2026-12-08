@@ -1,7 +1,6 @@
 import 'package:firebase_core/firebase_core.dart' show FirebaseException;
 import 'package:daufootytipping/models/crowdsourcedscore.dart';
 import 'package:daufootytipping/models/tip.dart';
-import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
 import 'package:daufootytipping/view_models/stats_viewmodel.dart';
 import 'package:flutter/material.dart';
 import 'package:watch_it/watch_it.dart';
@@ -231,8 +230,6 @@ class _LiveScoringModalState extends State<LiveScoringModal> {
                                   awayScore: awayScore,
                                   originalHomeScore: originalHomeScore,
                                   originalAwayScore: originalAwayScore,
-                                  selectedDAUComp:
-                                      di<DAUCompsViewModel>().selectedDAUComp!,
                                 );
                                 if (context.mounted) {
                                   Navigator.pop(context);

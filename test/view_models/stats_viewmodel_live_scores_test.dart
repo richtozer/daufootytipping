@@ -459,7 +459,6 @@ void main() {
         awayScore: '4',
         originalHomeScore: '6',
         originalAwayScore: '4',
-        selectedDAUComp: comp,
       );
 
       final payload =
@@ -505,7 +504,6 @@ void main() {
       final write = viewModel.submitLiveScores(
         tip: Tip(game: game, tipper: alice, tip: GameResult.a, submittedTimeUTC: DateTime.now().toUtc()),
         homeScore: '8', awayScore: '0', originalHomeScore: '0', originalAwayScore: '0',
-        selectedDAUComp: comp,
       );
       if (secondsSinceKickoff < 120) {
         await expectLater(write, throwsStateError);
@@ -539,7 +537,6 @@ void main() {
       awayScore: '0',
       originalHomeScore: '0',
       originalAwayScore: '0',
-      selectedDAUComp: comp,
     );
 
     final payload =
@@ -577,7 +574,6 @@ void main() {
       awayScore: '3',
       originalHomeScore: '0',
       originalAwayScore: '0',
-      selectedDAUComp: comp,
     );
 
     final payload =

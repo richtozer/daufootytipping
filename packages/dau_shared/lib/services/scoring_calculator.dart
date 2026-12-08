@@ -98,7 +98,6 @@ class ScoringCalculator {
   static GameStatsEntry calculateGameStatsEntry({
     required List<Tipper> cohortTippers,
     required List<Tip?> tipsForCohort,
-    required League league,
   }) {
     if (cohortTippers.length != tipsForCohort.length) {
       throw ArgumentError(

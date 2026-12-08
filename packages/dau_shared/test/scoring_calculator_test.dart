@@ -173,7 +173,6 @@ void main() {
         () => ScoringCalculator.calculateGameStatsEntry(
           cohortTippers: [tipper1],
           tipsForCohort: [],
-          league: League.nrl,
         ),
         throwsArgumentError,
       );
@@ -200,7 +199,6 @@ void main() {
       final stats = ScoringCalculator.calculateGameStatsEntry(
         cohortTippers: [tipper1, tipper2, tipper3],
         tipsForCohort: [tip1, tip2, null],
-        league: League.nrl,
       );
 
       // 1 out of 3 tipped GameResult.a = 0.333

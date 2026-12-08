@@ -37,9 +37,9 @@ class HandlerDeadline {
   /// Whether the time is up.
   bool get expired => _clock() - _startedAtMs >= _limit.inMilliseconds;
 
-  /// Throws once the time is up. [step] is the name of the step just finished,
-  /// which is not needed here.
-  Future<void> check(String step) async {
+  /// Throws once the time is up. The argument, the name of the step just
+  /// finished, is not needed here.
+  Future<void> check(String _) async {
     if (expired) {
       throw UnavailableError(
         'That took too long. Please try again.',

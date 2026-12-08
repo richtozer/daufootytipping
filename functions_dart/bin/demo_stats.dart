@@ -115,7 +115,6 @@ void _scoreComp(Map<String, dynamic> data, String compKey, DateTime now) {
             for (final tipper in tippers)
               tipsByTipper[tipper.dbkey]![game.dbkey],
           ],
-          league: game.league,
         ).toJson(),
     },
   };
