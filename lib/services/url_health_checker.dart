@@ -33,7 +33,7 @@ class UrlHealthChecker {
         return await remoteChecker(uri);
       } catch (error) {
         // Fall through to a direct check.
-        log('Remote URL check failed, checking directly: $error');
+        log('Remote URL check failed, checking directly: ${error.runtimeType}');
       }
     }
 
@@ -41,7 +41,8 @@ class UrlHealthChecker {
       final res = await _dio.getUri(uri);
       return res.statusCode == 200;
     } catch (error) {
-      log('URL check for $uri failed: $error');
+      // Not the URL or message: a fixture link can carry a token.
+      log('URL check failed: ${error.runtimeType}');
       return false;
     }
   }

@@ -179,7 +179,10 @@ Future<void> _finish(
     await acquireLease(ref, owner: operationId, nowMs: nowMs(), ttl: hold);
   } on Object catch (error) {
     // The lease keeps its own expiry.
-    write('[identity] lease extend failed op=$operationId: $error');
+    // Only the type: a database error carries the tipper's path and the reply.
+    write(
+      '[identity] lease extend failed op=$operationId: ${error.runtimeType}',
+    );
   }
   _releaseWhenConfirmed(database, ref, operationId, hold);
 }
@@ -201,7 +204,9 @@ void _releaseWhenConfirmed(
       }
     } on Object catch (error) {
       // The lease runs out on its own.
-      stdout.writeln('[identity] lease release failed op=$operationId: $error');
+      stdout.writeln(
+        '[identity] lease release failed op=$operationId: ${error.runtimeType}',
+      );
     }
   }());
 }

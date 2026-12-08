@@ -230,6 +230,6 @@ Future<void> finishPendingClaimMove(
     await _finish(database, tipperId, pending, checkpoint);
   } on ClaimMoveConflict catch (conflict) {
     // _finish has already dropped the journal.
-    stdout.writeln('[identity] claim move for $tipperId dropped: $conflict');
+    stdout.writeln('[identity] claim move dropped: $conflict');
   }
 }

@@ -154,6 +154,7 @@ of `flutter analyze`.
   until the baseline is empty.
 - A grandfathered finding counts as new once its line is edited, so a line you touch must be clean.
 - Never grow the baseline (`assay baseline update --add`). Only the maintainer does that: stop and ask.
+  CI fails a push that adds an entry (`scripts/check-baseline-growth.sh`); the gate itself only reports growth.
   Entries that no longer match drop out on their own; commit the smaller baseline.
 - A suppression (`// ignore: <rule>`) needs a plain comment beside it giving the reason; assay's
   `suppression_requires_justification` rule fails one without.

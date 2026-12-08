@@ -247,7 +247,8 @@ Future<CallableResult<Map<String, Object?>>> _serve<Request>(
   try {
     database = await openDatabase();
   } on Object catch (error) {
-    stdout.writeln('[identity] database open failed: $error');
+    // Only the type: the message can quote a credentials file.
+    stdout.writeln('[identity] database open failed: ${error.runtimeType}');
     throw UnavailableError(
       'Please try again shortly.',
       reason: identityReasonUnavailable,

@@ -160,6 +160,9 @@ class AdminDaucompsEditForm extends StatelessWidget {
                           DateFormat('yyyy-MM-dd').parse(value);
                         } on FormatException {
                           return 'Invalid date format';
+                        } on ArgumentError {
+                          // A year past DateTime's range, such as 280000.
+                          return 'Invalid date format';
                         }
                       }
                       return null;
@@ -209,6 +212,9 @@ class AdminDaucompsEditForm extends StatelessWidget {
                         try {
                           DateFormat('yyyy-MM-dd').parse(value);
                         } on FormatException {
+                          return 'Invalid date format';
+                        } on ArgumentError {
+                          // A year past DateTime's range, such as 280000.
                           return 'Invalid date format';
                         }
                       }
