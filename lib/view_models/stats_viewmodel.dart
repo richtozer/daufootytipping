@@ -1170,7 +1170,7 @@ class StatsViewModel extends ChangeNotifier {
         continue;
       }
 
-      List<MapEntry<Tipper, int>> roundPoints = [];
+      final roundPoints = <({Tipper tipper, RoundStats stats, int points})>[];
 
       Map<Tipper, RoundStats> tipperStats = roundEntry.value;
 
@@ -1186,36 +1186,34 @@ class StatsViewModel extends ChangeNotifier {
         if (stats == null) {
           continue;
         }
-        roundPoints.add(MapEntry(tipper, stats.aflPoints + stats.nrlPoints));
+        roundPoints.add((
+          tipper: tipper,
+          stats: stats,
+          points: stats.aflPoints + stats.nrlPoints,
+        ));
       }
 
-      roundPoints.sort((a, b) => b.value.compareTo(a.value));
+      roundPoints.sort((a, b) => b.points.compareTo(a.points));
 
       int rank = 1;
       int? lastScore;
       int sameRankCount = 0;
 
-      for (var entry in roundPoints) {
-        if (lastScore != null && entry.value != lastScore) {
+      for (final (:tipper, :stats, :points) in roundPoints) {
+        if (lastScore != null && points != lastScore) {
           rank += sameRankCount + 1;
           sameRankCount = 0;
-        } else if (lastScore != null && entry.value == lastScore) {
+        } else if (lastScore != null && points == lastScore) {
           sameRankCount++;
         }
-        _allTipperRoundStats[roundIndex]![entry.key]!.rank = rank;
+        lastScore = points;
+        stats.rank = rank;
 
-        if (roundIndex > 0) {
-          if (_allTipperRoundStats[roundIndex - 1] == null ||
-              _allTipperRoundStats[roundIndex - 1]![entry.key] == null) {
-            continue;
-          }
-          int? lastRank =
-              _allTipperRoundStats[roundIndex - 1]![entry.key]!.rank;
-          int? changeInRank = lastRank - rank;
-          _allTipperRoundStats[roundIndex]![entry.key]!.rankChange =
-              changeInRank;
+        // A tipper with no stats for the previous round has no rank change.
+        if (_allTipperRoundStats[roundIndex - 1]?[tipper]
+            case final previousStats?) {
+          stats.rankChange = previousStats.rank - rank;
         }
-        lastScore = entry.value;
       }
     }
   }

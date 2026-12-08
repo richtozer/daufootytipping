@@ -269,6 +269,51 @@ void main() {
       expect(aflLadder, isNull); // No completed AFL rounds, so null
     });
 
+    test('a game with only one score does not count towards the ladder', () {
+      Game scored(String dbkey, int round, int days, int home, int away) =>
+          _createGame(
+            dbkey: dbkey,
+            homeTeam: teamNrlA,
+            awayTeam: teamNrlB,
+            league: League.nrl,
+            startTime: DateTime.now().subtract(Duration(days: days)),
+            homeScore: home,
+            awayScore: away,
+            roundNumber: round,
+          );
+      final halfScored = Game(
+        dbkey: 'nrl-4-1',
+        league: League.nrl,
+        homeTeam: teamNrlB,
+        awayTeam: teamNrlA,
+        location: 'Test Location',
+        startTimeUTC: DateTime.now().subtract(const Duration(hours: 12)),
+        fixtureRoundNumber: 4,
+        fixtureMatchNumber: 1,
+        scoring: Scoring(homeTeamScore: 30),
+      );
+
+      final ladder = service.calculateLadder(
+        allGames: [
+          scored('nrl-1-1', 1, 3, 12, 6),
+          scored('nrl-2-1', 2, 2, 14, 8),
+          scored('nrl-3-1', 3, 1, 10, 10),
+          halfScored,
+        ],
+        leagueTeams: [teamNrlA, teamNrlB],
+        league: League.nrl,
+      );
+
+      final teamA = ladder?.teams.firstWhere((t) => t.teamName == 'NRL Team A');
+      final teamB = ladder?.teams.firstWhere((t) => t.teamName == 'NRL Team B');
+      expect(teamA?.played, 3);
+      expect(teamA?.pointsFor, 36);
+      expect(teamA?.pointsAgainst, 24);
+      expect(teamB?.played, 3);
+      expect(teamB?.pointsFor, 24);
+      expect(teamB?.lost, 2);
+    });
+
     test('should return null when games have no scores', () {
       final gameNoScore = _createGame(
         dbkey: 'nrl-1-1',

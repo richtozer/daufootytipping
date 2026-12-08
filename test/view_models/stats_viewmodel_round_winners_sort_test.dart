@@ -496,6 +496,46 @@ void main() {
     expect(viewModel.getRoundLeaderBoard(2).keys, [alice]);
     viewModel.dispose();
   });
+
+  test('ranks each round by its own points, and a tipper missing from the '
+      'previous round gets no rank change', () async {
+    final viewModel = StatsViewModel(
+      comp,
+      null,
+      database: database,
+      autoInitialize: false,
+    );
+
+    await viewModel.handleRoundPointsEventForTest(
+      _databaseEvent(
+        _snapshot(
+          exists: true,
+          value: <Object?>[
+            null,
+            <String, Map<String, int>>{
+              'tipper-2': _roundStatsJson(roundNumber: 1, total: 3),
+            },
+            <String, Map<String, int>>{
+              'tipper-1': _roundStatsJson(roundNumber: 2, total: 10),
+              'tipper-2': _roundStatsJson(roundNumber: 2, total: 6),
+            },
+          ],
+        ),
+      ),
+    );
+    await _settleBackgroundStats();
+
+    final roundOne = viewModel.allTipperRoundStats[0];
+    final roundTwo = viewModel.allTipperRoundStats[1];
+    expect(roundOne?.containsKey(alice), isFalse);
+    expect(roundOne?[bob]?.rank, 1);
+    expect(roundTwo?[alice]?.rank, 1);
+    expect(roundTwo?[bob]?.rank, 2);
+    expect(roundTwo?[bob]?.rankChange, -1);
+    expect(roundTwo?[alice]?.rankChange, 0);
+
+    viewModel.dispose();
+  });
 }
 
 Future<void> _settleBackgroundStats() async {
