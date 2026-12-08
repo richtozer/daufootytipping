@@ -52,6 +52,16 @@ class MockTippersViewModel extends Mock implements TippersViewModel {}
 
 class MockTableTipsViewModel extends Mock implements TipsViewModel {}
 
+/// The table's sort callback, which a sortable table must have.
+void Function(int column, bool ascending) sortOf(AppTable table) =>
+    table.onSort ?? fail('The table is not sortable');
+
+/// The text of a cell that shows text.
+String textOf(AppCell cell) => cell.text ?? fail('The cell has no text');
+
+/// The tap callback of a row that opens something.
+VoidCallback tapOf(AppRow row) => row.onTap ?? fail('The row is not tappable');
+
 void main() {
   setUpAll(() {
     registerFallbackValue(<Game>[]);
@@ -170,7 +180,7 @@ void main() {
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context)
               .copyWith(textScaler: TextScaler.linear(scale)),
-          child: child!,
+          child: child ?? fail('MaterialApp built no child'),
         ),
         home: RepaintBoundary(
           key: const Key('round-page'),
@@ -218,7 +228,7 @@ void main() {
       expect(identical(table().rows, original), isTrue);
       await pumpRound(tester, width: 1280);
       expect(identical(table().rows, original), isTrue);
-      data[selectedTipper]!.nrlPoints = 99;
+      (data[selectedTipper] ?? fail('No stats for the tipper')).nrlPoints = 99;
       notify();
       await tester.pump();
       expect(identical(table().rows, original), isFalse);
@@ -296,16 +306,20 @@ void main() {
     final nameX = tester.getTopLeft(find.text('Name')).dx;
     final nameY = tester.getTopLeft(find.text('Name')).dy;
     final totalX = tester.getTopLeft(find.text('Total')).dx;
-    final horizontal = tester
-        .widget<SingleChildScrollView>(find.byType(SingleChildScrollView))
-        .controller!;
+    final horizontal =
+        tester
+            .widget<SingleChildScrollView>(find.byType(SingleChildScrollView))
+            .controller ??
+        fail('The list has no scroll controller');
     expect(horizontal.position.maxScrollExtent, greaterThan(0));
     horizontal.jumpTo(horizontal.position.maxScrollExtent);
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(find.text('Name')).dx, nameX);
     expect(tester.getTopLeft(find.text('Total')).dx, lessThan(totalX));
     expect(tester.getRect(find.text('UPS')).right, lessThan(346));
-    final vertical = tester.widget<ListView>(find.byType(ListView)).controller!;
+    final vertical =
+        tester.widget<ListView>(find.byType(ListView)).controller ??
+        fail('The list has no scroll controller');
     vertical.jumpTo(300);
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(find.text('Name')).dy, nameY);
@@ -401,19 +415,19 @@ void main() {
     expect(identical(original, table().rows), isTrue);
     await pumpRound(tester, width: 360, page: const StatRoundWinners());
     expect(identical(original, table().rows), isTrue);
-    winners[24]!.first.total = 99;
+    (winners[24] ?? fail('No winners for round 24')).first.total = 99;
     notify();
     await tester.pump();
     expect(table().rows.first.cells[2].text, '99');
     expect(table().rows[1].colour, isNot(table().rows[3].colour));
     when(() => statsViewModel.sortRoundWinnersByTotal(any()))
         .thenAnswer((_) {});
-    table().onSort!(2, true);
+    sortOf(table())(2, true);
     await tester.pump();
     verify(() => statsViewModel.sortRoundWinnersByTotal(true)).called(1);
-    expect(table().sort!.column, 2);
+    expect(table().sort?.column, 2);
     // Total and name both lead to the same round leaderboard.
-    table().rows.first.onTap!();
+    tapOf(table().rows.first)();
     await tester.pumpAndSettle();
     expect(
       tester
@@ -475,9 +489,11 @@ void main() {
     final roundX = tester.getTopLeft(find.text('Round')).dx;
     final winnerX = tester.getTopLeft(find.text('Winner')).dx;
     final headerY = tester.getTopLeft(find.text('Round')).dy;
-    final horizontal = tester
-        .widget<SingleChildScrollView>(find.byType(SingleChildScrollView))
-        .controller!;
+    final horizontal =
+        tester
+            .widget<SingleChildScrollView>(find.byType(SingleChildScrollView))
+            .controller ??
+        fail('The list has no scroll controller');
     horizontal.jumpTo(horizontal.position.maxScrollExtent);
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(find.text('Round')).dx, roundX);
@@ -489,7 +505,9 @@ void main() {
             AppTableLayout.scrollbarLane,
       ),
     );
-    tester.widget<ListView>(find.byType(ListView)).controller!.jumpTo(200);
+    (tester.widget<ListView>(find.byType(ListView)).controller ??
+            fail('The list has no scroll controller'))
+        .jumpTo(200);
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(find.text('Round')).dy, headerY);
     expect(tester.takeException(), isNull);
@@ -569,18 +587,20 @@ void main() {
       expect(identical(original, table().rows), isTrue);
       await pumpRound(tester, page: const RoundMissingTipsStats(24));
       expect(identical(original, table().rows), isTrue);
-      data[selectedTipper]!.nrlTipsOutstanding = 99;
+      (data[selectedTipper] ?? fail('No stats for the tipper'))
+              .nrlTipsOutstanding =
+          99;
       notify();
       await tester.pump();
       expect(table().rows.first.cells[1].text, '99');
       for (var column = 1; column < 4; column++) {
         for (final ascending in [true, false]) {
-          table().onSort!(column, ascending);
+          sortOf(table())(column, ascending);
           await tester.pump();
           notify();
           await tester.pump();
           final values = table().rows
-              .map((row) => int.parse(row.cells[column].text!))
+              .map((row) => int.parse(textOf(row.cells[column])))
               .toList();
           final expected = List.of(values)..sort();
           expect(values, ascending ? expected : expected.reversed.toList());
@@ -597,15 +617,17 @@ void main() {
     await pumpRound(tester, scale: 3.2, page: const RoundMissingTipsStats(24));
     final x = tester.getTopLeft(find.text('Name')).dx;
     final y = tester.getTopLeft(find.text('Name')).dy;
-    final horizontal = tester
-        .widget<SingleChildScrollView>(
-          find.byWidgetPredicate(
-            (widget) =>
-                widget is SingleChildScrollView &&
-                widget.scrollDirection == Axis.horizontal,
-          ),
-        )
-        .controller!;
+    final horizontal =
+        tester
+            .widget<SingleChildScrollView>(
+              find.byWidgetPredicate(
+                (widget) =>
+                    widget is SingleChildScrollView &&
+                    widget.scrollDirection == Axis.horizontal,
+              ),
+            )
+            .controller ??
+        fail('The list has no scroll controller');
     horizontal.jumpTo(horizontal.position.maxScrollExtent);
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(find.text('Name')).dx, x);
@@ -616,7 +638,9 @@ void main() {
             AppTableLayout.scrollbarLane,
       ),
     );
-    tester.widget<ListView>(find.byType(ListView)).controller!.jumpTo(200);
+    (tester.widget<ListView>(find.byType(ListView)).controller ??
+            fail('The list has no scroll controller'))
+        .jumpTo(200);
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(find.text('Name')).dy, y);
     expect(tester.takeException(), isNull);
@@ -731,17 +755,17 @@ void main() {
     await tester.pump();
     expect(table().rows.first.cells[3].text, '99');
     for (var column = 0; column < 8; column++) {
-      table().onSort!(column, true);
+      sortOf(table())(column, true);
       await tester.pump();
       notify();
       await tester.pump();
       final values = table().rows
-          .map((row) => int.parse(row.cells[column].text!))
+          .map((row) => int.parse(textOf(row.cells[column])))
           .toList();
       expect(values, orderedEquals(List.of(values)..sort()));
     }
     // Latest round first again: its season total is every round's points.
-    table().onSort!(0, false);
+    sortOf(table())(0, false);
     await tester.pump();
     final everyRoundsPoints = points.fold<int>(
       0,
@@ -749,8 +773,8 @@ void main() {
     );
     expect(table().rows.first.cells[7].text, everyRoundsPoints.toString());
     expect(table().rows.first.cells[1].text, '${24 % 5 + 1}');
-    final targetRound = int.parse(table().rows.first.cells.first.text!);
-    table().rows.first.onTap!();
+    final targetRound = int.parse(textOf(table().rows.first.cells.first));
+    tapOf(table().rows.first)();
     await tester.pumpAndSettle();
     expect(
       tester
@@ -774,15 +798,17 @@ void main() {
     );
     final x = tester.getTopLeft(find.text('Round')).dx;
     final y = tester.getTopLeft(find.text('Round')).dy;
-    final horizontal = tester
-        .widget<SingleChildScrollView>(
-          find.byWidgetPredicate(
-            (widget) =>
-                widget is SingleChildScrollView &&
-                widget.scrollDirection == Axis.horizontal,
-          ),
-        )
-        .controller!;
+    final horizontal =
+        tester
+            .widget<SingleChildScrollView>(
+              find.byWidgetPredicate(
+                (widget) =>
+                    widget is SingleChildScrollView &&
+                    widget.scrollDirection == Axis.horizontal,
+              ),
+            )
+            .controller ??
+        fail('The list has no scroll controller');
     horizontal.jumpTo(horizontal.position.maxScrollExtent);
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(find.text('Round')).dx, x);
@@ -793,7 +819,9 @@ void main() {
             AppTableLayout.scrollbarLane,
       ),
     );
-    tester.widget<ListView>(find.byType(ListView)).controller!.jumpTo(200);
+    (tester.widget<ListView>(find.byType(ListView)).controller ??
+            fail('The list has no scroll controller'))
+        .jumpTo(200);
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(find.text('Round')).dy, y);
     expect(tester.takeException(), isNull);
@@ -904,7 +932,7 @@ void main() {
     expect(identical(original, table().rows), isTrue);
     await pumpRound(tester, page: page);
     expect(identical(original, table().rows), isTrue);
-    games.first.scoring!.homeTeamScore = 0;
+    (games.first.scoring ?? fail('The game has no scoring')).homeTeamScore = 0;
     for (final listener in listeners) {
       listener();
     }
@@ -937,15 +965,17 @@ void main() {
     await pumpRound(tester, scale: 1.5, page: page);
     final x = tester.getTopLeft(find.text('Teams / Scores')).dx;
     final y = tester.getTopLeft(find.text('Teams / Scores')).dy;
-    final horizontal = tester
-        .widget<SingleChildScrollView>(
-          find.byWidgetPredicate(
-            (widget) =>
-                widget is SingleChildScrollView &&
-                widget.scrollDirection == Axis.horizontal,
-          ),
-        )
-        .controller!;
+    final horizontal =
+        tester
+            .widget<SingleChildScrollView>(
+              find.byWidgetPredicate(
+                (widget) =>
+                    widget is SingleChildScrollView &&
+                    widget.scrollDirection == Axis.horizontal,
+              ),
+            )
+            .controller ??
+        fail('The list has no scroll controller');
     horizontal.jumpTo(horizontal.position.maxScrollExtent);
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(find.text('Teams / Scores')).dx, x);
@@ -956,7 +986,9 @@ void main() {
             AppTableLayout.scrollbarLane,
       ),
     );
-    tester.widget<ListView>(find.byType(ListView)).controller!.jumpTo(200);
+    (tester.widget<ListView>(find.byType(ListView)).controller ??
+            fail('The list has no scroll controller'))
+        .jumpTo(200);
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(find.text('Teams / Scores')).dy, y);
     expect(tester.takeException(), isNull);
@@ -1086,8 +1118,8 @@ void main() {
     AppTable table() => tester.widget<AppTable>(find.byType(AppTable));
     final original = table().rows;
     // Newest first, which the heading now says and the page now does.
-    expect(table().sort!.column, 0);
-    expect(table().sort!.ascending, isFalse);
+    expect(table().sort?.column, 0);
+    expect(table().sort?.ascending, isFalse);
     expect(original[0].cells[1].text, 'N/A');
     expect(original[0].cells[2].text, 'Unknown');
     expect(original[1].cells[2].text, 'Draw');
@@ -1103,10 +1135,10 @@ void main() {
     expect(table().rows.every((row) => row.onTap == null), isTrue);
     for (var column = 0; column < 4; column++) {
       for (final ascending in [true, false]) {
-        table().onSort!(column, ascending);
+        sortOf(table())(column, ascending);
         await tester.pump();
-        expect(table().sort!.column, column);
-        expect(table().sort!.ascending, ascending);
+        expect(table().sort?.column, column);
+        expect(table().sort?.ascending, ascending);
       }
     }
     expect(table().rows.first.cells[3].text, '30 - 10');
@@ -1119,15 +1151,17 @@ void main() {
     await pumpRound(tester, scale: 1.5, page: populateMatchups());
     final x = tester.getTopLeft(find.text('Date')).dx;
     final y = tester.getTopLeft(find.text('Date')).dy;
-    final horizontal = tester
-        .widget<SingleChildScrollView>(
-          find.byWidgetPredicate(
-            (widget) =>
-                widget is SingleChildScrollView &&
-                widget.scrollDirection == Axis.horizontal,
-          ),
-        )
-        .controller!;
+    final horizontal =
+        tester
+            .widget<SingleChildScrollView>(
+              find.byWidgetPredicate(
+                (widget) =>
+                    widget is SingleChildScrollView &&
+                    widget.scrollDirection == Axis.horizontal,
+              ),
+            )
+            .controller ??
+        fail('The list has no scroll controller');
     horizontal.jumpTo(horizontal.position.maxScrollExtent);
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(find.text('Date')).dx, x);
@@ -1230,20 +1264,20 @@ void main() {
     await pumpRound(tester, page: page);
     expect(identical(original, table().rows), isTrue);
     // Newest first, which the heading now says and the page now does.
-    expect(table().sort!.column, 0);
-    expect(table().sort!.ascending, isFalse);
+    expect(table().sort?.column, 0);
+    expect(table().sort?.ascending, isFalse);
     expect(table().rows.first.cells.last.semanticLabel, 'R24');
     expect(table().rows.every((row) => row.onTap == null), isTrue);
     for (var column = 0; column < 4; column++) {
       for (final ascending in [true, false]) {
-        table().onSort!(column, ascending);
+        sortOf(table())(column, ascending);
         await tester.pump();
-        expect(table().sort!.column, column);
-        expect(table().sort!.ascending, ascending);
+        expect(table().sort?.column, column);
+        expect(table().sort?.ascending, ascending);
       }
     }
     expect(table().rows.first.cells.last.semanticLabel, 'R24');
-    table().onSort!(3, true);
+    sortOf(table())(3, true);
     await tester.pump();
     expect(table().rows.first.cells.last.semanticLabel, 'R1');
     expect(tester.takeException(), isNull);
@@ -1260,7 +1294,7 @@ void main() {
       );
       final rows = tester.widget<AppTable>(find.byType(AppTable)).rows;
       for (final row in rows) {
-        final opponent = row.cells[1].text!;
+        final opponent = textOf(row.cells[1]);
         final home = row.cells[1].semanticLabel.startsWith('Home');
         expect(opponent.startsWith(home ? 'v ' : '@ '), isTrue);
         final won = row.cells[2].semanticLabel.startsWith('Won');
@@ -1282,15 +1316,17 @@ void main() {
     );
     final x = tester.getTopLeft(find.text('Date')).dx;
     final y = tester.getTopLeft(find.text('Date')).dy;
-    final horizontal = tester
-        .widget<SingleChildScrollView>(
-          find.byWidgetPredicate(
-            (widget) =>
-                widget is SingleChildScrollView &&
-                widget.scrollDirection == Axis.horizontal,
-          ),
-        )
-        .controller!;
+    final horizontal =
+        tester
+            .widget<SingleChildScrollView>(
+              find.byWidgetPredicate(
+                (widget) =>
+                    widget is SingleChildScrollView &&
+                    widget.scrollDirection == Axis.horizontal,
+              ),
+            )
+            .controller ??
+        fail('The list has no scroll controller');
     horizontal.jumpTo(horizontal.position.maxScrollExtent);
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(find.text('Date')).dx, x);
@@ -1301,7 +1337,9 @@ void main() {
             AppTableLayout.scrollbarLane,
       ),
     );
-    tester.widget<ListView>(find.byType(ListView)).controller!.jumpTo(200);
+    (tester.widget<ListView>(find.byType(ListView)).controller ??
+            fail('The list has no scroll controller'))
+        .jumpTo(200);
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(find.text('Date')).dy, y);
     expect(tester.takeException(), isNull);
@@ -1361,7 +1399,11 @@ void main() {
         case 'matchups':
           // This section is embedded in the ladder's vertically scrolling page.
           final section = populateMatchups() as Scaffold;
-          page = Scaffold(body: SingleChildScrollView(child: section.body!));
+          page = Scaffold(
+            body: SingleChildScrollView(
+              child: section.body ?? fail('The section has no body'),
+            ),
+          );
       }
       await pumpRound(tester, scale: 1.5, page: page);
       final before = tester.widget<AppTable>(find.byType(AppTable)).rows;
@@ -1414,7 +1456,7 @@ void main() {
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context)
               .copyWith(textScaler: TextScaler.linear(scale)),
-          child: child!,
+          child: child ?? fail('MaterialApp built no child'),
         ),
         home: ChangeNotifierProvider<DAUCompsViewModel>.value(
           value: dauCompsViewModel,

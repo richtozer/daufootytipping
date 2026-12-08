@@ -19,6 +19,10 @@ import '../../support/seed_team_logos.dart';
 
 class MockDAUCompsViewModel extends Mock implements DAUCompsViewModel {}
 
+/// The table's sort callback, which a sortable table must have.
+void Function(int column, bool ascending) sortOf(AppTable table) =>
+    table.onSort ?? fail('The table is not sortable');
+
 void main() {
   setUpAll(() => loadTipsFonts(includeFallbacks: true));
   late MockDAUCompsViewModel dauCompsViewModel;
@@ -132,7 +136,8 @@ void main() {
 
   AppTableLayout measuredLayout(WidgetTester tester) {
     final context = tester.element(find.byType(AppTable).first);
-    final body = Theme.of(context).textTheme.bodyMedium!;
+    final body =
+        Theme.of(context).textTheme.bodyMedium ?? fail('No bodyMedium style');
     return AppTableLayout.measure(
       columns: table(tester).columns,
       rows: table(tester).rows,
@@ -253,10 +258,10 @@ void main() {
     await pumpLadder(tester);
 
     // '%' descending: the figures, not the rank the row came in with.
-    table(tester).onSort!(10, false);
+    sortOf(table(tester))(10, false);
     await tester.pump();
     expect(table(tester).rows.first.key, const ValueKey('team-0'));
-    table(tester).onSort!(10, true);
+    sortOf(table(tester))(10, true);
     await tester.pump();
     expect(table(tester).rows.first.key, const ValueKey('team-11'));
 
@@ -270,10 +275,10 @@ void main() {
     currentLadder = fullLadder();
     await pumpLadder(tester);
 
-    table(tester).onSort!(0, false);
+    sortOf(table(tester))(0, false);
     await tester.pump();
     expect(table(tester).rows.first.key, const ValueKey('team-11'));
-    table(tester).onSort!(0, true);
+    sortOf(table(tester))(0, true);
     await tester.pump();
     expect(table(tester).rows.first.key, const ValueKey('team-0'));
     expect(tester.takeException(), isNull);
