@@ -152,7 +152,8 @@ Common build/version command
 ----------------------------
 - Promote `development` to `testing`, then bump and commit the next development build number:
   - `scripts/promote-to-testing.sh`
-- Promote `testing` to `main`, deploy Firebase Hosting production, and push `main`:
+- Promote `testing` to `main`, deploy Firebase Hosting production, push `main`, and start the next
+  patch version on `development`:
   - `scripts/promote-to-main.sh`
 - Increment build number only (if needed) from any working directory:
   - `scripts/bump_build_number.sh`
@@ -185,7 +186,10 @@ Promotion script behavior
   - Merges `testing` into `main`
   - Deploys Firebase Hosting production from `main`
   - Pushes `main` to `origin`
-  - Switches back to `testing`
+  - Increments the patch number on `development` (for example 1.4.2 → 1.4.3, build number
+    unchanged), commits and pushes it. Skipped when `development` already has a different version
+    name from the one just released.
+  - Finishes on `development`. If it stops before reaching `development`, it returns to `testing`
 
 Common Terminal Commands
 ========================
