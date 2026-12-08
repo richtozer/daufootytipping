@@ -593,7 +593,7 @@ class TipsViewModel extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _gameReadRetryTimer?.cancel();
-    _tipsStream?.cancel(); // stop listening to stream
+    unawaited(_tipsStream?.cancel()); // stop listening to stream
     for (final StreamSubscription<DatabaseEvent> stream
         in _gameStreams.values) {
       unawaited(stream.cancel());

@@ -423,6 +423,7 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
 
                         await _saveDAUComp(_pageDauCompsViewModel, context);
 
+                        if (!mounted) return;
                         setState(() {
                           disableSaves = true;
                           disableBack = false;
@@ -519,24 +520,26 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
                             IconButton(
                               icon: const Icon(Icons.info_outline),
                               onPressed: () {
-                                showDialog(
-                                  context: context,
-                                  builder: (BuildContext context) {
-                                    return AlertDialog(
-                                      title: const Text('Information'),
-                                      content: const Text(
-                                        'This is a list of round start dates (0:00 UTC). Any game kickoff times from a round\'s start date (0:00 UTC) up to the next round\'s start date are included in the round and counted by league.\n\nWhen the comp is first created and added in the app, these dates are automatically calculated based on round information provided in the fixture.\n\nIf needed, an Admin can override these dates as needed. If the date is bold then it has been subsequently changed and overridden by an admin.',
-                                      ),
-                                      actions: <Widget>[
-                                        TextButton(
-                                          onPressed: () {
-                                            Navigator.of(context).pop();
-                                          },
-                                          child: const Text('OK'),
+                                unawaited(
+                                  showDialog(
+                                    context: context,
+                                    builder: (BuildContext context) {
+                                      return AlertDialog(
+                                        title: const Text('Information'),
+                                        content: const Text(
+                                          'This is a list of round start dates (0:00 UTC). Any game kickoff times from a round\'s start date (0:00 UTC) up to the next round\'s start date are included in the round and counted by league.\n\nWhen the comp is first created and added in the app, these dates are automatically calculated based on round information provided in the fixture.\n\nIf needed, an Admin can override these dates as needed. If the date is bold then it has been subsequently changed and overridden by an admin.',
                                         ),
-                                      ],
-                                    );
-                                  },
+                                        actions: <Widget>[
+                                          TextButton(
+                                            onPressed: () {
+                                              Navigator.of(context).pop();
+                                            },
+                                            child: const Text('OK'),
+                                          ),
+                                        ],
+                                      );
+                                    },
+                                  ),
                                 );
                               },
                             ),
@@ -674,12 +677,9 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
   void _recalculateGameCounts(DAUCompsViewModel dauCompsViewModel) async {
     if (dauCompsViewModel.selectedDAUComp != null &&
         dauCompsViewModel.selectedDAUComp!.daurounds.isNotEmpty) {
-      dauCompsViewModel.linkGamesWithRounds(
+      await dauCompsViewModel.linkGamesWithRounds(
         dauCompsViewModel.selectedDAUComp!.daurounds,
       );
     }
   }
-
-  // buttonFixture method is now removed
-  // buttonScoring method is now removed
 }

@@ -102,6 +102,7 @@ void main() {
           );
           await tester.pump();
           if (failures.isNotEmpty) {
+            // Print the failure so the sweep log names the width and card.
             // ignore: avoid_print
             print(
               'FAIL w=$w card=$i ${layout.mode.name}/${layout.choices.name}: ${failures.first}',

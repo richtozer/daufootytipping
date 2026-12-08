@@ -332,8 +332,8 @@ class _GameListItemState extends State<GameListItem> {
     GameTipViewModel gameTipsViewModelConsumer,
   ) {
     final game = gameTipsViewModelConsumer.game;
-    if (game.gameState == GameState.startedResultNotKnown &&
-        gameTipsViewModelConsumer.tip != null) {
+    final tip = gameTipsViewModelConsumer.tip;
+    if (game.gameState == GameState.startedResultNotKnown && tip != null) {
       if (tippingIsOpen(game.startTimeUTC)) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -344,10 +344,12 @@ class _GameListItemState extends State<GameListItem> {
         );
         return;
       }
-      showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        builder: (context) => LiveScoringModal(gameTipsViewModelConsumer.tip!),
+      unawaited(
+        showModalBottomSheet<void>(
+          context: context,
+          isScrollControlled: true,
+          builder: (context) => LiveScoringModal(tip),
+        ),
       );
       return;
     }

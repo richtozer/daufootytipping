@@ -125,7 +125,6 @@ Future<void> main() async {
     }
   }
 
-  // Initialize Firebase.
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
   // Configure Auth before any listener or repository can use the default app.
@@ -193,23 +192,24 @@ Future<void> main() async {
 
   ConfiguredRealtimeDatabase.configure(database);
 
-  // If in release mode, pass all uncaught "fatal" errors from the framework to Crashlytics
-  // same for async platform errors
+  // In release builds, send uncaught framework and platform errors to Crashlytics.
   if (!kDebugMode) {
     FlutterError.onError = (errorDetails) {
-      FirebaseCrashlytics.instance.recordFlutterError(errorDetails);
+      unawaited(FirebaseCrashlytics.instance.recordFlutterError(errorDetails));
     };
 
     PlatformDispatcher.instance.onError = (error, stack) {
       final bool fatal =
           CrashlyticsErrorClassifier.shouldRecordPlatformErrorAsFatal(error);
-      FirebaseCrashlytics.instance.recordError(
-        error,
-        stack,
-        fatal: fatal,
-        reason: fatal
-            ? null
-            : 'Transient Realtime Database disconnect reported as non-fatal.',
+      unawaited(
+        FirebaseCrashlytics.instance.recordError(
+          error,
+          stack,
+          fatal: fatal,
+          reason: fatal
+              ? null
+              : 'Transient Realtime Database disconnect reported as non-fatal.',
+        ),
       );
       return true;
     };
@@ -601,7 +601,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                 message: 'Unexpected startup error. ${snapshot.error}',
                 displaySignOutButton: false,
                 onRetry: () {
-                  configViewModel.retryInitialLoad();
+                  unawaited(configViewModel.retryInitialLoad());
                 },
               );
             }
@@ -612,7 +612,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                     'Unexpected startup error. Contact support: ${p.supportUrl}',
                 displaySignOutButton: false,
                 onRetry: () {
-                  configViewModel.retryInitialLoad();
+                  unawaited(configViewModel.retryInitialLoad());
                 },
               );
             } else {

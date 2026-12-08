@@ -69,6 +69,7 @@ class _TeamEditPageState extends State<TeamEditPage> {
       if (context.mounted) Navigator.of(context).pop(true);
     } on Exception catch (error) {
       log('Team update failed: $error');
+      if (!mounted) return;
       setState(() {
         isSaving = false;
         disableBackButton = false;

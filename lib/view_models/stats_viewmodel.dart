@@ -133,7 +133,7 @@ class StatsViewModel extends ChangeNotifier {
     gamesViewModel?.addListener(_handleGamesUpdated);
     _hasGamesListener = gamesViewModel != null;
 
-    _listenToScores();
+    unawaited(_listenToScores());
   }
 
   Future<void> _listenToScores() async {
@@ -409,7 +409,7 @@ class StatsViewModel extends ChangeNotifier {
 
   void _updateDetailedStatsBackground() {
     // Defer expensive calculations to background using microtask
-    Future.microtask(() async {
+    scheduleMicrotask(() {
       try {
         log(
           'StatsViewModel._updateDetailedStatsBackground() Starting background stats',
@@ -1265,15 +1265,15 @@ class StatsViewModel extends ChangeNotifier {
       _hasGamesListener = false;
     }
     if (_hasRoundPointsListener) {
-      _allRoundPointsStream.cancel();
+      unawaited(_allRoundPointsStream.cancel());
       _hasRoundPointsListener = false;
     }
     if (_hasLiveScoresListener) {
-      _liveScoresStream.cancel();
+      unawaited(_liveScoresStream.cancel());
       _hasLiveScoresListener = false;
     }
     if (_hasGameStatsListener) {
-      _gameStatsStream.cancel();
+      unawaited(_gameStatsStream.cancel());
       _hasGameStatsListener = false;
     }
     _roundStatsByTipperDbKey.clear();

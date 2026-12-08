@@ -80,6 +80,11 @@ class UserAuthPageState extends State<UserAuthPage> {
   /// Starts linking the signed-in account to its tipper, once per account, after the
   /// account has passed the email check. The decisions are the controller's (see
   /// [SignInLinkController]); the page only draws its phase.
+  /// The provider the user signed in with, for the analytics login event.
+  String _loginMethod(User user) => user.providerData.isNotEmpty
+      ? user.providerData[0].providerId
+      : 'unknown';
+
   void _ensureLinkControllerForUser(User user) {
     if (_authFlowUid != user.uid) {
       _linkController?.dispose();
@@ -317,10 +322,10 @@ class UserAuthPageState extends State<UserAuthPage> {
               );
             }
 
-            FirebaseAnalytics.instance.logLogin(
-              loginMethod: authenticatedFirebaseUser.providerData.isNotEmpty
-                  ? authenticatedFirebaseUser.providerData[0].providerId
-                  : 'unknown',
+            unawaited(
+              FirebaseAnalytics.instance.logLogin(
+                loginMethod: _loginMethod(authenticatedFirebaseUser),
+              ),
             );
 
             _ensureLinkControllerForUser(authenticatedFirebaseUser);
