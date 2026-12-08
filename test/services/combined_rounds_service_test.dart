@@ -57,6 +57,20 @@ void main() {
       expect(sorted[1]?['league-round'], 'nrl-1');
     });
 
+    test('sortGameGroupsByStartTimeThenMatchNumber drops empty groups', () {
+      final groups = <String, List<Map<String, Object>>>{
+        'afl-1': [
+          {'DateUtc': '2023-01-02T10:00:00Z', 'MatchNumber': 1},
+        ],
+        'nrl-1': [],
+        'nrl-2': [
+          {'DateUtc': '2023-01-01T08:00:00Z', 'MatchNumber': 1},
+        ],
+      };
+      final sorted = svc.sortGameGroupsByStartTimeThenMatchNumber(groups);
+      expect(sorted.map((group) => group?['league-round']), ['nrl-2', 'afl-1']);
+    });
+
     test('combineGameGroupsIntoRounds merges overlapping groups and buffers times', () {
       final sortedGroups = [
         {
