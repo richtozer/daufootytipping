@@ -28,7 +28,7 @@ class _FakeInvoker implements IdentityCallableInvoker {
 
 /// The plugin's error type, whose constructor is protected.
 class _PluginError extends FirebaseFunctionsException {
-  _PluginError(String code, String message, [Object? details])
+  _PluginError(String code, String message, Object details)
     : super(code: code, message: message, details: details);
 }
 

@@ -435,7 +435,7 @@ MockDatabaseEvent _databaseEvent(DataSnapshot snapshot) {
 
 MockDataSnapshot _rootSnapshot({
   required bool exists,
-  required Object? value,
+  required Object value,
   required Map<String, Object?> children,
 }) {
   final snapshot = MockDataSnapshot();

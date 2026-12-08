@@ -798,7 +798,7 @@ void main() {
       expect(prunedCount, 1);
       final capturedUpdates =
           verify(() => mockIdempotencyRef.update(captureAny())).captured.single
-              as Map<dynamic, dynamic>;
+              as Map<Object?, Object?>;
       expect(capturedUpdates, {'expired-command': null});
     });
 
@@ -1786,7 +1786,7 @@ void main() {
         );
 
         // Apply recalculated end dates before running full backend rescore.
-        final rounds = compJson['combinedRounds2'] as List<dynamic>;
+        final rounds = compJson['combinedRounds2'] as List<Object?>;
         (rounds[0] as Map<String, dynamic>)['roundEndDate'] =
             capturedUpdates['/AllDAUComps/comp2026/combinedRounds2/0/roundEndDate'];
         (rounds[1] as Map<String, dynamic>)['roundEndDate'] =
@@ -1932,7 +1932,7 @@ void main() {
     test('admin caller executes a full-comp backend rescore command', () async {
       final db = DuckTypedDatabase(const {});
       BackendScoringCommand? capturedCommand;
-      dynamic capturedDb;
+      Object? capturedDb;
       final now = DateTime.parse('2026-07-19T12:00:00Z');
 
       final result = await executeAdminScoringRescore(

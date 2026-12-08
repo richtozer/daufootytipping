@@ -25,15 +25,11 @@ import 'package:provider/provider.dart';
 import 'package:watch_it/watch_it.dart';
 
 /// A layout measured at phone width, so the card renders its standard form.
-TipsCardLayout testTipsCardLayout({
-  double width = 390,
-  double scale = 1,
-  bool percentStats = false,
-}) {
+TipsCardLayout testTipsCardLayout({bool percentStats = false}) {
   const textTheme = Typography.englishLike2021;
   return TipsCardLayout.measure(
-    width: width,
-    textScaler: TextScaler.linear(scale),
+    width: 390,
+    textScaler: const TextScaler.linear(1),
     textTheme: textTheme,
     textDirection: TextDirection.ltr,
     cards: [

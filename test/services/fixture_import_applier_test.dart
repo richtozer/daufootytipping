@@ -398,9 +398,9 @@ void main() {
 
   group('regular season cutoff', () {
     const applier = FixtureImportApplier();
-    List<dynamic> feed(String name) =>
+    List<Object?> feed(String name) =>
         jsonDecode(File('test/fixtures/$name-2027.json').readAsStringSync())
-            as List<dynamic>;
+            as List<Object?>;
     Map<String, dynamic> match(
       int round,
       String date,

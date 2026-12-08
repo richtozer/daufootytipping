@@ -120,8 +120,9 @@ void main() {
     gamesViewModel = MockGamesViewModel();
     tippersViewModel = MockTippersViewModel();
 
+    const compKey = 'comp-1';
     comp = DAUComp(
-      dbkey: 'comp-1',
+      dbkey: compKey,
       name: 'Test Comp',
       aflFixtureJsonURL: Uri.parse('https://example.com/afl'),
       nrlFixtureJsonURL: Uri.parse('https://example.com/nrl'),
@@ -171,7 +172,7 @@ void main() {
     ];
 
     when(() => rootDb.child('/Stats')).thenReturn(statsRef);
-    when(() => statsRef.child(comp.dbkey!)).thenReturn(compRef);
+    when(() => statsRef.child(compKey)).thenReturn(compRef);
     when(() => compRef.child(p.liveScoresBackendRoot))
         .thenReturn(liveScoresRef);
     when(() => liveScoresRef.child('afl-03-022')).thenReturn(staleGameRef);
@@ -666,7 +667,7 @@ MockDatabaseEvent _databaseEvent(DataSnapshot snapshot) {
   return event;
 }
 
-MockDataSnapshot _snapshot({required bool exists, required Object? value}) {
+MockDataSnapshot _snapshot({required bool exists, required Object value}) {
   final snapshot = MockDataSnapshot();
   when(() => snapshot.exists).thenReturn(exists);
   when(() => snapshot.value).thenReturn(value);

@@ -36,11 +36,11 @@ String _base64Url(Object json) =>
 /// A signed-in account, as the emulators and the server read one: an unsigned
 /// token carrying the claims the real one would.
 class Account {
-  const Account(this.uid, {this.email, this.provider = 'google.com'});
+  const Account(this.uid, {this.email});
 
   final String uid;
   final String? email;
-  final String provider;
+  final String provider = 'google.com';
 
   /// The ID token. It is not signed, so it is accepted only by emulators and by
   /// the server started in emulator mode. It carries the standard claims the
@@ -97,11 +97,11 @@ class EmulatorDatabase {
   final String _host;
   final HttpClient _http = HttpClient();
 
-  Uri _uri(String path, {String suffix = '.json', String? userToken}) {
+  Uri _uri(String path, {String? userToken}) {
     final cleaned = path.replaceAll(RegExp(r'^/+'), '');
     final auth = userToken == null ? '' : '&auth=$userToken';
     return Uri.parse(
-      'http://$_host/$cleaned$suffix?ns=$emulatorNamespace$auth',
+      'http://$_host/$cleaned.json?ns=$emulatorNamespace$auth',
     );
   }
 

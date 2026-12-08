@@ -231,7 +231,7 @@ MockDatabaseEvent _databaseEvent(DataSnapshot snapshot) {
 
 MockDataSnapshot _snapshot({
   required bool exists,
-  required Object? value,
+  required Object value,
 }) {
   final snapshot = MockDataSnapshot();
   when(() => snapshot.exists).thenReturn(exists);

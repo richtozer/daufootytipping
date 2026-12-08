@@ -881,7 +881,9 @@ void main() {
           var root = await readRoot(db);
           expectIdentityConsistent(root, allowPending: true);
           final firstId =
-              (root['CreateIntents'] as Map)[_uidA]['tipperId'] as String;
+              ((root['CreateIntents'] as Map<String, Object?>)[_uidA]
+                      as Map<String, Object?>)['tipperId']
+                  as String;
           expect(
             await resolveCallerTipper(db, _uidA) is ResolvedCaller,
             step == 'create:committed',
@@ -1153,7 +1155,9 @@ void main() {
           );
           var root = await readRoot(db);
           final named =
-              (root['CreateIntents'] as Map)[_uidA]['aliasKeys'] as List;
+              ((root['CreateIntents'] as Map<String, Object?>)[_uidA]
+                      as Map<String, Object?>)['aliasKeys']
+                  as List<Object?>;
           expect(named.toSet(), {
             aliasIndexKey('First'),
             aliasIndexKey('Second'),

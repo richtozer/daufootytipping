@@ -74,7 +74,11 @@ void main() {
           aliasIndexKey('Patricia'): 't1',
           aliasIndexKey('Sam'): 't2',
         });
-        expect((root['AllTippers'] as Map)['t1']['name'], 'Patricia');
+        expect(
+          ((root['AllTippers'] as Map<String, Object?>)['t1']
+              as Map<String, Object?>)['name'],
+          'Patricia',
+        );
         expectIdentityConsistent(root);
       },
       skip: skip,
@@ -86,7 +90,11 @@ void main() {
         await rename('PAT');
         final root = await readRoot(db);
         expect(root['AliasIndex'], containsPair(aliasIndexKey('Pat'), 't1'));
-        expect((root['AllTippers'] as Map)['t1']['name'], 'PAT');
+        expect(
+          ((root['AllTippers'] as Map<String, Object?>)['t1']
+              as Map<String, Object?>)['name'],
+          'PAT',
+        );
         expectIdentityConsistent(root);
       },
       skip: skip,
@@ -126,7 +134,11 @@ void main() {
           aliasIndexKey('Patricia'): 't1',
           aliasIndexKey('Sam'): 't2',
         });
-        expect((root['AllTippers'] as Map)['t1']['name'], 'Patricia');
+        expect(
+          ((root['AllTippers'] as Map<String, Object?>)['t1']
+              as Map<String, Object?>)['name'],
+          'Patricia',
+        );
         expectIdentityConsistent(root);
       }, skip: skip);
     }
@@ -140,7 +152,8 @@ void main() {
           throwsA(isA<SimulatedCrash>()),
         );
         expect(
-          ((await readRoot(db))['AllTippers'] as Map)['t1']['name'],
+          (((await readRoot(db))['AllTippers'] as Map<String, Object?>)['t1']
+              as Map<String, Object?>)['name'],
           'Patricia',
         );
         expect(
@@ -194,7 +207,11 @@ void main() {
           aliasIndexKey('Trish'): 't1',
           aliasIndexKey('Sam'): 't2',
         }, reason: 'no claim leaked from the first, abandoned target');
-        expect((root['AllTippers'] as Map)['t1']['name'], 'Trish');
+        expect(
+          ((root['AllTippers'] as Map<String, Object?>)['t1']
+              as Map<String, Object?>)['name'],
+          'Trish',
+        );
         expectIdentityConsistent(root);
       },
       skip: skip,
@@ -260,10 +277,16 @@ void main() {
         );
         final root = await readRoot(db);
         expect(
-          (root['TipperPrivate'] as Map)['t1']['logon'],
+          ((root['TipperPrivate'] as Map<String, Object?>)['t1']
+              as Map<String, Object?>)['logon'],
           'new@example.com',
         );
-        expect((root['AllTippers'] as Map)['t1'].containsKey('logon'), false);
+        expect(
+          ((root['AllTippers'] as Map<String, Object?>)['t1']
+                  as Map<String, Object?>)
+              .containsKey('logon'),
+          false,
+        );
         expect(
           (root['LogonIndex'] as Map).containsKey(
             logonIndexKey('pat@example.com'),

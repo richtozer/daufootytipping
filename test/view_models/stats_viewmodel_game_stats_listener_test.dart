@@ -53,8 +53,9 @@ void main() {
     freeStatsEvents = StreamController<DatabaseEvent>.broadcast();
     paidStatsEvents = StreamController<DatabaseEvent>.broadcast();
 
+    const compKey = 'comp-1';
     comp = DAUComp(
-      dbkey: 'comp-1',
+      dbkey: compKey,
       name: 'Test Comp',
       aflFixtureJsonURL: Uri.parse('https://example.com/afl'),
       nrlFixtureJsonURL: Uri.parse('https://example.com/nrl'),
@@ -73,7 +74,7 @@ void main() {
       ),
     ).thenReturn(liveScoresRoot);
     when(() => root.child(statsPathRootLocal)).thenReturn(statsRoot);
-    when(() => statsRoot.child(comp.dbkey!)).thenReturn(compRoot);
+    when(() => statsRoot.child(compKey)).thenReturn(compRoot);
     when(
       () => compRoot.child(p.gameStatsBackendRoot),
     ).thenReturn(gameStatsRoot);

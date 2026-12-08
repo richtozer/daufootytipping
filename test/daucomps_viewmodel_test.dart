@@ -2,30 +2,30 @@ import 'package:collection/collection.dart';
 import 'package:daufootytipping/models/dauround.dart';
 import 'package:test/test.dart';
 
-Map<String, List<Map<dynamic, dynamic>>> _groupGamesByLeagueAndRound(
-  List<Map<dynamic, dynamic>> games,
+Map<String, List<Map<String, Object?>>> _groupGamesByLeagueAndRound(
+  List<Map<String, Object?>> games,
 ) {
   return groupBy(
     games,
-    (Map<dynamic, dynamic> rawGame) =>
+    (Map<String, Object?> rawGame) =>
         '${rawGame["league"]}-${rawGame["RoundNumber"]}',
   );
 }
 
 Map<String, DateTime> _calculateStartEndTimes(
-  List<Map<dynamic, dynamic>> rawGames,
+  List<Map<String, Object?>> rawGames,
 ) {
   var minStartTime = rawGames
-      .map((rawGame) => DateTime.parse(rawGame["DateUtc"]))
+      .map((rawGame) => DateTime.parse(rawGame["DateUtc"] as String))
       .reduce((a, b) => a.isBefore(b) ? a : b);
   var maxStartTime = rawGames
-      .map((rawGame) => DateTime.parse(rawGame["DateUtc"]))
+      .map((rawGame) => DateTime.parse(rawGame["DateUtc"] as String))
       .reduce((a, b) => a.isAfter(b) ? a : b);
   return {'minStartTime': minStartTime, 'maxStartTime': maxStartTime};
 }
 
-List<Map<String, Object>?> _sortGameGroupsByStartTimeThenMatchNumber(
-  Map<String, List<Map<dynamic, dynamic>>> groups,
+List<Map<String, Object>> _sortGameGroupsByStartTimeThenMatchNumber(
+  Map<String, List<Map<String, Object?>>> groups,
 ) {
   return groups.entries
       .map((e) {
@@ -37,15 +37,17 @@ List<Map<String, Object>?> _sortGameGroupsByStartTimeThenMatchNumber(
           ...times,
         };
       })
-      .where((group) => group != null)
+      .whereType<Map<String, Object>>()
       .toList()
     ..sort((a, b) {
-      int startTimeCompare = (a!['minStartTime'] as DateTime).compareTo(
-        b!['minStartTime'] as DateTime,
+      int startTimeCompare = (a['minStartTime'] as DateTime).compareTo(
+        b['minStartTime'] as DateTime,
       );
       if (startTimeCompare == 0) {
-        return (a['games'] as List<Map>).first['MatchNumber'].compareTo(
-          (b['games'] as List<Map>).first['MatchNumber'],
+        final aGames = a['games'] as List<Map<String, Object?>>;
+        final bGames = b['games'] as List<Map<String, Object?>>;
+        return (aGames.first['MatchNumber'] as int).compareTo(
+          bGames.first['MatchNumber'] as int,
         );
       }
       return startTimeCompare;
@@ -177,9 +179,26 @@ void main() {
       final sortedGroups = _sortGameGroupsByStartTimeThenMatchNumber(groups);
 
       expect(sortedGroups.length, 3);
-      expect(sortedGroups[0]?['league-round'], 'nrl-2');
-      expect(sortedGroups[1]?['league-round'], 'nrl-1');
-      expect(sortedGroups[2]?['league-round'], 'afl-1');
+      expect(sortedGroups[0]['league-round'], 'nrl-2');
+      expect(sortedGroups[1]['league-round'], 'nrl-1');
+      expect(sortedGroups[2]['league-round'], 'afl-1');
+    });
+
+    test('equal start times sort by integer match number', () {
+      const start = '2023-01-01T10:00:00Z';
+      final sortedGroups = _sortGameGroupsByStartTimeThenMatchNumber({
+        'nrl-1': [
+          {'DateUtc': start, 'MatchNumber': 10},
+        ],
+        'afl-1': [
+          {'DateUtc': start, 'MatchNumber': 2},
+        ],
+      });
+
+      expect(sortedGroups.map((group) => group['league-round']), [
+        'afl-1',
+        'nrl-1',
+      ]);
     });
 
     test(
