@@ -6,7 +6,6 @@ import 'package:daufootytipping/models/daucomp.dart';
 import 'package:daufootytipping/models/dauround.dart';
 import 'package:daufootytipping/models/game.dart';
 import 'package:daufootytipping/models/league.dart';
-import 'package:daufootytipping/models/team.dart';
 import 'package:daufootytipping/services/ladder_calculation_service.dart'; // Added import
 import 'package:daufootytipping/models/league_ladder.dart'; // Added import
 import 'package:daufootytipping/services/comp_edit_check.dart';
@@ -352,33 +351,8 @@ class DAUCompsViewModel extends ChangeNotifier {
       );
 
       if (event.snapshot.exists) {
-        final databaseMap = Map<String, Object?>.from(rawValue as Map);
-        final result = _snapshotApplier.apply(
-          databaseValue: databaseMap,
-          currentComps: _daucomps,
-          combinedRoundsPath: combinedRoundsPath,
-        );
-
-        _daucomps = result.comps;
-
-        // Refresh pointers to active/selected comps
-        if (_activeDAUComp case final activeComp?) {
-          _activeDAUComp = _daucomps.firstWhereOrNull(
-            (c) => c.dbkey == activeComp.dbkey,
-          );
-        }
-        if (_selectedDAUComp case final selectedComp?) {
-          _selectedDAUComp = _daucomps.firstWhereOrNull(
-            (c) => c.dbkey == selectedComp.dbkey,
-          );
-        }
-        _clearGroupedGamesCache();
-
-        // If selected comp had rounds changed or was replaced, relink games
-        final selectedComp = _selectedDAUComp;
-        if (selectedComp != null &&
-            result.compKeysNeedingRelink.contains(selectedComp.dbkey)) {
-          await linkGamesWithRounds(selectedComp.daurounds);
+        if (_applyCompsSnapshot(rawValue) case final compToRelink?) {
+          await linkGamesWithRounds(compToRelink.daurounds);
         }
       } else {
         log('No DAUComps found at database location: $daucompsPath');
@@ -403,6 +377,39 @@ class DAUCompsViewModel extends ChangeNotifier {
       log('Error listening to $daucompsPath: $e');
       rethrow;
     }
+  }
+
+  /// Applies the comps in [rawValue] and keeps the active and selected comps
+  /// pointing at their current objects. Returns the selected comp when its
+  /// rounds changed, so its games must be linked to them again.
+  DAUComp? _applyCompsSnapshot(Object? rawValue) {
+    final databaseMap = Map<String, Object?>.from(rawValue as Map);
+    final result = _snapshotApplier.apply(
+      databaseValue: databaseMap,
+      currentComps: _daucomps,
+      combinedRoundsPath: combinedRoundsPath,
+    );
+
+    _daucomps = result.comps;
+
+    // Refresh pointers to active/selected comps
+    if (_activeDAUComp case final activeComp?) {
+      _activeDAUComp = _daucomps.firstWhereOrNull(
+        (c) => c.dbkey == activeComp.dbkey,
+      );
+    }
+    if (_selectedDAUComp case final selectedComp?) {
+      _selectedDAUComp = _daucomps.firstWhereOrNull(
+        (c) => c.dbkey == selectedComp.dbkey,
+      );
+    }
+    _clearGroupedGamesCache();
+
+    final selectedComp = _selectedDAUComp;
+    return selectedComp != null &&
+            result.compKeysNeedingRelink.contains(selectedComp.dbkey)
+        ? selectedComp
+        : null;
   }
 
   HttpsCallable _adminCallable(
@@ -472,18 +479,9 @@ class DAUCompsViewModel extends ChangeNotifier {
     return cloudFunctionFixtureDownloadMessage(result.data);
   }
 
-  Future<String> getNetworkFixtureData(DAUComp daucompToUpdate) async {
-    _lastFixtureDownloadRanViaCloudFunction = false;
-    if (_isDownloading) {
-      log('getNetworkFixtureData() is already downloading');
-      return 'Fixture data is already downloading';
-    }
-    await initialDAUCompLoadComplete;
-    // The backend downloads by comp key, so no games need to be loaded here.
-    if (_networkFixtureDownloader != null) {
-      return await _networkFixtureDownloader(daucompToUpdate);
-    }
-
+  /// The configured address of the fixture download function. Throws
+  /// [StateError] when none is configured.
+  String _fixtureDownloadBaseURL() {
     final String? cloudFunctionsBaseURL =
         resolveConfiguredCloudFunctionsBaseURL();
     final String configDescription =
@@ -502,6 +500,22 @@ class DAUCompsViewModel extends ChangeNotifier {
         'Fixture download backend is not configured. Set /AppConfig/$cloudFunctionsBaseURLKey.',
       );
     }
+    return cloudFunctionsBaseURL;
+  }
+
+  Future<String> getNetworkFixtureData(DAUComp daucompToUpdate) async {
+    _lastFixtureDownloadRanViaCloudFunction = false;
+    if (_isDownloading) {
+      log('getNetworkFixtureData() is already downloading');
+      return 'Fixture data is already downloading';
+    }
+    await initialDAUCompLoadComplete;
+    // The backend downloads by comp key, so no games need to be loaded here.
+    if (_networkFixtureDownloader != null) {
+      return await _networkFixtureDownloader(daucompToUpdate);
+    }
+
+    final cloudFunctionsBaseURL = _fixtureDownloadBaseURL();
 
     log(
       'DAUCompsViewModel_getNetworkFixtureData: Triggering backend fixture download via Cloud Function...',
@@ -1067,25 +1081,17 @@ class DAUCompsViewModel extends ChangeNotifier {
     required GamesViewModel currentGamesViewModel,
   }) async {
     try {
-      List<Game> allGames = await currentGamesViewModel.getGames();
-      List<Team> leagueTeams =
-          currentGamesViewModel.teamsViewModel.groupedTeams[league.name
-              .toLowerCase()] ??
-          [];
-
-      final LadderCalculationService ladderService = LadderCalculationService();
-      DateTime? cutoffDate;
-      if (league == League.nrl) {
-        cutoffDate = selectedComp.nrlRegularCompEndDateUTC;
-      } else if (league == League.afl) {
-        cutoffDate = selectedComp.aflRegularCompEndDateUTC;
-      }
-
-      LeagueLadder? calculatedLadder = ladderService.calculateLadder(
-        allGames: allGames,
-        leagueTeams: leagueTeams,
+      final calculatedLadder = LadderCalculationService().calculateLadder(
+        allGames: await currentGamesViewModel.getGames(),
+        leagueTeams:
+            currentGamesViewModel.teamsViewModel.groupedTeams[league.name
+                .toLowerCase()] ??
+            [],
         league: league,
-        cutoffDate: cutoffDate,
+        cutoffDate: switch (league) {
+          League.nrl => selectedComp.nrlRegularCompEndDateUTC,
+          League.afl => selectedComp.aflRegularCompEndDateUTC,
+        },
       );
 
       if (!_isStillShowing(selectedComp, currentGamesViewModel)) {
@@ -1119,12 +1125,6 @@ class DAUCompsViewModel extends ChangeNotifier {
           _selectedDAUComp?.dbkey == comp.dbkey) &&
       identical(gamesViewModel, currentGamesViewModel);
 
-  Future<bool> _isUriActiveIfChanged(String uri, {Uri? previousUri}) async =>
-      _urlHealthChecker.isActiveIfChanged(
-        Uri.parse(uri),
-        previousUri: previousUri,
-      );
-
   /// Saves [edits] to [existingComp], or creates a comp from them when
   /// [existingComp] is null. A new comp always downloads its fixture; an edit
   /// downloads it again only when it moved a date the download works from.
@@ -1140,16 +1140,15 @@ class DAUCompsViewModel extends ChangeNotifier {
   }) async {
     try {
       final cutoffs = edits.parseCutoffs();
-      final aflURLActive = await _isUriActiveIfChanged(
-        edits.aflFixtureJsonURL,
+      final aflURLActive = await _urlHealthChecker.isActiveIfChanged(
+        Uri.parse(edits.aflFixtureJsonURL),
         previousUri: existingComp?.aflFixtureJsonURL,
       );
-      final nrlURLActive = await _isUriActiveIfChanged(
-        edits.nrlFixtureJsonURL,
+      final nrlURLActive = await _urlHealthChecker.isActiveIfChanged(
+        Uri.parse(edits.nrlFixtureJsonURL),
         previousUri: existingComp?.nrlFixtureJsonURL,
       );
-      log('aflURLActive = $aflURLActive');
-      log('nrlURLActive = $nrlURLActive');
+      log('aflURLActive = $aflURLActive, nrlURLActive = $nrlURLActive');
       if (!aflURLActive || !nrlURLActive) {
         return const DAUCompSaveResult.failed(
           "One or both of the URL's are not active",

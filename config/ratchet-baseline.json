@@ -7,8 +7,8 @@
     "lib/pages/admin_daucomps/admin_daucomps_edit.dart": 671,
     "lib/pages/admin_tippers/admin_tippers_edit_add.dart": 709,
     "lib/pages/user_auth/user_auth_sign_in_form.dart": 729,
-    "lib/view_models/daucomps_viewmodel.dart": 1309,
-    "lib/view_models/stats_viewmodel.dart": 1357,
+    "lib/view_models/daucomps_viewmodel.dart": 1308,
+    "lib/view_models/stats_viewmodel.dart": 1350,
     "lib/view_models/tips_viewmodel.dart": 612,
     "lib/widgets/app_table/app_table.dart": 650,
     "lib/widgets/tips/adaptive_tips_card.dart": 761

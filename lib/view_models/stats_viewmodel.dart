@@ -435,6 +435,46 @@ class StatsViewModel extends ChangeNotifier {
     }
   }
 
+  /// Puts the cached live score for [gameDbKey] on [game], or takes away one
+  /// no longer cached. A game with an official score keeps it and shows no
+  /// live score.
+  ({bool showsLiveScore, bool scoringChanged}) _applyCachedLiveScore(
+    String gameDbKey,
+    Game game,
+  ) {
+    final crowdSourcedScores = _liveScoresByGameDbKey[gameDbKey];
+    if (crowdSourcedScores == null) {
+      final hadLiveScore = game.scoring?.crowdSourcedScores != null;
+      if (hadLiveScore) {
+        game.scoring?.crowdSourcedScores = null;
+      }
+      return (showsLiveScore: false, scoringChanged: hadLiveScore);
+    }
+
+    if (_hasOfficialFixtureScores(game)) {
+      log(
+        'StatsViewModel._reconcileLiveScoresWithCurrentGames() Ignoring stale live score for game $gameDbKey because official fixture scores exist.',
+      );
+      return (showsLiveScore: false, scoringChanged: false);
+    }
+
+    var scoringChanged = false;
+    if (game.scoring == null) {
+      game.scoring = Scoring(crowdSourcedScores: crowdSourcedScores);
+      scoringChanged = true;
+    } else if (!identical(
+      game.scoring?.crowdSourcedScores,
+      crowdSourcedScores,
+    )) {
+      game.scoring?.crowdSourcedScores = crowdSourcedScores;
+      scoringChanged = true;
+    }
+    log(
+      'StatsViewModel._reconcileLiveScoresWithCurrentGames() Loaded live score for game ${game.dbkey}',
+    );
+    return (showsLiveScore: true, scoringChanged: scoringChanged);
+  }
+
   Future<void> _reconcileLiveScoresWithCurrentGames({
     Set<String> previousLiveScoreGameDbKeys = const <String>{},
   }) {
@@ -462,37 +502,11 @@ class StatsViewModel extends ChangeNotifier {
           continue;
         }
 
-        final crowdSourcedScores = _liveScoresByGameDbKey[gameDbKey];
-        if (crowdSourcedScores == null) {
-          if (game.scoring?.crowdSourcedScores != null) {
-            game.scoring?.crowdSourcedScores = null;
-            gameScoringChanged = true;
-          }
-          continue;
+        final applied = _applyCachedLiveScore(gameDbKey, game);
+        gameScoringChanged = gameScoringChanged || applied.scoringChanged;
+        if (applied.showsLiveScore) {
+          gamesWithLiveScores.add(game);
         }
-
-        if (_hasOfficialFixtureScores(game)) {
-          log(
-            'StatsViewModel._reconcileLiveScoresWithCurrentGames() Ignoring stale live score for game $gameDbKey because official fixture scores exist.',
-          );
-          continue;
-        }
-
-        if (game.scoring == null) {
-          game.scoring = Scoring(crowdSourcedScores: crowdSourcedScores);
-          gameScoringChanged = true;
-        } else if (!identical(
-          game.scoring?.crowdSourcedScores,
-          crowdSourcedScores,
-        )) {
-          game.scoring?.crowdSourcedScores = crowdSourcedScores;
-          gameScoringChanged = true;
-        }
-        gamesWithLiveScores.add(game);
-
-        log(
-          'StatsViewModel._reconcileLiveScoresWithCurrentGames() Loaded live score for game ${game.dbkey}',
-        );
       }
 
       final gamesWithLiveScoresChanged = !listEquals(
@@ -559,14 +573,12 @@ class StatsViewModel extends ChangeNotifier {
   }
 
   Map<Tipper, RoundStats> getRoundLeaderBoard(int roundNumber) {
-    // only include tippers who's paid status matches that of the authenticated tipper
     Map<Tipper, RoundStats> roundLeaderboard = {};
     assert(roundNumber != -1);
     // A round nobody has tipped yet has no stats, even when a later one does.
     final roundStats = _allTipperRoundStats[roundNumber - 1] ?? const {};
     for (var tipperEntry in roundStats.entries) {
-      if (_isSelectedTipperPaidUpMember !=
-          tipperEntry.key.paidForComp(selectedDAUComp)) {
+      if (!_isInViewersCohort(tipperEntry.key)) {
         continue;
       }
       roundLeaderboard[tipperEntry.key] = tipperEntry.value;
@@ -711,35 +723,33 @@ class StatsViewModel extends ChangeNotifier {
     );
   }
 
-  void _updateRoundWinners() {
-    Map<int, List<RoundWinnerEntry>> roundWinners = {};
-    Map<int, int> maxRoundPoints = {};
+  /// Whether [tipper] is in the viewer's cohort: paid members are ranked
+  /// against paid members, and everyone else against everyone else.
+  bool _isInViewersCohort(Tipper tipper) =>
+      _isSelectedTipperPaidUpMember == tipper.paidForComp(selectedDAUComp);
 
-    // Iterate over each round
-    for (var roundEntry in _allTipperRoundStats.entries) {
-      int roundNumber = roundEntry.key;
-
-      Map<Tipper, RoundStats> tipperStats = roundEntry.value;
-
-      // Find the maximum points for the round
-      for (var tipperEntry in tipperStats.entries) {
-        // only include stats from tippers who's paid status matches that of the selected tipper
-        // for example if the authenticated tipper is a paid member, only include other paid members for stats
-        if (_isSelectedTipperPaidUpMember !=
-            tipperEntry.key.paidForComp(selectedDAUComp)) {
-          // dont include, skip to the next tipper
+  /// The top total in each round among the viewer's cohort, by round index.
+  Map<int, int> _maxPointsByRound() {
+    final maxRoundPoints = <int, int>{};
+    for (final roundEntry in _allTipperRoundStats.entries) {
+      for (final tipperEntry in roundEntry.value.entries) {
+        if (!_isInViewersCohort(tipperEntry.key)) {
           continue;
         }
-
-        RoundStats roundPoints = tipperEntry.value;
-        int totalPoints = roundPoints.aflPoints + roundPoints.nrlPoints;
-
-        final previousMax = maxRoundPoints[roundNumber];
+        final roundPoints = tipperEntry.value;
+        final totalPoints = roundPoints.aflPoints + roundPoints.nrlPoints;
+        final previousMax = maxRoundPoints[roundEntry.key];
         if (previousMax == null || totalPoints > previousMax) {
-          maxRoundPoints[roundNumber] = totalPoints;
+          maxRoundPoints[roundEntry.key] = totalPoints;
         }
       }
     }
+    return maxRoundPoints;
+  }
+
+  void _updateRoundWinners() {
+    Map<int, List<RoundWinnerEntry>> roundWinners = {};
+    final maxRoundPoints = _maxPointsByRound();
 
     // Identify the round winners
     for (var roundEntry in _allTipperRoundStats.entries) {
@@ -754,9 +764,7 @@ class StatsViewModel extends ChangeNotifier {
       for (var tipperEntry in tipperStats.entries) {
         Tipper tipper = tipperEntry.key;
 
-        // only include tippers who's paid status matches that of the selected tipper
-        if (_isSelectedTipperPaidUpMember !=
-            tipper.paidForComp(selectedDAUComp)) {
+        if (!_isInViewersCohort(tipper)) {
           continue;
         }
         RoundStats roundPoints = tipperEntry.value;
@@ -810,9 +818,7 @@ class StatsViewModel extends ChangeNotifier {
         Tipper tipper = tipperEntry.key;
         RoundStats roundPoints = tipperEntry.value;
 
-        // Only include tippers who's paid status matches that of the authenticated tipper
-        if (_isSelectedTipperPaidUpMember !=
-            tipper.paidForComp(selectedDAUComp)) {
+        if (!_isInViewersCohort(tipper)) {
           continue;
         }
 
@@ -823,25 +829,15 @@ class StatsViewModel extends ChangeNotifier {
       }
     }
 
-    // Convert to list and sort by cumulative points
-    var pointEntries = cumulativePoints.entries.toList();
-    pointEntries.sort((a, b) => b.value.compareTo(a.value));
-
-    // Assign ranks
-    Map<Tipper, int> ranks = {};
-    int rank = 1;
-    int skip = 1;
-    for (int i = 0; i < pointEntries.length; i++) {
-      if (i > 0 && pointEntries[i].value < pointEntries[i - 1].value) {
-        rank += skip;
-        skip = 1;
-      } else if (i > 0 && pointEntries[i].value == pointEntries[i - 1].value) {
-        skip++;
-      }
-      ranks[pointEntries[i].key] = rank;
-    }
-
-    return ranks;
+    final pointEntries = cumulativePoints.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    final ranks = _competitionRanks([
+      for (final entry in pointEntries) entry.value,
+    ]);
+    return {
+      for (var i = 0; i < pointEntries.length; i++)
+        pointEntries[i].key: ranks[i],
+    };
   }
 
   int _latestScoredRoundNumber() {
@@ -906,9 +902,7 @@ class StatsViewModel extends ChangeNotifier {
         Tipper tipper = tipperEntry.key;
         RoundStats roundPoints = tipperEntry.value;
 
-        // only include tippers who's paid status matches that of the authenticated tipper
-        if (_isSelectedTipperPaidUpMember !=
-            tipper.paidForComp(selectedDAUComp)) {
+        if (!_isInViewersCohort(tipper)) {
           continue;
         }
 
@@ -941,36 +935,30 @@ class StatsViewModel extends ChangeNotifier {
       }
     }
 
-    // Convert the map to a list and sort by total points
-    var leaderboard = leaderboardMap.values.toList();
-    leaderboard.sort((a, b) => b.total.compareTo(a.total));
+    _compLeaderboard = _rankedLeaderboard(leaderboardMap.values);
+  }
 
-    // Assign ranks
-    int rank = 1;
-    int skip = 1;
-    for (int i = 0; i < leaderboard.length; i++) {
-      if (i > 0 && leaderboard[i].total < leaderboard[i - 1].total) {
-        rank += skip;
-        skip = 1;
-      } else if (i > 0 && leaderboard[i].total == leaderboard[i - 1].total) {
-        skip++;
-      }
-      leaderboard[i].rank = rank;
-
-      // Calculate rank change
-      if (leaderboard[i].previousRank case final previousRank?) {
-        leaderboard[i].rankChange = previousRank - rank;
+  /// [entries] ranked by total, ties sharing a rank and listed by name, each
+  /// with its rank change since the round before.
+  static List<LeaderboardEntry> _rankedLeaderboard(
+    Iterable<LeaderboardEntry> entries,
+  ) {
+    final leaderboard = entries.toList()
+      ..sort((a, b) => b.total.compareTo(a.total));
+    final ranks = _competitionRanks([
+      for (final entry in leaderboard) entry.total,
+    ]);
+    for (var i = 0; i < leaderboard.length; i++) {
+      final entry = leaderboard[i]..rank = ranks[i];
+      if (entry.previousRank case final previousRank?) {
+        entry.rankChange = previousRank - ranks[i];
       }
     }
-
-    // Sort by rank and then by tipper name
-    leaderboard.sort(
+    return leaderboard..sort(
       (a, b) => a.rank != b.rank
           ? a.rank.compareTo(b.rank)
           : a.tipper.name.toLowerCase().compareTo(b.tipper.name.toLowerCase()),
     );
-
-    _compLeaderboard = leaderboard;
   }
 
   void sortRoundWinnersByRoundNumber(bool ascending) {
@@ -1175,8 +1163,7 @@ class StatsViewModel extends ChangeNotifier {
       for (var tipperEntry in tipperStats.entries) {
         Tipper tipper = tipperEntry.key;
 
-        if (_isSelectedTipperPaidUpMember !=
-            tipper.paidForComp(selectedDAUComp)) {
+        if (!_isInViewersCohort(tipper)) {
           continue;
         }
         final stats = _allTipperRoundStats[roundIndex]?[tipper];
@@ -1191,19 +1178,13 @@ class StatsViewModel extends ChangeNotifier {
       }
 
       roundPoints.sort((a, b) => b.points.compareTo(a.points));
+      final ranks = _competitionRanks([
+        for (final entry in roundPoints) entry.points,
+      ]);
 
-      int rank = 1;
-      int? lastScore;
-      int sameRankCount = 0;
-
-      for (final (:tipper, :stats, :points) in roundPoints) {
-        if (lastScore != null && points != lastScore) {
-          rank += sameRankCount + 1;
-          sameRankCount = 0;
-        } else if (lastScore != null && points == lastScore) {
-          sameRankCount++;
-        }
-        lastScore = points;
+      for (var i = 0; i < roundPoints.length; i++) {
+        final (:tipper, :stats, points: _) = roundPoints[i];
+        final rank = ranks[i];
         stats.rank = rank;
 
         // A tipper with no stats for the previous round has no rank change.
@@ -1354,4 +1335,16 @@ class StatsViewModel extends ChangeNotifier {
       rankChange: 0,
     );
   }
+}
+
+/// Competition ranks for [totalsHighestFirst]: equal totals share a rank, and
+/// the next lower total takes the rank after all of them, as in 1, 1, 3.
+List<int> _competitionRanks(List<int> totalsHighestFirst) {
+  final ranks = <int>[];
+  for (var i = 0; i < totalsHighestFirst.length; i++) {
+    final tiesThePrevious =
+        i > 0 && totalsHighestFirst[i] == totalsHighestFirst[i - 1];
+    ranks.add(tiesThePrevious ? ranks[i - 1] : i + 1);
+  }
+  return ranks;
 }

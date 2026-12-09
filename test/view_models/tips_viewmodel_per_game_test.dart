@@ -444,5 +444,28 @@ void main() {
 
       expect(database.requestedPaths, isEmpty);
     });
+
+    test('the whole tipper node is read with each tip matched to its '
+        'game', () async {
+      when(() => games.getGames()).thenAnswer((_) async => [started]);
+      final tips = TipsViewModel.forTipper(
+        _MockTippersViewModel(),
+        comp,
+        games,
+        tipper,
+        signedIn: () => Stream.value(true),
+        database: database.root,
+      );
+      addTearDown(tips.dispose);
+
+      await database.emit('${p.tipsPathRoot}/${comp.dbkey}/${tipper.dbkey}', {
+        started.dbkey: {'r': 'b', 't': 1700000000},
+      });
+      await tips.initialLoadCompleted;
+
+      final tip = await tips.findTip(started, tipper);
+      expect(tip?.game, same(started));
+      expect(tip?.tip, GameResult.b);
+    });
   });
 }

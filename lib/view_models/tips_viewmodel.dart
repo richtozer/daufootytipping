@@ -273,46 +273,7 @@ class TipsViewModel extends ChangeNotifier {
   Future<void> _applyTipsSnapshot(DataSnapshot snapshot) async {
     try {
       if (snapshot.exists) {
-        log('_handleEvent deserializing tips for tipper ${_tipper.dbkey}');
-        final stopwatch = Stopwatch()..start();
-        Map<String, dynamic> dbData = Map<String, dynamic>.from(
-          snapshot.value as Map,
-        );
-        log(
-          '_handleEvent (Tipper ${_tipper.dbkey}) - number of tips to deserialize: ${dbData.length}',
-        );
-        // Pre-load game map for instant O(1) lookups
-        final games = await _gamesViewModel.getGames();
-        final Map<String, Game> gameMap = {
-          for (final game in games) game.dbkey: game,
-        };
-
-        _listOfTips = dbData.entries.map((tipEntry) {
-          Game? game = gameMap[tipEntry.key];
-          if (game == null) {
-            assert(game != null);
-            log(
-              'TipsViewModel._handleEvent() Game not found for tip ${tipEntry.key}',
-            );
-            return null;
-          } else {
-            Map<String, dynamic> entryValue = Map<String, dynamic>.from(
-              tipEntry.value as Map,
-            );
-            return Tip.fromJson(entryValue, tipEntry.key, _tipper, game);
-          }
-        }).toList();
-        stopwatch.stop();
-        log(
-          'Single tipper tip loading completed in ${stopwatch.elapsedMilliseconds}ms for ${_listOfTips.length} tips',
-        );
-        StartupProfiling.instant(
-          'startup.single_tipper_tips_loaded',
-          arguments: <String, Object?>{
-            'elapsedMs': stopwatch.elapsedMilliseconds,
-            'tipCount': _listOfTips.length,
-          },
-        );
+        await _loadTipsFrom(snapshot);
       } else {
         log('TipsViewModel._handleEvent() No tips found in realtime database');
         _listOfTips = <Tip?>[];
@@ -332,6 +293,45 @@ class TipsViewModel extends ChangeNotifier {
       }
       notifyListeners();
     }
+  }
+
+  /// Reads the tipper's tips from [snapshot], each matched to its game.
+  Future<void> _loadTipsFrom(DataSnapshot snapshot) async {
+    log('_handleEvent deserializing tips for tipper ${_tipper.dbkey}');
+    final stopwatch = Stopwatch()..start();
+    final dbData = Map<String, dynamic>.from(snapshot.value as Map);
+    log(
+      '_handleEvent (Tipper ${_tipper.dbkey}) - number of tips to deserialize: ${dbData.length}',
+    );
+    // Pre-load game map for instant O(1) lookups
+    final games = await _gamesViewModel.getGames();
+    final Map<String, Game> gameMap = {
+      for (final game in games) game.dbkey: game,
+    };
+
+    _listOfTips = dbData.entries.map((tipEntry) {
+      final game = gameMap[tipEntry.key];
+      if (game == null) {
+        assert(game != null);
+        log(
+          'TipsViewModel._handleEvent() Game not found for tip ${tipEntry.key}',
+        );
+        return null;
+      }
+      final entryValue = Map<String, dynamic>.from(tipEntry.value as Map);
+      return Tip.fromJson(entryValue, tipEntry.key, _tipper, game);
+    }).toList();
+    stopwatch.stop();
+    log(
+      'Single tipper tip loading completed in ${stopwatch.elapsedMilliseconds}ms for ${_listOfTips.length} tips',
+    );
+    StartupProfiling.instant(
+      'startup.single_tipper_tips_loaded',
+      arguments: <String, Object?>{
+        'elapsedMs': stopwatch.elapsedMilliseconds,
+        'tipCount': _listOfTips.length,
+      },
+    );
   }
 
   bool _matchesGame(Game cachedGame, Game lookupGame) {

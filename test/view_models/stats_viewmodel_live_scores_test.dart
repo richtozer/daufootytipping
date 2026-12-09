@@ -353,6 +353,105 @@ void main() {
   });
 
   test(
+    'skips a live score for a game not held here, and clears the crowd '
+    'scores of a game whose live score is gone',
+    () async {
+      final viewModel = StatsViewModel(
+        comp,
+        gamesViewModel,
+        signedIn: () => Stream.value(true),
+        database: rootDb,
+        autoInitialize: false,
+      );
+      addTearDown(viewModel.dispose);
+
+      await viewModel.handleLiveScoresEventForTest(
+        _databaseEvent(
+          _snapshot(
+            exists: true,
+            value: <String, Object?>{
+              'nrl-99-999': liveScoreJson(homeScore: 1, awayScore: 1),
+              'nrl-04-025': liveScoreJson(homeScore: 6, awayScore: 4),
+            },
+          ),
+        ),
+      );
+      expect(viewModel.gamesWithLiveScores, [same(activeGame)]);
+
+      await viewModel.handleLiveScoresEventForTest(
+        _databaseEvent(
+          _snapshot(
+            exists: true,
+            value: <String, Object?>{
+              'nrl-04-026': liveScoreJson(homeScore: 2, awayScore: 0),
+            },
+          ),
+        ),
+      );
+
+      expect(viewModel.gamesWithLiveScores, [same(secondActiveGame)]);
+      expect(activeGame.scoring?.crowdSourcedScores, isNull);
+      verify(() => gamesViewModel.liveScoresUpdated()).called(2);
+    },
+  );
+
+  test(
+    'a changed game still updates the games when a later game in the same '
+    'pass changes nothing',
+    () async {
+      final viewModel = StatsViewModel(
+        comp,
+        gamesViewModel,
+        signedIn: () => Stream.value(true),
+        database: rootDb,
+        autoInitialize: false,
+      );
+      addTearDown(viewModel.dispose);
+
+      await viewModel.handleLiveScoresEventForTest(
+        _databaseEvent(
+          _snapshot(
+            exists: true,
+            value: <String, Object?>{
+              'nrl-04-025': liveScoreJson(homeScore: 6, awayScore: 4),
+              // Has an official score, so its live score changes nothing.
+              'afl-03-022': liveScoreJson(homeScore: 28, awayScore: 14),
+            },
+          ),
+        ),
+      );
+
+      verify(() => gamesViewModel.liveScoresUpdated()).called(1);
+    },
+  );
+
+  test('gives a game with no scoring one that holds its live score', () async {
+    secondActiveGame.scoring = null;
+    final viewModel = StatsViewModel(
+      comp,
+      gamesViewModel,
+      signedIn: () => Stream.value(true),
+      database: rootDb,
+      autoInitialize: false,
+    );
+    addTearDown(viewModel.dispose);
+
+    await viewModel.handleLiveScoresEventForTest(
+      _databaseEvent(
+        _snapshot(
+          exists: true,
+          value: <String, Object?>{
+            'nrl-04-026': liveScoreJson(homeScore: 2, awayScore: 0),
+          },
+        ),
+      ),
+    );
+
+    expect(secondActiveGame.scoring?.currentScore(ScoringTeam.home), 2);
+    expect(secondActiveGame.scoring?.currentScore(ScoringTeam.away), 0);
+  });
+
+  test(
     'automatically reapplies cached live scores when the games listener fires',
     () async {
       final roundStatsListenerRef = MockDatabaseReference();

@@ -227,6 +227,29 @@ void main() {
     expect(repo.capturedUpdates, isNull);
   });
 
+  test('a cutoff edit with no fixture download backend configured is saved, '
+      'and says the download failed', () async {
+    vm = DAUCompsViewModel(
+      null,
+      true,
+      skipInit: true,
+      repo: repo,
+      cloudFunctionsBaseURLOverride: '',
+    );
+    vm.completeInitialDAUCompLoadForTest();
+
+    final result = await save(existingComp: _comp(), aflCutoff: '2026-09-01');
+
+    expect(result.success, isFalse);
+    expect(
+      result.message,
+      'DAUComp record saved, but fixture download failed: Bad state: '
+      'Fixture download backend is not configured. '
+      'Set /AppConfig/cloudFunctionsBaseURL.',
+    );
+    expect(repo.capturedUpdates, isNotNull);
+  });
+
   group('two round starts edited at once', () {
     final savedRounds = [
       _round(1, DateTime.utc(2026, 3, 1)),

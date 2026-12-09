@@ -359,5 +359,52 @@ void main() {
       expect(await vm.getOrCalculateLeagueLadder(League.nrl), isNotNull);
       expect(getGamesCalls, 2);
     });
+    test('an AFL ladder leaves out games after the AFL regular season ends',
+        () async {
+      final now = DateTime.now().toUtc();
+      Team aflTeam(String key) =>
+          Team(dbkey: key, name: key.toUpperCase(), league: League.afl);
+      final a = aflTeam('afl-a');
+      final b = aflTeam('afl-b');
+      Game aflGame(String key, DateTime start, int home, int away) => Game(
+            dbkey: key,
+            league: League.afl,
+            homeTeam: a,
+            awayTeam: b,
+            location: 'X',
+            startTimeUTC: start,
+            fixtureRoundNumber: 1,
+            fixtureMatchNumber: 1,
+            scoring: Scoring(homeTeamScore: home, awayTeamScore: away),
+          );
+      final cutoff = now.subtract(const Duration(days: 2));
+      vm.setSelectedCompForTest(
+        DAUComp(
+          dbkey: 'c',
+          name: 'Comp',
+          aflFixtureJsonURL: Uri.parse('https://afl'),
+          nrlFixtureJsonURL: Uri.parse('https://nrl'),
+          daurounds: <DAURound>[],
+          aflRegularCompEndDateUTC: cutoff,
+        ),
+      );
+      vm.gamesViewModel = mockGamesVM;
+      when(() => mockTeamsVM.groupedTeams).thenReturn({
+        'afl': [a, b],
+      });
+      when(() => mockGamesVM.getGames()).thenAnswer(
+        (_) async => [
+          aflGame('afl-01-001', cutoff.subtract(const Duration(days: 1)), 80, 60),
+          aflGame('afl-02-001', now.subtract(const Duration(days: 1)), 60, 80),
+        ],
+      );
+
+      final ladder = await vm.getOrCalculateLeagueLadder(League.afl);
+
+      expect(
+        ladder?.teams.map((team) => (team.dbkey, team.played, team.won)),
+        [('afl-a', 1, 1), ('afl-b', 1, 0)],
+      );
+    });
   });
 }

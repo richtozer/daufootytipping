@@ -169,6 +169,11 @@ void main() {
     expect(viewModel.activeDAUComp, isNull);
     expect(viewModel.daucomps.map((comp) => comp.dbkey), ['comp-b']);
 
+    // No comps at all leaves none, rather than the last ones seen.
+    repo.events.add(event(null));
+    await pumpEventQueue();
+    expect(viewModel.daucomps, isEmpty);
+
     viewModel.dispose();
     await repo.events.close();
   });
