@@ -649,4 +649,93 @@ void main() {
       );
     });
   }
+
+  Route<Object?> detailRoute(WidgetTester tester) =>
+      ModalRoute.of(tester.element(find.text('detail'))) ??
+      fail('No route for the detail page');
+
+  double controlsOpacity(WidgetTester tester) => tester
+      .widget<AnimatedOpacity>(
+        find.ancestor(
+          of: find.byIcon(Icons.arrow_back),
+          matching: find.byType(AnimatedOpacity),
+        ),
+      )
+      .opacity;
+
+  testWidgets('the pill and Back cross-fade as the page is pushed', (
+    tester,
+  ) async {
+    useView(tester, const Size(390, 844));
+    await tester.pumpWidget(app(homeWithTabs()));
+    await tester.pumpAndSettle();
+
+    tester
+        .state<NavigatorState>(find.byType(Navigator))
+        .push(
+          MaterialPageRoute<void>(
+            builder: (_) => const Scaffold(body: Text('detail')),
+          ),
+        );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byType(AppGlassPill), findsOneWidget, reason: 'fading out');
+    expect(find.byIcon(Icons.arrow_back), findsOneWidget, reason: 'fading in');
+
+    await tester.pumpAndSettle();
+    expect(find.byType(AppGlassPill), findsNothing);
+  });
+
+  testWidgets('along the bottom, a page can fade the controls away', (
+    tester,
+  ) async {
+    useView(tester, const Size(390, 844));
+    await tester.pumpWidget(app(homeWithTabs()));
+    await tester.pumpAndSettle();
+    await push(tester, const Scaffold(body: Text('detail')));
+
+    viewModel.setControlsFaded(detailRoute(tester), true);
+    await tester.pumpAndSettle();
+    expect(controlsOpacity(tester), 0);
+    final handle = tester.ensureSemantics();
+    expect(find.bySemanticsLabel(kBackActionLabel), findsNothing);
+    handle.dispose();
+    await tester.tap(find.byIcon(Icons.arrow_back), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(find.text('detail'), findsOneWidget, reason: 'Back ignored taps');
+
+    viewModel.setControlsFaded(detailRoute(tester), false);
+    await tester.pumpAndSettle();
+    expect(controlsOpacity(tester), 1);
+  });
+
+  testWidgets('down the side, the controls do not fade', (tester) async {
+    useView(tester, const Size(844, 390));
+    await tester.pumpWidget(app(homeWithTabs()));
+    await tester.pumpAndSettle();
+    await push(tester, const Scaffold(body: Text('detail')));
+
+    viewModel.setControlsFaded(detailRoute(tester), true);
+    await tester.pumpAndSettle();
+    expect(controlsOpacity(tester), 1);
+  });
+
+  testWidgets('a page holding Back shows it disabled', (tester) async {
+    useView(tester, const Size(390, 844));
+    await tester.pumpWidget(app(homeWithTabs()));
+    await tester.pumpAndSettle();
+    await push(tester, const Scaffold(body: Text('detail')));
+
+    viewModel.setBackHeld(detailRoute(tester), true);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.pumpAndSettle();
+    expect(find.text('detail'), findsOneWidget);
+
+    viewModel.setBackHeld(detailRoute(tester), false);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.pumpAndSettle();
+    expect(find.text('detail'), findsNothing);
+  });
 }

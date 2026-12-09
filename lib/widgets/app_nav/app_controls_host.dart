@@ -58,92 +58,142 @@ class AppControlsHost extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final notice = this.notice;
     return ListenableBuilder(
       listenable: viewModel,
       builder: (context, _) {
         final media = MediaQuery.of(context);
-        final placement = appNavPlacement(
-          size: media.size,
-          displayPadding: media.padding,
-        );
-        final axis = placement == AppNavPlacement.bottom
-            ? Axis.horizontal
-            : Axis.vertical;
-        final mode = viewModel.mode;
-        final keyboardUp = media.viewInsets.bottom > 0;
-        final overlayOnTop = viewModel.overlayOnTop;
-        // A page with actions of its own, such as Save on a form, keeps them in
-        // reach above the keyboard. Otherwise the controls step aside for it.
-        final aboveKeyboard =
-            keyboardUp &&
-            !overlayOnTop &&
-            mode == AppControlsMode.back &&
-            viewModel.pageActions.isNotEmpty;
-        // A dialog or sheet covers the page, so the controls step aside for it
-        // too, while the content keeps their room so nothing moves behind it.
-        final hidden = overlayOnTop || (keyboardUp && !aboveKeyboard);
-        // Only Back on its own is short enough to tuck into a slim inset.
-        final tucksIntoInset =
-            mode == AppControlsMode.back && viewModel.pageActions.isEmpty;
-        final contentPadding = _contentPadding(
-          media.padding,
-          media.size,
-          axis,
-          mode,
-          tucksIntoInset,
-        );
+        final layout = _HostLayout.of(media, viewModel);
         return Stack(
           children: [
             Positioned.fill(
               child: MediaQuery(
-                data: media.copyWith(padding: contentPadding),
+                data: media.copyWith(padding: layout.contentPadding),
                 child: child,
               ),
             ),
             Positioned(
-              // Along the bottom the tab pill is centred between the side
-              // insets; Back and the page's actions stay in the right-hand
-              // corner. Down the side everything hugs the right edge, where the
-              // thumb is.
-              left: axis == Axis.horizontal
-                  ? media.padding.left + kControlsEdgeMargin
-                  : null,
-              right: axis == Axis.horizontal
-                  ? media.padding.right + kControlsEdgeMargin
-                  : _rightOffset(media.padding, tucksIntoInset),
-              bottom: aboveKeyboard
-                  ? media.viewInsets.bottom + kControlsEdgeMargin
-                  : _bottomOffset(media.padding, media.size, axis),
+              left: layout.left,
+              right: layout.right,
+              bottom: layout.bottom,
               child: _Controls(
                 viewModel: viewModel,
                 observer: observer,
-                axis: axis,
-                mode: hidden ? AppControlsMode.none : mode,
-                alignment:
-                    axis == Axis.horizontal && mode == AppControlsMode.tabs
-                    ? Alignment.bottomCenter
-                    : Alignment.bottomRight,
-                // Only along the bottom, where the content runs under them.
-                faded: axis == Axis.horizontal && viewModel.controlsFaded,
+                axis: layout.axis,
+                mode: layout.controlsMode,
+                alignment: layout.alignment,
+                faded: layout.faded,
               ),
             ),
             if (notice != null)
               Positioned(
                 left: media.padding.left + kControlsEdgeMargin,
-                right: contentPadding.right + kControlsEdgeMargin,
+                right: layout.contentPadding.right + kControlsEdgeMargin,
                 bottom:
-                    math.max(contentPadding.bottom, media.viewInsets.bottom) +
+                    math.max(
+                      layout.contentPadding.bottom,
+                      media.viewInsets.bottom,
+                    ) +
                     kControlsContentGap,
-                child: notice!,
+                child: notice,
               ),
           ],
         );
       },
     );
   }
+}
+
+/// Where the controls go and the room the content leaves for them, for one
+/// display and one state of the controls.
+class _HostLayout {
+  const _HostLayout._({
+    required this.axis,
+    required this.controlsMode,
+    required this.contentPadding,
+    required this.left,
+    required this.right,
+    required this.bottom,
+    required this.alignment,
+    required this.faded,
+  });
+
+  factory _HostLayout.of(MediaQueryData media, AppControlsViewModel viewModel) {
+    final placement = appNavPlacement(
+      size: media.size,
+      displayPadding: media.padding,
+    );
+    final axis = placement == AppNavPlacement.bottom
+        ? Axis.horizontal
+        : Axis.vertical;
+    final mode = viewModel.mode;
+    final keyboardUp = media.viewInsets.bottom > 0;
+    final overlayOnTop = viewModel.overlayOnTop;
+    // A page with actions of its own, such as Save on a form, keeps them in
+    // reach above the keyboard. Otherwise the controls step aside for it.
+    final aboveKeyboard =
+        keyboardUp &&
+        !overlayOnTop &&
+        mode == AppControlsMode.back &&
+        viewModel.pageActions.isNotEmpty;
+    // A dialog or sheet covers the page, so the controls step aside for it
+    // too, while the content keeps their room so nothing moves behind it.
+    final hidden = overlayOnTop || (keyboardUp && !aboveKeyboard);
+    // Only Back on its own is short enough to tuck into a slim inset.
+    final tucksIntoInset =
+        mode == AppControlsMode.back && viewModel.pageActions.isEmpty;
+    final horizontal = axis == Axis.horizontal;
+    final padding = media.padding;
+    return _HostLayout._(
+      axis: axis,
+      controlsMode: hidden ? AppControlsMode.none : mode,
+      contentPadding: _contentPadding(
+        padding,
+        media.size,
+        axis,
+        mode,
+        tucksIntoInset,
+      ),
+      // Along the bottom the tab pill is centred between the side insets; Back
+      // and the page's actions stay in the right-hand corner. Down the side
+      // everything hugs the right edge, where the thumb is.
+      left: horizontal ? padding.left + kControlsEdgeMargin : null,
+      right: horizontal
+          ? padding.right + kControlsEdgeMargin
+          : _rightOffset(padding, tucksIntoInset),
+      bottom: aboveKeyboard
+          ? media.viewInsets.bottom + kControlsEdgeMargin
+          : _bottomOffset(padding, media.size, axis),
+      alignment: horizontal && mode == AppControlsMode.tabs
+          ? Alignment.bottomCenter
+          : Alignment.bottomRight,
+      // Only along the bottom, where the content runs under them.
+      faded: horizontal && viewModel.controlsFaded,
+    );
+  }
+
+  /// Along the bottom, or down the right edge.
+  final Axis axis;
+
+  /// What the controls show: none while they step aside.
+  final AppControlsMode controlsMode;
 
   /// The room the content must leave so the controls never cover it.
-  EdgeInsets _contentPadding(
+  final EdgeInsets contentPadding;
+
+  /// The controls' offsets from the display's edges.
+  final double? left;
+  final double right;
+  final double bottom;
+
+  /// Where the controls sit in the room they are given.
+  final Alignment alignment;
+
+  /// Whether the controls fade out of the way.
+  final bool faded;
+
+  /// The room the content must leave so the controls never cover it.
+  static EdgeInsets _contentPadding(
     EdgeInsets padding,
     Size size,
     Axis axis,
@@ -174,7 +224,7 @@ class AppControlsHost extends StatelessWidget {
 
   /// Clear of the home indicator where there is one, and of a corner camera
   /// when the controls run down the side.
-  double _bottomOffset(EdgeInsets padding, Size size, Axis axis) {
+  static double _bottomOffset(EdgeInsets padding, Size size, Axis axis) {
     final clearOfIndicator = padding.bottom > 0
         ? padding.bottom + 4
         : kControlsEdgeMargin;
@@ -192,7 +242,7 @@ class AppControlsHost extends StatelessWidget {
   /// of page actions above Back. Back on its own is short, so it tucks just
   /// inside the display edge, over the inset, as there is nothing in it for it
   /// to cover. With no inset the controls float clear of the edge.
-  double _rightOffset(EdgeInsets padding, bool tucksIntoInset) {
+  static double _rightOffset(EdgeInsets padding, bool tucksIntoInset) {
     if (padding.right >= kSideControlsInsetWidth) {
       return (padding.right - kGlassSideThickness) / 2;
     }
@@ -252,7 +302,12 @@ class _Controls extends StatelessWidget {
                   alignment: alignment,
                   children: [...previous, ?current],
                 ),
-                child: _content(),
+                child: _ControlsContent(
+                  kind: _ControlsContent.kindFor(mode, viewModel),
+                  viewModel: viewModel,
+                  observer: observer,
+                  axis: axis,
+                ),
               ),
             ),
           ),
@@ -260,44 +315,69 @@ class _Controls extends StatelessWidget {
       ),
     );
   }
+}
 
-  Widget _content() {
-    switch (mode) {
-      case AppControlsMode.none:
-        return const SizedBox.shrink(key: ValueKey('none'));
-      case AppControlsMode.tabs:
-        final tabs = viewModel.tabs;
-        if (tabs == null) {
-          return const SizedBox.shrink(key: ValueKey('none'));
-        }
-        return AppGlassPill(
-          key: const ValueKey('tabs'),
-          destinations: tabs.destinations,
-          selectedIndex: tabs.selectedIndex,
-          onSelected: tabs.onSelected,
-          axis: axis,
-        );
-      case AppControlsMode.back:
-        final back = AppGlassAction(
-          icon: Icons.arrow_back,
-          label: kBackActionLabel,
-          onPressed: viewModel.backHeld ? null : observer.goBack,
-        );
-        final pageActions = viewModel.pageActions;
-        if (pageActions.isEmpty) {
-          return AppGlassButton(
-            key: const ValueKey('back'),
-            action: back,
-            size: axis == Axis.horizontal
-                ? kGlassHorizontalThickness
-                : kGlassSideThickness,
-          );
-        }
-        return AppGlassGroup(
-          key: const ValueKey('back-group'),
-          actions: [...pageActions, back],
-          axis: axis,
-        );
-    }
+/// What the controls show, which the switcher cross-fades between.
+enum _ControlsContentKind { none, tabs, back, backGroup }
+
+/// The tab pill, Back alone, or the page's actions with Back.
+class _ControlsContent extends StatelessWidget {
+  _ControlsContent({
+    required this.kind,
+    required this.viewModel,
+    required this.observer,
+    required this.axis,
+  }) : super(key: ValueKey(kind));
+
+  /// What the controls show for [mode]: none where no screen owns the tabs.
+  static _ControlsContentKind kindFor(
+    AppControlsMode mode,
+    AppControlsViewModel viewModel,
+  ) => switch (mode) {
+    AppControlsMode.none => _ControlsContentKind.none,
+    AppControlsMode.tabs =>
+      viewModel.tabs == null
+          ? _ControlsContentKind.none
+          : _ControlsContentKind.tabs,
+    AppControlsMode.back =>
+      viewModel.pageActions.isEmpty
+          ? _ControlsContentKind.back
+          : _ControlsContentKind.backGroup,
+  };
+
+  final _ControlsContentKind kind;
+  final AppControlsViewModel viewModel;
+  final AppControlsObserver observer;
+  final Axis axis;
+
+  @override
+  Widget build(BuildContext context) {
+    final tabs = viewModel.tabs;
+    final back = AppGlassAction(
+      icon: Icons.arrow_back,
+      label: kBackActionLabel,
+      onPressed: viewModel.backHeld ? null : observer.goBack,
+    );
+    return switch (kind) {
+      _ControlsContentKind.tabs when tabs != null => AppGlassPill(
+        destinations: tabs.destinations,
+        selectedIndex: tabs.selectedIndex,
+        onSelected: tabs.onSelected,
+        axis: axis,
+      ),
+      // The kind is tabs only while there are tabs.
+      _ControlsContentKind.none ||
+      _ControlsContentKind.tabs => const SizedBox.shrink(),
+      _ControlsContentKind.back => AppGlassButton(
+        action: back,
+        size: axis == Axis.horizontal
+            ? kGlassHorizontalThickness
+            : kGlassSideThickness,
+      ),
+      _ControlsContentKind.backGroup => AppGlassGroup(
+        actions: [...viewModel.pageActions, back],
+        axis: axis,
+      ),
+    };
   }
 }
