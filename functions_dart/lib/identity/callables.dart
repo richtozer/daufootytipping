@@ -38,7 +38,7 @@ const CallableOptions identityCallableOptions = CallableOptions(
 /// Opens the database a request works on. Called once per request: each
 /// request has its own handle, so the writes the admission wrapper waits for
 /// before clearing its marker are that request's own and nobody else's.
-typedef IdentityDatabaseOpener = Future<RestDatabase> Function();
+typedef DatabaseOpener = Future<RestDatabase> Function();
 
 /// Registers `link-or-create-tipper`, `update-tipper-alias`,
 /// `register-device-token`, `unregister-device-token`, `unlink-my-account`,
@@ -64,7 +64,7 @@ typedef IdentityDatabaseOpener = Future<RestDatabase> Function();
 /// they are the shared constants and are spelled out verbatim here.
 void registerIdentityCallables(
   Firebase firebase, {
-  required IdentityDatabaseOpener openDatabase,
+  required DatabaseOpener openDatabase,
   Duration handlerDeadline = handlerSoftDeadline,
 }) {
   firebase.https.onCall(
@@ -221,7 +221,7 @@ class _Call<Request> {
 Future<CallableResult<Map<String, Object?>>> _serve<Request>(
   CallableRequest<Object?> call, {
   required String callable,
-  required IdentityDatabaseOpener openDatabase,
+  required DatabaseOpener openDatabase,
   required Duration deadline,
   required Request Function(Object? data) parse,
   required Future<Map<String, Object?>> Function(_Call<Request> call) handle,

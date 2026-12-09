@@ -296,32 +296,35 @@ void main() {
       );
     });
 
-    test('isBackendScoringCommandAuthorized matches the shared secret', () {
-      expect(
-        isBackendScoringCommandAuthorized({
-          'X-Backend-Scoring-Secret': 'secret-123',
-        }, expectedSecret: 'secret-123'),
-        isTrue,
-      );
-      expect(
-        isBackendScoringCommandAuthorized({
-          'x-backend-scoring-secret': 'wrong',
-        }, expectedSecret: 'secret-123'),
-        isFalse,
-      );
-      expect(
-        isBackendScoringCommandAuthorized({
-          'x-backend-scoring-secret': 'secret-124',
-        }, expectedSecret: 'secret-123'),
-        isFalse,
-      );
-      expect(
-        isBackendScoringCommandAuthorized({
-          'x-backend-scoring-secret': 'secret-123-extra',
-        }, expectedSecret: 'secret-123'),
-        isFalse,
-      );
-    });
+    test(
+      'backendScoringCommandRequests.isAuthorized matches the shared secret',
+      () {
+        expect(
+          backendScoringCommandRequests.isAuthorized({
+            'X-Backend-Scoring-Secret': 'secret-123',
+          }, expectedSecret: 'secret-123'),
+          isTrue,
+        );
+        expect(
+          backendScoringCommandRequests.isAuthorized({
+            'x-backend-scoring-secret': 'wrong',
+          }, expectedSecret: 'secret-123'),
+          isFalse,
+        );
+        expect(
+          backendScoringCommandRequests.isAuthorized({
+            'x-backend-scoring-secret': 'secret-124',
+          }, expectedSecret: 'secret-123'),
+          isFalse,
+        );
+        expect(
+          backendScoringCommandRequests.isAuthorized({
+            'x-backend-scoring-secret': 'secret-123-extra',
+          }, expectedSecret: 'secret-123'),
+          isFalse,
+        );
+      },
+    );
 
     test(
       'app badge command secret is read and matched in any header casing',
@@ -334,19 +337,22 @@ void main() {
         );
         expect(resolveAppBadgeCommandSecret(environment: {}), isNull);
         expect(
-          isAppBadgeCommandAuthorized({
+          appBadgeCountRequests.isAuthorized({
             'X-App-Badge-Secret': 'badge-secret',
           }, expectedSecret: 'badge-secret'),
           isTrue,
         );
         expect(
-          isAppBadgeCommandAuthorized({
+          appBadgeCountRequests.isAuthorized({
             'x-app-badge-secret': 'wrong',
           }, expectedSecret: 'badge-secret'),
           isFalse,
         );
         expect(
-          isAppBadgeCommandAuthorized({}, expectedSecret: 'badge-secret'),
+          appBadgeCountRequests.isAuthorized(
+            {},
+            expectedSecret: 'badge-secret',
+          ),
           isFalse,
         );
       },
@@ -358,21 +364,21 @@ void main() {
           Request('POST', Uri.parse('http://localhost/'), headers: headers);
 
       expect(
-        isBackendScoringCommandAuthorized(
+        backendScoringCommandRequests.isAuthorized(
           requestWith({'X-Backend-Scoring-Secret': 'scoring-secret'}).headers,
           expectedSecret: 'scoring-secret',
         ),
         isTrue,
       );
       expect(
-        isAppBadgeCommandAuthorized(
+        appBadgeCountRequests.isAuthorized(
           requestWith({'X-App-Badge-Secret': 'badge-secret'}).headers,
           expectedSecret: 'badge-secret',
         ),
         isTrue,
       );
       expect(
-        isAppBadgeCommandAuthorized(
+        appBadgeCountRequests.isAuthorized(
           requestWith({'x-app-badge-secret': 'wrong'}).headers,
           expectedSecret: 'badge-secret',
         ),
@@ -381,7 +387,7 @@ void main() {
       // A header sent twice arrives joined with a comma, so a right value
       // beside a wrong one does not pass.
       expect(
-        isBackendScoringCommandAuthorized(
+        backendScoringCommandRequests.isAuthorized(
           requestWith({
             'x-backend-scoring-secret': ['scoring-secret', 'wrong'],
           }).headers,
@@ -390,7 +396,7 @@ void main() {
         isFalse,
       );
       expect(
-        isAppBadgeCommandAuthorized(
+        appBadgeCountRequests.isAuthorized(
           requestWith({
             'x-app-badge-secret': ['badge-secret', 'wrong'],
           }).headers,

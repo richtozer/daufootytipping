@@ -63,10 +63,7 @@ class _AggregatorLog {
   }
 }
 
-Future<void> _until(
-  FutureOr<bool> Function() condition,
-  String what,
-) async {
+Future<void> _until(FutureOr<bool> Function() condition, String what) async {
   final deadline = DateTime.now().add(_patience);
   while (DateTime.now().isBefore(deadline)) {
     if (await condition()) {
@@ -274,6 +271,46 @@ void main() {
     );
 
     test(
+      'the scheduled download and the badge counts share the front door',
+      () async {
+        Uri endpoint(String name) => workerUrl.replace(
+          path: workerUrl.path.replaceFirst('backend-scoring-command', name),
+        );
+        Future<http.Response> postTo(
+          String name,
+          Map<String, String> headers,
+        ) => http.post(
+          endpoint(name),
+          headers: <String, String>{
+            'Content-Type': 'application/json',
+            ...headers,
+          },
+          body: '{}',
+        );
+        Object? errorStatus(http.Response response) =>
+            ((jsonDecode(response.body) as Map)['error'] as Map)['status'];
+
+        final unsigned = await postTo('scheduled-fixture-download', {});
+        expect(unsigned.statusCode, 403, reason: unsigned.body);
+
+        // Nothing names a current comp here, so the download is let in and
+        // then finds nothing to download.
+        final signed = await postTo('scheduled-fixture-download', {
+          'x-backend-scoring-secret': secret,
+        });
+        expect(signed.statusCode, 404, reason: signed.body);
+        expect(errorStatus(signed), 'NOT_FOUND');
+
+        // The harness sets no badge secret, so the badge endpoint says so.
+        final badge = await postTo('app-badge-count', {
+          'x-app-badge-secret': secret,
+        });
+        expect(badge.statusCode, 400, reason: badge.body);
+        expect(errorStatus(badge), 'FAILED_PRECONDITION');
+      },
+    );
+
+    test(
       'the worker takes the command, and rejects one without a game',
       () async {
         final ok = await post(
@@ -289,6 +326,17 @@ void main() {
           headers: <String, String>{'x-backend-scoring-secret': secret},
         );
         expect(bad.statusCode, 400);
+
+        final malformed = await http.post(
+          workerUrl,
+          headers: <String, String>{
+            'Content-Type': 'application/json',
+            'x-backend-scoring-secret': secret,
+          },
+          body: '{not json',
+        );
+        expect(malformed.statusCode, 400, reason: malformed.body);
+        expect(malformed.body, contains('INVALID_ARGUMENT'));
       },
     );
 

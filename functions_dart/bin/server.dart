@@ -9,6 +9,7 @@ import 'package:firebase_dart/database.dart';
 import 'package:dart_functions/auth_bypass_guard.dart';
 import 'package:dart_functions/errors.dart';
 import 'package:dart_functions/fixture_url_guard.dart';
+import 'package:dart_functions/http/secret_command.dart';
 import 'package:dart_functions/identity/admin_gate.dart';
 import 'package:dart_functions/identity/backend_tippers.dart';
 import 'package:dart_functions/identity/callables.dart';
@@ -22,10 +23,6 @@ import 'package:intl/intl.dart';
 
 void logFunction(String message) {
   stdout.writeln('[adminFixtureDownload] $message');
-}
-
-void logScheduledFixtureDownload(String message) {
-  stdout.writeln('[scheduledFixtureDownload] $message');
 }
 
 const _adminCallableOptions = CallableOptions(
@@ -49,169 +46,150 @@ const _appBadgeCountOptions = HttpsOptions(
 const int _idempotencyPruneLimit = 500;
 const Duration _fixtureDownloadLockTtl = Duration(minutes: 10);
 
-void main(List<String> args) async {
+void main() async {
   // Before anything is registered or served: a deployed function must not be
   // able to run with token verification switched off.
   assertNoDebugFeaturesOutsideEmulator(Platform.environment);
+  await runFunctions(_registerFunctions);
+}
 
-  await runFunctions((firebase) {
-    final adminApp = firebase.adminApp;
-    Future<http.Client> adminClient() => adminApp.client;
+/// Registers every function this worker serves.
+///
+/// The name: values below are the DEPLOYED endpoint ids and are declared
+/// verbatim in hyphenated form. firebase_functions 0.7 lowercases the name
+/// as-is (0.6 kebab-cased camelCase for you), so renaming these to camelCase
+/// would silently rename every deployed function and break the Flutter client
+/// and the TypeScript functions that call these by name.
+void _registerFunctions(Firebase firebase) {
+  final adminApp = firebase.adminApp;
+  Future<RestDatabase> openDatabase() => _openDatabase(() => adminApp.client);
 
-    // The name: values below are the DEPLOYED endpoint ids and are declared
-    // verbatim in hyphenated form. firebase_functions 0.7 lowercases the name
-    // as-is (0.6 kebab-cased camelCase for you), so renaming these to camelCase
-    // would silently rename every deployed function and break the Flutter
-    // client and the TypeScript functions that call these by name.
-    firebase.https.onCall(
-      name: adminFixtureDownloadEndpoint,
-      options: _adminCallableOptions,
-      (request, response) async {
-        logFunction('adminFixtureDownload: callable invoked');
-        // 1. Verify caller authentication
-        final auth = request.auth;
-        if (auth == null) {
-          logFunction('adminFixtureDownload: missing callable auth');
-          throw UnauthenticatedError('User must be authenticated');
-        }
+  firebase.https.onCall(
+    name: adminFixtureDownloadEndpoint,
+    options: _adminCallableOptions,
+    (request, response) => _adminFixtureDownload(request, openDatabase),
+  );
+  firebase.https.onCall(
+    name: adminScoringRescoreEndpoint,
+    options: _adminCallableOptions,
+    (request, response) => _adminScoringRescore(request, openDatabase),
+  );
+  firebase.https.onCall(
+    name: adminCheckFixtureUrlEndpoint,
+    options: _adminCallableOptions,
+    (request, response) => _adminCheckFixtureUrl(request, openDatabase),
+  );
 
-        final uid = auth.uid;
-        logFunction('adminFixtureDownload: auth uid=$uid');
+  // The identity callables, listed in identity/callables.dart. In identity
+  // mode `off` every one of them refuses.
+  registerIdentityCallables(firebase, openDatabase: openDatabase);
 
-        final db = await _openDatabase(adminClient);
+  firebase.https.onRequest(
+    name: backendScoringCommandEndpoint,
+    options: _backendScoringCommandOptions,
+    (request) => _handleBackendScoringCommandRequest(request, openDatabase),
+  );
+  firebase.https.onRequest(
+    name: scheduledFixtureDownloadEndpoint,
+    options: _scheduledFixtureDownloadOptions,
+    (request) => _handleScheduledFixtureDownloadRequest(request, openDatabase),
+  );
+  firebase.https.onRequest(
+    name: appBadgeCountEndpoint,
+    options: _appBadgeCountOptions,
+    (request) => _handleAppBadgeCountRequest(request, openDatabase),
+  );
+}
 
-        try {
-          final compKey = extractAdminFixtureDownloadCompKey(request.data);
-          logFunction('adminFixtureDownload: compKey=$compKey');
-          if (compKey == null || compKey.isEmpty) {
-            throw InvalidArgumentError('Missing required parameter: compKey');
-          }
+Future<CallableResult<Map<String, Object?>>> _adminFixtureDownload(
+  CallableRequest<Object?> request,
+  DatabaseOpener openDatabase,
+) async {
+  logFunction('adminFixtureDownload: callable invoked');
+  final auth = request.auth;
+  if (auth == null) {
+    logFunction('adminFixtureDownload: missing callable auth');
+    throw UnauthenticatedError('User must be authenticated');
+  }
+  final uid = auth.uid;
+  logFunction('adminFixtureDownload: auth uid=$uid');
 
-          final resultMsg = await executeFixtureDownload(
-            authUid: uid,
-            compKey: compKey,
-            db: db,
-            fetchFixtureJson: _fetchFixtureJson,
-            now: DateTime.now().toUtc(),
-            afterSuccessfulDownload: (comp, now) => _afterSuccessfulFixtureDownload(
-              db: db,
-              comp: comp,
-              now: now,
-            ),
-          );
-
-          return CallableResult({
-            'success': true,
-            'message': resultMsg,
-          });
-        } on HttpResponseException catch (e) {
-          logFunction('adminFixtureDownload: callable error: $e');
-          rethrow;
-        } catch (e, stackTrace) {
-          logFunction('adminFixtureDownload: unexpected failure: $e\n$stackTrace');
-          rethrow;
-        }
-      },
+  final db = await openDatabase();
+  try {
+    final compKey = extractAdminFixtureDownloadCompKey(request.data);
+    logFunction('adminFixtureDownload: compKey=$compKey');
+    if (compKey == null || compKey.isEmpty) {
+      throw InvalidArgumentError('Missing required parameter: compKey');
+    }
+    final resultMsg = await executeFixtureDownload(
+      authUid: uid,
+      compKey: compKey,
+      db: db,
+      fetchFixtureJson: _fetchFixtureJson,
+      now: DateTime.now().toUtc(),
+      afterSuccessfulDownload: (comp, now) =>
+          _afterSuccessfulFixtureDownload(db: db, comp: comp, now: now),
     );
+    return CallableResult({'success': true, 'message': resultMsg});
+  } on HttpResponseException catch (e) {
+    logFunction('adminFixtureDownload: callable error: $e');
+    rethrow;
+  } catch (e, stackTrace) {
+    logFunction('adminFixtureDownload: unexpected failure: $e\n$stackTrace');
+    rethrow;
+  }
+}
 
-    firebase.https.onCall(
-      name: adminScoringRescoreEndpoint,
-      options: _adminCallableOptions,
-      (request, response) async {
-        final auth = request.auth;
-        if (auth == null) {
-          throw UnauthenticatedError('User must be authenticated');
-        }
+Future<CallableResult<Map<String, Object?>>> _adminScoringRescore(
+  CallableRequest<Object?> request,
+  DatabaseOpener openDatabase,
+) async {
+  final auth = request.auth;
+  if (auth == null) {
+    throw UnauthenticatedError('User must be authenticated');
+  }
+  final compKey = extractAdminFixtureDownloadCompKey(request.data);
+  if (compKey == null || compKey.isEmpty) {
+    throw InvalidArgumentError('Missing required parameter: compKey');
+  }
+  final result = await executeAdminScoringRescore(
+    authUid: auth.uid,
+    compKey: compKey,
+    db: await openDatabase(),
+    now: DateTime.now().toUtc(),
+  );
+  return CallableResult({'success': true, 'message': result.message});
+}
 
-        final compKey = extractAdminFixtureDownloadCompKey(request.data);
-        if (compKey == null || compKey.isEmpty) {
-          throw InvalidArgumentError('Missing required parameter: compKey');
-        }
-        final result = await executeAdminScoringRescore(
-          authUid: auth.uid,
-          compKey: compKey,
-          db: await _openDatabase(adminClient),
-          now: DateTime.now().toUtc(),
-        );
-        return CallableResult({
-          'success': true,
-          'message': result.message,
-        });
-      },
+Future<CallableResult<Map<String, Object?>>> _adminCheckFixtureUrl(
+  CallableRequest<Object?> request,
+  DatabaseOpener openDatabase,
+) async {
+  logFunction('adminCheckFixtureUrl: callable invoked');
+  final auth = request.auth;
+  if (auth == null) {
+    logFunction('adminCheckFixtureUrl: missing callable auth');
+    throw UnauthenticatedError('User must be authenticated');
+  }
+  try {
+    final url = extractAdminCheckFixtureUrlUrl(request.data);
+    if (url == null || url.isEmpty) {
+      throw InvalidArgumentError('Missing required parameter: url');
+    }
+    final active = await checkFixtureUrlActive(
+      authUid: auth.uid,
+      url: url,
+      // The caller's administrator role is read from the database.
+      db: await openDatabase(),
     );
-
-    firebase.https.onCall(
-      name: adminCheckFixtureUrlEndpoint,
-      options: _adminCallableOptions,
-      (request, response) async {
-        logFunction('adminCheckFixtureUrl: callable invoked');
-        final auth = request.auth;
-        if (auth == null) {
-          logFunction('adminCheckFixtureUrl: missing callable auth');
-          throw UnauthenticatedError('User must be authenticated');
-        }
-
-        try {
-          final url = extractAdminCheckFixtureUrlUrl(request.data);
-          if (url == null || url.isEmpty) {
-            throw InvalidArgumentError('Missing required parameter: url');
-          }
-
-          final active = await checkFixtureUrlActive(
-            authUid: auth.uid,
-            url: url,
-            // The caller's administrator role is read from the database.
-            db: await _openDatabase(adminClient),
-          );
-
-          return CallableResult({'active': active});
-        } on HttpResponseException catch (e) {
-          logFunction('adminCheckFixtureUrl: callable error: $e');
-          rethrow;
-        } catch (e, stackTrace) {
-          logFunction(
-            'adminCheckFixtureUrl: unexpected failure: $e\n$stackTrace',
-          );
-          rethrow;
-        }
-      },
-    );
-
-    // The identity callables (link-or-create-tipper, update-tipper-alias,
-    // register-device-token, unregister-device-token). In identity mode `off`
-    // every one of them refuses.
-    registerIdentityCallables(
-      firebase,
-      openDatabase: () => _openDatabase(adminClient),
-    );
-
-    firebase.https.onRequest(
-      name: backendScoringCommandEndpoint,
-      options: _backendScoringCommandOptions,
-      (request) => _handleBackendScoringCommandRequestWithRuntimeApp(
-        request,
-        adminClient: adminClient,
-      ),
-    );
-
-    firebase.https.onRequest(
-      name: scheduledFixtureDownloadEndpoint,
-      options: _scheduledFixtureDownloadOptions,
-      (request) => _handleScheduledFixtureDownloadRequestWithRuntimeApp(
-        request,
-        adminClient: adminClient,
-      ),
-    );
-
-    firebase.https.onRequest(
-      name: appBadgeCountEndpoint,
-      options: _appBadgeCountOptions,
-      (request) => _handleAppBadgeCountRequestWithRuntimeApp(
-        request,
-        adminClient: adminClient,
-      ),
-    );
-  });
+    return CallableResult({'active': active});
+  } on HttpResponseException catch (e) {
+    logFunction('adminCheckFixtureUrl: callable error: $e');
+    rethrow;
+  } catch (e, stackTrace) {
+    logFunction('adminCheckFixtureUrl: unexpected failure: $e\n$stackTrace');
+    rethrow;
+  }
 }
 
 String? extractAdminFixtureDownloadCompKey(Object? data) {
@@ -268,8 +246,6 @@ String resolveDatabaseUrl({required Map<String, String> environment}) {
   return 'https://dau-footy-tipping-f8a42-default-rtdb.asia-southeast1.firebasedatabase.app';
 }
 
-const String _backendScoringCommandSecretHeader = 'x-backend-scoring-secret';
-const String _appBadgeCommandSecretHeader = 'x-app-badge-secret';
 const String _backendScoringCommandSecretEnvKey =
     'BACKEND_SCORING_COMMAND_SECRET';
 const String _backendScoringCommandUrlEnvKey = 'BACKEND_SCORING_COMMAND_URL';
@@ -365,109 +341,44 @@ String _normalizeOrigin(String value) {
   return 'http://$trimmed';
 }
 
-bool isBackendScoringCommandAuthorized(
-  Map<String, String> headers, {
-  required String expectedSecret,
-}) => _constantTimeStringEquals(
-  _headerValueCaseInsensitive(headers, _backendScoringCommandSecretHeader),
-  expectedSecret,
+/// The backend scoring commands, sent by the TypeScript triggers.
+const SecretCommandEndpoint backendScoringCommandRequests =
+    SecretCommandEndpoint(
+      logName: 'backendScoringCommand',
+      secretHeader: 'x-backend-scoring-secret',
+      secretLabel: 'Backend scoring command',
+      requestLabel: 'backend scoring command',
+    );
+
+/// The scheduled fixture download, sent by the TypeScript scheduler with the
+/// backend scoring secret.
+const SecretCommandEndpoint scheduledFixtureDownloadRequests =
+    SecretCommandEndpoint(
+      logName: 'scheduledFixtureDownload',
+      secretHeader: 'x-backend-scoring-secret',
+      secretLabel: 'Backend command',
+      requestLabel: 'scheduled fixture',
+    );
+
+/// The app badge counts, asked for by the TypeScript notification functions.
+const SecretCommandEndpoint appBadgeCountRequests = SecretCommandEndpoint(
+  logName: 'appBadgeCount',
+  secretHeader: 'x-app-badge-secret',
+  secretLabel: 'App badge command',
+  requestLabel: 'app badge count',
 );
 
-bool isAppBadgeCommandAuthorized(
-  Map<String, String> headers, {
-  required String expectedSecret,
-}) => _constantTimeStringEquals(
-  _headerValueCaseInsensitive(headers, _appBadgeCommandSecretHeader),
-  expectedSecret,
-);
-
-bool _constantTimeStringEquals(String? left, String right) {
-  if (left == null) {
-    return false;
-  }
-
-  var diff = left.length ^ right.length;
-  final maxLength = left.length > right.length ? left.length : right.length;
-  for (var i = 0; i < maxLength; i++) {
-    final leftUnit = i < left.length ? left.codeUnitAt(i) : 0;
-    final rightUnit = i < right.length ? right.codeUnitAt(i) : 0;
-    diff |= leftUnit ^ rightUnit;
-  }
-  return diff == 0;
-}
-
-String? _headerValueCaseInsensitive(
-  Map<String, String> headers,
-  String headerName,
-) {
-  final target = headerName.toLowerCase();
-  for (final entry in headers.entries) {
-    if (entry.key.toLowerCase() == target) {
-      return entry.value;
-    }
-  }
-  return null;
-}
-
-Response _backendScoringErrorResponse(
-  int statusCode,
-  String status,
-  String message,
-) {
-  return Response(
-    statusCode,
-    body: jsonEncode(<String, dynamic>{
-      'error': <String, dynamic>{
-        'status': status,
-        'message': message,
-      },
-    }),
-    headers: _jsonHeaders,
-  );
-}
-
-Future<Response> _handleBackendScoringCommandRequestWithRuntimeApp(
-  Request request, {
-  required Future<http.Client> Function() adminClient,
-}) async {
-  try {
-    if (request.method.toUpperCase() != 'POST') {
-      return _backendScoringErrorResponse(
-        405,
-        'METHOD_NOT_ALLOWED',
-        'Method not allowed',
-      );
-    }
-
-    final commandSecret = resolveBackendScoringCommandSecret();
-    if (commandSecret == null) {
-      return _backendScoringErrorResponse(
-        400,
-        'FAILED_PRECONDITION',
-        'Backend scoring command secret is not configured',
-      );
-    }
-
-    if (!isBackendScoringCommandAuthorized(
-      request.headers,
-      expectedSecret: commandSecret,
-    )) {
-      throw PermissionDeniedError('Unauthorized backend scoring command request');
-    }
-
-    final bodyString = await request.readAsString();
-    if (bodyString.isEmpty) {
-      throw InvalidArgumentError('Request body is required');
-    }
-
-    final decoded = json.decode(bodyString);
-    if (decoded is! Map) {
-      throw InvalidArgumentError('Request body must be a JSON object');
-    }
-
-    final payload = Map<String, dynamic>.from(decoded);
-    final commandJson = payload['command'] is Map
-        ? Map<String, dynamic>.from(payload['command'] as Map)
+Future<Response> _handleBackendScoringCommandRequest(
+  Request request,
+  DatabaseOpener openDatabase,
+) => backendScoringCommandRequests.serve(
+  request,
+  expectedSecret: resolveBackendScoringCommandSecret(),
+  run: () async {
+    final payload = await readJsonObjectBody(request);
+    final rawCommand = payload['command'];
+    final commandJson = rawCommand is Map
+        ? Map<String, dynamic>.from(rawCommand)
         : payload;
     final BackendScoringCommand command;
     try {
@@ -475,105 +386,23 @@ Future<Response> _handleBackendScoringCommandRequestWithRuntimeApp(
     } on ArgumentError catch (error) {
       throw InvalidArgumentError(error.message.toString());
     }
-
     final result = await executeBackendScoringCommand(
-      db: await _openDatabase(adminClient),
+      db: await openDatabase(),
       command: command,
       now: DateTime.now().toUtc(),
     );
-    return Response.ok(
-      jsonEncode(result.toJson()),
-      headers: _jsonHeaders,
-    );
-  } on InvalidArgumentError catch (error) {
-    return _backendScoringErrorResponse(
-      400,
-      'INVALID_ARGUMENT',
-      error.toString(),
-    );
-  } on UnauthenticatedError catch (error) {
-    return _backendScoringErrorResponse(
-      401,
-      'UNAUTHENTICATED',
-      error.toString(),
-    );
-  } on PermissionDeniedError catch (error) {
-    return _backendScoringErrorResponse(
-      403,
-      'PERMISSION_DENIED',
-      error.toString(),
-    );
-  } on NotFoundError catch (error) {
-    return _backendScoringErrorResponse(
-      404,
-      'NOT_FOUND',
-      error.toString(),
-    );
-  } on AbortedError catch (error) {
-    return _backendScoringErrorResponse(
-      503,
-      'UNAVAILABLE',
-      error.toString(),
-    );
-  } on InternalError catch (error) {
-    return _backendScoringErrorResponse(
-      500,
-      'INTERNAL',
-      error.toString(),
-    );
-  } catch (error, stackTrace) {
-    developer.log(
-      'backendScoringCommand: unhandled error',
-      name: 'backendScoringCommand',
-      error: error,
-      stackTrace: stackTrace,
-    );
-    return _backendScoringErrorResponse(
-      500,
-      'INTERNAL',
-      'An unexpected error occurred.',
-    );
-  }
-}
+    return Response.ok(jsonEncode(result.toJson()), headers: jsonHeaders);
+  },
+);
 
-Future<Response> _handleAppBadgeCountRequestWithRuntimeApp(
-  Request request, {
-  required Future<http.Client> Function() adminClient,
-}) async {
-  try {
-    if (request.method.toUpperCase() != 'POST') {
-      return _backendScoringErrorResponse(
-        405,
-        'METHOD_NOT_ALLOWED',
-        'Method not allowed',
-      );
-    }
-
-    final commandSecret = resolveAppBadgeCommandSecret();
-    if (commandSecret == null) {
-      return _backendScoringErrorResponse(
-        400,
-        'FAILED_PRECONDITION',
-        'App badge command secret is not configured',
-      );
-    }
-
-    if (!isAppBadgeCommandAuthorized(
-      request.headers,
-      expectedSecret: commandSecret,
-    )) {
-      throw PermissionDeniedError('Unauthorized app badge count request');
-    }
-
-    final bodyString = await request.readAsString();
-    if (bodyString.isEmpty) {
-      throw InvalidArgumentError('Request body is required');
-    }
-    final decoded = json.decode(bodyString);
-    if (decoded is! Map) {
-      throw InvalidArgumentError('Request body must be a JSON object');
-    }
-    final payload = Map<String, dynamic>.from(decoded);
+Future<Response> _handleAppBadgeCountRequest(
+  Request request,
+  DatabaseOpener openDatabase,
+) => appBadgeCountRequests.serve(
+  request,
+  expectedSecret: resolveAppBadgeCommandSecret(),
+  run: () async {
+    final payload = await readJsonObjectBody(request);
     final compKey = payload['compKey'];
     if (compKey is! String || compKey.trim().isEmpty) {
       throw InvalidArgumentError('compKey is required');
@@ -582,7 +411,7 @@ Future<Response> _handleAppBadgeCountRequestWithRuntimeApp(
       payload['tipperIds'],
     );
 
-    final db = await _openDatabase(adminClient);
+    final db = await openDatabase();
     final comp = await _loadBackendScoringComp(db, compKey);
     final results = calculateOutstandingTipCounts(
       comp: comp,
@@ -601,46 +430,10 @@ Future<Response> _handleAppBadgeCountRequestWithRuntimeApp(
         'calculatedAt': DateTime.now().toUtc().toIso8601String(),
         'counts': results,
       }),
-      headers: _jsonHeaders,
+      headers: jsonHeaders,
     );
-  } on FormatException catch (error) {
-    return _backendScoringErrorResponse(
-      400,
-      'INVALID_ARGUMENT',
-      error.toString(),
-    );
-  } on InvalidArgumentError catch (error) {
-    return _backendScoringErrorResponse(
-      400,
-      'INVALID_ARGUMENT',
-      error.toString(),
-    );
-  } on PermissionDeniedError catch (error) {
-    return _backendScoringErrorResponse(
-      403,
-      'PERMISSION_DENIED',
-      error.toString(),
-    );
-  } on NotFoundError catch (error) {
-    return _backendScoringErrorResponse(
-      404,
-      'NOT_FOUND',
-      error.toString(),
-    );
-  } catch (error, stackTrace) {
-    developer.log(
-      'appBadgeCount: unhandled error',
-      name: 'appBadgeCount',
-      error: error,
-      stackTrace: stackTrace,
-    );
-    return _backendScoringErrorResponse(
-      500,
-      'INTERNAL',
-      'An unexpected error occurred.',
-    );
-  }
-}
+  },
+);
 
 Set<String>? _parseRequestedAppBadgeTipperIds(Object? rawTipperIds) {
   if (rawTipperIds == null) {
@@ -724,109 +517,35 @@ Map<String, int> calculateOutstandingTipCounts({
   return result;
 }
 
-Future<Response> _handleScheduledFixtureDownloadRequestWithRuntimeApp(
-  Request request, {
-  required Future<http.Client> Function() adminClient,
-}) async {
-  try {
-    logScheduledFixtureDownload('request received');
-    if (request.method.toUpperCase() != 'POST') {
-      return _backendScoringErrorResponse(
-        405,
-        'METHOD_NOT_ALLOWED',
-        'Method not allowed',
-      );
-    }
-
-    final commandSecret = resolveBackendScoringCommandSecret();
-    if (commandSecret == null) {
-      logScheduledFixtureDownload('backend command secret is not configured');
-      return _backendScoringErrorResponse(
-        400,
-        'FAILED_PRECONDITION',
-        'Backend command secret is not configured',
-      );
-    }
-
-    if (!isBackendScoringCommandAuthorized(
-      request.headers,
-      expectedSecret: commandSecret,
-    )) {
-      logScheduledFixtureDownload('request authorization failed');
-      throw PermissionDeniedError('Unauthorized scheduled fixture request');
-    }
-    logScheduledFixtureDownload('request authorized; opening database');
-
-    final db = await _openDatabase(adminClient);
-    logScheduledFixtureDownload('database opened');
+Future<Response> _handleScheduledFixtureDownloadRequest(
+  Request request,
+  DatabaseOpener openDatabase,
+) => scheduledFixtureDownloadRequests.serve(
+  request,
+  expectedSecret: resolveBackendScoringCommandSecret(),
+  run: () async {
+    final log = scheduledFixtureDownloadRequests.log;
+    log('request authorized; opening database');
+    final db = await openDatabase();
+    log('database opened');
     final result = await executeScheduledFixtureDownload(
       db: db,
       fetchFixtureJson: _fetchFixtureJson,
       now: DateTime.now().toUtc(),
-      afterSuccessfulDownload: (comp, now) => _afterSuccessfulFixtureDownload(
-        db: db,
-        comp: comp,
-        now: now,
-      ),
+      afterSuccessfulDownload: (comp, now) =>
+          _afterSuccessfulFixtureDownload(db: db, comp: comp, now: now),
     );
-    logScheduledFixtureDownload(
-      'completed with status=${result.outcome.apiValue}',
-    );
+    log('completed with status=${result.outcome.apiValue}');
     return Response.ok(
       jsonEncode(<String, dynamic>{
         'success': true,
         'status': result.outcome.apiValue,
         'message': result.message,
       }),
-      headers: _jsonHeaders,
+      headers: jsonHeaders,
     );
-  } on PermissionDeniedError catch (error) {
-    return _backendScoringErrorResponse(
-      403,
-      'PERMISSION_DENIED',
-      error.toString(),
-    );
-  } on InvalidArgumentError catch (error) {
-    return _backendScoringErrorResponse(
-      400,
-      'INVALID_ARGUMENT',
-      error.toString(),
-    );
-  } on UnauthenticatedError catch (error) {
-    return _backendScoringErrorResponse(
-      401,
-      'UNAUTHENTICATED',
-      error.toString(),
-    );
-  } on NotFoundError catch (error) {
-    return _backendScoringErrorResponse(
-      404,
-      'NOT_FOUND',
-      error.toString(),
-    );
-  } on AbortedError catch (error) {
-    return _backendScoringErrorResponse(
-      503,
-      'UNAVAILABLE',
-      error.toString(),
-    );
-  } on InternalError catch (error) {
-    return _backendScoringErrorResponse(
-      500,
-      'INTERNAL',
-      error.toString(),
-    );
-  } catch (error, stackTrace) {
-    logScheduledFixtureDownload(
-      'unhandled error: $error\n$stackTrace',
-    );
-    return _backendScoringErrorResponse(
-      500,
-      'INTERNAL',
-      'An unexpected error occurred.',
-    );
-  }
-}
+  },
+);
 
 enum FixtureDownloadOutcome {
   nothingToDo,
@@ -901,8 +620,8 @@ Future<void> _triggerBackendScoringAdminRescore({
   final response = await http.post(
     Uri.parse(commandUrl),
     headers: <String, String>{
-      ..._jsonHeaders,
-      _backendScoringCommandSecretHeader: commandSecret,
+      ...jsonHeaders,
+      backendScoringCommandRequests.secretHeader: commandSecret,
     },
     body: jsonEncode(<String, dynamic>{
       'command': command.toJson(),
@@ -1516,10 +1235,6 @@ Future<List<Object?>> _fetchFixtureJson(Uri url) async {
 }
 
 const Duration _backendIdempotencyTtl = Duration(hours: 24);
-
-const Map<String, String> _jsonHeaders = {
-  'Content-Type': 'application/json; charset=utf-8',
-};
 
 class BackendScoringCommandResult {
   final String status;
