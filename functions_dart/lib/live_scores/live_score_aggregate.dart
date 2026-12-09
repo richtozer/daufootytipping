@@ -147,8 +147,6 @@ class LiveScoreAggregate {
   /// How many entries could not be read.
   final int ignored;
 
-  bool get isEmpty => kept.isEmpty;
-
   LiveScoreEntry? get latest => kept.isEmpty ? null : kept.last;
 
   LiveScoreEntry? _latestFor(ScoringTeam team) {

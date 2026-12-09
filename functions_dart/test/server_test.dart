@@ -8,6 +8,7 @@ import 'package:dau_shared/dau_shared.dart';
 import 'package:dart_functions/errors.dart';
 import 'package:dart_functions/fixture_url_guard.dart';
 import 'package:dart_functions/rtdb/rest_database.dart';
+import 'package:firebase_functions/firebase_functions.dart' show Request;
 import '../bin/server.dart';
 
 class MockDatabase extends Mock implements RestDatabase {}
@@ -351,16 +352,52 @@ void main() {
       },
     );
 
-    test('normalizeHttpHeaders accepts string and multi-value headers', () {
+    test('the handlers check the secret on the request headers as given', () {
+      // The handlers pass shelf's headers straight to the check.
+      Request requestWith(Map<String, Object> headers) =>
+          Request('POST', Uri.parse('http://localhost/'), headers: headers);
+
       expect(
-        normalizeHttpHeaders(<Object?, Object?>{
-          'single': 'value',
-          'multiple': <String>['one', 'two'],
-          1: 'ignored',
-        }),
-        <String, String>{'single': 'value', 'multiple': 'one,two'},
+        isBackendScoringCommandAuthorized(
+          requestWith({'X-Backend-Scoring-Secret': 'scoring-secret'}).headers,
+          expectedSecret: 'scoring-secret',
+        ),
+        isTrue,
       );
-      expect(normalizeHttpHeaders(null), isEmpty);
+      expect(
+        isAppBadgeCommandAuthorized(
+          requestWith({'X-App-Badge-Secret': 'badge-secret'}).headers,
+          expectedSecret: 'badge-secret',
+        ),
+        isTrue,
+      );
+      expect(
+        isAppBadgeCommandAuthorized(
+          requestWith({'x-app-badge-secret': 'wrong'}).headers,
+          expectedSecret: 'badge-secret',
+        ),
+        isFalse,
+      );
+      // A header sent twice arrives joined with a comma, so a right value
+      // beside a wrong one does not pass.
+      expect(
+        isBackendScoringCommandAuthorized(
+          requestWith({
+            'x-backend-scoring-secret': ['scoring-secret', 'wrong'],
+          }).headers,
+          expectedSecret: 'scoring-secret',
+        ),
+        isFalse,
+      );
+      expect(
+        isAppBadgeCommandAuthorized(
+          requestWith({
+            'x-app-badge-secret': ['badge-secret', 'wrong'],
+          }).headers,
+          expectedSecret: 'badge-secret',
+        ),
+        isFalse,
+      );
     });
 
     test('readDatabaseValue returns the value at the path', () async {

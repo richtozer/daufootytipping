@@ -427,7 +427,7 @@ Response _backendScoringErrorResponse(
 }
 
 Future<Response> _handleBackendScoringCommandRequestWithRuntimeApp(
-  dynamic request, {
+  Request request, {
   required Future<http.Client> Function() adminClient,
 }) async {
   try {
@@ -448,9 +448,8 @@ Future<Response> _handleBackendScoringCommandRequestWithRuntimeApp(
       );
     }
 
-    final headers = Map<String, String>.from(request.headers as Map);
     if (!isBackendScoringCommandAuthorized(
-      headers,
+      request.headers,
       expectedSecret: commandSecret,
     )) {
       throw PermissionDeniedError('Unauthorized backend scoring command request');
@@ -538,7 +537,7 @@ Future<Response> _handleBackendScoringCommandRequestWithRuntimeApp(
 }
 
 Future<Response> _handleAppBadgeCountRequestWithRuntimeApp(
-  dynamic request, {
+  Request request, {
   required Future<http.Client> Function() adminClient,
 }) async {
   try {
@@ -559,9 +558,8 @@ Future<Response> _handleAppBadgeCountRequestWithRuntimeApp(
       );
     }
 
-    final headers = normalizeHttpHeaders(request.headers);
     if (!isAppBadgeCommandAuthorized(
-      headers,
+      request.headers,
       expectedSecret: commandSecret,
     )) {
       throw PermissionDeniedError('Unauthorized app badge count request');
@@ -727,7 +725,7 @@ Map<String, int> calculateOutstandingTipCounts({
 }
 
 Future<Response> _handleScheduledFixtureDownloadRequestWithRuntimeApp(
-  dynamic request, {
+  Request request, {
   required Future<http.Client> Function() adminClient,
 }) async {
   try {
@@ -750,9 +748,8 @@ Future<Response> _handleScheduledFixtureDownloadRequestWithRuntimeApp(
       );
     }
 
-    final headers = normalizeHttpHeaders(request.headers);
     if (!isBackendScoringCommandAuthorized(
-      headers,
+      request.headers,
       expectedSecret: commandSecret,
     )) {
       logScheduledFixtureDownload('request authorization failed');
@@ -829,27 +826,6 @@ Future<Response> _handleScheduledFixtureDownloadRequestWithRuntimeApp(
       'An unexpected error occurred.',
     );
   }
-}
-
-Map<String, String> normalizeHttpHeaders(Object? rawHeaders) {
-  if (rawHeaders is! Map) {
-    return const <String, String>{};
-  }
-
-  final headers = <String, String>{};
-  for (final entry in rawHeaders.entries) {
-    final key = entry.key;
-    final value = entry.value;
-    if (key is! String) {
-      continue;
-    }
-    if (value is String) {
-      headers[key] = value;
-    } else if (value is Iterable) {
-      headers[key] = value.whereType<String>().join(',');
-    }
-  }
-  return headers;
 }
 
 enum FixtureDownloadOutcome {
@@ -1128,7 +1104,7 @@ EmulatorAdminClient? _emulatorClient;
 
 Future<FixtureDownloadResult> executeScheduledFixtureDownload({
   required RestDatabase db,
-  required Future<List<dynamic>> Function(Uri url) fetchFixtureJson,
+  required Future<List<Object?>> Function(Uri url) fetchFixtureJson,
   required DateTime now,
   Future<void> Function(DAUComp comp, DateTime now)? afterSuccessfulDownload,
 }) async {
@@ -1170,7 +1146,7 @@ Future<String> executeFixtureDownload({
   required String authUid,
   required String compKey,
   required RestDatabase db,
-  required Future<List<dynamic>> Function(Uri url) fetchFixtureJson,
+  required Future<List<Object?>> Function(Uri url) fetchFixtureJson,
   required DateTime now,
   Future<void> Function(DAUComp comp, DateTime now)? afterSuccessfulDownload,
   AdministratorCheck? requireAdministrator,
@@ -1271,7 +1247,7 @@ AdministratorCheck _requireAdministratorIn(RestDatabase db) =>
 Future<FixtureDownloadResult> _executeFixtureDownloadCore({
   required DAUComp comp,
   required RestDatabase db,
-  required Future<List<dynamic>> Function(Uri url) fetchFixtureJson,
+  required Future<List<Object?>> Function(Uri url) fetchFixtureJson,
   required DateTime now,
   required String triggeredBy,
   Future<void> Function(DAUComp comp, DateTime now)? afterSuccessfulDownload,
@@ -1522,7 +1498,7 @@ Future<int> pruneExpiredBackendScoringIdempotencyRecords({
   return updates.length;
 }
 
-Future<List<dynamic>> _fetchFixtureJson(Uri url) async {
+Future<List<Object?>> _fetchFixtureJson(Uri url) async {
   final response = await http
       .get(
         url,
@@ -2739,7 +2715,7 @@ bool _isBackendScoringGameOutsideRegularComp(DAUComp comp, Game game) {
   return false;
 }
 
-String _normalizeTeamLookupName(dynamic rawName) {
+String _normalizeTeamLookupName(Object? rawName) {
   return rawName.toString().trim().toLowerCase();
 }
 
@@ -2784,7 +2760,7 @@ List<CrowdSourcedScore>? _crowdScoresForGame(Map<String, dynamic>? current) {
   return scores.isEmpty ? null : scores;
 }
 
-Iterable<dynamic> _crowdScoreValues(dynamic rawScores) {
+Iterable<Object?> _crowdScoreValues(Object? rawScores) {
   if (rawScores is List) {
     return rawScores;
   }
@@ -2796,7 +2772,7 @@ Iterable<dynamic> _crowdScoreValues(dynamic rawScores) {
   return const [];
 }
 
-CrowdSourcedScore? _tryParseCrowdSourcedScore(dynamic rawScore) {
+CrowdSourcedScore? _tryParseCrowdSourcedScore(Object? rawScore) {
   if (rawScore is! Map) {
     return null;
   }
@@ -2847,7 +2823,7 @@ List<CrowdSourcedScore> _crowdScoresFromCurrentSnapshot(
   }
 
   final scores = <CrowdSourcedScore>[];
-  void addScore(ScoringTeam team, dynamic rawScore) {
+  void addScore(ScoringTeam team, Object? rawScore) {
     final interimScore = _tryParseInt(rawScore);
     if (interimScore == null) {
       return;
@@ -2868,7 +2844,7 @@ List<CrowdSourcedScore> _crowdScoresFromCurrentSnapshot(
   return scores;
 }
 
-int? _tryParseInt(dynamic value) {
+int? _tryParseInt(Object? value) {
   if (value is int) {
     return value;
   }
