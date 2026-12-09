@@ -10,7 +10,7 @@
     "lib/view_models/tips_viewmodel.dart": 612
   },
   "counts": {
-    "Provider widgets in lib": 21,
+    "Provider widgets in lib": 17,
     "dynamic in lib": 35,
     "service locator in view models": 38
   }
