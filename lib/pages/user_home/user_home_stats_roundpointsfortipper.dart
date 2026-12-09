@@ -185,18 +185,7 @@ class _StatRoundPointsForTipperState extends State<StatRoundPointsForTipper> {
 
   @override
   Widget build(BuildContext context) {
-    return buildScaffold(
-      context,
-      sortedPoints ?? const <RoundStats>[],
-      MediaQuery.sizeOf(context).width > 500,
-    );
-  }
-
-  Scaffold buildScaffold(
-    BuildContext context,
-    List<RoundStats> points,
-    bool isLargeScreen,
-  ) {
+    final points = sortedPoints ?? const <RoundStats>[];
     return Scaffold(
       body: AppUnderControlsArea(
         child: AppTableFrame(

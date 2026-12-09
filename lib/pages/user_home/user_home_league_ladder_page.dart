@@ -492,7 +492,10 @@ class _LeagueLadderPageState extends State<LeagueLadderPage> {
     }
     final LeagueLadder? ladder = _leagueLadder;
     if (ladder == null || ladder.teams.isEmpty) {
-      return _buildEmptyStateCard(context);
+      return EmptyStateCard(
+        title: 'Ladder coming soon',
+        message: _emptyMessage ?? 'No ladder data is available yet.',
+      );
     }
     final int? sortColumn = _sortColumnIndex;
     return AppTable(
@@ -581,13 +584,6 @@ class _LeagueLadderPageState extends State<LeagueLadderPage> {
   /// Both views scroll under the floating controls, as the other table pages
   /// do, and run on to the bottom of the display.
   Widget _pageArea(Widget child) => AppUnderControlsArea(child: child);
-
-  Widget _buildEmptyStateCard(BuildContext context) {
-    return EmptyStateCard(
-      title: 'Ladder coming soon',
-      message: _emptyMessage ?? 'No ladder data is available yet.',
-    );
-  }
 
   Widget _buildTeamLogo(LadderTeam ladderTeam) => TeamLogo(
     teamDbKey: ladderTeam.dbkey,

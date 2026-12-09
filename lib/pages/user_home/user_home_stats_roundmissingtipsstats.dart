@@ -123,14 +123,7 @@ class _RoundMissingTipsStatsState extends State<RoundMissingTipsStats> {
 
   @override
   Widget build(BuildContext context) {
-    return buildScaffold(
-      context,
-      'Round ${widget.roundNumberToDisplay} - missing tips',
-      Colors.blue,
-    );
-  }
-
-  Widget buildScaffold(BuildContext context, String name, Color color) {
+    final name = 'Round ${widget.roundNumberToDisplay} - missing tips';
     final rows = _tableRows(context);
     final outstanding = roundLeaderboard.values.fold<int>(
       0,

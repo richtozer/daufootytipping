@@ -1,4 +1,4 @@
-void setFirebaseAppCheckDebugToken(Object? _) {}
+void setFirebaseAppCheckDebugToken(Object _) {}
 
 Object? getFirebaseAppCheckDebugToken() {
   return null;

@@ -38,8 +38,7 @@ class StatsTab extends StatelessWidget {
             child: Column(
               children: <Widget>[
                 _compHeader(selectedComp.name),
-                _row(
-                  context,
+                _StatsRow(
                   leading: const Hero(
                     tag: 'trophy',
                     child: Icon(Icons.emoji_events, size: 40),
@@ -50,8 +49,7 @@ class StatsTab extends StatelessWidget {
                     appPageRoute((context) => const StatCompLeaderboard()),
                   ),
                 ),
-                _row(
-                  context,
+                _StatsRow(
                   leading: const Hero(
                     tag: 'person',
                     child: Icon(Icons.person_3, size: 40),
@@ -62,8 +60,7 @@ class StatsTab extends StatelessWidget {
                     appPageRoute((context) => const StatRoundWinners()),
                   ),
                 ),
-                _row(
-                  context,
+                _StatsRow(
                   leading: const Hero(
                     tag: 'percentage',
                     child: Icon(Icons.percent, size: 40),
@@ -74,8 +71,7 @@ class StatsTab extends StatelessWidget {
                     appPageRoute((context) => StatPercentTipped()),
                   ),
                 ),
-                _row(
-                  context,
+                _StatsRow(
                   leading: const Hero(
                     tag: 'magnifyingGlass',
                     child: Icon(Icons.search, size: 40),
@@ -97,8 +93,7 @@ class StatsTab extends StatelessWidget {
                 Row(
                   children: [
                     Expanded(
-                      child: _row(
-                        context,
+                      child: _StatsRow(
                         leading: Hero(
                           tag: 'nrl_league_logo_hero',
                           child: SvgPicture.asset(
@@ -120,8 +115,7 @@ class StatsTab extends StatelessWidget {
                       ),
                     ),
                     Expanded(
-                      child: _row(
-                        context,
+                      child: _StatsRow(
                         leading: Hero(
                           tag: 'afl_league_logo_hero',
                           child: SvgPicture.asset(
@@ -172,17 +166,27 @@ class StatsTab extends StatelessWidget {
       ),
     );
   }
+}
 
-  /// One stats row, floating over the backdrop on the same tinted, see-through
-  /// surface as the tips game cards.
-  Widget _row(
-    BuildContext context, {
-    required Widget leading,
-    required String label,
-    required VoidCallback onTap,
-    double gap = 16,
-    int? labelLines,
-  }) {
+/// One stats row, floating over the backdrop on the same tinted, see-through
+/// surface as the tips game cards.
+class _StatsRow extends StatelessWidget {
+  const _StatsRow({
+    required this.leading,
+    required this.label,
+    required this.onTap,
+    this.gap = 16,
+    this.labelLines,
+  });
+
+  final Widget leading;
+  final String label;
+  final VoidCallback onTap;
+  final double gap;
+  final int? labelLines;
+
+  @override
+  Widget build(BuildContext context) {
     return AppPanelCard(
       onTap: onTap,
       child: Padding(

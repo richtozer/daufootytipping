@@ -291,9 +291,8 @@ Future<void> main() async {
   // path_provider plugins now answer synchronously over FFI/JNI, loading their
   // native bindings on that first call. Left to the first avatar, that stall
   // lands mid-paint on whichever page shows one; taken here, the splash hides it.
-  if (!kIsWeb) {
-    CachedNetworkImageProvider.defaultCacheManager;
-  }
+  // ignore: unnecessary_statements
+  if (!kIsWeb) CachedNetworkImageProvider.defaultCacheManager;
 
   runApp(
     MultiProvider(

@@ -267,20 +267,6 @@ class _StatRoundGameScoresForTipperState
 
   @override
   Widget build(BuildContext context) {
-    return buildScaffold(
-      context,
-      games[League.afl],
-      games[League.nrl],
-      MediaQuery.sizeOf(context).width > 500,
-    );
-  }
-
-  Scaffold buildScaffold(
-    BuildContext context,
-    List<Game>? aflGames,
-    List<Game>? nrlGames,
-    bool isLargeScreen,
-  ) {
     return Scaffold(
       body: AppUnderControlsArea(
         child: AppTableFrame(

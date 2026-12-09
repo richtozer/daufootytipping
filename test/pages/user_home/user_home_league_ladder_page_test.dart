@@ -359,6 +359,28 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('with no ladder yet, the page says when it will appear', (
+    tester,
+  ) async {
+    when(
+      () => dauCompsViewModel.getOrCalculateLeagueLadder(
+        League.nrl,
+        forceRecalculate: any(named: 'forceRecalculate'),
+      ),
+    ).thenAnswer((_) async => null);
+    when(() => dauCompsViewModel.getLeagueLadderAvailability(League.nrl))
+        .thenReturn(LeagueLadderAvailability.insufficientData);
+
+    await pumpLadder(tester);
+
+    expect(find.text('Ladder coming soon'), findsOneWidget);
+    expect(
+      find.text('Standings will appear once Round 1 is complete.'),
+      findsOneWidget,
+    );
+    expect(find.byType(AppTable), findsNothing);
+  });
+
   testWidgets('a narrow portrait ladder lays out without overflowing', (
     tester,
   ) async {

@@ -150,14 +150,6 @@ class _StatRoundLeaderboardState extends State<StatRoundLeaderboard> {
 
   @override
   Widget build(BuildContext context) {
-    return buildScaffold(
-      context,
-      'Round ${widget.roundNumberToDisplay} Leaderboard',
-      Colors.blue,
-    );
-  }
-
-  Widget buildScaffold(BuildContext context, String name, Color color) {
     return Scaffold(
       body: AppUnderControlsArea(
         child: AppTableFrame(

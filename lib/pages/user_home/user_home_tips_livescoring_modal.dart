@@ -146,29 +146,29 @@ class _LiveScoringModalState extends State<LiveScoringModal> {
             children: [
               TableRow(
                 children: [
-                  _buildButton("1"),
-                  _buildButton("2"),
-                  _buildButton("3"),
+                  _KeypadButton("1", onDigit: _onDigit),
+                  _KeypadButton("2", onDigit: _onDigit),
+                  _KeypadButton("3", onDigit: _onDigit),
                 ],
               ),
               TableRow(
                 children: [
-                  _buildButton("4"),
-                  _buildButton("5"),
-                  _buildButton("6"),
+                  _KeypadButton("4", onDigit: _onDigit),
+                  _KeypadButton("5", onDigit: _onDigit),
+                  _KeypadButton("6", onDigit: _onDigit),
                 ],
               ),
               TableRow(
                 children: [
-                  _buildButton("7"),
-                  _buildButton("8"),
-                  _buildButton("9"),
+                  _KeypadButton("7", onDigit: _onDigit),
+                  _KeypadButton("8", onDigit: _onDigit),
+                  _KeypadButton("9", onDigit: _onDigit),
                 ],
               ),
               TableRow(
                 children: [
                   Container(),
-                  _buildButton("0"),
+                  _KeypadButton("0", onDigit: _onDigit),
                   GestureDetector(
                     onTap: () {
                       if (_canBackspace) {
@@ -320,32 +320,14 @@ class _LiveScoringModalState extends State<LiveScoringModal> {
     );
   }
 
-  Widget _buildButton(String text, {VoidCallback? onPressed}) {
-    return Padding(
-      padding: const EdgeInsets.all(8.0),
-      child: ElevatedButton(
-        style: ElevatedButton.styleFrom(
-          backgroundColor: Colors.lightGreen[200],
-          shape: const RoundedRectangleBorder(
-            //borderRadius: BorderRadius.circular(20),
-            borderRadius: BorderRadius.zero, //Rectangular border
-          ),
-        ),
-        onPressed: enableKeypad
-            ? onPressed ??
-                  () {
-                    if (activeScoreField != null) {
-                      _input(text);
-                    }
-                  }
-            : null,
-        child: Text(
-          text,
-          style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w900),
-        ),
-      ),
-    );
-  }
+  /// What a digit key does: nothing while the keypad is off.
+  ValueChanged<String>? get _onDigit => enableKeypad
+      ? (digit) {
+          if (activeScoreField != null) {
+            _input(digit);
+          }
+        }
+      : null;
 
   void _input(String text) {
     switch (activeScoreField) {
@@ -400,5 +382,41 @@ class _LiveScoringModalState extends State<LiveScoringModal> {
       var suffix = score.substring(position, score.length);
       return prefix + suffix;
     }
+  }
+}
+
+/// One digit key of the score keypad.
+class _KeypadButton extends StatelessWidget {
+  const _KeypadButton(this.digit, {required this.onDigit});
+
+  final String digit;
+
+  /// Given [digit] when the key is pressed. Null while the keypad is off,
+  /// which disables the key.
+  final ValueChanged<String>? onDigit;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.all(8.0),
+      child: ElevatedButton(
+        key: ValueKey<String>('keypad-$digit'),
+        style: ElevatedButton.styleFrom(
+          backgroundColor: Colors.lightGreen[200],
+          shape: const RoundedRectangleBorder(
+            //borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.zero, //Rectangular border
+          ),
+        ),
+        onPressed: switch (onDigit) {
+          final onDigit? => () => onDigit(digit),
+          null => null,
+        },
+        child: Text(
+          digit,
+          style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w900),
+        ),
+      ),
+    );
   }
 }
