@@ -145,8 +145,9 @@ Leave the bottom navigation padding, the sticky header's translucency, and the
 ## Component checkpoint
 
 Import `lib/widgets/app_table/app_table.dart`. This exports the models and the
-pure `AppTableLayout.measure` function alongside the widget. Place the widget
-in a bounded area (normally `Expanded`). A rendered example:
+pure `AppTableMetrics.extract` and `AppTableLayout.resolve` functions alongside
+the widget. Place the widget in a bounded area (normally `Expanded`). A
+rendered example:
 
 ```dart
 AppTable(
@@ -209,8 +210,8 @@ The existing production pages and the `data_table_2` dependency are unchanged.
 Content extraction now lives in `AppTableMetrics.extract`: it measures all
 cells once and retains per-column maxima, minimum widths, row height, heading
 sizes and individual cell footprints. `AppTableLayout.resolve` accepts those
-metrics and a viewport width without reading any rows. The original `measure`
-entry point remains a convenience for one-off pure measurements.
+metrics and a viewport width without reading any rows. A one-off measurement
+passes the result of `extract` straight to `resolve`.
 
 AppTable owns a single-entry `AppTableMeasurementCache`, keyed by row-list and
 column-list identity, text scaler, direction, and heading/body styles. Callers

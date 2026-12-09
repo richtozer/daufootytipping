@@ -133,13 +133,15 @@ void main() {
     final context = tester.element(find.byType(AppTable));
     final body =
         Theme.of(context).textTheme.bodyMedium ?? fail('No bodyMedium style');
-    return AppTableLayout.measure(
-      columns: table(tester).columns,
-      rows: table(tester).rows,
+    return AppTableLayout.resolve(
+      metrics: AppTableMetrics.extract(
+        columns: table(tester).columns,
+        rows: table(tester).rows,
+        textScaler: MediaQuery.textScalerOf(context),
+        cellStyle: body,
+        headingStyle: body.copyWith(fontWeight: FontWeight.w700),
+      ),
       width: tester.getSize(find.byType(AppTable)).width,
-      textScaler: MediaQuery.textScalerOf(context),
-      cellStyle: body,
-      headingStyle: body.copyWith(fontWeight: FontWeight.w700),
     );
   }
 
