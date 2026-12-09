@@ -15,10 +15,10 @@ class TeamsViewModel extends ChangeNotifier {
   DatabaseReference get _db => configuredDatabaseRef();
   late StreamSubscription<DatabaseEvent> _teamsStream;
   final Completer<void> _initialLoadCompleter = Completer<void>();
-  Map _groupedTeams = {};
+  Map<String, List<Team>> _groupedTeams = {};
 
   List<Team> get teams => _teams;
-  Map get groupedTeams => _groupedTeams;
+  Map<String, List<Team>> get groupedTeams => _groupedTeams;
   Future<void> get initialLoadComplete => _initialLoadCompleter.future;
 
   TeamsViewModel() {

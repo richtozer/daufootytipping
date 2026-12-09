@@ -238,7 +238,6 @@ class DAUCompsViewModel extends ChangeNotifier {
     } else {
       await _initializeAdminViewModels();
     }
-    // mark completed
     if (!_otherViewModels.isCompleted) {
       _otherViewModels.complete();
     }
@@ -254,10 +253,10 @@ class DAUCompsViewModel extends ChangeNotifier {
         final res = await StartupProfiling.trackAsync(
           'startup.selection_init_initialize_user',
           () => _selectionInit.initializeUser(
-            selectedComp: _selectedDAUComp!,
+            selectedComp: _requireSelectedComp(),
             createGamesViewModel: () => StartupProfiling.trackSync(
               'startup.create_games_view_model',
-              () => GamesViewModel(_selectedDAUComp!, this),
+              () => GamesViewModel(_requireSelectedComp(), this),
             ),
             awaitTippersReady: () async {
               // Do not block startup on loading the full tippers list.
@@ -274,7 +273,7 @@ class DAUCompsViewModel extends ChangeNotifier {
               'startup.create_tips_view_model',
               () => TipsViewModel.forTipper(
                 _tippers(),
-                _selectedDAUComp!,
+                _requireSelectedComp(),
                 gamesVm,
                 _tippers().selectedTipper,
               ),
@@ -285,19 +284,19 @@ class DAUCompsViewModel extends ChangeNotifier {
           },
         );
 
-        // DI registration for StatsViewModel remains in VM
         if (di.isRegistered<StatsViewModel>()) {
+          // Not awaited: it unregisters at once, and re-registering must follow.
+          // ignore: unawaited_futures
           di.unregister<StatsViewModel>();
         }
         di.registerSingleton<StatsViewModel>(res.statsViewModel);
 
-        gamesViewModel = res.gamesViewModel;
-        statsViewModel = di<StatsViewModel>();
-        selectedTipperTipsViewModel = res.tipsViewModel;
-
-        gamesViewModel!.addListener(_gamesViewModelUpdated);
-        statsViewModel!.addListener(_otherViewModelUpdated);
-        selectedTipperTipsViewModel!.addListener(_otherViewModelUpdated);
+        gamesViewModel = res.gamesViewModel
+          ..addListener(_gamesViewModelUpdated);
+        statsViewModel = res.statsViewModel
+          ..addListener(_otherViewModelUpdated);
+        selectedTipperTipsViewModel = res.tipsViewModel
+          ?..addListener(_otherViewModelUpdated);
         StartupProfiling.instant(
           'startup.user_view_models_ready',
           arguments: <String, Object?>{
@@ -313,18 +312,21 @@ class DAUCompsViewModel extends ChangeNotifier {
 
   Future<void> _initializeAdminViewModels() async {
     _disposeChildViewModels();
+    final selectedComp = _requireSelectedComp();
     final res = await _selectionInit.initializeAdmin(
-      selectedComp: _selectedDAUComp!,
-      createGamesViewModel: () => GamesViewModel(_selectedDAUComp!, this),
+      selectedComp: selectedComp,
+      createGamesViewModel: () => GamesViewModel(selectedComp, this),
       createStatsViewModel: (comp, gamesVm) => StatsViewModel(comp, gamesVm),
     );
 
-    gamesViewModel = res.gamesViewModel;
-    statsViewModel = res.statsViewModel;
-
-    gamesViewModel!.addListener(_gamesViewModelUpdated);
-    statsViewModel!.addListener(_otherViewModelUpdated);
+    gamesViewModel = res.gamesViewModel..addListener(_gamesViewModelUpdated);
+    statsViewModel = res.statsViewModel..addListener(_otherViewModelUpdated);
   }
+
+  /// The selected comp, which child view models are only built once there is.
+  DAUComp _requireSelectedComp() =>
+      _selectedDAUComp ??
+      (throw StateError('No comp is selected to build view models for'));
 
   void _listenToDAUComps() {
     _daucompsStream = _repo.streamDauComps(daucompsPath).listen(_handleEvent);
@@ -335,7 +337,7 @@ class DAUCompsViewModel extends ChangeNotifier {
       log('DAUCompsViewModel_handleEvent()');
       final bool isFirstLoad = !_initialDAUCompLoadCompleter.isCompleted;
       final Stopwatch processingStopwatch = Stopwatch()..start();
-      final dynamic rawValue = event.snapshot.value;
+      final Object? rawValue = event.snapshot.value;
       final int entryCount = rawValue is Map ? rawValue.length : 0;
       final int? payloadBytes = StartupProfiling.estimatePayloadBytes(rawValue);
       StartupProfiling.instant(
@@ -349,8 +351,7 @@ class DAUCompsViewModel extends ChangeNotifier {
       );
 
       if (event.snapshot.exists) {
-        final value = event.snapshot.value as dynamic;
-        final databaseMap = Map<String, dynamic>.from(value as Map);
+        final databaseMap = Map<String, Object?>.from(rawValue as Map);
         final result = _snapshotApplier.apply(
           databaseValue: databaseMap,
           currentComps: _daucomps,
@@ -360,22 +361,23 @@ class DAUCompsViewModel extends ChangeNotifier {
         _daucomps = result.comps;
 
         // Refresh pointers to active/selected comps
-        if (_activeDAUComp != null) {
+        if (_activeDAUComp case final activeComp?) {
           _activeDAUComp = _daucomps.firstWhereOrNull(
-            (c) => c.dbkey == _activeDAUComp!.dbkey,
+            (c) => c.dbkey == activeComp.dbkey,
           );
         }
-        if (_selectedDAUComp != null) {
+        if (_selectedDAUComp case final selectedComp?) {
           _selectedDAUComp = _daucomps.firstWhereOrNull(
-            (c) => c.dbkey == _selectedDAUComp!.dbkey,
+            (c) => c.dbkey == selectedComp.dbkey,
           );
         }
         _clearGroupedGamesCache();
 
         // If selected comp had rounds changed or was replaced, relink games
-        final selKey = _selectedDAUComp?.dbkey;
-        if (selKey != null && result.compKeysNeedingRelink.contains(selKey)) {
-          await linkGamesWithRounds(_selectedDAUComp!.daurounds);
+        final selectedComp = _selectedDAUComp;
+        if (selectedComp != null &&
+            result.compKeysNeedingRelink.contains(selectedComp.dbkey)) {
+          await linkGamesWithRounds(selectedComp.daurounds);
         }
       } else {
         log('No DAUComps found at database location: $daucompsPath');
@@ -401,8 +403,6 @@ class DAUCompsViewModel extends ChangeNotifier {
       rethrow;
     }
   }
-
-  // parsing and cutoff logic is now handled by DaucompsRoundsParser service
 
   HttpsCallable _adminCallable(
     String functionName,
@@ -684,13 +684,16 @@ class DAUCompsViewModel extends ChangeNotifier {
   /// Whether the selected comp's rounds hold their games; before, all are empty.
   bool get gamesLinked => _gamesLinked;
 
+  /// The games view model, read afresh after each wait: a comp change replaces it.
+  GamesViewModel _requireGamesViewModel() =>
+      gamesViewModel ??
+      (throw StateError('No games view model to link rounds with'));
+
   Future<void> linkGamesWithRounds(List<DAURound> allRounds) async {
     log('In daucompsviewmodel.linkGamesWithRounds()');
 
-    // make sure other view models are loaded
     await otherViewModelsLoadComplete;
 
-    // Ensure only one instance runs at a time
     if (_isLinkingGames) {
       log('linkGamesWithRounds() is already running. Skipping this call.');
       return;
@@ -701,20 +704,21 @@ class DAUCompsViewModel extends ChangeNotifier {
       _clearGroupedGamesCache();
       // Assign round.games via GamesViewModel to keep behavior consistent
       for (var round in allRounds) {
-        round.games = await gamesViewModel!.getGamesForRound(round);
+        round.games = await _requireGamesViewModel().getGamesForRound(round);
       }
 
-      final all = await gamesViewModel!.getGames();
+      final all = await _requireGamesViewModel().getGames();
+      final selectedComp = _requireSelectedComp();
       unassignedGames = _roundsLinking.finalizeRoundsAndComputeUnassigned(
         rounds: allRounds,
         allGames: all,
-        nrlCutoff: _selectedDAUComp!.nrlRegularCompEndDateUTC,
-        aflCutoff: _selectedDAUComp!.aflRegularCompEndDateUTC,
+        nrlCutoff: selectedComp.nrlRegularCompEndDateUTC,
+        aflCutoff: selectedComp.aflRegularCompEndDateUTC,
       );
       splitRoundGames = _roundsLinking.computeSplitRoundGames(
         rounds: allRounds,
-        nrlCutoff: _selectedDAUComp!.nrlRegularCompEndDateUTC,
-        aflCutoff: _selectedDAUComp!.aflRegularCompEndDateUTC,
+        nrlCutoff: selectedComp.nrlRegularCompEndDateUTC,
+        aflCutoff: selectedComp.aflRegularCompEndDateUTC,
       );
       log(
         'Unassigned games count: ${unassignedGames.length}, split round games count: ${splitRoundGames.length}',
@@ -754,7 +758,7 @@ class DAUCompsViewModel extends ChangeNotifier {
     String dauCompDbKey,
     int roundNumber,
     String attributeName,
-    dynamic attributeValue,
+    Object attributeValue,
   ) {
     log(
       'updateRoundAttribute() called for $dauCompDbKey, $roundNumber, $attributeName, $attributeValue',
@@ -766,7 +770,7 @@ class DAUCompsViewModel extends ChangeNotifier {
   void updateCompAttribute(
     String dauCompDbKey,
     String attributeName,
-    dynamic attributeValue,
+    Object? attributeValue,
   ) {
     log(
       'updateCompAttribute() called for $dauCompDbKey, $attributeName, $attributeValue',
@@ -792,7 +796,6 @@ class DAUCompsViewModel extends ChangeNotifier {
   }
 
   Future<void> saveBatchOfCompAttributes() async {
-    // check if there are any updates to save
     if (updates.isEmpty) {
       log('No DAUComp updates to save');
       return;
@@ -823,11 +826,12 @@ class DAUCompsViewModel extends ChangeNotifier {
 
   Map<League, List<Game>> groupGamesIntoLeagues(DAURound combinedRound) {
     final List<Game> allGamesInRound = combinedRound.games;
-    if (_cachedGroupedGames != null &&
+    final cachedGroupedGames = _cachedGroupedGames;
+    if (cachedGroupedGames != null &&
         identical(_cachedGroupedGamesRound, combinedRound) &&
         identical(_cachedGroupedGamesSource, allGamesInRound) &&
         _cachedGroupedGamesCount == allGamesInRound.length) {
-      return _copyGroupedGames(_cachedGroupedGames!);
+      return _copyGroupedGames(cachedGroupedGames);
     }
 
     final List<Game> nrlGames = [];
@@ -846,12 +850,13 @@ class DAUCompsViewModel extends ChangeNotifier {
     _cachedGroupedGamesRound = combinedRound;
     _cachedGroupedGamesSource = allGamesInRound;
     _cachedGroupedGamesCount = allGamesInRound.length;
-    _cachedGroupedGames = {
+    final groupedGames = {
       League.nrl: List<Game>.unmodifiable(nrlGames),
       League.afl: List<Game>.unmodifiable(aflGames),
     };
+    _cachedGroupedGames = groupedGames;
 
-    return _copyGroupedGames(_cachedGroupedGames!);
+    return _copyGroupedGames(groupedGames);
   }
 
   int currentRoundOutstandingTipsCount() {
@@ -978,11 +983,11 @@ class DAUCompsViewModel extends ChangeNotifier {
     super.dispose();
   }
 
-  // Ladder Caching Methods
   void clearLeagueLadderCache({League? league}) {
     if (league != null) {
       _cachedLadders.remove(league);
-      _inFlightLadderCalculations.remove(league);
+      // Whoever started a calculation awaits it; this only forgets it.
+      unawaited(_inFlightLadderCalculations.remove(league));
       _cachedLadderAvailability.remove(league);
       log('DAUCompsViewModel: Cleared ladder cache for ${league.name}');
     } else {
@@ -1006,8 +1011,8 @@ class DAUCompsViewModel extends ChangeNotifier {
       clearLeagueLadderCache(league: league);
     }
 
-    if (_cachedLadders.containsKey(league)) {
-      return _cachedLadders[league]!;
+    if (_cachedLadders[league] case final cachedLadder?) {
+      return cachedLadder;
     }
 
     if (_cachedLadderAvailability[league] ==
@@ -1020,7 +1025,8 @@ class DAUCompsViewModel extends ChangeNotifier {
       return inFlightCalculation;
     }
 
-    if (selectedDAUComp == null) {
+    final currentComp = selectedDAUComp;
+    if (currentComp == null) {
       _cachedLadderAvailability[league] = LeagueLadderAvailability.unavailable;
       log(
         'DAUCompsViewModel: Cannot calculate ladder, selectedDAUComp is null.',
@@ -1028,17 +1034,15 @@ class DAUCompsViewModel extends ChangeNotifier {
       return null;
     }
 
-    // Use the class member gamesViewModel directly, which is initialized with selectedDAUComp
-    if (gamesViewModel == null) {
+    final currentGamesViewModel = gamesViewModel;
+    if (currentGamesViewModel == null) {
       _cachedLadderAvailability[league] = LeagueLadderAvailability.unavailable;
       log(
-        'DAUCompsViewModel: Cannot calculate ladder, gamesViewModel is null for DAUComp ${selectedDAUComp?.name}.',
+        'DAUCompsViewModel: Cannot calculate ladder, gamesViewModel is null for DAUComp ${currentComp.name}.',
       );
       return null;
     }
 
-    final currentComp = selectedDAUComp!;
-    final currentGamesViewModel = gamesViewModel!;
     final calculationFuture = _calculateAndCacheLeagueLadder(
       league: league,
       selectedComp: currentComp,
@@ -1050,7 +1054,8 @@ class DAUCompsViewModel extends ChangeNotifier {
       return await calculationFuture;
     } finally {
       if (identical(_inFlightLadderCalculations[league], calculationFuture)) {
-        _inFlightLadderCalculations.remove(league);
+        // This call awaited the calculation above; this only forgets it.
+        unawaited(_inFlightLadderCalculations.remove(league));
       }
     }
   }
@@ -1062,12 +1067,9 @@ class DAUCompsViewModel extends ChangeNotifier {
   }) async {
     try {
       List<Game> allGames = await currentGamesViewModel.getGames();
-      // Accessing teamsViewModel through the initialized gamesViewModel instance
       List<Team> leagueTeams =
-          currentGamesViewModel
-              .teamsViewModel
-              .groupedTeams[league.name.toLowerCase()]
-              ?.cast<Team>() ??
+          currentGamesViewModel.teamsViewModel.groupedTeams[league.name
+              .toLowerCase()] ??
           [];
 
       final LadderCalculationService ladderService = LadderCalculationService();
@@ -1133,7 +1135,6 @@ class DAUCompsViewModel extends ChangeNotifier {
     }
   }
 
-  // URL health check via service
   Future<bool> _isUriActiveIfChanged(String uri, {Uri? previousUri}) async =>
       _urlHealthChecker.isActiveIfChanged(
         Uri.parse(uri),
@@ -1322,35 +1323,30 @@ class DAUCompsViewModel extends ChangeNotifier {
             }
           }
 
-          updateCompAttribute(existingComp.dbkey!, compNameKey, name);
-          updateCompAttribute(
-            existingComp.dbkey!,
-            aflFixtureJsonURLKey,
-            aflFixtureJsonURL,
-          );
-          updateCompAttribute(
-            existingComp.dbkey!,
-            nrlFixtureJsonURLKey,
-            nrlFixtureJsonURL,
-          );
-          updateCompAttribute(
-            existingComp.dbkey!,
-            nrlRegularCompEndDateUTCKey,
-            newNrlCutoff?.toIso8601String(),
-          );
-          updateCompAttribute(
-            existingComp.dbkey!,
-            aflRegularCompEndDateUTCKey,
-            newAflCutoff?.toIso8601String(),
-          );
+          final existingCompDbKey =
+              existingComp.dbkey ??
+              (throw StateError('An existing comp has no database key'));
+          for (final (attributeName, attributeValue) in <(String, Object?)>[
+            (compNameKey, name),
+            (aflFixtureJsonURLKey, aflFixtureJsonURL),
+            (nrlFixtureJsonURLKey, nrlFixtureJsonURL),
+            (nrlRegularCompEndDateUTCKey, newNrlCutoff?.toIso8601String()),
+            (aflRegularCompEndDateUTCKey, newAflCutoff?.toIso8601String()),
+          ]) {
+            updateCompAttribute(
+              existingCompDbKey,
+              attributeName,
+              attributeValue,
+            );
+          }
 
           for (DAURound round in currentRounds) {
-            if (round.adminOverrideRoundStartDate != null) {
+            if (round.adminOverrideRoundStartDate case final overrideStart?) {
               updateRoundAttribute(
-                existingComp.dbkey!,
+                existingCompDbKey,
                 round.dAUroundNumber,
                 adminOverrideRoundStartDateKey,
-                round.adminOverrideRoundStartDate!.toUtc().toIso8601String(),
+                overrideStart.toUtc().toIso8601String(),
               );
             }
           }
