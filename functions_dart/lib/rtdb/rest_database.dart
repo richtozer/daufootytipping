@@ -313,13 +313,12 @@ class RestDatabaseReference {
   /// The firebase_dart style transaction the scoring locks use. The handler
   /// returns the data to write, or null to leave the location unchanged.
   Future<TransactionResult> runTransaction(
-    TransactionHandler transactionHandler, {
-    Duration timeout = const Duration(seconds: 5),
-  }) async {
+    TransactionHandler transactionHandler,
+  ) async {
     final result = await atomicUpdate((current) async {
       final updatedData = await transactionHandler(MutableData(_key, current));
       return updatedData == null ? keepCurrentValue : updatedData.value;
-    }, timeout: timeout);
+    });
     return _RestTransactionResult(
       committed: result.applied,
       dataSnapshot: _RestDataSnapshot(_key, result.value),

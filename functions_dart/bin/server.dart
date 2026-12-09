@@ -55,7 +55,8 @@ void main(List<String> args) async {
   assertNoDebugFeaturesOutsideEmulator(Platform.environment);
 
   await runFunctions((firebase) {
-    final runtimeAdminApp = firebase.adminApp;
+    final adminApp = firebase.adminApp;
+    Future<http.Client> adminClient() => adminApp.client;
 
     // The name: values below are the DEPLOYED endpoint ids and are declared
     // verbatim in hyphenated form. firebase_functions 0.7 lowercases the name
@@ -77,7 +78,7 @@ void main(List<String> args) async {
         final uid = auth.uid;
         logFunction('adminFixtureDownload: auth uid=$uid');
 
-        final db = await _openDatabase(runtimeAdminApp);
+        final db = await _openDatabase(adminClient);
 
         try {
           final compKey = extractAdminFixtureDownloadCompKey(request.data);
@@ -129,7 +130,7 @@ void main(List<String> args) async {
         final result = await executeAdminScoringRescore(
           authUid: auth.uid,
           compKey: compKey,
-          db: await _openDatabase(runtimeAdminApp),
+          db: await _openDatabase(adminClient),
           now: DateTime.now().toUtc(),
         );
         return CallableResult({
@@ -160,7 +161,7 @@ void main(List<String> args) async {
             authUid: auth.uid,
             url: url,
             // The caller's administrator role is read from the database.
-            db: await _openDatabase(runtimeAdminApp),
+            db: await _openDatabase(adminClient),
           );
 
           return CallableResult({'active': active});
@@ -181,7 +182,7 @@ void main(List<String> args) async {
     // every one of them refuses.
     registerIdentityCallables(
       firebase,
-      openDatabase: () => _openDatabase(runtimeAdminApp),
+      openDatabase: () => _openDatabase(adminClient),
     );
 
     firebase.https.onRequest(
@@ -189,7 +190,7 @@ void main(List<String> args) async {
       options: _backendScoringCommandOptions,
       (request) => _handleBackendScoringCommandRequestWithRuntimeApp(
         request,
-        runtimeAdminApp: runtimeAdminApp,
+        adminClient: adminClient,
       ),
     );
 
@@ -198,7 +199,7 @@ void main(List<String> args) async {
       options: _scheduledFixtureDownloadOptions,
       (request) => _handleScheduledFixtureDownloadRequestWithRuntimeApp(
         request,
-        runtimeAdminApp: runtimeAdminApp,
+        adminClient: adminClient,
       ),
     );
 
@@ -207,7 +208,7 @@ void main(List<String> args) async {
       options: _appBadgeCountOptions,
       (request) => _handleAppBadgeCountRequestWithRuntimeApp(
         request,
-        runtimeAdminApp: runtimeAdminApp,
+        adminClient: adminClient,
       ),
     );
   });
@@ -427,7 +428,7 @@ Response _backendScoringErrorResponse(
 
 Future<Response> _handleBackendScoringCommandRequestWithRuntimeApp(
   dynamic request, {
-  required dynamic runtimeAdminApp,
+  required Future<http.Client> Function() adminClient,
 }) async {
   try {
     if (request.method.toUpperCase() != 'POST') {
@@ -477,7 +478,7 @@ Future<Response> _handleBackendScoringCommandRequestWithRuntimeApp(
     }
 
     final result = await executeBackendScoringCommand(
-      db: await _openDatabase(runtimeAdminApp),
+      db: await _openDatabase(adminClient),
       command: command,
       now: DateTime.now().toUtc(),
     );
@@ -538,7 +539,7 @@ Future<Response> _handleBackendScoringCommandRequestWithRuntimeApp(
 
 Future<Response> _handleAppBadgeCountRequestWithRuntimeApp(
   dynamic request, {
-  required dynamic runtimeAdminApp,
+  required Future<http.Client> Function() adminClient,
 }) async {
   try {
     if (request.method.toUpperCase() != 'POST') {
@@ -583,7 +584,7 @@ Future<Response> _handleAppBadgeCountRequestWithRuntimeApp(
       payload['tipperIds'],
     );
 
-    final db = await _openDatabase(runtimeAdminApp);
+    final db = await _openDatabase(adminClient);
     final comp = await _loadBackendScoringComp(db, compKey);
     final results = calculateOutstandingTipCounts(
       comp: comp,
@@ -727,7 +728,7 @@ Map<String, int> calculateOutstandingTipCounts({
 
 Future<Response> _handleScheduledFixtureDownloadRequestWithRuntimeApp(
   dynamic request, {
-  required dynamic runtimeAdminApp,
+  required Future<http.Client> Function() adminClient,
 }) async {
   try {
     logScheduledFixtureDownload('request received');
@@ -759,7 +760,7 @@ Future<Response> _handleScheduledFixtureDownloadRequestWithRuntimeApp(
     }
     logScheduledFixtureDownload('request authorized; opening database');
 
-    final db = await _openDatabase(runtimeAdminApp);
+    final db = await _openDatabase(adminClient);
     logScheduledFixtureDownload('database opened');
     final result = await executeScheduledFixtureDownload(
       db: db,
@@ -878,7 +879,7 @@ String _compKeyOf(DAUComp comp) =>
     comp.dbkey ?? (throw StateError('Comp ${comp.name} has no key'));
 
 Future<void> _afterSuccessfulFixtureDownload({
-  required dynamic db,
+  required RestDatabase db,
   required DAUComp comp,
   required DateTime now,
 }) async {
@@ -943,7 +944,7 @@ Future<void> _triggerBackendScoringAdminRescore({
   );
 }
 
-Future<void> _deleteStaleTokens(dynamic db) async {
+Future<void> _deleteStaleTokens(RestDatabase db) async {
   try {
     final snapshot = await db.ref(paths.tokensPath).once();
     final rawTokens = snapshot.value;
@@ -1003,7 +1004,7 @@ String _buildBackendScoringCommandId(String sourceEventId) {
   return 'event_${base64Url.encode(utf8.encode(sourceEventId))}';
 }
 
-Future<String> _readCurrentDauCompKey(dynamic db) async {
+Future<String> _readCurrentDauCompKey(RestDatabase db) async {
   final value = await readDatabaseValue(
     db,
     '${paths.configPathRoot}/${paths.currentDAUCompKey}',
@@ -1014,14 +1015,14 @@ Future<String> _readCurrentDauCompKey(dynamic db) async {
   throw NotFoundError('Current DAU comp is not configured');
 }
 
-Future<Object?> readDatabaseValue(dynamic db, String path) async {
+Future<Object?> readDatabaseValue(RestDatabase db, String path) async {
   final reference = db.ref(path);
   final snapshot = await reference.once();
   return snapshot.value;
 }
 
 Future<DAUComp> _loadFixtureDownloadComp(
-  dynamic db,
+  RestDatabase db,
   String compKey,
 ) async {
   final compRaw = await readDatabaseValue(
@@ -1038,7 +1039,7 @@ Future<DAUComp> _loadFixtureDownloadComp(
 }
 
 Future<bool> _hasStartedResultNotKnownGames({
-  required dynamic db,
+  required RestDatabase db,
   required String compKey,
   required DateTime now,
 }) async {
@@ -1076,7 +1077,7 @@ Future<bool> _hasStartedResultNotKnownGames({
 }
 
 Future<void> _writeFixtureDownloadStatus(
-  dynamic db,
+  RestDatabase db,
   String compKey, {
   required String state,
   required DateTime now,
@@ -1104,12 +1105,11 @@ Future<void> _writeFixtureDownloadStatus(
 
 /// The database for one request, identity, scoring or fixture: a new
 /// [RestDatabase] each time, so the writes it tracks are that request's own.
-/// The emulator is reached with an owner token, production with
-/// [runtimeAdminApp]'s credentials. [runtimeAdminApp] is untyped because its
-/// type belongs to a package this one does not depend on directly.
-// The admin app's type is in a package this one does not depend on.
-// ignore: assay/avoid_dynamic
-Future<RestDatabase> _openDatabase(dynamic runtimeAdminApp) async {
+/// The emulator is reached with an owner token, production with the client
+/// [adminClient] gives, which carries the admin app's credentials.
+Future<RestDatabase> _openDatabase(
+  Future<http.Client> Function() adminClient,
+) async {
   final env = Platform.environment;
   final databaseUrl = resolveDatabaseUrl(environment: env);
   final emulatorHost = env['FIREBASE_DATABASE_EMULATOR_HOST'];
@@ -1119,7 +1119,7 @@ Future<RestDatabase> _openDatabase(dynamic runtimeAdminApp) async {
       databaseUrl: databaseUrl,
     );
   }
-  final http.Client client = await runtimeAdminApp.client;
+  final client = await adminClient();
   return RestDatabase(client: client, databaseUrl: databaseUrl);
 }
 
@@ -1127,7 +1127,7 @@ Future<RestDatabase> _openDatabase(dynamic runtimeAdminApp) async {
 EmulatorAdminClient? _emulatorClient;
 
 Future<FixtureDownloadResult> executeScheduledFixtureDownload({
-  required dynamic db,
+  required RestDatabase db,
   required Future<List<dynamic>> Function(Uri url) fetchFixtureJson,
   required DateTime now,
   Future<void> Function(DAUComp comp, DateTime now)? afterSuccessfulDownload,
@@ -1169,7 +1169,7 @@ Future<FixtureDownloadResult> executeScheduledFixtureDownload({
 Future<String> executeFixtureDownload({
   required String authUid,
   required String compKey,
-  required dynamic db,
+  required RestDatabase db,
   required Future<List<dynamic>> Function(Uri url) fetchFixtureJson,
   required DateTime now,
   Future<void> Function(DAUComp comp, DateTime now)? afterSuccessfulDownload,
@@ -1192,7 +1192,7 @@ Future<String> executeFixtureDownload({
 
 typedef BackendScoringCommandExecutor = Future<BackendScoringCommandResult>
     Function({
-  required dynamic db,
+  required RestDatabase db,
   required BackendScoringCommand command,
   required DateTime now,
 });
@@ -1200,7 +1200,7 @@ typedef BackendScoringCommandExecutor = Future<BackendScoringCommandResult>
 Future<BackendScoringCommandResult> executeAdminScoringRescore({
   required String authUid,
   required String compKey,
-  required dynamic db,
+  required RestDatabase db,
   required DateTime now,
   BackendScoringCommandExecutor executeCommand = executeBackendScoringCommand,
   AdministratorCheck? requireAdministrator,
@@ -1232,7 +1232,7 @@ Future<bool> checkFixtureUrlActive({
   required String url,
   FixtureUrlChecker? checkUrl,
   FixtureUrlHostResolver resolveHost = InternetAddress.lookup,
-  required dynamic db,
+  required RestDatabase db,
   AdministratorCheck? requireAdministrator,
 }) async {
   await (requireAdministrator ?? _requireAdministratorIn(db))(authUid);
@@ -1262,7 +1262,7 @@ typedef AdministratorCheck = Future<void> Function(String authUid);
 /// callables and the R2 database rules: the caller's `/AuthIndex` entry and
 /// private record must name each other and say `admin`. Nothing in public data
 /// counts, and a failed read refuses the call.
-AdministratorCheck _requireAdministratorIn(dynamic db) =>
+AdministratorCheck _requireAdministratorIn(RestDatabase db) =>
     (authUid) => requireAdministratorUid(
       (path) async => (await db.ref(path).once()).value as Object?,
       authUid,
@@ -1270,7 +1270,7 @@ AdministratorCheck _requireAdministratorIn(dynamic db) =>
 
 Future<FixtureDownloadResult> _executeFixtureDownloadCore({
   required DAUComp comp,
-  required dynamic db,
+  required RestDatabase db,
   required Future<List<dynamic>> Function(Uri url) fetchFixtureJson,
   required DateTime now,
   required String triggeredBy,
@@ -1483,7 +1483,7 @@ Future<FixtureDownloadResult> _executeFixtureDownloadCore({
 
 Future<int> pruneExpiredBackendScoringIdempotencyRecords({
   required String compKey,
-  required dynamic db,
+  required RestDatabase db,
   required DateTime now,
 }) async {
 
@@ -1576,7 +1576,7 @@ class BackendScoringCommandResult {
 }
 
 Future<BackendScoringCommandResult> executeBackendScoringCommand({
-  required dynamic db,
+  required RestDatabase db,
   required BackendScoringCommand command,
   required DateTime now,
 }) async {
@@ -1622,13 +1622,10 @@ Future<BackendScoringCommandResult> executeBackendScoringCommand({
 /// submission would only be more writes.
 Future<BackendScoringCommandResult>
 _handleLiveScoreHistoryWrittenBackendScoringCommand({
-  required dynamic db,
+  required RestDatabase db,
   required BackendScoringCommand command,
 }) async {
   final gameKey = command.gameKey;
-  if (db is! RestDatabase) {
-    throw InternalError('liveScoreHistoryWritten needs the REST database');
-  }
   if (gameKey == null) {
     throw InvalidArgumentError('liveScoreHistoryWritten requires gameKey');
   }
@@ -1670,7 +1667,7 @@ class _BackendScoringLockResult {
 }
 
 Future<_BackendScoringLockResult> _acquireBackendScoringCommandLock({
-  required dynamic db,
+  required RestDatabase db,
   required BackendScoringCommand command,
   required DateTime now,
 }) async {
@@ -1752,7 +1749,7 @@ Future<_BackendScoringLockResult> _acquireBackendScoringCommandLock({
 
 Future<BackendScoringCommandResult>
 _handleTipWrittenBackendScoringCommand({
-  required dynamic db,
+  required RestDatabase db,
   required BackendScoringCommand command,
   required DateTime now,
 }) async {
@@ -1919,7 +1916,7 @@ _handleTipWrittenBackendScoringCommand({
 
 Future<BackendScoringCommandResult>
 _handleOfficialScoreWrittenBackendScoringCommand({
-  required dynamic db,
+  required RestDatabase db,
   required BackendScoringCommand command,
   required DateTime now,
 }) async {
@@ -2064,7 +2061,7 @@ _handleOfficialScoreWrittenBackendScoringCommand({
 
 Future<BackendScoringCommandResult>
 _handleAdminRescoreBackendScoringCommand({
-  required dynamic db,
+  required RestDatabase db,
   required BackendScoringCommand command,
   required DateTime now,
 }) async {
@@ -2256,7 +2253,7 @@ class _BackendScoringRoundRebuildResult {
 }
 
 Future<_BackendScoringRoundRebuildResult> _rebuildBackendScoringRound({
-  required dynamic db,
+  required RestDatabase db,
   required DAUComp comp,
   required List<Game> games,
   required int roundNumber,
@@ -2416,7 +2413,7 @@ Map<String, Tip> _applyDefaultTipsForStartedGames({
 }
 
 Future<Map<String, dynamic>> _loadBackendScoringTipsByTipperRaw({
-  required dynamic db,
+  required RestDatabase db,
   required String compKey,
 }) async {
   final tipsSnapshot =
@@ -2504,7 +2501,7 @@ bool _hasKnownBackendGameResult(Game game) {
 /// once tipping has closed for the game (see [tippingHasClosed]). Public so that
 /// the timing can be tested directly.
 Future<void> rebuildBackendGameStatsForRound({
-  required dynamic db,
+  required RestDatabase db,
   required DAUComp comp,
   required List<Game> roundGames,
   required List<Tipper> allTippers,
@@ -2572,7 +2569,7 @@ Future<void> rebuildBackendGameStatsForRound({
 /// absent or not valid (as the database rules read it), and the longest allowed
 /// when it cannot be read at all, so that a failed read holds the crowd's tips back
 /// longer instead of publishing them early.
-Future<int> _loadTipGracePeriodSeconds(dynamic db) async {
+Future<int> _loadTipGracePeriodSeconds(RestDatabase db) async {
   try {
     final snapshot = await db
         .ref('${paths.configPathRoot}/$tipGracePeriodSecondsKey')
@@ -2612,7 +2609,7 @@ Map<String, dynamic> _nestBackendGameStatsUpdates(
   return nestedUpdates;
 }
 
-Future<DAUComp> _loadBackendScoringComp(dynamic db, String compKey) async {
+Future<DAUComp> _loadBackendScoringComp(RestDatabase db, String compKey) async {
   final compSnapshot =
       await db.ref('${paths.daucompsPath}/$compKey').once();
   if (compSnapshot.value == null) {
@@ -2666,7 +2663,7 @@ DAURound? _findRoundByNumber(DAUComp comp, int roundNumber) {
 }
 
 Future<List<Game>> _loadBackendScoringGames({
-  required dynamic db,
+  required RestDatabase db,
   required DAUComp comp,
 }) async {
   final teamsSnapshot = await db.ref(paths.teamsPathRoot).once();
@@ -2885,7 +2882,7 @@ int? _tryParseInt(dynamic value) {
 }
 
 Future<Map<String, Tip>> _loadBackendScoringTipsForTipper({
-  required dynamic db,
+  required RestDatabase db,
   required String compKey,
   required Tipper tipper,
   required Map<String, Game> gamesByKey,

@@ -10,12 +10,9 @@ import 'package:dart_functions/fixture_url_guard.dart';
 import 'package:dart_functions/rtdb/rest_database.dart';
 import '../bin/server.dart';
 
-class MockDatabase extends Mock {
-  DatabaseReference ref([String? path]) =>
-      noSuchMethod(Invocation.method(#ref, [path])) as DatabaseReference;
-}
+class MockDatabase extends Mock implements RestDatabase {}
 
-class MockDatabaseReference extends Mock implements DatabaseReference {}
+class MockDatabaseReference extends Mock implements RestDatabaseReference {}
 
 class MockDataSnapshot extends Mock implements DataSnapshot {}
 
@@ -38,44 +35,50 @@ void _stubNoPrivateTippers(MockDatabase mockDb, {String? tipperId}) {
   }
 }
 
-class DuckTypedDatabase {
-  DuckTypedDatabase(this.values);
+/// A database holding [values] by exact path, for code that only reads.
+class FakeReadDatabase extends Fake implements RestDatabase {
+  FakeReadDatabase(this.values);
 
   final Map<String, Object?> values;
 
-  DuckTypedReference ref(String path) => DuckTypedReference(values[path]);
+  @override
+  RestDatabaseReference ref(String path) => FakeReadReference(values[path]);
 }
 
-class DuckTypedReference {
-  DuckTypedReference(this.value);
+class FakeReadReference extends Fake implements RestDatabaseReference {
+  FakeReadReference(this.value);
 
   final Object? value;
 
-  Future<DuckTypedSnapshot> once() async => DuckTypedSnapshot(value);
+  @override
+  Future<DataSnapshot> once() async => FakeSnapshot(value);
 }
 
-class DuckTypedSnapshot {
-  DuckTypedSnapshot(this.value);
+class FakeSnapshot extends Fake implements DataSnapshot {
+  FakeSnapshot(this.value);
 
+  @override
   final Object? value;
 }
 
-class _RecordingDatabase {
+class _RecordingDatabase extends Fake implements RestDatabase {
   _RecordingDatabase(this.paths);
 
   final List<String> paths;
 
-  DuckTypedReference ref(String path) {
+  @override
+  RestDatabaseReference ref(String path) {
     paths.add(path);
-    return DuckTypedReference(null);
+    return FakeReadReference(null);
   }
 }
 
-class _ThrowingDatabase {
+class _ThrowingDatabase extends Fake implements RestDatabase {
   _ThrowingDatabase(this.onRead);
 
   final void Function() onRead;
 
+  @override
   Never ref(String _) {
     onRead();
     throw StateError('The database could not be read');
@@ -83,11 +86,11 @@ class _ThrowingDatabase {
 }
 
 /// A database in which [uid] is linked to a tipper whose private record has [role].
-DuckTypedDatabase administratorsDb({
+FakeReadDatabase administratorsDb({
   String uid = 'admin-uid',
   String role = 'admin',
   String recordedUid = 'admin-uid',
-}) => DuckTypedDatabase({
+}) => FakeReadDatabase({
   '/AuthIndex/$uid': 'tipper-admin',
   '/TipperPrivate/tipper-admin': {'authuid': recordedUid, 'tipperRole': role},
 });
@@ -360,8 +363,8 @@ void main() {
       expect(normalizeHttpHeaders(null), isEmpty);
     });
 
-    test('readDatabaseValue accepts a non-legacy database reference', () async {
-      final db = DuckTypedDatabase(<String, Object?>{
+    test('readDatabaseValue returns the value at the path', () async {
+      final db = FakeReadDatabase(<String, Object?>{
         '/AppConfig/currentDAUComp': 'comp2026',
       });
 
@@ -634,7 +637,7 @@ void main() {
       () async {
         // The old authorization trusted authuid + tipperRole in publicly
         // writable data. A forged public record must grant nothing.
-        final db = DuckTypedDatabase({
+        final db = FakeReadDatabase({
           '/AllTippers': {
             'forged': {'authuid': 'attacker-uid', 'tipperRole': 'admin'},
           },
@@ -677,7 +680,7 @@ void main() {
         for (final db in [
           administratorsDb(role: 'tipper'),
           administratorsDb(recordedUid: 'someone-else'),
-          DuckTypedDatabase({'/AuthIndex/admin-uid': 'tipper-admin'}),
+          FakeReadDatabase({'/AuthIndex/admin-uid': 'tipper-admin'}),
         ]) {
           await expectLater(
             executeAdminScoringRescore(
@@ -931,17 +934,13 @@ void main() {
         }
         return mockTransactionResult;
       });
-      when(
-        () => mockLockRef.set(any(), priority: any(named: 'priority')),
-      ).thenAnswer((_) async {});
+      when(() => mockLockRef.set(any())).thenAnswer((_) async {});
 
       final mockStatusRef = MockDatabaseReference();
       when(
         () => mockDb.ref('/Stats/comp2026/scoring_status'),
       ).thenReturn(mockStatusRef);
-      when(
-        () => mockStatusRef.set(any(), priority: any(named: 'priority')),
-      ).thenAnswer((_) async {});
+      when(() => mockStatusRef.set(any())).thenAnswer((_) async {});
 
       final mockRootRef = MockDatabaseReference();
       when(() => mockDb.ref('/')).thenReturn(mockRootRef);
@@ -1008,17 +1007,13 @@ void main() {
         }
         return mockTransactionResult;
       });
-      when(
-        () => mockLockRef.set(any(), priority: any(named: 'priority')),
-      ).thenAnswer((_) async {});
+      when(() => mockLockRef.set(any())).thenAnswer((_) async {});
 
       final mockStatusRef = MockDatabaseReference();
       when(
         () => mockDb.ref('/Stats/comp2026/scoring_status'),
       ).thenReturn(mockStatusRef);
-      when(
-        () => mockStatusRef.set(any(), priority: any(named: 'priority')),
-      ).thenAnswer((_) async {});
+      when(() => mockStatusRef.set(any())).thenAnswer((_) async {});
 
       final mockRootRef = MockDatabaseReference();
       when(() => mockDb.ref('/')).thenReturn(mockRootRef);
@@ -1107,17 +1102,10 @@ void main() {
 
       // Verify that lock was acquired and then released
       verify(() => mockLockRef.runTransaction(any())).called(1);
-      verify(
-        () => mockLockRef.set(null, priority: any(named: 'priority')),
-      ).called(1);
+      verify(() => mockLockRef.set(null)).called(1);
 
       // Verify status transitions
-      verify(
-        () => mockStatusRef.set(
-          any(that: isA<Map>()),
-          priority: any(named: 'priority'),
-        ),
-      ).called(3);
+      verify(() => mockStatusRef.set(any(that: isA<Map>()))).called(3);
 
       // Verify updates were written to root database reference
       final capturedUpdates =
@@ -1236,9 +1224,7 @@ void main() {
         when(
           () => mockDb.ref('/Stats/comp2026/scoring_status'),
         ).thenReturn(mockStatusRef);
-        when(
-          () => mockStatusRef.set(any(), priority: any(named: 'priority')),
-        ).thenAnswer((_) async {});
+        when(() => mockStatusRef.set(any())).thenAnswer((_) async {});
 
         final result = await executeScheduledFixtureDownload(
           db: mockDb,
@@ -1250,12 +1236,7 @@ void main() {
         expect(result.outcome, FixtureDownloadOutcome.nothingToDo);
         expect(result.message, contains('Nothing to do'));
         final capturedStatus =
-            verify(
-                  () => mockStatusRef.set(
-                    captureAny(),
-                    priority: any(named: 'priority'),
-                  ),
-                ).captured.single
+            verify(() => mockStatusRef.set(captureAny())).captured.single
                 as Map<String, dynamic>;
         expect(capturedStatus['state'], 'nothing_to_do');
         expect(capturedStatus['triggeredBy'], 'scheduler');
@@ -1325,17 +1306,13 @@ void main() {
           }
           return mockTransactionResult;
         });
-        when(
-          () => mockLockRef.set(any(), priority: any(named: 'priority')),
-        ).thenAnswer((_) async {});
+        when(() => mockLockRef.set(any())).thenAnswer((_) async {});
 
         final mockStatusRef = MockDatabaseReference();
         when(
           () => mockDb.ref('/Stats/comp2026/scoring_status'),
         ).thenReturn(mockStatusRef);
-        when(
-          () => mockStatusRef.set(any(), priority: any(named: 'priority')),
-        ).thenAnswer((_) async {});
+        when(() => mockStatusRef.set(any())).thenAnswer((_) async {});
 
         final mockRootRef = MockDatabaseReference();
         when(() => mockDb.ref('/')).thenReturn(mockRootRef);
@@ -1381,15 +1358,8 @@ void main() {
         expect(result.message, contains('Found 1 NRL games and 0 AFL games'));
         expect(afterSuccessfulDownloadCalls, 1);
         verify(() => mockLockRef.runTransaction(any())).called(1);
-        verify(
-          () => mockLockRef.set(null, priority: any(named: 'priority')),
-        ).called(1);
-        verify(
-          () => mockStatusRef.set(
-            any(that: isA<Map>()),
-            priority: any(named: 'priority'),
-          ),
-        ).called(3);
+        verify(() => mockLockRef.set(null)).called(1);
+        verify(() => mockStatusRef.set(any(that: isA<Map>()))).called(3);
         final capturedUpdates =
             verify(() => mockRootRef.update(captureAny())).captured.single
                 as Map<String, dynamic>;
@@ -1434,17 +1404,13 @@ void main() {
         }
         return mockTransactionResult;
       });
-      when(
-        () => mockLockRef.set(any(), priority: any(named: 'priority')),
-      ).thenAnswer((_) async {});
+      when(() => mockLockRef.set(any())).thenAnswer((_) async {});
 
       final mockStatusRef = MockDatabaseReference();
       when(
         () => mockDb.ref('/Stats/comp2026/scoring_status'),
       ).thenReturn(mockStatusRef);
-      when(
-        () => mockStatusRef.set(any(), priority: any(named: 'priority')),
-      ).thenAnswer((_) async {});
+      when(() => mockStatusRef.set(any())).thenAnswer((_) async {});
 
       final mockRootRef = MockDatabaseReference();
       when(() => mockDb.ref('/')).thenReturn(mockRootRef);
@@ -1577,17 +1543,13 @@ void main() {
           await handler(mutableData);
           return mockTransactionResult;
         });
-        when(
-          () => mockLockRef.set(any(), priority: any(named: 'priority')),
-        ).thenAnswer((_) async {});
+        when(() => mockLockRef.set(any())).thenAnswer((_) async {});
 
         final mockStatusRef = MockDatabaseReference();
         when(
           () => mockDb.ref('/Stats/comp2026/scoring_status'),
         ).thenReturn(mockStatusRef);
-        when(
-          () => mockStatusRef.set(any(), priority: any(named: 'priority')),
-        ).thenAnswer((_) async {});
+        when(() => mockStatusRef.set(any())).thenAnswer((_) async {});
 
         final mockRootRef = MockDatabaseReference();
         when(() => mockDb.ref('/')).thenReturn(mockRootRef);
@@ -1732,16 +1694,11 @@ void main() {
           await handler(mutableData);
           return mockTransactionResult;
         });
-        when(
-          () => mockLockRef.set(any(), priority: any(named: 'priority')),
-        ).thenAnswer((_) async {});
+        when(() => mockLockRef.set(any())).thenAnswer((_) async {});
 
         when(
           () => mockDb.ref('/Stats/comp2026/scoring_status'),
         ).thenReturn(mockStatusRef);
-        when(
-          () => mockStatusRef.set(any(), priority: any(named: 'priority')),
-        ).thenAnswer((_) async {});
         when(() => mockStatusRef.set(any())).thenAnswer((_) async {});
 
         when(() => mockDb.ref('/')).thenReturn(mockRootRef);
@@ -1923,7 +1880,7 @@ void main() {
 
   group('executeAdminScoringRescore tests', () {
     test('rejects non-admin callers before scoring', () async {
-      final db = DuckTypedDatabase(const {});
+      final db = FakeReadDatabase(const {});
 
       await expectLater(
         executeAdminScoringRescore(
@@ -1937,7 +1894,7 @@ void main() {
     });
 
     test('admin caller executes a full-comp backend rescore command', () async {
-      final db = DuckTypedDatabase(const {});
+      final db = FakeReadDatabase(const {});
       BackendScoringCommand? capturedCommand;
       Object? capturedDb;
       final now = DateTime.parse('2026-07-19T12:00:00Z');
@@ -1978,11 +1935,16 @@ void main() {
   });
 
   group('checkFixtureUrlActive tests', () {
+    // With the administrator check stubbed out, checking a url reads nothing.
+    late List<String> reads;
+    setUp(() => reads = <String>[]);
+    tearDown(() => expect(reads, isEmpty, reason: 'read the database'));
+
     test('rejects non-admin callers before checking the url', () async {
       await expectLater(
         checkFixtureUrlActive(
           authUid: 'user123',
-          db: DuckTypedDatabase(const {}),
+          db: FakeReadDatabase(const {}),
           url: 'https://example.com/fixture.json',
           checkUrl: (_) async => true,
         ),
@@ -1994,7 +1956,7 @@ void main() {
       await expectLater(
         checkFixtureUrlActive(
           authUid: 'admin123',
-          db: null,
+          db: _RecordingDatabase(reads),
           requireAdministrator: _allowAnyone,
           url: 'not a url',
           checkUrl: (_) async => true,
@@ -2010,7 +1972,7 @@ void main() {
 
         final active = await checkFixtureUrlActive(
           authUid: 'admin123',
-          db: null,
+          db: _RecordingDatabase(reads),
           requireAdministrator: _allowAnyone,
           url: 'https://example.com/fixture.json',
           checkUrl: (uri) async {
@@ -2029,7 +1991,7 @@ void main() {
       await expectLater(
         checkFixtureUrlActive(
           authUid: 'admin123',
-          db: null,
+          db: _RecordingDatabase(reads),
           requireAdministrator: _allowAnyone,
           url: 'file:///etc/passwd',
           checkUrl: (_) async => true,
@@ -2044,7 +2006,7 @@ void main() {
         await expectLater(
           checkFixtureUrlActive(
             authUid: 'admin123',
-            db: null,
+            db: _RecordingDatabase(reads),
             requireAdministrator: _allowAnyone,
             url: 'http://169.254.169.254/latest/meta-data/',
             checkUrl: (_) async => true,
@@ -2060,7 +2022,7 @@ void main() {
         await expectLater(
           checkFixtureUrlActive(
             authUid: 'admin123',
-            db: null,
+            db: _RecordingDatabase(reads),
             requireAdministrator: _allowAnyone,
             url: 'https://internal.example.com/fixture.json',
             checkUrl: (_) async => true,

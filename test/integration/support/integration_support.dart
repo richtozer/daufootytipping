@@ -220,9 +220,6 @@ class ClientDatabase {
   /// A multi-path update, as `DatabaseReference.update` does.
   Future<DbResult> update(String path, Map<String, Object?> updates) =>
       _db._send('PATCH', path, body: updates, userToken: account.idToken);
-
-  Future<DbResult> remove(String path) =>
-      _db._send('DELETE', path, userToken: account.idToken);
 }
 
 /// [IdentityReads] over a [ClientDatabase], so the resolver's reads are subject

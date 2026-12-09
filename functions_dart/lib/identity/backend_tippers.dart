@@ -1,4 +1,5 @@
 import 'package:dart_functions/errors.dart';
+import 'package:dart_functions/rtdb/rest_database.dart';
 import 'package:dau_shared/constants/paths.dart' as paths;
 import 'package:dau_shared/dau_shared.dart';
 
@@ -44,21 +45,12 @@ Tipper backendTipperFromRecord(String tipperId, Map<String, Object?> record) {
   );
 }
 
-// The REST client, Admin SDK and emulator handles share only
-// `ref(path).once()` returning a snapshot with `value`, and no common type.
-// ignore: assay/avoid_dynamic
-Future<Object?> _readValue(dynamic db, String path) async {
-  // Those three calls are all the handles have in common (see above).
-  // ignore: avoid_dynamic_calls
-  return (await db.ref(path).once()).value;
-}
+Future<Object?> _readValue(RestDatabase db, String path) async =>
+    (await db.ref(path).once()).value;
 
 /// Every tipper, public record joined with private record where one exists.
 ///
-/// [db] is the scoring command's database: the REST client, or a test double
-/// that has only `ref(path).once()` returning a snapshot with `value`, hence
-/// `dynamic`.
-Future<List<Tipper>> loadBackendTippers(Object? db) async {
+Future<List<Tipper>> loadBackendTippers(RestDatabase db) async {
   final publicValue = await _readValue(db, paths.tippersPath);
   if (publicValue is! Map<Object?, Object?>) {
     return <Tipper>[];
@@ -86,7 +78,7 @@ Future<List<Tipper>> loadBackendTippers(Object? db) async {
 }
 
 /// One tipper, or [NotFoundError] when there is no public record for the id.
-Future<Tipper> loadBackendTipper(Object? db, String tipperId) async {
+Future<Tipper> loadBackendTipper(RestDatabase db, String tipperId) async {
   final publicValue = await _readValue(db, '${paths.tippersPath}/$tipperId');
   if (publicValue is! Map<Object?, Object?>) {
     throw NotFoundError('Tipper not found for key: $tipperId');

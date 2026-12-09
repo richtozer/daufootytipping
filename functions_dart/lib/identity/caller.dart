@@ -57,9 +57,9 @@ Future<CallerResolution> resolveCallerTipper(
 /// Reads the value at a database path: null when there is none.
 typedef ReadValue = Future<Object?> Function(String path);
 
-/// [resolveCallerTipper] over any way of reading a value, so that the older
-/// admin endpoints, which hold other kinds of database handle, apply exactly the
-/// same test as the callables and the R2 rules.
+/// [resolveCallerTipper] over any way of reading a value, so that the admin
+/// endpoints in the server apply exactly the same test as the callables and the
+/// R2 rules.
 Future<CallerResolution> resolveCallerTipperFrom(
   ReadValue read,
   String uid,

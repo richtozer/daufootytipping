@@ -1,4 +1,3 @@
-import 'package:dart_functions/errors.dart';
 import 'package:dart_functions/rtdb/rest_database.dart';
 import 'package:dau_shared/constants/paths.dart' as paths;
 import 'package:dau_shared/dau_shared.dart';
@@ -46,17 +45,6 @@ void main() {
           'commandId': 'event_1',
         }),
         throwsArgumentError,
-      );
-    });
-
-    test('refuses a database it cannot compare-and-set on', () async {
-      await expectLater(
-        executeBackendScoringCommand(
-          db: Object(),
-          command: _command(),
-          now: DateTime.utc(2027, 3, 7),
-        ),
-        throwsA(isA<InternalError>()),
       );
     });
 

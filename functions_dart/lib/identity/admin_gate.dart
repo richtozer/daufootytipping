@@ -23,8 +23,8 @@ Future<void> requireAdmin(RestDatabase database, CallerToken caller) async {
   );
 }
 
-/// [requireAdmin] for the endpoints that hold another kind of database handle:
-/// [read] gives the value at a path.
+/// [requireAdmin] over any way of reading a value: [read] gives the value at a
+/// path.
 Future<void> requireAdministratorUid(ReadValue read, String uid) async {
   final resolution = await resolveCallerTipperFrom(read, uid);
   if (resolution is! ResolvedCaller || !resolution.isAdmin) {

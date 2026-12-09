@@ -1,32 +1,38 @@
 import 'package:dart_functions/errors.dart';
 import 'package:dart_functions/identity/backend_tippers.dart';
+import 'package:dart_functions/rtdb/rest_database.dart';
 import 'package:dau_shared/dau_shared.dart';
+import 'package:firebase_dart/database.dart';
+import 'package:mocktail/mocktail.dart';
 import 'package:test/test.dart';
 
 import '../support/tipper_view.dart';
 
-class _Snapshot {
+class _Snapshot extends Fake implements DataSnapshot {
   _Snapshot(this.value);
 
+  @override
   final Object? value;
 }
 
-class _Ref {
+class _Ref extends Fake implements RestDatabaseReference {
   _Ref(this._value);
 
   final Object? _value;
 
-  Future<_Snapshot> once() async => _Snapshot(_value);
+  @override
+  Future<DataSnapshot> once() async => _Snapshot(_value);
 }
 
-/// The two calls the backend loaders make on any database handle:
+/// The two calls the backend loaders make on the database:
 /// `ref(path).once()` and `.value`.
-class _Database {
+class _Database extends Fake implements RestDatabase {
   _Database(this._root);
 
   final Map<String, Object?> _root;
 
-  _Ref ref(String path) {
+  @override
+  RestDatabaseReference ref(String path) {
     Object? node = _root;
     for (final segment in path.split('/').where((s) => s.isNotEmpty)) {
       node = node is Map ? node[segment] : null;
