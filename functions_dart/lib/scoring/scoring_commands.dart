@@ -104,81 +104,69 @@ Future<BackendScoringCommandResult> _aggregateLiveScoreHistory(
 }
 
 /// Rescores the round of the tipped game for the one tipper.
-///
-/// A missing comp or tipper fails before the claimed run starts, so it is not
-/// recorded as a failure.
 Future<BackendScoringCommandResult> _scoreTip(
   RestDatabase db,
   BackendScoringCommand command,
   DateTime now,
   ClaimedScoringCommand claim,
-) async {
+) => claim.run(() async {
   final comp = await loadComp(db, command.compKey);
   final tipper = await loadBackendTipper(
     db,
     command.tipperId ?? (throw ArgumentError('tipWritten requires tipperId')),
   );
-
-  return claim.run(() async {
-    final games = await loadScoringGames(db, comp);
-    final roundNumber = _roundOfCommandGame(command, comp, games);
-    final roundGames = games
-        .where((game) => game.getDAURound(comp)?.dAUroundNumber == roundNumber)
-        .toList();
-    final roundStats = ScoringCalculator.calculateRoundStatsForTipper(
-      roundNumber: roundNumber,
-      games: roundGames,
-      tipsByGameKey: await loadTipsForTipper(
-        db: db,
-        compKey: command.compKey,
-        tipper: tipper,
-        gamesByKey: {for (final game in roundGames) game.dbkey: game},
-        now: now,
-      ),
+  final games = await loadScoringGames(db, comp);
+  final roundNumber = _roundOfCommandGame(command, comp, games);
+  final roundGames = games
+      .where((game) => game.getDAURound(comp)?.dAUroundNumber == roundNumber)
+      .toList();
+  final roundStats = ScoringCalculator.calculateRoundStatsForTipper(
+    roundNumber: roundNumber,
+    games: roundGames,
+    tipsByGameKey: await loadTipsForTipper(
+      db: db,
+      compKey: command.compKey,
+      tipper: tipper,
+      gamesByKey: {for (final game in roundGames) game.dbkey: game},
       now: now,
-    );
-    await db
-        .ref(
-          '${paths.statsPathRoot}/${command.compKey}/'
-          '${paths.roundStatsBackendRoot}/$roundNumber/${tipper.dbkey}',
-        )
-        .set(roundStats.toJson());
-    return (
-      message:
-          'Round stats updated for round $roundNumber tipper ${tipper.dbkey}.',
-      statusDetails: const <String, Object?>{},
-    );
-  });
-}
+    ),
+    now: now,
+  );
+  await db
+      .ref(
+        '${paths.statsPathRoot}/${command.compKey}/'
+        '${paths.roundStatsBackendRoot}/$roundNumber/${tipper.dbkey}',
+      )
+      .set(roundStats.toJson());
+  return (
+    message:
+        'Round stats updated for round $roundNumber tipper ${tipper.dbkey}.',
+    statusDetails: const <String, Object?>{},
+  );
+});
 
 /// Rescores the whole round of the scored game, for every tipper.
-///
-/// A missing comp, game or round fails before the claimed run starts, so it is
-/// not recorded as a failure.
 Future<BackendScoringCommandResult> _scoreGameRound(
   RestDatabase db,
   BackendScoringCommand command,
   DateTime now,
   ClaimedScoringCommand claim,
-) async {
+) => claim.run(() async {
   final comp = await loadComp(db, command.compKey);
   final games = await loadScoringGames(db, comp);
   final roundNumber = _roundOfCommandGame(command, comp, games);
-
-  return claim.run(() async {
-    final rebuildResult = await RoundRebuilder(
-      db: db,
-      comp: comp,
-      games: games,
-      now: now,
-    ).rebuild(roundNumber);
-    return (
-      message:
-          'Round stats updated for round $roundNumber across ${rebuildResult.tipperCount} tippers.',
-      statusDetails: const <String, Object?>{},
-    );
-  });
-}
+  final rebuildResult = await RoundRebuilder(
+    db: db,
+    comp: comp,
+    games: games,
+    now: now,
+  ).rebuild(roundNumber);
+  return (
+    message:
+        'Round stats updated for round $roundNumber across ${rebuildResult.tipperCount} tippers.',
+    statusDetails: const <String, Object?>{},
+  );
+});
 
 /// Rescores one round, or every round of the comp, for every tipper.
 Future<BackendScoringCommandResult> _rescoreComp(

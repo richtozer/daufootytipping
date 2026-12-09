@@ -2,6 +2,7 @@ import 'package:dart_functions/comp_records.dart';
 import 'package:dart_functions/errors.dart';
 import 'package:dart_functions/fixture_download/fixture_downloader.dart';
 import 'package:dart_functions/rtdb/rest_database.dart';
+import 'package:dart_functions/scoring/scoring_command_claim.dart';
 import 'package:dart_functions/scoring/scoring_commands.dart';
 import 'package:dart_functions/scoring/scoring_games.dart';
 import 'package:dau_shared/constants/paths.dart' as paths;
@@ -62,9 +63,11 @@ BackendScoringCommand _command(
   String commandType, {
   String? gameKey,
   int? roundNumber,
+  String? tipperId,
 }) => BackendScoringCommand.fromJson(<String, dynamic>{
   'commandType': commandType,
   'compKey': _comp,
+  'tipperId': ?tipperId,
   'gameKey': ?gameKey,
   'roundNumber': ?roundNumber,
   'sourceEventId': 'event-$commandType',
@@ -263,43 +266,59 @@ void main() {
       });
     });
 
-    test('a score for a game the comp does not have is not recorded as '
-        'failed', () async {
-      final command = _command('officialScoreWritten', gameKey: 'nrl-09-009');
-
-      await expectLater(
-        executeBackendScoringCommand(
-          db: database,
-          command: command,
-          now: DateTime.utc(2026, 1, 5),
-        ),
-        throwsA(
+    for (final (commandType, gameKey, missing) in [
+      ('officialScoreWritten', 'nrl-09-009', 'Game nrl-09-009 not found'),
+      ('liveScoreWritten', 'nrl-09-009', 'Game nrl-09-009 not found'),
+      ('tipWritten', _game, 'Tipper not found for key: $_tipper'),
+    ]) {
+      test('a $commandType whose data cannot be loaded is recorded as failed, '
+          'so a retry runs it again', () async {
+        await database.ref('${paths.tippersPath}/$_tipper').remove();
+        final command = _command(
+          commandType,
+          gameKey: gameKey,
+          tipperId: _tipper,
+        );
+        Future<BackendScoringCommandResult> execute() =>
+            executeBackendScoringCommand(
+              db: database,
+              command: command,
+              now: DateTime.utc(2026, 1, 5),
+            );
+        final throwsMissing = throwsA(
           isA<NotFoundError>().having(
             (error) => error.toString(),
             'message',
-            contains('Game nrl-09-009 not found for comp $_comp'),
+            contains(missing),
           ),
-        ),
-      );
+        );
 
-      final record =
-          (await database
-                      .ref(
-                        '${paths.statsPathRoot}/$_comp/'
-                        '${paths.scoringIdempotencyBackendRoot}/${command.commandId}',
-                      )
-                      .once())
-                  .value
-              as Map;
-      expect(record['status'], 'started');
-      expect(
-        (await database
-                .ref('${paths.statsPathRoot}/$_comp/${paths.scoringStatusKey}')
-                .once())
-            .value,
-        isNull,
-      );
-    });
+        await expectLater(execute(), throwsMissing);
+
+        final record =
+            (await database
+                        .ref(
+                          '${paths.statsPathRoot}/$_comp/'
+                          '${paths.scoringIdempotencyBackendRoot}/${command.commandId}',
+                        )
+                        .once())
+                    .value
+                as Map;
+        final status =
+            (await database
+                        .ref(
+                          '${paths.statsPathRoot}/$_comp/${paths.scoringStatusKey}',
+                        )
+                        .once())
+                    .value
+                as Map;
+        expect(record['status'], 'failed');
+        expect(record['error'], contains(missing));
+        expect(status['status'], 'failed');
+        expect(status['error'], contains(missing));
+        await expectLater(execute(), throwsMissing);
+      });
+    }
 
     test('a live score held in the current snapshot gives both teams a '
         'crowd score', () async {
