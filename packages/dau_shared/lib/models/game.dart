@@ -62,6 +62,12 @@ class Game implements Comparable<Game> {
   bool get hasOfficialScore =>
       scoring?.homeTeamScore != null && scoring?.awayTeamScore != null;
 
+  /// The result so far, [GameResult.z] until both teams have a score. A game
+  /// with no scoring at all has no result to give, so this throws for it.
+  GameResult get calculatedResult =>
+      (scoring ?? (throw StateError('Game $dbkey has no scoring')))
+          .getGameResultCalculated(league);
+
   /// Assigns a kickoff time to the round with the latest effective start at or
   /// before [kickoffUTC], subject to per-league cutoffs. When
   /// [boundFinalRoundByEndDate] is true (historical cross-comp lookup), a

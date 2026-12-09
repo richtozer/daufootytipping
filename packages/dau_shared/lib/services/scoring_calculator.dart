@@ -52,16 +52,9 @@ class ScoringCalculator {
       // Using the time-injected game state evaluator
       final gameStatus = game.getGameState(now);
       if (gameStatus != GameState.notStarted && gameStatus != GameState.startingSoon) {
-        int points = Scoring.getTipPointsCalculated(
-          game.league,
-          game.scoring!.getGameResultCalculated(game.league),
-          tip.tip,
-        );
-        int maxPoints = Scoring.getTipPointsCalculated(
-          game.league,
-          game.scoring!.getGameResultCalculated(game.league),
-          game.scoring!.getGameResultCalculated(game.league),
-        );
+        final result = game.calculatedResult;
+        int points = Scoring.getTipPointsCalculated(game.league, result, tip.tip);
+        int maxPoints = Scoring.getTipPointsCalculated(game.league, result, result);
 
         if (game.league == League.afl) {
           stats.aflPoints += points;
@@ -71,19 +64,15 @@ class ScoringCalculator {
           stats.nrlMaxPoints += maxPoints;
         }
 
-        int marginUPS = 0;
-        if (game.scoring != null) {
-          marginUPS =
-              (game.scoring!.getGameResultCalculated(game.league) == GameResult.a && tip.tip == GameResult.a) ||
-              (game.scoring!.getGameResultCalculated(game.league) == GameResult.e && tip.tip == GameResult.e)
-              ? 1
-              : 0;
-
-          if (game.league == League.afl) {
-            stats.aflMarginUPS += marginUPS;
-          } else {
-            stats.nrlMarginUPS += marginUPS;
-          }
+        final marginUPS =
+            (result == GameResult.a && tip.tip == GameResult.a) ||
+                (result == GameResult.e && tip.tip == GameResult.e)
+            ? 1
+            : 0;
+        if (game.league == League.afl) {
+          stats.aflMarginUPS += marginUPS;
+        } else {
+          stats.nrlMarginUPS += marginUPS;
         }
       }
     }

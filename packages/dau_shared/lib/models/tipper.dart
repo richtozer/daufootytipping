@@ -70,7 +70,7 @@ class Tipper implements Comparable<Tipper> {
 
   /// Populates [compsPaidFor] from raw JSON data using the provided resolver callback.
   Future<void> loadCompsPaidFor(
-    dynamic compsParticipatedIn,
+    Object? compsParticipatedIn,
     Future<List<DAUComp>> Function(List) resolveComps,
   ) async {
     if (compsParticipatedIn != null) {
@@ -141,16 +141,17 @@ class Tipper implements Comparable<Tipper> {
   }
 
   static Future<List<Tipper?>> fromJsonList(
-    dynamic json,
+    Object? json,
     Future<List<DAUComp>> Function(List) resolveComps,
   ) async {
-    final allTippers = Map<String, dynamic>.from(json as dynamic);
+    final allTippers = Map<String, Object?>.from(json as Map);
 
     List<Tipper?> tippersList = [];
     for (final entry in allTippers.entries) {
       final String key = entry.key;
-      final dynamic tipperAsJSON = entry.value;
-      final Map<String, dynamic> data = Map<String, dynamic>.from(tipperAsJSON);
+      final Map<String, dynamic> data = Map<String, dynamic>.from(
+        entry.value as Map,
+      );
       final Tipper tipper = Tipper.fromJson(data, key);
       await tipper.loadCompsPaidFor(data['compsParticipatedIn'], resolveComps);
       tippersList.add(tipper);

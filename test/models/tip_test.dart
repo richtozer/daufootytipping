@@ -445,10 +445,12 @@ void main() {
           submittedTimeUTC: testDateTime,
         );
 
-        // This tests that the tip can be created, but getGameResultText and score methods
-        // would throw exceptions when called (as expected)
+        // The tip can be created, but a game with no scoring has no result,
+        // so the result and points methods throw.
         expect(tip.game.scoring, isNull);
-        expect(() => tip.getGameResultText(), throwsA(isA<TypeError>()));
+        expect(tip.getGameResultText, throwsStateError);
+        expect(tip.getTipPointsCalculated, throwsStateError);
+        expect(tip.getMaxPointsCalculated, throwsStateError);
       });
 
       test('should handle tips with extreme dates', () {

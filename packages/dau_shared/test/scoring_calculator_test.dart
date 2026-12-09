@@ -51,6 +51,36 @@ void main() {
       expect(stats.aflPoints, equals(0));
     });
 
+    test('a started game with no scoring cannot be scored', () {
+      final game = Game(
+        dbkey: 'nrl-01-001',
+        league: League.nrl,
+        homeTeam: homeTeam,
+        awayTeam: awayTeam,
+        location: 'Stadium',
+        startTimeUTC: DateTime.utc(2026, 5, 25, 14, 0),
+        fixtureRoundNumber: 1,
+        fixtureMatchNumber: 1,
+      );
+
+      expect(
+        () => ScoringCalculator.calculateRoundStatsForTipper(
+          roundNumber: 1,
+          games: [game],
+          tipsByGameKey: {
+            game.dbkey: Tip(
+              game: game,
+              tipper: tipper,
+              tip: GameResult.a,
+              submittedTimeUTC: DateTime.utc(2026, 5, 25, 13, 0),
+            ),
+          },
+          now: DateTime.utc(2026, 5, 25, 18, 0),
+        ),
+        throwsStateError,
+      );
+    });
+
     test('should calculate correct points for completed games', () {
       final now = DateTime.utc(2026, 5, 25, 18, 0);
 

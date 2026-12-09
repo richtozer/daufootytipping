@@ -41,7 +41,7 @@ class Tip implements Comparable<Tip> {
           return DateTime.fromMicrosecondsSinceEpoch(0, isUtc: true);
         }
 
-        final dynamic raw = data['t'] ?? data['submittedTimeUTC'];
+        final Object? raw = data['t'] ?? data['submittedTimeUTC'];
         if (raw is int) {
           // Epoch seconds (compact)
           return DateTime.fromMillisecondsSinceEpoch(raw * 1000, isUtc: true);
@@ -71,16 +71,16 @@ class Tip implements Comparable<Tip> {
 
   String getGameResultText() {
     if (game.league == League.nrl) {
-      return game.scoring!.getGameResultCalculated(game.league).nrl;
+      return game.calculatedResult.nrl;
     } else {
-      return game.scoring!.getGameResultCalculated(game.league).afl;
+      return game.calculatedResult.afl;
     }
   }
 
   int getTipPointsCalculated() {
     return Scoring.getTipPointsCalculated(
       game.league,
-      game.scoring!.getGameResultCalculated(game.league),
+      game.calculatedResult,
       tip,
     );
   }
@@ -88,8 +88,8 @@ class Tip implements Comparable<Tip> {
   int getMaxPointsCalculated() {
     return Scoring.getTipPointsCalculated(
       game.league,
-      game.scoring!.getGameResultCalculated(game.league),
-      game.scoring!.getGameResultCalculated(game.league),
+      game.calculatedResult,
+      game.calculatedResult,
     );
   }
 

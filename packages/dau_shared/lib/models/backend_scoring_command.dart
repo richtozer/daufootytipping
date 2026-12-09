@@ -174,7 +174,7 @@ class BackendScoringIdempotencyRecord {
   };
 }
 
-BackendScoringCommandType _parseCommandType(dynamic raw) {
+BackendScoringCommandType _parseCommandType(Object? raw) {
   if (raw is! String || raw.isEmpty) {
     throw ArgumentError('Missing required field: commandType');
   }
@@ -186,7 +186,7 @@ BackendScoringCommandType _parseCommandType(dynamic raw) {
   throw ArgumentError('Unsupported commandType: $raw');
 }
 
-BackendScoringIdempotencyStatus _parseIdempotencyStatus(dynamic raw) {
+BackendScoringIdempotencyStatus _parseIdempotencyStatus(Object? raw) {
   if (raw is! String || raw.isEmpty) {
     throw ArgumentError('Missing required field: status');
   }
