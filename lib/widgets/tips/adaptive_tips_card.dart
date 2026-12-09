@@ -1,17 +1,15 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:carousel_slider/carousel_slider.dart';
 import 'package:daufootytipping/models/league.dart';
 import 'package:daufootytipping/models/scoring.dart';
 import 'package:daufootytipping/theme_data.dart';
-import 'package:daufootytipping/widgets/team_logo.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'adaptive_tips_panels.dart';
+import 'adaptive_tips_result.dart';
 import 'tips_card_layout.dart';
-import 'tips_team_name.dart';
-import 'tips_choice_panel.dart';
 
 enum TipsPanel { tips, result, info, percentages }
 
@@ -210,20 +208,21 @@ class AdaptiveTipsCard extends StatelessWidget {
       onPanelChanged: (index) => onPanelChanged(panels[index]),
       items: [
         for (final panel in panels)
-          Semantics(
-            container: true,
-            label: '${data.home.name} versus ${data.away.name}, ${panel.name}',
-            child: switch (panel) {
-              TipsPanel.tips => _choices(context, false),
-              TipsPanel.percentages => _choices(context, true),
-              TipsPanel.info => _info(context),
-              TipsPanel.result => _result(context),
-            },
+          _TipsPanelView(
+            panel: panel,
+            data: data,
+            layout: layout,
+            onTip: onTip,
+            onInterimScore: onInterimScore,
           ),
       ],
     );
-    final matchup = _matchup(context);
-    Widget card = Card(
+    final matchup = TipsMatchup(
+      data: data,
+      layout: layout,
+      onMatchup: onMatchup,
+    );
+    final card = Card(
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(kCardCornerRadius),
       ),
@@ -243,460 +242,76 @@ class AdaptiveTipsCard extends StatelessWidget {
               ],
             ),
     );
-    final (message, color) = switch (data.status) {
+    return SizedBox(
+      height: layout.cardExtent,
+      child: _StatusRibbon(status: data.status, child: card),
+    );
+  }
+}
+
+/// One panel of the carousel, named for assistive technology.
+class _TipsPanelView extends StatelessWidget {
+  const _TipsPanelView({
+    required this.panel,
+    required this.data,
+    required this.layout,
+    required this.onTip,
+    required this.onInterimScore,
+  });
+
+  final TipsPanel panel;
+  final TipsCardDisplay data;
+  final TipsCardLayout layout;
+  final ValueChanged<GameResult>? onTip;
+  final VoidCallback? onInterimScore;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    label: '${data.home.name} versus ${data.away.name}, ${panel.name}',
+    child: switch (panel) {
+      TipsPanel.tips || TipsPanel.percentages => TipsChoices(
+        data: data,
+        layout: layout,
+        percentages: panel == TipsPanel.percentages,
+        onTip: onTip,
+      ),
+      TipsPanel.info => TipsInfoPanel(info: data.info),
+      TipsPanel.result => TipsResultPanel(
+        data: data,
+        onInterimScore: onInterimScore,
+      ),
+    },
+  );
+}
+
+/// A ribbon across the matchup's corner, clear of the tip buttons, for a game
+/// today, live or on an interim score.
+class _StatusRibbon extends StatelessWidget {
+  const _StatusRibbon({required this.status, required this.child});
+
+  final TipsStatus status;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final (message, color) = switch (status) {
       TipsStatus.today => ('Game today', Colors.orange),
       TipsStatus.live => ('Live', League.afl.colour),
       TipsStatus.interim => ('* Interim', Colors.grey.shade600),
       _ => ('', Colors.transparent),
     };
-    if (message.isNotEmpty) {
-      // The ribbon crosses the matchup's corner, clear of the tip buttons.
-      card = Banner(
-        message: message,
-        color: color,
-        textStyle: const Banner(message: '', location: BannerLocation.topStart)
-            .textStyle
-            .copyWith(
-              fontFamily: Theme.of(context).textTheme.bodyMedium?.fontFamily,
-            ),
-        location: BannerLocation.topStart,
-        child: card,
-      );
-    }
-    return SizedBox(height: layout.cardExtent, child: card);
-  }
-
-  Widget _matchup(BuildContext context) {
-    final editable =
-        data.status == TipsStatus.live || data.status == TipsStatus.interim;
-    final logoSize = TipsCardLayout.teamLogoSize(
-      MediaQuery.textScalerOf(context),
-      Theme.of(context).textTheme,
-    );
-    Widget logo(TipsTeamDisplay team) {
-      final picture = TeamLogo(
-        teamDbKey: team.teamDbKey,
-        teamName: team.name,
-        size: logoSize,
-      );
-      final tag = team.heroTag;
-      return tag == null ? picture : Hero(tag: tag, child: picture);
-    }
-
-    TextSpan name(TipsTeamDisplay team, {bool rankAfterName = false}) =>
-        team.text(
-          appPanelTextTheme(context),
-          rankAfterName: rankAfterName,
-          highlight: appSelectionColor(context),
-          onHighlight: appOnSelectionColor(context),
-        );
-    final middle = editable
-        ? Icon(
-            Icons.edit,
-            size: TipsCardLayout.scaledIconSize(
-              MediaQuery.textScalerOf(context),
-              Theme.of(context).textTheme,
-            ),
-          )
-        : Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            mainAxisSize: MainAxisSize.min,
-            children: [logo(data.home), const Text(' V '), logo(data.away)],
-          );
-    return Semantics(
-      button: onMatchup != null,
-      label: editable ? 'Edit live score' : 'Compare teams',
-      child: InkWell(
-        onTap: onMatchup,
-        // The "V" and the edit pencil take the panel's text colour too.
-        child: DefaultTextStyle.merge(
-          style: TextStyle(color: appPanelTextColor(context)),
-          child: IconTheme.merge(
-            data: IconThemeData(color: appPanelTextColor(context)),
-            child: Center(
-              child: layout.mode == TipsCardMode.wide
-                  ? Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Flexible(
-                          child: TipsNameLine.padded(name(data.home)).child,
-                        ),
-                        middle,
-                        Flexible(
-                          child: TipsNameLine.padded(
-                            name(
-                              data.away,
-                              rankAfterName:
-                                  data.status == TipsStatus.upcoming ||
-                                  data.status == TipsStatus.today,
-                            ),
-                          ).child,
-                        ),
-                      ],
-                    )
-                  : layout.mode == TipsCardMode.stacked ||
-                        layout.mode == TipsCardMode.compact
-                  ? TipsStackedTeams(
-                      home: data.home,
-                      away: data.away,
-                      editable: editable,
-                      logo: logo,
-                    )
-                  : TipsNamesColumn(
-                      home: TipsNameLine.padded(name(data.home)),
-                      away: TipsNameLine.padded(name(data.away)),
-                      between: middle,
-                    ),
-            ),
+    if (message.isEmpty) return child;
+    return Banner(
+      message: message,
+      color: color,
+      textStyle: const Banner(message: '', location: BannerLocation.topStart)
+          .textStyle
+          .copyWith(
+            fontFamily: Theme.of(context).textTheme.bodyMedium?.fontFamily,
           ),
-        ),
-      ),
-    );
-  }
-
-  Widget _choices(BuildContext context, bool percentages) {
-    final trophySize = TipsCardLayout.scaledIconSize(
-      MediaQuery.textScalerOf(context),
-      Theme.of(context).textTheme,
-      size: 18,
-    );
-    const options = TipsCardDisplay.options;
-    Widget inert(Widget chip) =>
-        percentages ? ExcludeFocus(child: IgnorePointer(child: chip)) : chip;
-    // In dark mode the chips are see-through and light-on-dark, not the bright
-    // light-theme chips the forced theme would hand them, which glared against
-    // the dark panel they sit in.
-    final bool dark =
-        MediaQuery.platformBrightnessOf(context) == Brightness.dark;
-    final Color? chipText = appPanelTextColor(context);
-    return Stack(
-      children: [
-        TipsChoicePanel(
-          arrangement: layout.choices,
-          children: [
-            for (var index = 0; index < options.length; index++)
-              inert(
-                ChoiceChip.elevated(
-                  label: percentages
-                      ? SizedBox(
-                          width: _percentageWidth(context),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (data.loading)
-                                const SizedBox(
-                                  width: 20,
-                                  height: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                              else
-                                Text(
-                                  data.percentages == null
-                                      // Unknown, not empty: the live tab has
-                                      // always marked a missing percentage.
-                                      ? '?'
-                                      : '${data.percentages![index].toStringAsFixed(1)}%',
-                                  style: Theme.of(context).textTheme.labelLarge
-                                      ?.copyWith(
-                                        color:
-                                            chipText ??
-                                            Theme.of(context)
-                                                .colorScheme
-                                                .onSurface,
-                                      ),
-                                  textAlign: TextAlign.center,
-                                ),
-                              const SizedBox(height: 2),
-                              Text(
-                                data.label(options[index]),
-                                style: Theme.of(context).textTheme.labelSmall
-                                    ?.copyWith(
-                                      color: dark
-                                          ? Colors.white70
-                                          : Theme.of(context)
-                                                .colorScheme
-                                                .onSurfaceVariant,
-                                    ),
-                                textAlign: TextAlign.center,
-                              ),
-                            ],
-                          ),
-                        )
-                      : Text(
-                          data.label(options[index]),
-                          textAlign: TextAlign.center,
-                        ),
-                  avatar: percentages && data.result == options[index]
-                      ? Icon(
-                          gameResultIcon,
-                          color: gameResultIconColor(dark),
-                          size: trophySize,
-                        )
-                      : null,
-                  avatarBoxConstraints: BoxConstraints.tightFor(
-                    width: trophySize,
-                    height: trophySize,
-                  ),
-                  tooltip: data.league == League.afl
-                      ? options[index].aflTooltip
-                      : options[index].nrlTooltip,
-                  showCheckmark: false,
-                  materialTapTargetSize: layout.mode == TipsCardMode.standard
-                      ? MaterialTapTargetSize.shrinkWrap
-                      : MaterialTapTargetSize.padded,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(kCardCornerRadius),
-                  ),
-                  padding: EdgeInsets.zero,
-                  // The chip draws its colour over an opaque canvas of its own, so
-                  // a see-through colour only washes out to white: the dark
-                  // chips are solid, a step up from the panel they sit in.
-                  color: dark
-                      ? WidgetStateProperty.resolveWith(
-                          (states) => states.contains(WidgetState.selected)
-                              ? selectedTipColor(dark)
-                              : kChipDarkColor,
-                        )
-                      : null,
-                  surfaceTintColor: dark ? Colors.transparent : null,
-                  selectedColor: dark ? null : selectedTipColor(dark),
-                  labelStyle: chipText == null
-                      ? null
-                      : TextStyle(color: chipText),
-                  selected: data.selected == options[index],
-                  // The percentages are read-only, but a disabled chip is faded
-                  // by its own painting, which dimmed the figures. They are
-                  // enabled instead, and kept inert by the wrapper.
-                  onSelected: percentages
-                      ? (_) {}
-                      : data.saving || !data.canTip || onTip == null
-                      ? null
-                      : (_) => onTip?.call(options[index]),
-                ),
-              ),
-          ],
-        ),
-        if (data.saving)
-          Positioned.fill(
-            child: ColoredBox(
-              color: Colors.black.withValues(alpha: 0.3),
-              child: const Center(
-                child: SizedBox(
-                  width: 24,
-                  height: 24,
-                  child: CircularProgressIndicator(strokeWidth: 3),
-                ),
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-
-  double _percentageWidth(BuildContext context) {
-    final painter = TextPainter(
-      text: TextSpan(
-        text: '100.0%',
-        style: Theme.of(context).textTheme.labelLarge,
-      ),
-      textScaler: MediaQuery.textScalerOf(context),
-      textDirection: Directionality.of(context),
-    )..layout();
-    var width = painter.width;
-    for (final option in [GameResult.a, GameResult.e]) {
-      painter.text = TextSpan(
-        text: data.label(option),
-        style: Theme.of(context).textTheme.labelSmall,
-      );
-      painter.layout();
-      if (painter.width > width) width = painter.width;
-    }
-    painter.dispose();
-    return width;
-  }
-
-  Widget _info(BuildContext context) {
-    final theme = appPanelTextTheme(context);
-    return Card(
-      color: appInnerPanelColor(context),
-      child: Padding(
-        padding: const EdgeInsets.all(8),
-        child: LayoutBuilder(
-          builder: (context, bounds) {
-            final small = theme.labelSmall ?? const TextStyle();
-            final target = theme.bodyMedium ?? const TextStyle();
-            final painter = TextPainter(
-              textDirection: Directionality.of(context),
-              textScaler: MediaQuery.textScalerOf(context),
-              textAlign: TextAlign.center,
-            );
-            bool fits(TextStyle? style) {
-              painter.text = TextSpan(text: data.info, style: style);
-              painter.layout(maxWidth: bounds.maxWidth);
-              return painter.height <= bounds.maxHeight;
-            }
-
-            TextStyle? style = target;
-            if (!fits(target)) {
-              var low = 0.0;
-              var high = 1.0;
-              // Fill the existing space, without changing shared card heights or
-              // reducing text below its previous size. Respect the user's scaler.
-              for (var step = 0; step < 12; step++) {
-                final middle = (low + high) / 2;
-                if (fits(TextStyle.lerp(small, target, middle))) {
-                  low = middle;
-                } else {
-                  high = middle;
-                }
-              }
-              style = TextStyle.lerp(small, target, low);
-            }
-            painter.dispose();
-            return Center(
-              child: Text(data.info, style: style, textAlign: TextAlign.center),
-            );
-          },
-        ),
-      ),
-    );
-  }
-
-  /// What a tipper is told when they tap the (i) on a tip they were given.
-  static const String _defaultTipNote =
-      'You did not tip this game and were automatically given a default tip of [Away].\n\n'
-      'The app will send out reminders to late tippers, however you need to keep notifications from DAU Tips turned on in your phone settings.\n\nWith the world\'s best Footy Tipping app, you have no excuse to miss a tip! 😄';
-
-  void _showDefaultTipNote(BuildContext context) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        duration: Duration(seconds: 10),
-        backgroundColor: Colors.orange,
-        content: Text(_defaultTipNote, style: TextStyle(color: Colors.black)),
-      ),
-    );
-  }
-
-  static const String _averagePointsNote =
-      'This is the average points collected by tippers for this game. Your aim is to collect more points than this to improve your ranking. If the game score is not finalised then this is an interim average.';
-
-  static const String _interimScoreNote =
-      'Scores are based on interim live score data.';
-
-  Widget _result(BuildContext context) {
-    final lines = data.resultSpans(appPanelTextTheme(context));
-    // A tip the tipper was given, not chosen, is picked out in orange with an
-    // (i) that says why.
-    final Color defaultTipColour =
-        MediaQuery.platformBrightnessOf(context) == Brightness.dark
-        ? Colors.orange.shade300
-        : Colors.orange.shade800;
-    Widget line(TextSpan text, {bool defaultTip = false}) {
-      if (!defaultTip) {
-        return Padding(
-          padding: const EdgeInsets.all(2),
-          child: Text.rich(text, textAlign: TextAlign.center),
-        );
-      }
-      final tinted = TextSpan(
-        style: text.style?.copyWith(color: defaultTipColour),
-        children: text.children,
-      );
-      return Padding(
-        padding: const EdgeInsets.all(2),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Flexible(child: Text.rich(tinted, textAlign: TextAlign.center)),
-            const SizedBox(width: 2),
-            InkWell(
-              onTap: () => _showDefaultTipNote(context),
-              child: Icon(
-                Icons.info_outline,
-                size: 18,
-                color: defaultTipColour,
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    // Break by meaning: the result and the tip belong together, as do the two
-    // point totals. Whether the pairs share a line is settled by the longest
-    // they can be, not by this card's own text, so every card in the list
-    // reads alike: a short result must not sit inline beside its tip when the
-    // card above stacks them.
-    final tiles = [
-      for (var i = 0; i < lines.length; i++)
-        i == 3
-            ? Tooltip(message: _averagePointsNote, child: line(lines[i]))
-            : line(lines[i], defaultTip: data.defaultTip && i == 1),
-    ];
-    Widget group(Iterable<Widget> items) => Wrap(
-      alignment: WrapAlignment.center,
-      spacing: 12,
-      children: items.toList(),
-    );
-    final half = (lines.length / 2).ceil();
-
-    final Widget result = Card(
-      color: appInnerPanelColor(context),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final style = DefaultTextStyle.of(context).style
-              .merge(lines.firstOrNull?.style)
-              .copyWith(fontWeight: FontWeight.bold);
-          final scaler = MediaQuery.textScalerOf(context);
-          double widthOf(String text) {
-            final painter = TextPainter(
-              text: TextSpan(text: text, style: style),
-              textDirection: Directionality.of(context),
-              textScaler: scaler,
-            )..layout();
-            final width = painter.width + 4;
-            painter.dispose();
-            return width;
-          }
-
-          double pair(String first, String second) =>
-              widthOf(first) + widthOf(second) + 12;
-          final pairsFit =
-              constraints.maxWidth >=
-              math.max(
-                pair('Result: Away 13+', 'Your tip: Away 13+'),
-                pair('Your Points: -2 / 4', 'Avg Points: -0.12 / 4'),
-              );
-          return Center(
-            child: pairsFit
-                ? Wrap(
-                    alignment: WrapAlignment.center,
-                    spacing: 12,
-                    children: [
-                      group(tiles.take(half)),
-                      if (tiles.length > half) group(tiles.skip(half)),
-                    ],
-                  )
-                : Column(mainAxisSize: MainAxisSize.min, children: tiles),
-          );
-        },
-      ),
-    );
-    final onInterimScore = this.onInterimScore;
-    if (data.status != TipsStatus.interim || onInterimScore == null) {
-      return result;
-    }
-    // A game on an interim score says so, and opens the list of games whose
-    // scores can be corrected.
-    return Tooltip(
-      message: _interimScoreNote,
-      child: InkWell(
-        onTap: onInterimScore,
-        borderRadius: BorderRadius.circular(kCardCornerRadius),
-        child: result,
-      ),
+      location: BannerLocation.topStart,
+      child: child,
     );
   }
 }

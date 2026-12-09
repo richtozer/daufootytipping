@@ -7,8 +7,7 @@
     "lib/pages/admin_daucomps/admin_daucomps_edit.dart": 671,
     "lib/view_models/daucomps_viewmodel.dart": 1308,
     "lib/view_models/stats_viewmodel.dart": 1350,
-    "lib/view_models/tips_viewmodel.dart": 612,
-    "lib/widgets/tips/adaptive_tips_card.dart": 761
+    "lib/view_models/tips_viewmodel.dart": 612
   },
   "counts": {
     "Provider widgets in lib": 25,
