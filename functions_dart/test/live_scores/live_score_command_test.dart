@@ -1,9 +1,10 @@
 import 'package:dart_functions/rtdb/rest_database.dart';
+import 'package:dart_functions/scoring/scoring_command_claim.dart';
+import 'package:dart_functions/scoring/scoring_commands.dart';
 import 'package:dau_shared/constants/paths.dart' as paths;
 import 'package:dau_shared/dau_shared.dart';
 import 'package:test/test.dart';
 
-import '../../bin/server.dart';
 import '../support/emulator.dart';
 
 const String _comp = 'c1';

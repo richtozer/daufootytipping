@@ -10,6 +10,9 @@ import 'package:dart_functions/errors.dart';
 import 'package:dart_functions/fixture_download/fixture_downloader.dart';
 import 'package:dart_functions/fixture_url_guard.dart';
 import 'package:dart_functions/rtdb/rest_database.dart';
+import 'package:dart_functions/scoring/round_rebuild.dart';
+import 'package:dart_functions/scoring/scoring_command_claim.dart';
+import 'package:dart_functions/scoring/scoring_commands.dart';
 import 'package:firebase_functions/firebase_functions.dart' show Request;
 import '../bin/server.dart';
 
@@ -3944,8 +3947,7 @@ void main() {
       final game = _badgeTestGame('nrl-01-001', kickoff)
         ..scoring = Scoring(homeTeamScore: null, awayTeamScore: null);
       final tipper = _badgeTestTipper('paid', comp: comp);
-      final updates = <String, dynamic>{};
-      await rebuildBackendGameStatsForRound(
+      return backendGameStatsForRound(
         db: mockDb,
         comp: comp,
         roundGames: [game],
@@ -3961,9 +3963,7 @@ void main() {
           },
         },
         now: now,
-        updatesSink: updates,
       );
-      return updates;
     }
 
     test(

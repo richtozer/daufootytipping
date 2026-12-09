@@ -1,7 +1,7 @@
 {
   "largeFiles": {
     "functions/src/backend_scoring.ts": 628,
-    "functions_dart/bin/server.dart": 2114,
+    "functions_dart/bin/server.dart": 770,
     "functions_dart/lib/identity/link_or_create.dart": 670,
     "lib/main.dart": 668,
     "lib/pages/admin_daucomps/admin_daucomps_edit.dart": 679,

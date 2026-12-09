@@ -1,10 +1,13 @@
+import 'package:dart_functions/comp_records.dart';
+import 'package:dart_functions/errors.dart';
 import 'package:dart_functions/fixture_download/fixture_downloader.dart';
 import 'package:dart_functions/rtdb/rest_database.dart';
+import 'package:dart_functions/scoring/scoring_commands.dart';
+import 'package:dart_functions/scoring/scoring_games.dart';
 import 'package:dau_shared/constants/paths.dart' as paths;
 import 'package:dau_shared/dau_shared.dart';
 import 'package:test/test.dart';
 
-import '../bin/server.dart';
 import 'support/emulator.dart';
 
 const String _comp = 'comp2026';
@@ -54,6 +57,21 @@ Future<void> _seed(RestDatabase database) async {
     <String, Object?>{'r': 'a', 't': 1767434400},
   );
 }
+
+BackendScoringCommand _command(
+  String commandType, {
+  String? gameKey,
+  int? roundNumber,
+}) => BackendScoringCommand.fromJson(<String, dynamic>{
+  'commandType': commandType,
+  'compKey': _comp,
+  'gameKey': ?gameKey,
+  'roundNumber': ?roundNumber,
+  'sourceEventId': 'event-$commandType',
+  'sourcePath': '/test/$commandType',
+  'scopeKey': 'comp:$_comp',
+  'commandId': 'event_$commandType',
+});
 
 BackendScoringCommand _tipWritten() =>
     BackendScoringCommand.fromJson(<String, dynamic>{
@@ -182,6 +200,143 @@ void main() {
       expect(status.containsKey('lastAppliedAt'), isFalse);
       expect(lockDuringDownload, isNotNull, reason: 'held while downloading');
       expect((await lockRef.once()).value, isNull);
+    });
+
+    test('a command whose work fails is recorded as failed', () async {
+      final command = _command('adminRescore', roundNumber: 9);
+
+      await expectLater(
+        executeBackendScoringCommand(
+          db: database,
+          command: command,
+          now: DateTime.utc(2026, 1, 5),
+        ),
+        throwsA(isA<NotFoundError>()),
+      );
+
+      final record =
+          (await database
+                      .ref(
+                        '${paths.statsPathRoot}/$_comp/'
+                        '${paths.scoringIdempotencyBackendRoot}/${command.commandId}',
+                      )
+                      .once())
+                  .value
+              as Map;
+      final status =
+          (await database
+                      .ref(
+                        '${paths.statsPathRoot}/$_comp/${paths.scoringStatusKey}',
+                      )
+                      .once())
+                  .value
+              as Map;
+      const error =
+          'HttpResponseException: Round 9 not found for comp $_comp (404) [NOT_FOUND]';
+      const startedAt = '2026-01-05T00:00:00.000Z';
+      expect(Map<String, Object?>.from(record), {
+        'status': 'failed',
+        'commandId': command.commandId,
+        'commandType': 'adminRescore',
+        'compKey': _comp,
+        'sourceEventId': command.sourceEventId,
+        'sourcePath': command.sourcePath,
+        'scopeKey': command.scopeKey,
+        'startedAt': startedAt,
+        'expiresAt': '2026-01-06T00:00:00.000Z',
+        'failedAt': startedAt,
+        'error': error,
+      });
+      expect(Map<String, Object?>.from(status), {
+        'status': 'failed',
+        'inProgress': false,
+        'commandId': command.commandId,
+        'commandType': 'adminRescore',
+        'compKey': _comp,
+        'scopeKey': command.scopeKey,
+        'sourceEventId': command.sourceEventId,
+        'sourcePath': command.sourcePath,
+        'startedAt': startedAt,
+        'failedAt': startedAt,
+        'updatedAt': startedAt,
+        'error': error,
+      });
+    });
+
+    test('a score for a game the comp does not have is not recorded as '
+        'failed', () async {
+      final command = _command('officialScoreWritten', gameKey: 'nrl-09-009');
+
+      await expectLater(
+        executeBackendScoringCommand(
+          db: database,
+          command: command,
+          now: DateTime.utc(2026, 1, 5),
+        ),
+        throwsA(
+          isA<NotFoundError>().having(
+            (error) => error.toString(),
+            'message',
+            contains('Game nrl-09-009 not found for comp $_comp'),
+          ),
+        ),
+      );
+
+      final record =
+          (await database
+                      .ref(
+                        '${paths.statsPathRoot}/$_comp/'
+                        '${paths.scoringIdempotencyBackendRoot}/${command.commandId}',
+                      )
+                      .once())
+                  .value
+              as Map;
+      expect(record['status'], 'started');
+      expect(
+        (await database
+                .ref('${paths.statsPathRoot}/$_comp/${paths.scoringStatusKey}')
+                .once())
+            .value,
+        isNull,
+      );
+    });
+
+    test('a live score held in the current snapshot gives both teams a '
+        'crowd score', () async {
+      await database
+          .ref(
+            '${paths.statsPathRoot}/$_comp/${paths.liveScoresBackendRoot}/'
+            '$_game/current',
+          )
+          .set(<String, Object?>{
+            'submittedTimeUTC': '2026-01-03T11:00:00Z',
+            'tipperID': _tipper,
+            'homeInterimScore': 12,
+            'awayInterimScore': '6',
+            'gameComplete': true,
+            'crowdSourcedScores': [
+              {'scoreTeam': 'home'},
+            ],
+          });
+
+      final comp = await loadComp(database, _comp);
+      final games = await loadScoringGames(database, comp);
+      final scores = games.single.scoring?.crowdSourcedScores ?? const [];
+
+      expect(
+        scores.map(
+          (score) => (
+            score.scoreTeam,
+            score.interimScore,
+            score.tipperID,
+            score.gameComplete,
+          ),
+        ),
+        [
+          (ScoringTeam.home, 12, _tipper, true),
+          (ScoringTeam.away, 6, _tipper, true),
+        ],
+      );
     });
   });
 }
