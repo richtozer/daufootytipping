@@ -558,10 +558,10 @@ class TipsViewModel extends ChangeNotifier {
     DAURound round,
     League league,
   ) {
-    return _listOfTips
+    return _listOfTips.nonNulls
         .where(
           (tip) =>
-              tip!.game.getDAURound(selectedDAUComp) == round &&
+              tip.game.getDAURound(selectedDAUComp) == round &&
               tip.game.league == league &&
               (tip.tip == GameResult.a || tip.tip == GameResult.e),
         )
@@ -584,8 +584,8 @@ class TipsViewModel extends ChangeNotifier {
   }
 
   List<Tip?> getTipsForTipper(Tipper tipper) {
-    return _listOfTips
-        .where((tip) => tip!.tipper.dbkey == tipper.dbkey)
+    return _listOfTips.nonNulls
+        .where((tip) => tip.tipper.dbkey == tipper.dbkey)
         .toList();
   }
 

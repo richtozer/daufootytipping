@@ -38,7 +38,7 @@ class AppRootNavigator {
       return;
     }
     final PageRouteBuilder<void> rootRoute = authFadeRoute<void>(_rootBuilder);
-    navigator.pushAndRemoveUntil(rootRoute, (Route<dynamic> route) => false);
+    navigator.pushAndRemoveUntil(rootRoute, (_) => false);
 
     final Animation<double>? animation = rootRoute.animation;
     if (animation == null) {

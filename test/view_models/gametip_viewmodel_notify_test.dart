@@ -229,6 +229,37 @@ void main() {
       vm.dispose();
     });
 
+    test('keeps the game it has when the fixture no longer has it', () async {
+      final currentGame = buildGame(
+        startTimeUTC: DateTime.now().toUtc().subtract(const Duration(hours: 4)),
+        homeScore: 12,
+        awayScore: 8,
+      );
+      when(() => mockGamesViewModel.findGame(currentGame.dbkey))
+          .thenAnswer((_) async => null);
+
+      final vm = GameTipViewModel(
+        tipper,
+        currentComp,
+        currentGame,
+        mockTipsViewModel,
+        database: mockDb,
+      );
+      var notifications = 0;
+      vm.addListener(() => notifications++);
+      await settleAsyncWork();
+      notifications = 0;
+
+      gamesListener();
+      await settleAsyncWork();
+
+      expect(vm.game, same(currentGame));
+      expect(vm.homeTeamScore, 12);
+      expect(notifications, 0);
+
+      vm.dispose();
+    });
+
     test('notifies when the updated game score changes', () async {
       final currentGame = buildGame(
         startTimeUTC: DateTime.now().toUtc().subtract(const Duration(hours: 4)),

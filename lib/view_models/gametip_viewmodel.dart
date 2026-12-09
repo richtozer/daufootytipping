@@ -207,10 +207,14 @@ class GameTipViewModel extends ChangeNotifier {
     final previousGameState = _gameState;
 
     final previousKickoff = game.startTimeUTC;
-    game = (await allTipsViewModel.gamesViewModel.findGame(game.dbkey))!;
-    if (_disposed) {
+    final updatedGame = await allTipsViewModel.gamesViewModel.findGame(
+      game.dbkey,
+    );
+    // A game dropped from the fixture keeps showing as it last was.
+    if (_disposed || updatedGame == null) {
       return;
     }
+    game = updatedGame;
     if (game.startTimeUTC != previousKickoff) {
       // The fixture was moved: tipping now closes at a different time.
       _scheduleTipDeadline();

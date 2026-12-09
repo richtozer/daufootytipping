@@ -29,6 +29,7 @@ class FirebaseDauCompsRepository implements DauCompsRepository {
 
   @override
   Future<String> newCompKey(String daucompsPath) async {
-    return _database.ref().child(daucompsPath).push().key!;
+    return _database.ref().child(daucompsPath).push().key ??
+        (throw StateError('The database gave no key for a new comp'));
   }
 }

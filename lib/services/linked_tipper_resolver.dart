@@ -116,6 +116,10 @@ class LinkResolution {
   final LinkStatus status;
   final Tipper? tipper;
 
+  /// The tipper of a linked or guest resolution, which always has one.
+  Tipper get resolvedTipper =>
+      tipper ?? (throw StateError('A ${status.name} resolution has no tipper'));
+
   /// Set when the server was asked: whether the account was already linked,
   /// linked to an existing record, or had a record created.
   final LinkOutcome? outcome;

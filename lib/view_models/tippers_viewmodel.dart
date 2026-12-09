@@ -57,7 +57,11 @@ class TippersViewModel extends ChangeNotifier {
   Tipper? _authenticatedTipper;
   Tipper? get authenticatedTipper => _authenticatedTipper;
 
-  bool get inGodMode => _selectedTipper.dbkey != _authenticatedTipper!.dbkey;
+  bool get inGodMode {
+    final authenticatedTipper = _authenticatedTipper;
+    return authenticatedTipper != null &&
+        _selectedTipper.dbkey != authenticatedTipper.dbkey;
+  }
 
   // Lazily access database reference to avoid Firebase initialization in pure unit tests.
   DatabaseReference get _db => _database ?? configuredDatabaseRef();
@@ -518,8 +522,10 @@ class TippersViewModel extends ChangeNotifier {
 
     await firebaseService.registerCurrentToken();
 
+    final token = firebaseService.fbmToken;
+    final tokenEnd = token?.substring(token.length - 5);
     log(
-      'TippersViewModel().registerLinkedTipperForMessaging() Tipper ${_authenticatedTipper!.name} registered for messaging with token ending in: ${firebaseService.fbmToken?.substring(firebaseService.fbmToken!.length - 5)}',
+      'TippersViewModel().registerLinkedTipperForMessaging() Tipper ${_authenticatedTipper?.name} registered for messaging with token ending in: $tokenEnd',
     );
   }
 
