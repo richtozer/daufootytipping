@@ -5,7 +5,6 @@ import 'package:daufootytipping/models/daucomp.dart';
 import 'package:daufootytipping/pages/user_home/user_home_tips_gamelist.dart';
 import 'package:daufootytipping/pages/user_home/user_home_tips_geometry.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
-import 'package:daufootytipping/view_models/stats_viewmodel.dart';
 import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
 import 'package:daufootytipping/theme_data.dart';
 import 'package:daufootytipping/widgets/app_under_controls_area.dart';
@@ -13,7 +12,6 @@ import 'package:flutter/material.dart';
 import 'package:daufootytipping/pages/user_home/user_home_tips_card_adapter.dart';
 import 'package:daufootytipping/widgets/tips/tips_card_layout.dart';
 import 'package:flutter/services.dart';
-import 'package:provider/provider.dart';
 import 'package:watch_it/watch_it.dart';
 import 'package:daufootytipping/constants/paths.dart' as p;
 import 'package:daufootytipping/widgets/empty_state_card.dart';
@@ -26,10 +24,6 @@ class StatPercentTipped extends StatefulWidget {
 }
 
 class StatPercentTippedState extends State<StatPercentTipped> {
-  /// How much of the list's height, from the top, the fade under the title
-  /// takes.
-  static const double _topFadeFraction = 0.06;
-
   TipsCardLayout? _cardLayout;
   String? _cardLayoutKey;
   DAUCompsViewModel daucompsViewModel = di<DAUCompsViewModel>();
@@ -125,215 +119,61 @@ class StatPercentTippedState extends State<StatPercentTipped> {
   @override
   Widget build(BuildContext context) {
     log('StatPercentTipped.build()');
-    final dark = MediaQuery.platformBrightnessOf(context) == Brightness.dark;
-
-    if (daucompsViewModel.selectedDAUComp == null) {
-      return Center(
-        child: SizedBox(
-          height: 75,
-          child: Card(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(kCardCornerRadius),
-            ),
-            color: Colors.black38,
-            child: Center(
-              child: Text(
-                'Nothing to see here.\nContact support: ${p.supportUrl}.',
-                style: TextStyle(color: Colors.white70),
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        _syncCardLayout(context, constraints.maxWidth);
-        final cardLayout = _cardLayout;
-        if (cardLayout == null) {
-          return const SizedBox.shrink();
+    return ListenableBuilder(
+      listenable: daucompsViewModel,
+      builder: (context, _) {
+        final selectedComp = daucompsViewModel.selectedDAUComp;
+        if (selectedComp == null) {
+          return const _NothingToSee();
         }
-        return KeyboardListener(
-          focusNode: focusNode,
-          autofocus: true,
-          onKeyEvent: (event) => _handleKeyEvent(event, context),
-          child: MultiProvider(
-            providers: [
-              ChangeNotifierProvider<DAUCompsViewModel>.value(
-                value: daucompsViewModel,
-              ),
-            ],
-            child: Consumer<DAUCompsViewModel>(
-              builder: (context, daucompsViewmodelConsumer, client) {
-                final selectedComp = daucompsViewmodelConsumer.selectedDAUComp;
-                if (selectedComp == null) {
-                  return const SizedBox.shrink();
-                }
-                final sections = buildTipsLeagueSections(
-                  selectedComp: selectedComp,
-                  cardExtent: cardLayout.cardExtent,
-                  headerExtent: cardLayout.headerExtent,
-                  officialFixtureScoresOnly: true,
-                );
-                _scrollToLatestCompletedRound(selectedComp, sections);
-
-                return ChangeNotifierProvider<StatsViewModel?>.value(
-                  value: daucompsViewmodelConsumer.statsViewModel,
-                  child: Scaffold(
-                    // The backdrop the page is pushed over shows through,
-                    // as on the other tips pages, and the list scrolls
-                    // under the floating controls rather than stopping
-                    // short of them.
-                    backgroundColor: Colors.transparent,
-                    body: AppUnderControlsArea(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(
-                              16.0,
-                              8.0,
-                              16.0,
-                              0.0,
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  crossAxisAlignment: CrossAxisAlignment.center,
-                                  children: [
-                                    Hero(
-                                      tag: 'percentage',
-                                      child: Icon(
-                                        Icons.percent,
-                                        size: 50,
-                                        color: appPanelTextColor(context),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Text(
-                                        'Percentage Tipped',
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .titleLarge
-                                            ?.copyWith(
-                                              fontWeight: FontWeight.bold,
-                                              color: appPanelTextColor(context),
-                                            ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                Padding(
-                                  padding: const EdgeInsets.only(top: 8.0),
-                                  child: Text.rich(
-                                    TextSpan(
-                                      children: [
-                                        const TextSpan(
-                                          text: 'Breakdown of how people tipped each game. Legend: ',
-                                        ),
-                                        WidgetSpan(
-                                          alignment:
-                                              PlaceholderAlignment.middle,
-                                          child: Container(
-                                            width: 18,
-                                            height: 14,
-                                            decoration: BoxDecoration(
-                                              color: selectedTipColor(dark),
-                                              borderRadius:
-                                                  BorderRadius.circular(
-                                                    kCardCornerRadius,
-                                                  ),
-                                            ),
-                                          ),
-                                        ),
-                                        const TextSpan(text: ' = Your tip, '),
-                                        WidgetSpan(
-                                          alignment:
-                                              PlaceholderAlignment.middle,
-                                          child: Icon(
-                                            gameResultIcon,
-                                            size: 18,
-                                            color: gameResultIconColor(dark),
-                                          ),
-                                        ),
-                                        const TextSpan(text: ' = Game result.'),
-                                      ],
-                                    ),
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .bodyMedium
-                                        ?.copyWith(
-                                          color:
-                                              appPanelTextColor(context) ??
-                                              Theme.of(context)
-                                                  .colorScheme
-                                                  .onSurfaceVariant,
-                                        ),
-                                  ),
-                                ),
-                              ],
-                            ),
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            _syncCardLayout(context, constraints.maxWidth);
+            final cardLayout = _cardLayout;
+            if (cardLayout == null) {
+              return const SizedBox.shrink();
+            }
+            final sections = buildTipsLeagueSections(
+              selectedComp: selectedComp,
+              cardExtent: cardLayout.cardExtent,
+              headerExtent: cardLayout.headerExtent,
+              officialFixtureScoresOnly: true,
+            );
+            _scrollToLatestCompletedRound(selectedComp, sections);
+            return KeyboardListener(
+              focusNode: focusNode,
+              autofocus: true,
+              onKeyEvent: (event) => _handleKeyEvent(event, context),
+              child: Scaffold(
+                // The backdrop the page is pushed over shows through, as on
+                // the other tips pages, and the list scrolls under the
+                // floating controls rather than stopping short of them.
+                backgroundColor: Colors.transparent,
+                body: AppUnderControlsArea(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const _PercentTippedHeading(),
+                      if (sections.isEmpty)
+                        const EmptyStateCard(
+                          title: 'Tipping breakdown coming soon',
+                          message: "Each game's breakdown will appear once its final score is in.",
+                        )
+                      else
+                        Expanded(
+                          child: _PercentTippedList(
+                            sections: sections,
+                            layout: cardLayout,
+                            scrollController: scrollController,
+                            dauCompsViewModel: daucompsViewModel,
                           ),
-                          if (sections.isEmpty)
-                            const EmptyStateCard(
-                              title: 'Tipping breakdown coming soon',
-                              message: "Each game's breakdown will appear once its final score is in.",
-                            )
-                          else
-                            Expanded(
-                              // The cards dissolve into the title as they
-                              // scroll up to it, instead of being cut off by
-                              // a hard edge under the text.
-                              child: ShaderMask(
-                                blendMode: BlendMode.dstIn,
-                                shaderCallback: (bounds) =>
-                                    const LinearGradient(
-                                      begin: Alignment.topCenter,
-                                      end: Alignment.bottomCenter,
-                                      colors: [
-                                        Colors.transparent,
-                                        Colors.black,
-                                      ],
-                                      stops: [0, _topFadeFraction],
-                                    ).createShader(bounds),
-                                child: CustomScrollView(
-                                  controller: scrollController,
-                                  restorationId: 'statsPercentTippedView',
-                                  slivers: [
-                                    for (
-                                      var sectionIndex = 0;
-                                      sectionIndex < sections.length;
-                                      sectionIndex++
-                                    )
-                                      buildRoundLeagueSection(
-                                        section: sections[sectionIndex],
-                                        dauCompsViewModel:
-                                            daucompsViewmodelConsumer,
-                                        currentTipper: di<TippersViewModel>()
-                                            .selectedTipper,
-                                        isPercentStatsPage: true,
-                                        layout: cardLayout,
-                                      ),
-                                    SliverToBoxAdapter(
-                                      child: SizedBox(
-                                        height: AppScrollEndPadding.of(context),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
+                        ),
+                    ],
                   ),
-                );
-              },
-            ),
-          ),
+                ),
+              ),
+            );
+          },
         );
       },
     );
@@ -372,5 +212,170 @@ class StatPercentTippedState extends State<StatPercentTipped> {
     focusNode.dispose();
     scrollController.dispose();
     super.dispose();
+  }
+}
+
+/// Shown when there is no comp to break down.
+class _NothingToSee extends StatelessWidget {
+  const _NothingToSee();
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: SizedBox(
+        height: 75,
+        child: Card(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(kCardCornerRadius),
+          ),
+          color: Colors.black38,
+          child: Center(
+            child: Text(
+              'Nothing to see here.\nContact support: ${p.supportUrl}.',
+              style: TextStyle(color: Colors.white70),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The page's title, and a legend for the cards.
+class _PercentTippedHeading extends StatelessWidget {
+  const _PercentTippedHeading();
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16.0, 8.0, 16.0, 0.0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Hero(
+                tag: 'percentage',
+                child: Icon(
+                  Icons.percent,
+                  size: 50,
+                  color: appPanelTextColor(context),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  'Percentage Tipped',
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.bold,
+                    color: appPanelTextColor(context),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const Padding(
+            padding: EdgeInsets.only(top: 8.0),
+            child: _PercentTippedLegend(),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// What the cards' marks mean: the tipper's own tip and the game's result.
+class _PercentTippedLegend extends StatelessWidget {
+  const _PercentTippedLegend();
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = MediaQuery.platformBrightnessOf(context) == Brightness.dark;
+    final theme = Theme.of(context);
+    return Text.rich(
+      TextSpan(
+        children: [
+          const TextSpan(
+            text: 'Breakdown of how people tipped each game. Legend: ',
+          ),
+          WidgetSpan(
+            alignment: PlaceholderAlignment.middle,
+            child: Container(
+              width: 18,
+              height: 14,
+              decoration: BoxDecoration(
+                color: selectedTipColor(dark),
+                borderRadius: BorderRadius.circular(kCardCornerRadius),
+              ),
+            ),
+          ),
+          const TextSpan(text: ' = Your tip, '),
+          WidgetSpan(
+            alignment: PlaceholderAlignment.middle,
+            child: Icon(
+              gameResultIcon,
+              size: 18,
+              color: gameResultIconColor(dark),
+            ),
+          ),
+          const TextSpan(text: ' = Game result.'),
+        ],
+      ),
+      style: theme.textTheme.bodyMedium?.copyWith(
+        color: appPanelTextColor(context) ?? theme.colorScheme.onSurfaceVariant,
+      ),
+    );
+  }
+}
+
+/// The rounds' percentage cards, which dissolve into the title as they scroll
+/// up to it instead of being cut off by a hard edge under the text.
+class _PercentTippedList extends StatelessWidget {
+  const _PercentTippedList({
+    required this.sections,
+    required this.layout,
+    required this.scrollController,
+    required this.dauCompsViewModel,
+  });
+
+  /// How much of the list's height, from the top, the fade under the title
+  /// takes.
+  static const double _topFadeFraction = 0.06;
+
+  final List<TipsLeagueSection> sections;
+  final TipsCardLayout layout;
+  final ScrollController scrollController;
+  final DAUCompsViewModel dauCompsViewModel;
+
+  @override
+  Widget build(BuildContext context) {
+    final currentTipper = di<TippersViewModel>().selectedTipper;
+    return ShaderMask(
+      blendMode: BlendMode.dstIn,
+      shaderCallback: (bounds) => const LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [Colors.transparent, Colors.black],
+        stops: [0, _topFadeFraction],
+      ).createShader(bounds),
+      child: CustomScrollView(
+        controller: scrollController,
+        restorationId: 'statsPercentTippedView',
+        slivers: [
+          for (final section in sections)
+            buildRoundLeagueSection(
+              section: section,
+              dauCompsViewModel: dauCompsViewModel,
+              currentTipper: currentTipper,
+              isPercentStatsPage: true,
+              layout: layout,
+            ),
+          SliverToBoxAdapter(
+            child: SizedBox(height: AppScrollEndPadding.of(context)),
+          ),
+        ],
+      ),
+    );
   }
 }
