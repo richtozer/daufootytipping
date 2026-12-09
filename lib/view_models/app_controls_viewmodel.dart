@@ -38,9 +38,9 @@ enum AppControlsMode {
 class AppControlsViewModel extends ChangeNotifier {
   AppNavTabs? _tabs;
   Object? _tabsOwner;
-  List<Route<dynamic>> _pageRoutes = const [];
-  final Map<Route<dynamic>, List<AppGlassAction>> _actionsByRoute = {};
-  final Set<Route<dynamic>> _fadedRoutes = {};
+  List<Route<Object?>> _pageRoutes = const [];
+  final Map<Route<Object?>, List<AppGlassAction>> _actionsByRoute = {};
+  final Set<Route<Object?>> _fadedRoutes = {};
   final Set<Route<Object?>> _heldBackRoutes = {};
   bool _overlayOnTop = false;
   bool _notifyScheduled = false;
@@ -101,7 +101,7 @@ class AppControlsViewModel extends ChangeNotifier {
     _notify();
   }
 
-  void setPageRoutes(List<Route<dynamic>> pageRoutes) {
+  void setPageRoutes(List<Route<Object?>> pageRoutes) {
     _pageRoutes = List.unmodifiable(pageRoutes);
     _actionsByRoute.removeWhere((route, _) => !_pageRoutes.contains(route));
     _fadedRoutes.removeWhere((route) => !_pageRoutes.contains(route));
@@ -117,7 +117,7 @@ class AppControlsViewModel extends ChangeNotifier {
     _notify();
   }
 
-  void setControlsFaded(Route<dynamic> route, bool faded) {
+  void setControlsFaded(Route<Object?> route, bool faded) {
     final changed = faded
         ? _fadedRoutes.add(route)
         : _fadedRoutes.remove(route);
@@ -135,12 +135,12 @@ class AppControlsViewModel extends ChangeNotifier {
     }
   }
 
-  void setPageActions(Route<dynamic> route, List<AppGlassAction> actions) {
+  void setPageActions(Route<Object?> route, List<AppGlassAction> actions) {
     _actionsByRoute[route] = List.unmodifiable(actions);
     _notify();
   }
 
-  void clearPageActions(Route<dynamic> route) {
+  void clearPageActions(Route<Object?> route) {
     if (_actionsByRoute.remove(route) != null) {
       _notify();
     }

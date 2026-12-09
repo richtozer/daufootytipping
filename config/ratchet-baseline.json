@@ -15,7 +15,7 @@
   },
   "counts": {
     "Provider widgets in lib": 25,
-    "dynamic in lib": 59,
+    "dynamic in lib": 37,
     "service locator in view models": 38
   }
 }

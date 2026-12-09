@@ -71,7 +71,7 @@ class AppPageActions extends StatefulWidget {
 class _AppPageActionsState extends State<AppPageActions> {
   late final AppControlsViewModel _viewModel =
       widget.viewModel ?? di<AppControlsViewModel>();
-  Route<dynamic>? _route;
+  Route<Object?>? _route;
 
   @override
   void didChangeDependencies() {
@@ -127,7 +127,7 @@ class AppControlsFadeAtScrollEnd extends StatefulWidget {
 class _AppControlsFadeAtScrollEndState
     extends State<AppControlsFadeAtScrollEnd> {
   late final AppControlsViewModel _viewModel = di<AppControlsViewModel>();
-  Route<dynamic>? _route;
+  Route<Object?>? _route;
 
   @override
   void didChangeDependencies() {

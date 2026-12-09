@@ -103,7 +103,7 @@ class StartupProfiling {
   }
 
   /// Estimates payload size for JSON-like objects while profiling is enabled.
-  static int? estimatePayloadBytes(dynamic payload) {
+  static int? estimatePayloadBytes(Object? payload) {
     if (!enabled || payload == null) {
       return null;
     }

@@ -162,7 +162,7 @@ class ConfigViewModel extends ChangeNotifier {
       (event) {
         final bool isFirstLoad = !_initialLoadCompleter.isCompleted;
         final Stopwatch processingStopwatch = Stopwatch()..start();
-        final dynamic rawValue = event.snapshot.value;
+        final Object? rawValue = event.snapshot.value;
         final int? payloadBytes = StartupProfiling.estimatePayloadBytes(
           rawValue,
         );

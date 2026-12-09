@@ -107,7 +107,7 @@ class TippersViewModel extends ChangeNotifier {
   Future<void> _applyTippersSnapshot(DataSnapshot snapshot) async {
     final bool isFirstLoad = !_initialLoadCompleter.isCompleted;
     final Stopwatch processingStopwatch = Stopwatch()..start();
-    final dynamic rawValue = snapshot.value;
+    final Object? rawValue = snapshot.value;
     final int entryCount = rawValue is Map ? rawValue.length : 0;
     final int? payloadBytes = StartupProfiling.estimatePayloadBytes(rawValue);
     StartupProfiling.instant(
