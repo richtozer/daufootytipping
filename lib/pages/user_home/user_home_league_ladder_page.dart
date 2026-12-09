@@ -175,7 +175,8 @@ class _LeagueLadderPageState extends State<LeagueLadderPage> {
   }
 
   Future<void> _loadComparisonTeamNames() async {
-    if (!_isComparisonMode) {
+    final comparisonTeamKeys = _comparisonTeamKeys;
+    if (comparisonTeamKeys == null) {
       return;
     }
 
@@ -190,7 +191,7 @@ class _LeagueLadderPageState extends State<LeagueLadderPage> {
       await gamesViewModel.teamsViewModel.initialLoadComplete;
 
       final List<String> teamNames = <String>[];
-      for (final String teamDbKey in widget.teamDbKeysToDisplay!) {
+      for (final String teamDbKey in comparisonTeamKeys) {
         final team = gamesViewModel.teamsViewModel.findTeam(teamDbKey);
         if (team != null) {
           teamNames.add(team.name);

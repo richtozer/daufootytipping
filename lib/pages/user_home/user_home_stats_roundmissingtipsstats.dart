@@ -296,7 +296,7 @@ class _RoundMissingTipsStatsState extends State<RoundMissingTipsStats> {
 
   Widget avatarPic(Tipper tipper, int round) {
     return Hero(
-      tag: '$round-${tipper.dbkey!}', // disambiguate the tag when tipper has won multiple rounds
+      tag: '$round-${tipper.dbkey}', // disambiguate the tag when tipper has won multiple rounds
       child: circleAvatarWithFallback(
         imageUrl: tipper.photoURL,
         text: tipper.name,

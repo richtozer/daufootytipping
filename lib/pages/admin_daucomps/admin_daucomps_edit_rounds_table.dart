@@ -117,7 +117,10 @@ class AdminDaucompsEditRoundsTableState
                 child: Builder(
                   builder: (context) {
                     final controller =
-                        _startDateControllers[round.dAUroundNumber]!;
+                        _startDateControllers[round.dAUroundNumber] ??
+                        (throw StateError(
+                          'No start date field for round ${round.dAUroundNumber}',
+                        ));
                     final expectedText = formatRoundDateTime(
                       round.getRoundStartDate(),
                     );

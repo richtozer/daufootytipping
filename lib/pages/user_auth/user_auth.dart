@@ -239,7 +239,10 @@ class UserAuthPageState extends State<UserAuthPage> {
                         // Ask the server to create the tipper with this alias. On
                         // success the page moves on by itself; if the alias is not
                         // accepted, say why and stay here.
-                        final bool created = await _linkController!.submitAlias(
+                        final linkController =
+                            _linkController ??
+                            (throw StateError('Sign-in has ended.'));
+                        final bool created = await linkController.submitAlias(
                           newName,
                         );
                         if (created) {

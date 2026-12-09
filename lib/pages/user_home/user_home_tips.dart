@@ -482,7 +482,7 @@ class WelcomeHeader extends StatelessWidget {
     return _CompBoundaryCard(
       iconSize: 64,
       title:
-          'Start of competition\n${daucompsViewmodelConsumer.selectedDAUComp!.name}',
+          'Start of competition\n${daucompsViewmodelConsumer.selectedDAUComp?.name ?? ''}',
       body: 'New here? You will find instructions and scoring information in the [Help...] section on the Profile Tab.',
     );
   }

@@ -156,7 +156,7 @@ class _TeamEditPageState extends State<TeamEditPage> {
                 : () async {
                     // Validate will return true if the form is valid, or false
                     // if the form is invalid.
-                    final isValid = _formKey.currentState!.validate();
+                    final isValid = _formKey.currentState?.validate() ?? false;
                     if (isValid) {
                       _saveTeam(context, team);
                     }

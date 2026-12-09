@@ -525,8 +525,8 @@ class AdaptiveTipsCard extends StatelessWidget {
         padding: const EdgeInsets.all(8),
         child: LayoutBuilder(
           builder: (context, bounds) {
-            final small = theme.labelSmall!;
-            final target = theme.bodyMedium!;
+            final small = theme.labelSmall ?? const TextStyle();
+            final target = theme.bodyMedium ?? const TextStyle();
             final painter = TextPainter(
               textDirection: Directionality.of(context),
               textScaler: MediaQuery.textScalerOf(context),

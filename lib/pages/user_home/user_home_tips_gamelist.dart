@@ -28,7 +28,9 @@ Widget buildRoundLeagueSection({
   required bool isPercentStatsPage,
   TipsPinning? pinnedIn,
 }) {
-  final selectedComp = dauCompsViewModel.selectedDAUComp!;
+  final selectedComp =
+      dauCompsViewModel.selectedDAUComp ??
+      (throw StateError('No comp is selected'));
   final dauRound = selectedComp.daurounds[section.roundIndex];
   final league = section.league;
   final leagueGames = gamesForTipsLeagueSection(

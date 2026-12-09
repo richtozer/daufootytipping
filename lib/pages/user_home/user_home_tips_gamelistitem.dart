@@ -58,7 +58,9 @@ class _GameListItemState extends State<GameListItem> {
   /// ahead of the others once a game starts.
   TipsPanel? _activePanel;
   GameTipViewModel get gameTipsViewModel =>
-      widget.gameTipViewModel ?? _ownedGameTipsViewModel!;
+      widget.gameTipViewModel ??
+      _ownedGameTipsViewModel ??
+      (throw StateError('The game tip view model is not created yet'));
 
   // New state variables for ladder ranks
   String? _homeOrdinalRankLabel;

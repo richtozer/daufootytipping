@@ -235,11 +235,12 @@ class Profile extends StatelessWidget with WatchItMixin {
                                                   Icons.arrow_downward,
                                                 ),
                                                 onChanged: (DAUComp? newValue) {
+                                                  if (newValue == null) return;
                                                   // update the current comp in the view model
                                                   unawaited(
                                                     dauCompsViewModelConsumer
                                                         .changeDisplayedDAUComp(
-                                                          newValue!,
+                                                          newValue,
                                                           false,
                                                         ),
                                                   );

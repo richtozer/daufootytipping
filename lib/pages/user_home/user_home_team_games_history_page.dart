@@ -130,7 +130,10 @@ class _TeamGamesHistoryPageState extends State<TeamGamesHistoryPage> {
 
     try {
       final gamesViewModel = di<DAUCompsViewModel>().gamesViewModel;
-      final history = await gamesViewModel!.getCompleteTeamGameHistory(
+      if (gamesViewModel == null) {
+        throw StateError('Games are not loaded');
+      }
+      final history = await gamesViewModel.getCompleteTeamGameHistory(
         widget.team,
         widget.league,
       );

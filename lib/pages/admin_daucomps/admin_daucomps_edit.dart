@@ -113,16 +113,10 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
       text: widget.daucomp?.nrlFixtureJsonURL.toString(),
     );
     _nrlRegularCompEndDateController = TextEditingController(
-      text: widget.daucomp?.nrlRegularCompEndDateUTC != null
-          ? DateFormat('yyyy-MM-dd')
-                .format(widget.daucomp!.nrlRegularCompEndDateUTC!)
-          : '',
+      text: _endDateText(widget.daucomp?.nrlRegularCompEndDateUTC),
     );
     _aflRegularCompEndDateController = TextEditingController(
-      text: widget.daucomp?.aflRegularCompEndDateUTC != null
-          ? DateFormat('yyyy-MM-dd')
-                .format(widget.daucomp!.aflRegularCompEndDateUTC!)
-          : '',
+      text: _endDateText(widget.daucomp?.aflRegularCompEndDateUTC),
     );
     _lastValidNrlCutoffText = _nrlRegularCompEndDateController.text;
     _lastValidAflCutoffText = _aflRegularCompEndDateController.text;
@@ -141,6 +135,10 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
     _initTextControllersListeners();
     _updateSaveButtonState(); // Call after _localActiveCompState is set
   }
+
+  /// The text a regular comp end date field shows: empty when there is none.
+  static String _endDateText(DateTime? endDateUTC) =>
+      endDateUTC == null ? '' : DateFormat('yyyy-MM-dd').format(endDateUTC);
 
   @override
   void dispose() {
@@ -272,15 +270,9 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
               _daucompNrlJsonURLController.text !=
                   widget.daucomp!.nrlFixtureJsonURL.toString() ||
               _nrlRegularCompEndDateController.text !=
-                  (widget.daucomp!.nrlRegularCompEndDateUTC != null
-                      ? DateFormat('yyyy-MM-dd')
-                            .format(widget.daucomp!.nrlRegularCompEndDateUTC!)
-                      : '') ||
+                  _endDateText(widget.daucomp?.nrlRegularCompEndDateUTC) ||
               _aflRegularCompEndDateController.text !=
-                  (widget.daucomp!.aflRegularCompEndDateUTC != null
-                      ? DateFormat('yyyy-MM-dd')
-                            .format(widget.daucomp!.aflRegularCompEndDateUTC!)
-                      : '') ||
+                  _endDateText(widget.daucomp?.aflRegularCompEndDateUTC) ||
               roundStartsChanged) ||
           (_localActiveCompState != originalActiveStatus);
     }
@@ -414,7 +406,8 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
               onPressed: disableSaves
                   ? null
                   : () async {
-                      final isValid = _formKey.currentState!.validate();
+                      final isValid =
+                          _formKey.currentState?.validate() ?? false;
                       if (isValid) {
                         setState(() {
                           disableSaves = true;
@@ -556,7 +549,8 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
                               (DAURound round, DateTime newDate) {
                                 final comp =
                                     dauCompsViewModelConsumer.selectedDAUComp ??
-                                    widget.daucomp!;
+                                    widget.daucomp;
+                                if (comp == null) return;
                                 final error = _roundsLinking
                                     .validateRoundStartDateEdit(
                                       comp: comp,

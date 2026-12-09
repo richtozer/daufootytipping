@@ -262,6 +262,10 @@ class _StatCompLeaderboardState extends State<StatCompLeaderboard> {
   }
 
   Widget buildScaffold(BuildContext context, String dbkey, Color color) {
+    final latestRound =
+        di<DAUCompsViewModel>().selectedDAUComp
+            ?.latestRoundWithGamesCompletedOrUnderway() ??
+        0;
     return Scaffold(
       body: AppUnderControlsArea(
         child: AppTableFrame(
@@ -276,7 +280,7 @@ class _StatCompLeaderboardState extends State<StatCompLeaderboard> {
             ),
             title: 'Comp Leaderboard',
             description:
-                'Competition leaderboard up to round ${di<DAUCompsViewModel>().selectedDAUComp!.latestRoundWithGamesCompletedOrUnderway() == 0 ? '1' : di<DAUCompsViewModel>().selectedDAUComp!.latestRoundWithGamesCompletedOrUnderway()}. Tap a row to see round points. Tap column headings to sort.',
+                'Competition leaderboard up to round ${latestRound == 0 ? '1' : latestRound}. Tap a row to see round points. Tap column headings to sort.',
           ),
           table: sortedLeaderboard.isEmpty
               ? const EmptyStateCard(
@@ -318,7 +322,7 @@ class _StatCompLeaderboardState extends State<StatCompLeaderboard> {
 
   Widget avatarPic(Tipper tipper) {
     return Hero(
-      tag: tipper.dbkey!,
+      tag: tipper.dbkey ?? 'anonymous-avatar',
       child: circleAvatarWithFallback(
         imageUrl: tipper.photoURL,
         text: tipper.name,

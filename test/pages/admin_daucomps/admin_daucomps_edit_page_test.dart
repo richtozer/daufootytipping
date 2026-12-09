@@ -314,6 +314,60 @@ void main() {
     },
   );
 
+  testWidgets('shows a set regular comp end date and keeps Save off', (
+    tester,
+  ) async {
+    final compWithEndDate = DAUComp(
+      dbkey: viewedComp.dbkey,
+      name: viewedComp.name,
+      aflFixtureJsonURL: viewedComp.aflFixtureJsonURL,
+      nrlFixtureJsonURL: viewedComp.nrlFixtureJsonURL,
+      daurounds: viewedComp.daurounds,
+      nrlRegularCompEndDateUTC: DateTime.utc(2024, 8, 31),
+    );
+    when(() => pageDauCompsViewModel.selectedDAUComp)
+        .thenReturn(compWithEndDate);
+
+    await tester.pumpWidget(
+      appWithControls(appControls, home: const SizedBox.shrink()),
+    );
+    tester
+        .state<NavigatorState>(find.byType(Navigator))
+        .push(
+          MaterialPageRoute<void>(
+            builder: (_) => DAUCompsEditPage(
+              compWithEndDate,
+              adminDauCompsViewModel: pageDauCompsViewModel,
+            ),
+          ),
+        );
+    await tester.pumpAndSettle();
+
+    String? cutoffText(String label) => tester
+        .widget<TextFormField>(
+          find.descendant(
+            of: find.ancestor(of: find.text(label), matching: find.byType(Row)),
+            matching: find.byType(TextFormField),
+          ),
+        )
+        .controller
+        ?.text;
+    expect(cutoffText('NRL Regular Comp Cutoff: '), '2024-08-31');
+    expect(cutoffText('AFL Regular Comp Cutoff: '), isEmpty);
+    // Nothing differs from the stored comp, so there is nothing to save.
+    expect(
+      tester
+          .widget<InkResponse>(
+            find.ancestor(
+              of: find.byIcon(Icons.save),
+              matching: find.byType(InkResponse),
+            ),
+          )
+          .onTap,
+      isNull,
+    );
+  });
+
   testWidgets(
     'save button stays enabled after a round start edit followed by a text edit',
     (tester) async {

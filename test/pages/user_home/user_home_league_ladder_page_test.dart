@@ -2,11 +2,14 @@ import 'package:daufootytipping/models/daucomp.dart';
 import 'package:daufootytipping/models/ladder_team.dart';
 import 'package:daufootytipping/models/league.dart';
 import 'package:daufootytipping/models/league_ladder.dart';
+import 'package:daufootytipping/models/team.dart';
 import 'package:daufootytipping/pages/user_home/user_home_league_ladder_historical.dart';
 import 'package:daufootytipping/pages/user_home/user_home_league_ladder_page.dart';
 import 'package:daufootytipping/pages/user_home/user_home_team_games_history_page.dart';
 import 'package:daufootytipping/widgets/app_table/app_table.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
+import 'package:daufootytipping/view_models/games_viewmodel.dart';
+import 'package:daufootytipping/view_models/teams_viewmodel.dart';
 import 'package:flex_color_scheme/flex_color_scheme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -18,6 +21,10 @@ import '../../support/app_controls_test_app.dart';
 import '../../support/seed_team_logos.dart';
 
 class MockDAUCompsViewModel extends Mock implements DAUCompsViewModel {}
+
+class MockGamesViewModel extends Mock implements GamesViewModel {}
+
+class MockTeamsViewModel extends Mock implements TeamsViewModel {}
 
 /// The table's sort callback, which a sortable table must have.
 void Function(int column, bool ascending) sortOf(AppTable table) =>
@@ -308,6 +315,34 @@ void main() {
       find.text('Original Leader v Original Runner-up in 2026'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('the comparison names the teams from the loaded teams', (
+    tester,
+  ) async {
+    final gamesViewModel = MockGamesViewModel();
+    final teamsViewModel = MockTeamsViewModel();
+    final first = Team(dbkey: 'first', name: 'Full First', league: League.nrl);
+    final second = Team(
+      dbkey: 'second',
+      name: 'Full Second',
+      league: League.nrl,
+    );
+    when(() => dauCompsViewModel.gamesViewModel).thenReturn(gamesViewModel);
+    when(() => gamesViewModel.initialLoadComplete).thenAnswer((_) async {});
+    when(() => gamesViewModel.teamsViewModel).thenReturn(teamsViewModel);
+    when(() => teamsViewModel.initialLoadComplete).thenAnswer((_) async {});
+    when(() => teamsViewModel.findTeam('first')).thenReturn(first);
+    when(() => teamsViewModel.findTeam('second')).thenReturn(second);
+    when(
+      () => gamesViewModel.getCompleteMatchupHistory(first, second, League.nrl),
+    ).thenAnswer((_) async => const []);
+
+    await pumpLadder(tester, compare: const ['first', 'second']);
+    await tester.pumpAndSettle();
+
+    // The loaded team names, in the order given, replace the ladder's own.
+    expect(find.text('Full First v Full Second in 2026'), findsOneWidget);
   });
 
   testWidgets('comparison mode stacks the ladder over the matchups', (

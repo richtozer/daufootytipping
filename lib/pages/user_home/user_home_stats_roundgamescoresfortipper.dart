@@ -173,7 +173,8 @@ class _StatRoundGameScoresForTipperState
         TipsViewModel.forTipperGames(
           di<TippersViewModel>(),
           selectedComp,
-          dauCompsViewModel.gamesViewModel!,
+          dauCompsViewModel.gamesViewModel ??
+              (throw StateError('Games are not loaded')),
           widget.statsTipper,
         );
     allTipsViewModel = tipsViewModel;
@@ -307,7 +308,7 @@ class _StatRoundGameScoresForTipperState
 
   Widget avatarPic(Tipper tipper, int round) {
     return Hero(
-      tag: '$round-${tipper.dbkey!}', // disambiguate the tag when tipper has won multiple rounds
+      tag: '$round-${tipper.dbkey}', // disambiguate the tag when tipper has won multiple rounds
 
       child: circleAvatarWithFallback(
         imageUrl: tipper.photoURL,

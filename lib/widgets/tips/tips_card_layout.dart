@@ -85,7 +85,11 @@ void setBadgeDimensions(TextPainter painter) {
     if (child is PlaceholderSpan) {
       dimensions.add(
         child is ScoreBadgeSpan
-            ? child.dimensions(painter.textScaler, painter.textDirection!)
+            ? child.dimensions(
+                painter.textScaler,
+                painter.textDirection ??
+                    (throw StateError('The painter needs a text direction')),
+              )
             : PlaceholderDimensions.empty,
       );
     }
