@@ -321,5 +321,43 @@ void main() {
       final ladder = await vm.getOrCalculateLeagueLadder(League.nrl);
       expect(ladder, isNull);
     });
+    test('a ladder finished after the selected comp changed is not cached '
+        'for the new comp', () async {
+      final now = DateTime.now().toUtc();
+      final a = t('nrl-a');
+      final b = t('nrl-b');
+      final games = <Game>[
+        g('nrl-01-001', a, b, 1, now.subtract(const Duration(hours: 24)), 1, 0),
+      ];
+      final firstLoad = Completer<List<Game>>();
+      var getGamesCalls = 0;
+      when(() => mockTeamsVM.groupedTeams).thenReturn({
+        'nrl': [a, b],
+      });
+      when(() => mockGamesVM.getGames()).thenAnswer((_) async {
+        getGamesCalls++;
+        return getGamesCalls == 1 ? firstLoad.future : games;
+      });
+
+      final staleLadder = vm.getOrCalculateLeagueLadder(League.nrl);
+      vm.setSelectedCompForTest(
+        DAUComp(
+          dbkey: 'c2',
+          name: 'Comp 2',
+          aflFixtureJsonURL: Uri.parse('https://afl2'),
+          nrlFixtureJsonURL: Uri.parse('https://nrl2'),
+          daurounds: <DAURound>[],
+        ),
+      );
+      firstLoad.complete(games);
+
+      expect(await staleLadder, isNotNull);
+      expect(
+        vm.getLeagueLadderAvailability(League.nrl),
+        isNot(LeagueLadderAvailability.ready),
+      );
+      expect(await vm.getOrCalculateLeagueLadder(League.nrl), isNotNull);
+      expect(getGamesCalls, 2);
+    });
   });
 }

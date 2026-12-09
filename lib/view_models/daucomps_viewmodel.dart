@@ -9,6 +9,7 @@ import 'package:daufootytipping/models/league.dart';
 import 'package:daufootytipping/models/team.dart';
 import 'package:daufootytipping/services/ladder_calculation_service.dart'; // Added import
 import 'package:daufootytipping/models/league_ladder.dart'; // Added import
+import 'package:daufootytipping/services/comp_edit_check.dart';
 import 'package:daufootytipping/services/daucomps_snapshot_applier.dart';
 import 'package:daufootytipping/services/url_health_checker.dart';
 import 'package:daufootytipping/repositories/daucomps_repository.dart';
@@ -1087,46 +1088,22 @@ class DAUCompsViewModel extends ChangeNotifier {
         cutoffDate: cutoffDate,
       );
 
-      if (calculatedLadder != null) {
-        final bool sameCompStillSelected =
-            identical(_selectedDAUComp, selectedComp) ||
-            _selectedDAUComp?.dbkey == selectedComp.dbkey;
-        final bool sameGamesViewModelStillActive = identical(
-          gamesViewModel,
-          currentGamesViewModel,
+      if (!_isStillShowing(selectedComp, currentGamesViewModel)) {
+        log(
+          'DAUCompsViewModel: Calculated the ${league.name} ladder but skipped caching it because the selected comp changed.',
         );
-
-        if (sameCompStillSelected && sameGamesViewModelStillActive) {
-          _cachedLadders[league] = calculatedLadder;
-          _cachedLadderAvailability[league] = LeagueLadderAvailability.ready;
-          log(
-            'DAUCompsViewModel: Calculated and cached ladder for ${league.name}. Teams count: ${calculatedLadder.teams.length}',
-          );
-        } else {
-          log(
-            'DAUCompsViewModel: Calculated ladder for ${league.name} but skipped caching because the selected comp changed.',
-          );
-        }
+      } else if (calculatedLadder != null) {
+        _cachedLadders[league] = calculatedLadder;
+        _cachedLadderAvailability[league] = LeagueLadderAvailability.ready;
+        log(
+          'DAUCompsViewModel: Calculated and cached ladder for ${league.name}. Teams count: ${calculatedLadder.teams.length}',
+        );
       } else {
-        final bool sameCompStillSelected =
-            identical(_selectedDAUComp, selectedComp) ||
-            _selectedDAUComp?.dbkey == selectedComp.dbkey;
-        final bool sameGamesViewModelStillActive = identical(
-          gamesViewModel,
-          currentGamesViewModel,
+        _cachedLadderAvailability[league] =
+            LeagueLadderAvailability.insufficientData;
+        log(
+          'DAUCompsViewModel: Insufficient completed rounds to calculate ladder for ${league.name}.',
         );
-
-        if (sameCompStillSelected && sameGamesViewModelStillActive) {
-          _cachedLadderAvailability[league] =
-              LeagueLadderAvailability.insufficientData;
-          log(
-            'DAUCompsViewModel: Insufficient completed rounds to calculate ladder for ${league.name}.',
-          );
-        } else {
-          log(
-            'DAUCompsViewModel: Ladder calculation returned null for ${league.name} after selected comp changed.',
-          );
-        }
       }
       return calculatedLadder;
     } catch (e) {
@@ -1135,263 +1112,165 @@ class DAUCompsViewModel extends ChangeNotifier {
     }
   }
 
+  /// Whether [comp] is still the selected comp and [currentGamesViewModel]
+  /// still holds its games, so work started for them still applies.
+  bool _isStillShowing(DAUComp comp, GamesViewModel currentGamesViewModel) =>
+      (identical(_selectedDAUComp, comp) ||
+          _selectedDAUComp?.dbkey == comp.dbkey) &&
+      identical(gamesViewModel, currentGamesViewModel);
+
   Future<bool> _isUriActiveIfChanged(String uri, {Uri? previousUri}) async =>
       _urlHealthChecker.isActiveIfChanged(
         Uri.parse(uri),
         previousUri: previousUri,
       );
 
-  bool _sameInstant(DateTime? a, DateTime? b) {
-    if (a == null && b == null) return true;
-    if (a == null || b == null) return false;
-    return a.isAtSameMomentAs(b);
-  }
-
-  Future<Map<String, dynamic>> processAndSaveDauComp({
-    required String name,
-    required String aflFixtureJsonURL,
-    required String nrlFixtureJsonURL,
-    required String? nrlRegularCompEndDateString,
-    required String? aflRegularCompEndDateString,
+  /// Saves [edits] to [existingComp], or creates a comp from them when
+  /// [existingComp] is null. A new comp always downloads its fixture; an edit
+  /// downloads it again only when it moved a date the download works from.
+  ///
+  /// [currentRounds] are the comp's rounds as edited, and
+  /// [initialRoundStartOverrides] each round's start override when the edit
+  /// began; without it, the saved comp's overrides are used.
+  Future<DAUCompSaveResult> processAndSaveDauComp(
+    DAUCompEdits edits, {
     required DAUComp? existingComp,
-    required List<DAURound> currentRounds, // New parameter
+    required List<DAURound> currentRounds,
     Map<int, DateTime?>? initialRoundStartOverrides,
   }) async {
     try {
-      // The form's dates are calendar days, saved as 0:00 UTC like the backend's.
-      DateTime? cutoffFrom(String? day) => day == null || day.isEmpty
-          ? null
-          : DateTime.parse('${day}T00:00:00Z');
-      final DateTime? newNrlCutoff = cutoffFrom(nrlRegularCompEndDateString);
-      final DateTime? newAflCutoff = cutoffFrom(aflRegularCompEndDateString);
-      bool aflURLActive = await _isUriActiveIfChanged(
-        aflFixtureJsonURL,
+      final cutoffs = edits.parseCutoffs();
+      final aflURLActive = await _isUriActiveIfChanged(
+        edits.aflFixtureJsonURL,
         previousUri: existingComp?.aflFixtureJsonURL,
       );
-      bool nrlURLActive = await _isUriActiveIfChanged(
-        nrlFixtureJsonURL,
+      final nrlURLActive = await _isUriActiveIfChanged(
+        edits.nrlFixtureJsonURL,
         previousUri: existingComp?.nrlFixtureJsonURL,
       );
       log('aflURLActive = $aflURLActive');
       log('nrlURLActive = $nrlURLActive');
-
-      if (aflURLActive && nrlURLActive) {
-        if (existingComp == null) {
-          // New comp
-          DAUComp newDAUComp = DAUComp(
-            name: name,
-            aflFixtureJsonURL: Uri.parse(aflFixtureJsonURL),
-            nrlFixtureJsonURL: Uri.parse(nrlFixtureJsonURL),
-            // Its first download sets the cutoffs from the fixture.
-            daurounds: [], // Initial empty rounds
-          );
-
-          await this.newDAUComp(
-            newDAUComp,
-          ); // 'this.' to clarify it's the VM method
-          await saveBatchOfCompAttributes();
-
-          String fixtureMessage = await getNetworkFixtureData(newDAUComp);
-          return {
-            'success': true,
-            'message': fixtureMessage,
-            'newCompData': newDAUComp,
-          };
-        } else {
-          // Existing comp
-          final Map<int, DateTime?> baselineOverrides =
+      if (!aflURLActive || !nrlURLActive) {
+        return const DAUCompSaveResult.failed(
+          "One or both of the URL's are not active",
+        );
+      }
+      if (existingComp == null) {
+        return await _saveNewComp(edits);
+      }
+      return await _saveCompEdits(
+        CompEditCheck(
+          existingComp: existingComp,
+          edits: edits,
+          cutoffs: cutoffs,
+          currentRounds: currentRounds,
+          baselineOverrides:
               initialRoundStartOverrides ??
               <int, DateTime?>{
-                for (final r in existingComp.daurounds)
-                  r.dAUroundNumber: r.adminOverrideRoundStartDate,
-              };
-          final bool nrlCutoffChanged = !_sameInstant(
-            newNrlCutoff,
-            existingComp.nrlRegularCompEndDateUTC,
-          );
-          final bool aflCutoffChanged = !_sameInstant(
-            newAflCutoff,
-            existingComp.aflRegularCompEndDateUTC,
-          );
-          final bool cutoffsChanged = nrlCutoffChanged || aflCutoffChanged;
-          // Compare effective start dates: a timed override and 0:00 UTC on
-          // the same date are the same start.
-          bool startChanged(DAURound r) =>
-              !r.getRoundStartDate().isAtSameMomentAs(
-                r.roundStartDateWithOverride(
-                  baselineOverrides[r.dAUroundNumber],
-                ),
-              );
-          final bool roundStartsChanged = currentRounds.any(startChanged);
-
-          // Re-run start and cutoff validation right before writing so an
-          // official result that landed after the edit cannot be bypassed.
-          final seenKeys = <String>{};
-          final allGames = <Game>[];
-          if (gamesViewModel != null &&
-              gamesViewModel!.selectedDAUComp.dbkey == existingComp.dbkey) {
-            for (final g in await gamesViewModel!.getGames()) {
-              if (seenKeys.add(g.dbkey)) allGames.add(g);
-            }
-          }
-          for (final r in currentRounds) {
-            for (final g in r.games) {
-              if (seenKeys.add(g.dbkey)) allGames.add(g);
-            }
-          }
-          for (final g in unassignedGames) {
-            if (seenKeys.add(g.dbkey)) allGames.add(g);
-          }
-
-          if (nrlCutoffChanged && newNrlCutoff != null) {
-            final nrlError = _roundsLinking.validateLeagueCutoffEdit(
-              league: League.nrl,
-              oldCutoffUTC: existingComp.nrlRegularCompEndDateUTC?.toUtc(),
-              newCutoffUTC: newNrlCutoff.toUtc(),
-              allGames: allGames,
-            );
-            if (nrlError != null) {
-              return {
-                'success': false,
-                'message': nrlError,
-                'newCompData': null,
-              };
-            }
-          }
-          if (aflCutoffChanged && newAflCutoff != null) {
-            final aflError = _roundsLinking.validateLeagueCutoffEdit(
-              league: League.afl,
-              oldCutoffUTC: existingComp.aflRegularCompEndDateUTC?.toUtc(),
-              newCutoffUTC: newAflCutoff.toUtc(),
-              allGames: allGames,
-            );
-            if (aflError != null) {
-              return {
-                'success': false,
-                'message': aflError,
-                'newCompData': null,
-              };
-            }
-          }
-          if (roundStartsChanged) {
-            final workingRounds = [
-              for (final r in currentRounds)
-                DAURound(
-                  dAUroundNumber: r.dAUroundNumber,
-                  firstGameKickOffUTC: r.firstGameKickOffUTC,
-                  lastGameKickOffUTC: r.lastGameKickOffUTC,
-                  adminOverrideRoundStartDate:
-                      baselineOverrides[r.dAUroundNumber],
-                ),
-            ]..sort((a, b) => a.dAUroundNumber.compareTo(b.dAUroundNumber));
-            final validationComp = DAUComp(
-              dbkey: existingComp.dbkey,
-              name: name,
-              aflFixtureJsonURL: Uri.parse(aflFixtureJsonURL),
-              nrlFixtureJsonURL: Uri.parse(nrlFixtureJsonURL),
-              daurounds: workingRounds,
-              aflRegularCompEndDateUTC: newAflCutoff?.toUtc(),
-              nrlRegularCompEndDateUTC: newNrlCutoff?.toUtc(),
-            );
-            final sortedEditedRounds = [...currentRounds]
-              ..sort((a, b) => a.dAUroundNumber.compareTo(b.dAUroundNumber));
-            for (final round in sortedEditedRounds) {
-              if (!startChanged(round)) {
-                continue;
-              }
-              final startError = _roundsLinking.validateRoundStartDateEdit(
-                comp: validationComp,
-                rounds: workingRounds,
-                editedRoundNumber: round.dAUroundNumber,
-                newStartDateUTC: round.getRoundStartDate().toUtc(),
-                allGames: allGames,
-              );
-              if (startError != null) {
-                return {
-                  'success': false,
-                  'message': startError,
-                  'newCompData': null,
-                };
-              }
-              final idx = workingRounds.indexWhere(
-                (r) => r.dAUroundNumber == round.dAUroundNumber,
-              );
-              if (idx != -1) {
-                workingRounds[idx].adminOverrideRoundStartDate =
-                    round.adminOverrideRoundStartDate;
-              }
-            }
-          }
-
-          final existingCompDbKey =
-              existingComp.dbkey ??
-              (throw StateError('An existing comp has no database key'));
-          for (final (attributeName, attributeValue) in <(String, Object?)>[
-            (compNameKey, name),
-            (aflFixtureJsonURLKey, aflFixtureJsonURL),
-            (nrlFixtureJsonURLKey, nrlFixtureJsonURL),
-            (nrlRegularCompEndDateUTCKey, newNrlCutoff?.toIso8601String()),
-            (aflRegularCompEndDateUTCKey, newAflCutoff?.toIso8601String()),
-          ]) {
-            updateCompAttribute(
-              existingCompDbKey,
-              attributeName,
-              attributeValue,
-            );
-          }
-
-          for (DAURound round in currentRounds) {
-            if (round.adminOverrideRoundStartDate case final overrideStart?) {
-              updateRoundAttribute(
-                existingCompDbKey,
-                round.dAUroundNumber,
-                adminOverrideRoundStartDateKey,
-                overrideStart.toUtc().toIso8601String(),
-              );
-            }
-          }
-          await saveBatchOfCompAttributes();
-
-          if (!(roundStartsChanged || cutoffsChanged)) {
-            return {
-              'success': true,
-              'message': 'DAUComp record saved',
-              'newCompData': null,
-            };
-          }
-
-          try {
-            final fixtureMessage = await getNetworkFixtureData(existingComp);
-            return {
-              'success': true,
-              'message': 'DAUComp record saved. $fixtureMessage',
-              'newCompData': null,
-            };
-          } catch (e) {
-            log('Error downloading fixtures after saving DAUComp: $e');
-            return {
-              'success': false,
-              'message':
-                  'DAUComp record saved, but fixture download failed: '
-                  '${e is FirebaseFunctionsException ? e.message ?? e.code : e}',
-              'newCompData': null,
-            };
-          }
-        }
-      } else {
-        return {
-          'success': false,
-          'message': 'One or both of the URL\'s are not active',
-          'newCompData': null,
-        };
-      }
+                for (final round in existingComp.daurounds)
+                  round.dAUroundNumber: round.adminOverrideRoundStartDate,
+              },
+        ),
+      );
     } catch (e) {
       log('Error in processAndSaveDauComp: $e');
-      return {
-        'success': false,
-        'message': 'Failed to save DAUComp: ${e.toString()}',
-        'newCompData': null,
-      };
+      return DAUCompSaveResult.failed('Failed to save DAUComp: $e');
+    }
+  }
+
+  /// Creates a comp from [edits] and downloads its fixture, which also sets
+  /// its end dates.
+  Future<DAUCompSaveResult> _saveNewComp(DAUCompEdits edits) async {
+    final comp = DAUComp(
+      name: edits.name,
+      aflFixtureJsonURL: Uri.parse(edits.aflFixtureJsonURL),
+      nrlFixtureJsonURL: Uri.parse(edits.nrlFixtureJsonURL),
+      daurounds: [],
+    );
+    await newDAUComp(comp);
+    await saveBatchOfCompAttributes();
+    return DAUCompSaveResult.saved(
+      await getNetworkFixtureData(comp),
+      newComp: comp,
+    );
+  }
+
+  /// Saves the checked edits, then downloads the fixture if they moved a date
+  /// it works from.
+  Future<DAUCompSaveResult> _saveCompEdits(CompEditCheck check) async {
+    final existingComp = check.existingComp;
+    final error = check.firstError(
+      await _gamesForEditCheck(existingComp, check.currentRounds),
+    );
+    if (error != null) {
+      return DAUCompSaveResult.failed(error);
+    }
+    _queueCompEdits(check);
+    await saveBatchOfCompAttributes();
+    if (!check.changesFixtureDates) {
+      return const DAUCompSaveResult.saved('DAUComp record saved');
+    }
+    try {
+      final fixtureMessage = await getNetworkFixtureData(existingComp);
+      return DAUCompSaveResult.saved('DAUComp record saved. $fixtureMessage');
+    } catch (e) {
+      log('Error downloading fixtures after saving DAUComp: $e');
+      return DAUCompSaveResult.failed(
+        'DAUComp record saved, but fixture download failed: '
+        '${e is FirebaseFunctionsException ? e.message ?? e.code : e}',
+      );
+    }
+  }
+
+  /// Every game the edit is checked against, once each: the loaded games when
+  /// they are [existingComp]'s, then the edited rounds' games and the games in
+  /// no round.
+  Future<List<Game>> _gamesForEditCheck(
+    DAUComp existingComp,
+    List<DAURound> currentRounds,
+  ) async {
+    final currentGamesViewModel = gamesViewModel;
+    final loadedGames =
+        currentGamesViewModel != null &&
+            currentGamesViewModel.selectedDAUComp.dbkey == existingComp.dbkey
+        ? await currentGamesViewModel.getGames()
+        : const <Game>[];
+    final gamesByKey = <String, Game>{};
+    for (final game in [
+      ...loadedGames,
+      for (final round in currentRounds) ...round.games,
+      ...unassignedGames,
+    ]) {
+      gamesByKey.putIfAbsent(game.dbkey, () => game);
+    }
+    return gamesByKey.values.toList();
+  }
+
+  /// Queues the comp's edited attributes and round start overrides for
+  /// [saveBatchOfCompAttributes].
+  void _queueCompEdits(CompEditCheck check) {
+    final compDbKey =
+        check.existingComp.dbkey ??
+        (throw StateError('An existing comp has no database key'));
+    final edits = check.edits;
+    for (final (attributeName, attributeValue) in <(String, Object?)>[
+      (compNameKey, edits.name),
+      (aflFixtureJsonURLKey, edits.aflFixtureJsonURL),
+      (nrlFixtureJsonURLKey, edits.nrlFixtureJsonURL),
+      (nrlRegularCompEndDateUTCKey, check.cutoffs.nrl?.toIso8601String()),
+      (aflRegularCompEndDateUTCKey, check.cutoffs.afl?.toIso8601String()),
+    ]) {
+      updateCompAttribute(compDbKey, attributeName, attributeValue);
+    }
+    for (final round in check.currentRounds) {
+      if (round.adminOverrideRoundStartDate case final overrideStart?) {
+        updateRoundAttribute(
+          compDbKey,
+          round.dAUroundNumber,
+          adminOverrideRoundStartDateKey,
+          overrideStart.toUtc().toIso8601String(),
+        );
+      }
     }
   }
 }

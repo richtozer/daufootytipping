@@ -4,10 +4,10 @@
     "functions_dart/bin/server.dart": 770,
     "functions_dart/lib/identity/link_or_create.dart": 670,
     "lib/main.dart": 668,
-    "lib/pages/admin_daucomps/admin_daucomps_edit.dart": 679,
+    "lib/pages/admin_daucomps/admin_daucomps_edit.dart": 671,
     "lib/pages/admin_tippers/admin_tippers_edit_add.dart": 709,
     "lib/pages/user_auth/user_auth_sign_in_form.dart": 729,
-    "lib/view_models/daucomps_viewmodel.dart": 1430,
+    "lib/view_models/daucomps_viewmodel.dart": 1309,
     "lib/view_models/stats_viewmodel.dart": 1357,
     "lib/view_models/tips_viewmodel.dart": 612,
     "lib/widgets/app_table/app_table.dart": 650,
@@ -15,7 +15,7 @@
   },
   "counts": {
     "Provider widgets in lib": 25,
-    "dynamic in lib": 36,
+    "dynamic in lib": 35,
     "service locator in view models": 38
   }
 }

@@ -9,6 +9,7 @@ import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_edit_warning
 import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_edit_rounds_table.dart'; // Import the new widget
 import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_edit_buttons.dart'; // Import the new buttons
 import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_edit_form.dart'; // Import the new form widget
+import 'package:daufootytipping/services/comp_edit_check.dart';
 import 'package:daufootytipping/services/rounds_linking_service.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
 import 'package:daufootytipping/view_models/config_viewmodel.dart';
@@ -294,34 +295,25 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
     BuildContext context,
   ) async {
     try {
-      // Prepare data for the ViewModel call
-      String name = _daucompNameController.text;
-      String aflUrl = _daucompAflJsonURLController.text;
-      String nrlUrl = _daucompNrlJsonURLController.text;
-      String? nrlEndDate = _nrlRegularCompEndDateController.text;
-      String? aflEndDate = _aflRegularCompEndDateController.text;
-
-      // Call the ViewModel method
-      var result = await dauCompsViewModel.processAndSaveDauComp(
-        name: name,
-        aflFixtureJsonURL: aflUrl,
-        nrlFixtureJsonURL: nrlUrl,
-        nrlRegularCompEndDateString: nrlEndDate.isNotEmpty ? nrlEndDate : null,
-        aflRegularCompEndDateString: aflEndDate.isNotEmpty ? aflEndDate : null,
+      final nrlEndDate = _nrlRegularCompEndDateController.text;
+      final aflEndDate = _aflRegularCompEndDateController.text;
+      final result = await dauCompsViewModel.processAndSaveDauComp(
+        DAUCompEdits(
+          name: _daucompNameController.text,
+          aflFixtureJsonURL: _daucompAflJsonURLController.text,
+          nrlFixtureJsonURL: _daucompNrlJsonURLController.text,
+          nrlRegularCompEndDate: nrlEndDate.isNotEmpty ? nrlEndDate : null,
+          aflRegularCompEndDate: aflEndDate.isNotEmpty ? aflEndDate : null,
+        ),
         existingComp: widget.daucomp,
-        currentRounds:
-            dauCompsViewModel.selectedDAUComp?.daurounds ??
-            [], // Added this line
+        currentRounds: dauCompsViewModel.selectedDAUComp?.daurounds ?? [],
         initialRoundStartOverrides: _initialRoundStartOverrides,
       );
 
       if (!mounted) return; // Check if the widget is still in the tree
 
-      if (result['success'] == true) {
-        String? targetCompDbKey = widget.daucomp?.dbkey;
-        if (widget.daucomp == null && result['newCompData'] != null) {
-          targetCompDbKey = (result['newCompData'] as DAUComp?)?.dbkey;
-        }
+      if (result.success) {
+        final targetCompDbKey = widget.daucomp?.dbkey ?? result.newComp?.dbkey;
 
         if (targetCompDbKey != null) {
           bool persistedActiveStatus;
@@ -344,7 +336,7 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               backgroundColor: Colors.green,
-              content: Text(result['message'] ?? 'Operation successful'),
+              content: Text(result.message),
               duration: const Duration(seconds: 4),
             ),
           );
@@ -354,7 +346,7 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text(result['message'] ?? 'An error occurred'),
+              content: Text(result.message),
               backgroundColor: Colors.red,
             ),
           );
