@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:daufootytipping/models/daucomp.dart';
 import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_list.dart';
 import 'package:daufootytipping/view_models/app_controls_viewmodel.dart';
@@ -28,6 +30,14 @@ void main() {
     await di.reset();
   });
 
+  void loaded(List<DAUComp> comps) {
+    // One future, as the view model gives: its initial load happens once.
+    final Future<void> loadComplete = Future<void>.value();
+    when(() => dauCompsViewModel.initialDAUCompLoadComplete)
+        .thenAnswer((_) => loadComplete);
+    when(() => dauCompsViewModel.daucomps).thenReturn(comps);
+  }
+
   Future<void> pumpList(WidgetTester tester) async {
     await tester.pumpWidget(
       appWithControls(appControls, home: const DAUCompsListPage()),
@@ -36,13 +46,11 @@ void main() {
   }
 
   testWidgets('lists the comps by name, newest first', (tester) async {
-    when(() => dauCompsViewModel.getDAUcomps()).thenAnswer(
-      (_) async => [
-        _comp('c1', 'DAU 2024'),
-        _comp('c3', 'DAU 2026'),
-        _comp('c2', 'DAU 2025'),
-      ],
-    );
+    loaded([
+      _comp('c1', 'DAU 2024'),
+      _comp('c3', 'DAU 2026'),
+      _comp('c2', 'DAU 2025'),
+    ]);
 
     await pumpList(tester);
 
@@ -54,8 +62,34 @@ void main() {
     expect(find.text('No Records'), findsNothing);
   });
 
+  testWidgets('a change to the comps does not show the spinner again', (
+    tester,
+  ) async {
+    final listeners = <VoidCallback>[];
+    when(() => dauCompsViewModel.addListener(any())).thenAnswer(
+      (invocation) =>
+          listeners.add(invocation.positionalArguments.first as VoidCallback),
+    );
+    loaded([_comp('c1', 'DAU 2026')]);
+
+    await pumpList(tester);
+    expect(find.text('DAU 2026'), findsOneWidget);
+    expect(listeners, isNotEmpty, reason: 'the page listens for changes');
+
+    when(() => dauCompsViewModel.daucomps)
+        .thenReturn([_comp('c1', 'DAU 2026 renamed')]);
+    for (final listener in listeners) {
+      listener();
+    }
+    await tester.pump();
+
+    // The first frame after the change shows it, with no spinner between.
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.text('DAU 2026 renamed'), findsOneWidget);
+  });
+
   testWidgets('shows No Records when there are no comps', (tester) async {
-    when(() => dauCompsViewModel.getDAUcomps()).thenAnswer((_) async => []);
+    loaded(const []);
 
     await pumpList(tester);
 
@@ -63,14 +97,23 @@ void main() {
     expect(find.byType(ListTile), findsNothing);
   });
 
-  testWidgets('shows No Records when the comps fail to load', (tester) async {
-    when(() => dauCompsViewModel.getDAUcomps())
-        .thenAnswer((_) => Future<List<DAUComp>>.error(StateError('offline')));
+  testWidgets('shows the spinner until the comps have loaded', (tester) async {
+    final load = Completer<void>();
+    when(() => dauCompsViewModel.initialDAUCompLoadComplete)
+        .thenAnswer((_) => load.future);
+    when(() => dauCompsViewModel.daucomps)
+        .thenReturn([_comp('c1', 'DAU 2026')]);
 
-    await pumpList(tester);
+    await tester.pumpWidget(
+      appWithControls(appControls, home: const DAUCompsListPage()),
+    );
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.text('DAU 2026'), findsNothing);
 
-    expect(find.text('No Records'), findsOneWidget);
-    expect(find.byType(ListTile), findsNothing);
+    load.complete();
+    await tester.pumpAndSettle();
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.text('DAU 2026'), findsOneWidget);
   });
 }
 

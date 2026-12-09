@@ -39,20 +39,22 @@ class DAUCompsListPage extends StatelessWidget with WatchItMixin {
       ],
       body: Padding(
         padding: appAdminBodyPadding(context),
-        child: FutureBuilder<List<DAUComp>>(
-          future: daucompsViewModel.getDAUcomps(),
-          builder: (BuildContext context, AsyncSnapshot<List<DAUComp>> snapshot) {
+        // The load future is the same on every rebuild, so a change to the
+        // comps redraws the list without showing the spinner again.
+        child: FutureBuilder<void>(
+          future: daucompsViewModel.initialDAUCompLoadComplete,
+          builder: (BuildContext context, AsyncSnapshot<void> snapshot) {
             if (snapshot.connectionState == ConnectionState.waiting) {
               return Center(
                 child: CircularProgressIndicator(color: League.nrl.colour),
               );
             }
-            final daucomps = snapshot.data;
-            if (daucomps == null || daucomps.isEmpty) {
+            if (daucompsViewModel.daucomps.isEmpty) {
               return const Text('No Records');
             }
-            // sort by name descending
-            daucomps.sort((a, b) => b.name.compareTo(a.name));
+            // Newest first by name, sorting a copy of the view model's list.
+            final daucomps = [...daucompsViewModel.daucomps]
+              ..sort((a, b) => b.name.compareTo(a.name));
             // Rows sit at the bottom, within thumb reach.
             return AppBottomAlignedScroll(
               child: SizedBox(

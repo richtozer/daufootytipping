@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:developer';
 
 import 'package:firebase_auth/firebase_auth.dart';
@@ -26,6 +27,8 @@ class _UserAuthSignInFormState extends State<UserAuthSignInForm> {
   bool _isEmailAuthExpanded = false;
   bool _isPasswordResetMode = false;
   bool _isHelpExpanded = false;
+  // Read once, when the help is first opened, not on every rebuild.
+  late final Future<PackageInfo> _packageInfo = PackageInfo.fromPlatform();
   bool _isAuthInProgress = false;
   String? _socialAuthError;
   String? _emailAuthError;
@@ -227,6 +230,15 @@ class _UserAuthSignInFormState extends State<UserAuthSignInForm> {
     return Opacity(opacity: 0.6, child: IgnorePointer(child: button));
   }
 
+  /// Shows [message] as the email sign-in error, if the form is still shown.
+  void _showEmailAuthError(String message) {
+    if (!mounted) return;
+    setState(() {
+      _emailAuthError = message;
+      _emailAuthInfo = null;
+    });
+  }
+
   Future<void> _signInOrRegisterWithEmail() async {
     if (_isAuthInProgress) {
       return;
@@ -235,10 +247,7 @@ class _UserAuthSignInFormState extends State<UserAuthSignInForm> {
     final String password = _passwordController.text;
 
     if (email.isEmpty || password.isEmpty) {
-      setState(() {
-        _emailAuthError = 'Email and password are required.';
-        _emailAuthInfo = null;
-      });
+      _showEmailAuthError('Email and password are required.');
       return;
     }
 
@@ -261,18 +270,15 @@ class _UserAuthSignInFormState extends State<UserAuthSignInForm> {
         );
       }
     } on FirebaseAuthException catch (e) {
-      setState(() {
-        _emailAuthError = _mapEmailAuthException(
-          e,
-          isRegisterMode: _isRegisterMode,
-        );
-        _emailAuthInfo = null;
-      });
-    } catch (_) {
-      setState(() {
-        _emailAuthError = 'Email authentication failed.';
-        _emailAuthInfo = null;
-      });
+      _showEmailAuthError(
+        _mapEmailAuthException(e, isRegisterMode: _isRegisterMode),
+      );
+    } catch (e, stackTrace) {
+      log(
+        'Email authentication unexpected exception: $e',
+        stackTrace: stackTrace,
+      );
+      _showEmailAuthError('Email authentication failed.');
     } finally {
       if (mounted) {
         setState(() {
@@ -285,10 +291,7 @@ class _UserAuthSignInFormState extends State<UserAuthSignInForm> {
   Future<void> _sendPasswordReset() async {
     final String email = _emailController.text.trim();
     if (email.isEmpty) {
-      setState(() {
-        _emailAuthError = 'Enter your email below to reset password.';
-        _emailAuthInfo = null;
-      });
+      _showEmailAuthError('Enter your email below to reset password.');
       return;
     }
 
@@ -316,16 +319,10 @@ class _UserAuthSignInFormState extends State<UserAuthSignInForm> {
       log(
         'Password reset FirebaseAuthException: code=${e.code}, message=${e.message}',
       );
-      setState(() {
-        _emailAuthError = _mapPasswordResetException(e);
-        _emailAuthInfo = null;
-      });
+      _showEmailAuthError(_mapPasswordResetException(e));
     } catch (e, stackTrace) {
       log('Password reset unexpected exception: $e', stackTrace: stackTrace);
-      setState(() {
-        _emailAuthError = 'Could not send password reset email.';
-        _emailAuthInfo = null;
-      });
+      _showEmailAuthError('Could not send password reset email.');
     } finally {
       if (mounted) {
         setState(() {
@@ -468,7 +465,7 @@ class _UserAuthSignInFormState extends State<UserAuthSignInForm> {
                         onSubmitted: (_) {
                           if (isPasswordResetMode) {
                             if (!_isAuthInProgress) {
-                              _sendPasswordReset();
+                              unawaited(_sendPasswordReset());
                             }
                           } else {
                             FocusScope.of(context).nextFocus();
@@ -502,7 +499,7 @@ class _UserAuthSignInFormState extends State<UserAuthSignInForm> {
                           textInputAction: TextInputAction.done,
                           onSubmitted: (_) {
                             if (!_isAuthInProgress) {
-                              _signInOrRegisterWithEmail();
+                              unawaited(_signInOrRegisterWithEmail());
                             }
                           },
                           style: inputTextStyle,
@@ -689,7 +686,7 @@ class _UserAuthSignInFormState extends State<UserAuthSignInForm> {
                 ),
                 if (_isHelpExpanded)
                   FutureBuilder<PackageInfo>(
-                    future: PackageInfo.fromPlatform(),
+                    future: _packageInfo,
                     builder: (context, snapshot) {
                       if (snapshot.connectionState == ConnectionState.waiting) {
                         return Padding(

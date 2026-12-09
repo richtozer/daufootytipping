@@ -40,6 +40,9 @@ class UserAuthPageState extends State<UserAuthPage> {
   bool _isExitActionStarted = false;
   String? _exitActionError;
   SignInLinkController? _linkController;
+  // One stream for the page, so a rebuild does not subscribe afresh.
+  late final Stream<User?> _authStateChanges = FirebaseAuth.instance
+      .authStateChanges();
   String? _authFlowUid;
   bool _newTipperDialogShown = false;
 
@@ -290,7 +293,7 @@ class UserAuthPageState extends State<UserAuthPage> {
     return Scaffold(
       body: UserAuthBackground(
         child: StreamBuilder<User?>(
-          stream: FirebaseAuth.instance.authStateChanges(),
+          stream: _authStateChanges,
           initialData: FirebaseAuth.instance.currentUser,
           builder: (context, authSnapshot) {
             final User? authenticatedFirebaseUser =

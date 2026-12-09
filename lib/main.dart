@@ -347,14 +347,8 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
-    if (di.isRegistered<AppControlsViewModel>()) {
-      di.unregister<AppControlsViewModel>();
-    }
-    di.registerSingleton<AppControlsViewModel>(_appControlsViewModel);
-    if (di.isRegistered<AppRootNavigator>()) {
-      di.unregister<AppRootNavigator>();
-    }
-    di.registerSingleton<AppRootNavigator>(
+    _registerReplacing<AppControlsViewModel>(_appControlsViewModel);
+    _registerReplacing<AppRootNavigator>(
       AppRootNavigator(
         navigatorKey: _navigatorKey,
         rootBuilder: _buildRootPage,
@@ -394,11 +388,18 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       analytics: FirebaseAnalyticsService(),
     );
     // The Profile page shows the same state on a card that cannot be dismissed.
-    if (di.isRegistered<ConnectionLossMonitor>()) {
-      di.unregister<ConnectionLossMonitor>();
-    }
-    di.registerSingleton<ConnectionLossMonitor>(_connectionLossMonitor);
+    _registerReplacing<ConnectionLossMonitor>(_connectionLossMonitor);
     WidgetsBinding.instance.addObserver(this);
+  }
+
+  /// Registers [instance], replacing an earlier registration of [T].
+  void _registerReplacing<T extends Object>(T instance) {
+    if (di.isRegistered<T>()) {
+      // Not awaited: it unregisters at once, and re-registering must follow.
+      // ignore: discarded_futures
+      di.unregister<T>();
+    }
+    di.registerSingleton<T>(instance);
   }
 
   @override
@@ -498,8 +499,9 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   }
 
   void _registerCoreViewModelsIfNeeded(ConfigViewModel configViewModel) {
-    final String activeCompKey = configViewModel.activeDAUComp!;
-
+    final String activeCompKey =
+        configViewModel.activeDAUComp ??
+        (throw StateError('The active comp is not configured'));
     if (!di.isRegistered<TeamsViewModel>()) {
       di.registerLazySingleton<TeamsViewModel>(() => TeamsViewModel());
     }
@@ -529,9 +531,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       );
     }
     if (!di.isRegistered<TipperLinkService>()) {
-      di.registerLazySingleton<TipperLinkService>(
-        () => _buildTipperLinkService(),
-      );
+      di.registerLazySingleton<TipperLinkService>(_buildTipperLinkService);
     }
 
     _scheduleCoreViewModelWarmup();
@@ -600,9 +600,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
               return LoginIssueScreen(
                 message: 'Unexpected startup error. ${snapshot.error}',
                 displaySignOutButton: false,
-                onRetry: () {
-                  unawaited(configViewModel.retryInitialLoad());
-                },
+                onRetry: () => unawaited(configViewModel.retryInitialLoad()),
               );
             }
 
@@ -611,15 +609,14 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                 message:
                     'Unexpected startup error. Contact support: ${p.supportUrl}',
                 displaySignOutButton: false,
-                onRetry: () {
-                  unawaited(configViewModel.retryInitialLoad());
-                },
+                onRetry: () => unawaited(configViewModel.retryInitialLoad()),
               );
             } else {
               _registerCoreViewModelsIfNeeded(configViewModel);
 
               return UserAuthPage(
-                createLinkedTipper: configViewModel.createLinkedTipper!,
+                // Set, as the bootstrap check above requires.
+                createLinkedTipper: configViewModel.createLinkedTipper ?? false,
                 googleClientId: configViewModel.googleClientId ?? '',
               );
             }
@@ -660,7 +657,8 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
           viewModel: _appControlsViewModel,
           observer: _appControlsObserver,
           notice: ConnectionLossNotice(monitor: _connectionLossMonitor),
-          child: navigator!,
+          // MaterialApp always has a navigator here: it is given a home.
+          child: navigator ?? const SizedBox.shrink(),
         ),
       ),
       // The shell no longer caps the app. Each screen owns its width, so the

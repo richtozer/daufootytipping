@@ -270,6 +270,13 @@ void main() {
         findsOneWidget,
       );
       expect(find.widgetWithText(TextButton, 'OK'), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(TextButton, 'OK'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Login and communications emails are the same'),
+        findsNothing,
+      );
     },
   );
 

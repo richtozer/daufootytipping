@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:developer';
 
 import 'package:daufootytipping/models/daucomp.dart';
@@ -256,9 +257,7 @@ class _FormEditTipperState extends State<TipperAdminEditPage> {
             content: Text(adminFailureMessage(e)),
             actions: <Widget>[
               TextButton(
-                onPressed: () {
-                  Navigator.of(context).pop();
-                },
+                onPressed: () => Navigator.of(context).pop(),
                 child: const Text('OK'),
               ),
             ],
@@ -275,9 +274,7 @@ class _FormEditTipperState extends State<TipperAdminEditPage> {
             content: const Text('Failed to update Tipper record'),
             actions: <Widget>[
               TextButton(
-                onPressed: () {
-                  Navigator.of(context).pop();
-                },
+                onPressed: () => Navigator.of(context).pop(),
                 child: const Text('OK'),
               ),
             ],
@@ -537,23 +534,24 @@ class _FormEditTipperState extends State<TipperAdminEditPage> {
                                       ),
                                       tooltip: 'Email info',
                                       onPressed: () {
-                                        showDialog<void>(
-                                          context: context,
-                                          builder: (BuildContext context) {
-                                            return AlertDialog(
-                                              content: const Text(
-                                                'Login and communications emails are the same',
-                                              ),
-                                              actions: [
-                                                TextButton(
-                                                  onPressed: () {
-                                                    Navigator.of(context).pop();
-                                                  },
-                                                  child: const Text('OK'),
+                                        unawaited(
+                                          showDialog<void>(
+                                            context: context,
+                                            builder: (BuildContext context) =>
+                                                AlertDialog(
+                                                  content: const Text(
+                                                    'Login and communications emails are the same',
+                                                  ),
+                                                  actions: [
+                                                    TextButton(
+                                                      onPressed: () =>
+                                                          Navigator.of(context)
+                                                              .pop(),
+                                                      child: const Text('OK'),
+                                                    ),
+                                                  ],
                                                 ),
-                                              ],
-                                            );
-                                          },
+                                          ),
                                         );
                                       },
                                     )
