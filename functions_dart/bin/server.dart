@@ -8,6 +8,7 @@ import 'package:firebase_functions/firebase_functions.dart'
 import 'package:firebase_dart/standalone_database.dart';
 import 'package:dart_functions/auth_bypass_guard.dart';
 import 'package:dart_functions/errors.dart';
+import 'package:dart_functions/fixture_url_guard.dart';
 import 'package:dart_functions/identity/admin_gate.dart';
 import 'package:dart_functions/identity/backend_tippers.dart';
 import 'package:dart_functions/identity/callables.dart';
@@ -273,7 +274,10 @@ String resolveDatabaseUrl({required Map<String, String> environment}) {
           return configuredUrl;
         }
       }
-    } catch (_) {}
+    } on FormatException {
+      // Not the error itself: its text quotes part of the config.
+      stdout.writeln('Ignoring FIREBASE_CONFIG, which is not JSON.');
+    }
   }
 
   return 'https://dau-footy-tipping-f8a42-default-rtdb.asia-southeast1.firebasedatabase.app';
@@ -920,13 +924,17 @@ class FixtureDownloadResult {
   final String message;
 }
 
+/// The key of a comp loaded from the database, which always has one.
+String _compKeyOf(DAUComp comp) =>
+    comp.dbkey ?? (throw StateError('Comp ${comp.name} has no key'));
+
 Future<void> _afterSuccessfulFixtureDownload({
   required dynamic db,
   required DAUComp comp,
   required DateTime now,
 }) async {
   await _triggerBackendScoringAdminRescore(
-    compKey: comp.dbkey!,
+    compKey: _compKeyOf(comp),
     now: now,
   );
   await _deleteStaleTokens(db);
@@ -1341,14 +1349,6 @@ Future<BackendScoringCommandResult> executeAdminScoringRescore({
 }
 
 typedef FixtureUrlChecker = Future<bool> Function(Uri url);
-typedef FixtureUrlHostResolver =
-    Future<List<InternetAddress>> Function(String host);
-
-const Set<String> _blockedFixtureUrlHostnames = {
-  'localhost',
-  'metadata',
-  'metadata.google.internal',
-};
 
 Future<bool> checkFixtureUrlActive({
   required String authUid,
@@ -1378,121 +1378,6 @@ Future<bool> checkFixtureUrlActive({
   return checker(uri);
 }
 
-/// Rejects hosts that would let an authenticated admin use this
-/// server-side fetch as an SSRF probe of internal infrastructure (the cloud
-/// metadata service, loopback, or other private-network addresses).
-Future<bool> isAllowedFixtureUrlHost(
-  Uri uri, {
-  FixtureUrlHostResolver resolveHost = InternetAddress.lookup,
-}) async {
-  final host = uri.host.toLowerCase();
-  if (host.isEmpty || _blockedFixtureUrlHostnames.contains(host)) {
-    return false;
-  }
-
-  final literal = InternetAddress.tryParse(host);
-  if (literal != null) {
-    return !isDisallowedFixtureUrlAddress(literal);
-  }
-
-  try {
-    final addresses = await resolveHost(host);
-    if (addresses.isEmpty) {
-      return false;
-    }
-    return addresses.every(
-      (address) => !isDisallowedFixtureUrlAddress(address),
-    );
-  } catch (_) {
-    return false;
-  }
-}
-
-bool isDisallowedFixtureUrlAddress(InternetAddress address) {
-  if (address.isLoopback || address.isLinkLocal || address.isMulticast) {
-    return true;
-  }
-
-  final bytes = address.rawAddress;
-  if (address.type == InternetAddressType.IPv4 && bytes.length == 4) {
-    if (bytes[0] == 0) return true; // 0.0.0.0/8
-    if (bytes[0] == 10) return true; // 10.0.0.0/8
-    if (bytes[0] == 172 && bytes[1] >= 16 && bytes[1] <= 31) {
-      return true; // 172.16.0.0/12
-    }
-    if (bytes[0] == 192 && bytes[1] == 168) return true; // 192.168.0.0/16
-  }
-  if (address.type == InternetAddressType.IPv6 && bytes.length == 16) {
-    if ((bytes[0] & 0xfe) == 0xfc) return true; // fc00::/7 unique local
-  }
-
-  return false;
-}
-
-/// Maximum number of redirect hops to follow — matches dart:io's own
-/// default [HttpClientRequest.maxRedirects].
-const int maxFixtureUrlRedirectHops = 5;
-
-class FixtureUrlHopResult {
-  final int statusCode;
-  final String? redirectLocation;
-  const FixtureUrlHopResult({required this.statusCode, this.redirectLocation});
-}
-
-typedef FixtureUrlHopFetcher = Future<FixtureUrlHopResult> Function(Uri uri);
-
-/// Fetches [url], following redirects manually so that every hop — not
-/// just the initially submitted URL — is checked against
-/// [isAllowedFixtureUrlHost]. A plain `http.get` follows redirects
-/// transparently, which would let a public URL redirect to a private or
-/// cloud-metadata address and bypass the SSRF guard in [checkFixtureUrlActive].
-Future<bool> fetchFixtureUrlActive(
-  Uri url, {
-  FixtureUrlHostResolver resolveHost = InternetAddress.lookup,
-  FixtureUrlHopFetcher fetchHop = _requestFixtureUrlHop,
-}) async {
-  var currentUri = url;
-  for (var hop = 0; hop <= maxFixtureUrlRedirectHops; hop++) {
-    if (!await isAllowedFixtureUrlHost(currentUri, resolveHost: resolveHost)) {
-      return false;
-    }
-
-    try {
-      final result = await fetchHop(currentUri);
-      if (result.statusCode >= 300 && result.statusCode < 400) {
-        final location = result.redirectLocation;
-        if (location == null) {
-          return false;
-        }
-        currentUri = currentUri.resolve(location);
-        continue;
-      }
-      return result.statusCode == 200;
-    } catch (_) {
-      return false;
-    }
-  }
-
-  return false; // Exceeded maxFixtureUrlRedirectHops.
-}
-
-Future<FixtureUrlHopResult> _requestFixtureUrlHop(Uri uri) async {
-  final client = HttpClient();
-  try {
-    final request = await client.getUrl(uri).timeout(const Duration(seconds: 10));
-    request.followRedirects = false;
-    final response = await request.close().timeout(const Duration(seconds: 10));
-    final location = response.headers.value(HttpHeaders.locationHeader);
-    await response.drain<void>();
-    return FixtureUrlHopResult(
-      statusCode: response.statusCode,
-      redirectLocation: location,
-    );
-  } finally {
-    client.close(force: true);
-  }
-}
-
 /// Refuses a caller who is not an administrator. A test supplies its own.
 typedef AdministratorCheck = Future<void> Function(String authUid);
 
@@ -1514,7 +1399,7 @@ Future<FixtureDownloadResult> _executeFixtureDownloadCore({
   required String triggeredBy,
   Future<void> Function(DAUComp comp, DateTime now)? afterSuccessfulDownload,
 }) async {
-  final compKey = comp.dbkey!;
+  final compKey = _compKeyOf(comp);
   final compPath = '${paths.daucompsPath}/$compKey';
 
   logFunction('executeFixtureDownload: loading compKey=$compKey');
@@ -1710,7 +1595,9 @@ Future<FixtureDownloadResult> _executeFixtureDownloadCore({
         error: e.toString(),
         message: 'Fixture download failed.',
       );
-    } catch (_) {}
+    } on Object catch (statusError) {
+      logFunction('executeFixtureDownload: status not saved: $statusError');
+    }
     rethrow;
   } finally {
     await lockRef.set(null);
@@ -2015,7 +1902,10 @@ _handleTipWrittenBackendScoringCommand({
     '${paths.scoringIdempotencyBackendRoot}/${command.commandId}',
   );
   final comp = await _loadBackendScoringComp(db, command.compKey);
-  final tipper = await loadBackendTipper(db, command.tipperId!);
+  final tipper = await loadBackendTipper(
+    db,
+    command.tipperId ?? (throw ArgumentError('tipWritten requires tipperId')),
+  );
 
   try {
     final games = await _loadBackendScoringGames(
@@ -2529,7 +2419,7 @@ Future<_BackendScoringRoundRebuildResult> _rebuildBackendScoringRound({
   final rawTips = tipsByTipperRaw ??
       await _loadBackendScoringTipsByTipperRaw(
         db: db,
-        compKey: comp.dbkey!,
+        compKey: _compKeyOf(comp),
       );
   final tippers = _filterBackendScoringTippersWithSubmittedTips(
     allTippers: rawTippers,
@@ -2811,7 +2701,10 @@ Future<int> _loadTipGracePeriodSeconds(dynamic db) async {
         .ref('${paths.configPathRoot}/$tipGracePeriodSecondsKey')
         .once();
     return parseTipGracePeriodSeconds(snapshot.value);
-  } on Object {
+  } on Object catch (error) {
+    stdout.writeln(
+      '[backendScoring] Tip grace period not read, using the maximum: $error',
+    );
     return maxTipGracePeriodSeconds;
   }
 }

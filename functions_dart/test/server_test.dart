@@ -7,6 +7,7 @@ import 'package:firebase_dart/database.dart';
 import 'package:firebase_dart/standalone_database.dart';
 import 'package:dau_shared/dau_shared.dart';
 import 'package:dart_functions/errors.dart';
+import 'package:dart_functions/fixture_url_guard.dart';
 import 'package:dart_functions/rtdb/rest_database.dart';
 import '../bin/server.dart';
 
@@ -187,6 +188,13 @@ void main() {
           },
         ),
         'https://example.firebaseio.com',
+      );
+    });
+
+    test('resolveDatabaseUrl ignores a FIREBASE_CONFIG that is not JSON', () {
+      expect(
+        resolveDatabaseUrl(environment: {'FIREBASE_CONFIG': 'not json'}),
+        'https://dau-footy-tipping-f8a42-default-rtdb.asia-southeast1.firebasedatabase.app',
       );
     });
 
@@ -2201,6 +2209,22 @@ void main() {
       );
 
       expect(active, isTrue);
+      expect(requestedUris, [Uri.parse('https://example.com/fixture.json')]);
+    });
+
+    test('returns false when the request fails', () async {
+      final requestedUris = <Uri>[];
+
+      final active = await fetchFixtureUrlActive(
+        Uri.parse('https://example.com/fixture.json'),
+        resolveHost: (_) async => [InternetAddress('93.184.216.34')],
+        fetchHop: (uri) async {
+          requestedUris.add(uri);
+          throw const SocketException('unreachable');
+        },
+      );
+
+      expect(active, isFalse);
       expect(requestedUris, [Uri.parse('https://example.com/fixture.json')]);
     });
 

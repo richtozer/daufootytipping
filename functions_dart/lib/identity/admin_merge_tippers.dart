@@ -70,7 +70,7 @@ Future<AdminMergeTippersResult> adminMergeTippers({
       targetId: targetId,
       tipsMoved: request.mergeTips ? tips.moved : 0,
       tipsReplaced: request.mergeTips ? tips.replaced : 0,
-      loginMoved: request.mergeLogon && _hasLogon(pair.original),
+      loginMoved: request.mergeLogon && _logonOf(pair.original) != null,
       accountMoved: await _accountOf(database, pair.original) != null,
       dryRun: true,
     );
@@ -139,10 +139,10 @@ Future<AdminMergeTippersResult> _merge(
   await checkpoint?.call('merge:tokens');
 
   // 3. The login address.
-  final originalLogon = original.logon;
+  final originalLogon = _logonOf(original);
   var loginMoved = false;
-  if (request.mergeLogon && _hasLogon(original)) {
-    final key = logonIndexKey(originalLogon!);
+  if (request.mergeLogon && originalLogon != null) {
+    final key = logonIndexKey(originalLogon);
     await release(database.ref('${paths.logonIndexPath}/$key'), originalId);
     try {
       await performClaimMove(
@@ -219,9 +219,9 @@ Future<AdminMergeTippersResult> _merge(
       targetId,
     );
   }
-  if (_hasLogon(original)) {
+  if (originalLogon != null) {
     await release(
-      database.ref('${paths.logonIndexPath}/${logonIndexKey(originalLogon!)}'),
+      database.ref('${paths.logonIndexPath}/${logonIndexKey(originalLogon)}'),
       originalId,
     );
   }
@@ -276,8 +276,9 @@ Future<void> _refuseKnownConflicts(
       holder != request.originalId &&
       holder != request.targetId;
 
-  if (request.mergeLogon && _hasLogon(original)) {
-    final key = logonIndexKey(original.logon!);
+  final originalLogon = _logonOf(original);
+  if (request.mergeLogon && originalLogon != null) {
+    final key = logonIndexKey(originalLogon);
     final holder =
         (await database.ref('${paths.logonIndexPath}/$key').once()).value;
     if (heldByThird(holder)) {
@@ -333,9 +334,10 @@ Future<_Pair> _loadPair(
   return _Pair(original, target);
 }
 
-bool _hasLogon(TipperRecord record) {
+/// The record's login address, or null when it has none worth keeping.
+String? _logonOf(TipperRecord record) {
   final logon = record.logon;
-  return logon != null && normaliseEmail(logon).isNotEmpty;
+  return logon != null && normaliseEmail(logon).isNotEmpty ? logon : null;
 }
 
 /// The sign-in account the record is linked to, or null if it has none: no
