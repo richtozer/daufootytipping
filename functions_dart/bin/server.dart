@@ -5,7 +5,7 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:firebase_functions/firebase_functions.dart'
     hide DataSnapshot;
-import 'package:firebase_dart/standalone_database.dart';
+import 'package:firebase_dart/database.dart';
 import 'package:dart_functions/auth_bypass_guard.dart';
 import 'package:dart_functions/errors.dart';
 import 'package:dart_functions/fixture_url_guard.dart';
@@ -77,9 +77,7 @@ void main(List<String> args) async {
         final uid = auth.uid;
         logFunction('adminFixtureDownload: auth uid=$uid');
 
-        final dbHandle = await _openBackendScoringDatabase(
-          runtimeAdminApp: runtimeAdminApp,
-        );
+        final db = await _openDatabase(runtimeAdminApp);
 
         try {
           final compKey = extractAdminFixtureDownloadCompKey(request.data);
@@ -91,11 +89,11 @@ void main(List<String> args) async {
           final resultMsg = await executeFixtureDownload(
             authUid: uid,
             compKey: compKey,
-            db: dbHandle.database,
+            db: db,
             fetchFixtureJson: _fetchFixtureJson,
             now: DateTime.now().toUtc(),
             afterSuccessfulDownload: (comp, now) => _afterSuccessfulFixtureDownload(
-              db: dbHandle.database,
+              db: db,
               comp: comp,
               now: now,
             ),
@@ -111,8 +109,6 @@ void main(List<String> args) async {
         } catch (e, stackTrace) {
           logFunction('adminFixtureDownload: unexpected failure: $e\n$stackTrace');
           rethrow;
-        } finally {
-          await dbHandle.close();
         }
       },
     );
@@ -126,27 +122,20 @@ void main(List<String> args) async {
           throw UnauthenticatedError('User must be authenticated');
         }
 
-        final dbHandle = await _openBackendScoringDatabase(
-          runtimeAdminApp: runtimeAdminApp,
-        );
-        try {
-          final compKey = extractAdminFixtureDownloadCompKey(request.data);
-          if (compKey == null || compKey.isEmpty) {
-            throw InvalidArgumentError('Missing required parameter: compKey');
-          }
-          final result = await executeAdminScoringRescore(
-            authUid: auth.uid,
-            compKey: compKey,
-            db: dbHandle.database,
-            now: DateTime.now().toUtc(),
-          );
-          return CallableResult({
-            'success': true,
-            'message': result.message,
-          });
-        } finally {
-          await dbHandle.close();
+        final compKey = extractAdminFixtureDownloadCompKey(request.data);
+        if (compKey == null || compKey.isEmpty) {
+          throw InvalidArgumentError('Missing required parameter: compKey');
         }
+        final result = await executeAdminScoringRescore(
+          authUid: auth.uid,
+          compKey: compKey,
+          db: await _openDatabase(runtimeAdminApp),
+          now: DateTime.now().toUtc(),
+        );
+        return CallableResult({
+          'success': true,
+          'message': result.message,
+        });
       },
     );
 
@@ -161,10 +150,6 @@ void main(List<String> args) async {
           throw UnauthenticatedError('User must be authenticated');
         }
 
-        // The caller's administrator role is read from the database.
-        final dbHandle = await _openBackendScoringDatabase(
-          runtimeAdminApp: runtimeAdminApp,
-        );
         try {
           final url = extractAdminCheckFixtureUrlUrl(request.data);
           if (url == null || url.isEmpty) {
@@ -174,7 +159,8 @@ void main(List<String> args) async {
           final active = await checkFixtureUrlActive(
             authUid: auth.uid,
             url: url,
-            db: dbHandle.database,
+            // The caller's administrator role is read from the database.
+            db: await _openDatabase(runtimeAdminApp),
           );
 
           return CallableResult({'active': active});
@@ -186,8 +172,6 @@ void main(List<String> args) async {
             'adminCheckFixtureUrl: unexpected failure: $e\n$stackTrace',
           );
           rethrow;
-        } finally {
-          await dbHandle.close();
         }
       },
     );
@@ -197,7 +181,7 @@ void main(List<String> args) async {
     // every one of them refuses.
     registerIdentityCallables(
       firebase,
-      openDatabase: () => _openIdentityDatabase(runtimeAdminApp),
+      openDatabase: () => _openDatabase(runtimeAdminApp),
     );
 
     firebase.https.onRequest(
@@ -492,35 +476,15 @@ Future<Response> _handleBackendScoringCommandRequestWithRuntimeApp(
       throw InvalidArgumentError(error.message.toString());
     }
 
-    if (command.commandType ==
-        BackendScoringCommandType.liveScoreHistoryWritten) {
-      final result = await executeBackendScoringCommand(
-        db: await _openIdentityDatabase(runtimeAdminApp),
-        command: command,
-        now: DateTime.now().toUtc(),
-      );
-      return Response.ok(
-        jsonEncode(result.toJson()),
-        headers: _jsonHeaders,
-      );
-    }
-
-    final dbHandle = await _openBackendScoringDatabase(
-      runtimeAdminApp: runtimeAdminApp,
+    final result = await executeBackendScoringCommand(
+      db: await _openDatabase(runtimeAdminApp),
+      command: command,
+      now: DateTime.now().toUtc(),
     );
-    try {
-      final result = await executeBackendScoringCommand(
-        db: dbHandle.database,
-        command: command,
-        now: DateTime.now().toUtc(),
-      );
-      return Response.ok(
-        jsonEncode(result.toJson()),
-        headers: _jsonHeaders,
-      );
-    } finally {
-      await dbHandle.close();
-    }
+    return Response.ok(
+      jsonEncode(result.toJson()),
+      headers: _jsonHeaders,
+    );
   } on InvalidArgumentError catch (error) {
     return _backendScoringErrorResponse(
       400,
@@ -619,36 +583,27 @@ Future<Response> _handleAppBadgeCountRequestWithRuntimeApp(
       payload['tipperIds'],
     );
 
-    final dbHandle = await _openBackendScoringDatabase(
-      runtimeAdminApp: runtimeAdminApp,
+    final db = await _openDatabase(runtimeAdminApp);
+    final comp = await _loadBackendScoringComp(db, compKey);
+    final results = calculateOutstandingTipCounts(
+      comp: comp,
+      games: await _loadBackendScoringGames(db: db, comp: comp),
+      allTippers: await loadBackendTippers(db),
+      tipsByTipperRaw: await _loadBackendScoringTipsByTipperRaw(
+        db: db,
+        compKey: compKey,
+      ),
+      now: DateTime.now().toUtc(),
+      requestedTipperIds: requestedTipperIds,
     );
-    try {
-      final comp = await _loadBackendScoringComp(dbHandle.database, compKey);
-      final results = calculateOutstandingTipCounts(
-        comp: comp,
-        games: await _loadBackendScoringGames(
-          db: dbHandle.database,
-          comp: comp,
-        ),
-        allTippers: await loadBackendTippers(dbHandle.database),
-        tipsByTipperRaw: await _loadBackendScoringTipsByTipperRaw(
-          db: dbHandle.database,
-          compKey: compKey,
-        ),
-        now: DateTime.now().toUtc(),
-        requestedTipperIds: requestedTipperIds,
-      );
-      return Response.ok(
-        jsonEncode(<String, dynamic>{
-          'compKey': compKey,
-          'calculatedAt': DateTime.now().toUtc().toIso8601String(),
-          'counts': results,
-        }),
-        headers: _jsonHeaders,
-      );
-    } finally {
-      await dbHandle.close();
-    }
+    return Response.ok(
+      jsonEncode(<String, dynamic>{
+        'compKey': compKey,
+        'calculatedAt': DateTime.now().toUtc().toIso8601String(),
+        'counts': results,
+      }),
+      headers: _jsonHeaders,
+    );
   } on FormatException catch (error) {
     return _backendScoringErrorResponse(
       400,
@@ -804,35 +759,29 @@ Future<Response> _handleScheduledFixtureDownloadRequestWithRuntimeApp(
     }
     logScheduledFixtureDownload('request authorized; opening database');
 
-    final dbHandle = await _openBackendScoringDatabase(
-      runtimeAdminApp: runtimeAdminApp,
-    );
+    final db = await _openDatabase(runtimeAdminApp);
     logScheduledFixtureDownload('database opened');
-    try {
-      final result = await executeScheduledFixtureDownload(
-        db: dbHandle.database,
-        fetchFixtureJson: _fetchFixtureJson,
-        now: DateTime.now().toUtc(),
-        afterSuccessfulDownload: (comp, now) => _afterSuccessfulFixtureDownload(
-          db: dbHandle.database,
-          comp: comp,
-          now: now,
-        ),
-      );
-      logScheduledFixtureDownload(
-        'completed with status=${result.outcome.apiValue}',
-      );
-      return Response.ok(
-        jsonEncode(<String, dynamic>{
-          'success': true,
-          'status': result.outcome.apiValue,
-          'message': result.message,
-        }),
-        headers: _jsonHeaders,
-      );
-    } finally {
-      await dbHandle.close();
-    }
+    final result = await executeScheduledFixtureDownload(
+      db: db,
+      fetchFixtureJson: _fetchFixtureJson,
+      now: DateTime.now().toUtc(),
+      afterSuccessfulDownload: (comp, now) => _afterSuccessfulFixtureDownload(
+        db: db,
+        comp: comp,
+        now: now,
+      ),
+    );
+    logScheduledFixtureDownload(
+      'completed with status=${result.outcome.apiValue}',
+    );
+    return Response.ok(
+      jsonEncode(<String, dynamic>{
+        'success': true,
+        'status': result.outcome.apiValue,
+        'message': result.message,
+      }),
+      headers: _jsonHeaders,
+    );
   } on PermissionDeniedError catch (error) {
     return _backendScoringErrorResponse(
       403,
@@ -1153,60 +1102,14 @@ Future<void> _writeFixtureDownloadStatus(
   await statusRef.set(status);
 }
 
-abstract class _BackendScoringDatabaseHandle {
-  dynamic ref(String path);
-
-  Future<void> close();
-
-  dynamic get database => this;
-}
-
-class _StandaloneBackendScoringDatabaseHandle
-    extends _BackendScoringDatabaseHandle {
-  _StandaloneBackendScoringDatabaseHandle(this._database);
-
-  final StandaloneFirebaseDatabase _database;
-
-  @override
-  dynamic ref(String path) {
-    final segments = path.split('/').where((segment) => segment.isNotEmpty);
-    DatabaseReference ref = _database.reference();
-    for (final segment in segments) {
-      ref = ref.child(segment);
-    }
-    return ref;
-  }
-
-  @override
-  Future<void> close() => _database.delete();
-}
-
-class _RestBackendScoringDatabaseHandle extends _BackendScoringDatabaseHandle {
-  _RestBackendScoringDatabaseHandle(this._database);
-
-  final RestDatabase _database;
-
-  static Future<_RestBackendScoringDatabaseHandle> create({
-    required dynamic runtimeAdminApp,
-    required String databaseUrl,
-  }) async {
-    final http.Client client = await runtimeAdminApp.client;
-    return _RestBackendScoringDatabaseHandle(
-      RestDatabase(client: client, databaseUrl: databaseUrl),
-    );
-  }
-
-  @override
-  dynamic ref(String path) => _database.ref(path);
-
-  @override
-  Future<void> close() async {}
-}
-
-/// The database handle for one identity request: a new [RestDatabase] each time,
-/// so the writes it tracks are that request's own. [runtimeAdminApp] is untyped
-/// because its type belongs to a package this one does not depend on directly.
-Future<RestDatabase> _openIdentityDatabase(dynamic runtimeAdminApp) async {
+/// The database for one request, identity, scoring or fixture: a new
+/// [RestDatabase] each time, so the writes it tracks are that request's own.
+/// The emulator is reached with an owner token, production with
+/// [runtimeAdminApp]'s credentials. [runtimeAdminApp] is untyped because its
+/// type belongs to a package this one does not depend on directly.
+// The admin app's type is in a package this one does not depend on.
+// ignore: assay/avoid_dynamic
+Future<RestDatabase> _openDatabase(dynamic runtimeAdminApp) async {
   final env = Platform.environment;
   final databaseUrl = resolveDatabaseUrl(environment: env);
   final emulatorHost = env['FIREBASE_DATABASE_EMULATOR_HOST'];
@@ -1220,34 +1123,8 @@ Future<RestDatabase> _openIdentityDatabase(dynamic runtimeAdminApp) async {
   return RestDatabase(client: client, databaseUrl: databaseUrl);
 }
 
-/// Shared by every identity request in the emulator: one connection pool.
+/// Shared by every request in the emulator: one connection pool.
 EmulatorAdminClient? _emulatorClient;
-
-/// The database for a scoring or fixture command: the emulator through the
-/// standalone client, otherwise REST with [runtimeAdminApp]'s credentials
-/// (untyped, as in [_openIdentityDatabase]).
-Future<_BackendScoringDatabaseHandle> _openBackendScoringDatabase({
-  required dynamic runtimeAdminApp,
-}) async {
-  final env = Platform.environment;
-  final emulatorHost = env['FIREBASE_DATABASE_EMULATOR_HOST'];
-  if (emulatorHost != null && emulatorHost.isNotEmpty) {
-    final db = StandaloneFirebaseDatabase(
-      resolveDatabaseUrl(environment: env),
-    );
-    await db.authenticate('owner');
-    developer.log(
-      'backendScoringCommand: using standalone RTDB emulator client',
-      name: 'backendScoringCommand',
-    );
-    return _StandaloneBackendScoringDatabaseHandle(db);
-  }
-
-  return _RestBackendScoringDatabaseHandle.create(
-    runtimeAdminApp: runtimeAdminApp,
-    databaseUrl: resolveDatabaseUrl(environment: env),
-  );
-}
 
 Future<FixtureDownloadResult> executeScheduledFixtureDownload({
   required dynamic db,

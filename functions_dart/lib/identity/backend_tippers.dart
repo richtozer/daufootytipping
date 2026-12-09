@@ -55,9 +55,9 @@ Future<Object?> _readValue(dynamic db, String path) async {
 
 /// Every tipper, public record joined with private record where one exists.
 ///
-/// [db] is whichever handle the scoring command opened (the REST client, the
-/// Admin SDK or the standalone emulator client). They share only
-/// `ref(path).once()` returning a snapshot with `value`, hence `dynamic`.
+/// [db] is the scoring command's database: the REST client, or a test double
+/// that has only `ref(path).once()` returning a snapshot with `value`, hence
+/// `dynamic`.
 Future<List<Tipper>> loadBackendTippers(Object? db) async {
   final publicValue = await _readValue(db, paths.tippersPath);
   if (publicValue is! Map<Object?, Object?>) {

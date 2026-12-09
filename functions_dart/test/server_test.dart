@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:test/test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:firebase_dart/database.dart';
-import 'package:firebase_dart/standalone_database.dart';
 import 'package:dau_shared/dau_shared.dart';
 import 'package:dart_functions/errors.dart';
 import 'package:dart_functions/fixture_url_guard.dart';
