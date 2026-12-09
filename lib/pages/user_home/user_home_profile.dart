@@ -59,15 +59,13 @@ class Profile extends StatelessWidget {
                 if (tipper == null) {
                   return const Center(child: CircularProgressIndicator());
                 }
-                if (tipper.name.isEmpty) {
-                  WidgetsBinding.instance.addPostFrameCallback((_) {
-                    unawaited(showEditAliasDialog(context, tipper));
-                  });
-                }
-                return _ProfileCards(
+                return _AliasPrompt(
                   tipper: tipper,
-                  dauCompsViewModel: dauCompsViewModel,
-                  packageInfo: _packageInfoFuture,
+                  child: _ProfileCards(
+                    tipper: tipper,
+                    dauCompsViewModel: dauCompsViewModel,
+                    packageInfo: _packageInfoFuture,
+                  ),
                 );
               },
             ),
@@ -92,6 +90,40 @@ class Profile extends StatelessWidget {
     return listCopy == null
         ? authenticatedTipper
         : listCopy.withIdentityOf(authenticatedTipper);
+  }
+}
+
+/// Asks a tipper with no name for an alias, and asks again only when the
+/// signed-in tipper record changes. Asking on every rebuild stacked a dialog
+/// for each, and asking again once one closed could reopen it before the saved
+/// name arrived. The dialog closes only once the alias is saved.
+class _AliasPrompt extends StatefulWidget {
+  const _AliasPrompt({required this.tipper, required this.child});
+
+  final Tipper tipper;
+  final Widget child;
+
+  @override
+  State<_AliasPrompt> createState() => _AliasPromptState();
+}
+
+class _AliasPromptState extends State<_AliasPrompt> {
+  /// The tipper record last asked, once one has been.
+  ({String? tipperKey})? _asked;
+
+  @override
+  Widget build(BuildContext context) {
+    final tipper = widget.tipper;
+    final asked = _asked;
+    final askedThisTipper = asked != null && asked.tipperKey == tipper.dbkey;
+    if (tipper.name.isEmpty && !askedThisTipper) {
+      _asked = (tipperKey: tipper.dbkey);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        unawaited(showEditAliasDialog(context, tipper));
+      });
+    }
+    return widget.child;
   }
 }
 

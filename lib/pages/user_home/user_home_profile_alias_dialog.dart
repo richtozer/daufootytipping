@@ -16,7 +16,11 @@ Future<void> showEditAliasDialog(BuildContext context, Tipper tipper) {
   return showDialog<void>(
     context: context,
     barrierDismissible: false,
-    builder: (context) => EditAliasDialog(tipper: tipper),
+    // Nor by the system Back, which a barrier that ignores taps still allows.
+    builder: (context) => PopScope(
+      canPop: tipper.name.isNotEmpty,
+      child: EditAliasDialog(tipper: tipper),
+    ),
   );
 }
 

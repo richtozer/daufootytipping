@@ -286,4 +286,23 @@ void main() {
     expect(find.text('Create Tipper Alias'), findsOneWidget);
     expect(find.text('Cancel'), findsNothing);
   });
+
+  testWidgets('the system Back closes an alias being changed', (tester) async {
+    await openDialog(tester, size: const Size(390, 844));
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    expect(find.text('Edit Tipper Alias'), findsNothing);
+  });
+
+  // Back skipped the alias, and the Profile page only asks once.
+  testWidgets('the system Back does not skip a first alias', (tester) async {
+    await openDialog(tester, size: const Size(390, 844), name: '');
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    expect(find.text('Create Tipper Alias'), findsOneWidget);
+  });
 }

@@ -316,6 +316,47 @@ void main() {
     expect(find.text('Create Tipper Alias'), findsOneWidget);
   });
 
+  // Every rebuild while the name was empty asked again, stacking dialogs.
+  testWidgets('a tipper with no name is asked once, however often the page '
+      'redraws', (tester) async {
+    await pumpProfile(tester, width: 1000, signedIn: tipperWith(name: ''));
+    await tester.pump();
+    for (var change = 0; change < 3; change++) {
+      notifyListeners(tippersViewModel);
+      await tester.pump();
+      await tester.pump();
+    }
+
+    expect(find.text('Create Tipper Alias'), findsOneWidget);
+  });
+
+  testWidgets('another tipper record with no name is asked too', (
+    tester,
+  ) async {
+    await pumpProfile(tester, width: 1000, signedIn: tipperWith(name: ''));
+    await tester.pump();
+    // As a save does, close the first tipper's dialog.
+    Navigator.of(tester.element(find.text('Create Tipper Alias'))).pop();
+    await tester.pumpAndSettle();
+
+    final other = Tipper(
+      dbkey: 'tipper-2',
+      authuid: 'auth-1',
+      email: 'comm@example.com',
+      logon: 'toaster@example.com',
+      name: '',
+      tipperRole: TipperRole.tipper,
+      compsPaidFor: const [],
+    );
+    when(() => tippersViewModel.authenticatedTipper).thenReturn(other);
+    when(() => tippersViewModel.tippers).thenReturn([other]);
+    notifyListeners(tippersViewModel);
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('Create Tipper Alias'), findsOneWidget);
+  });
+
   testWidgets('Edit opens the alias dialog', (tester) async {
     await pumpProfile(tester, width: 1000);
 
