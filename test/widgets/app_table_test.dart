@@ -406,4 +406,194 @@ void main() {
       handle.dispose();
     }
   });
+
+  Future<void> pumpBare(WidgetTester tester, Widget child) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(fontFamily: 'Roboto'),
+        home: Scaffold(body: child),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('a table that fills its height needs a bounded one', (
+    tester,
+  ) async {
+    await pumpBare(
+      tester,
+      SingleChildScrollView(
+        child: AppTable(columns: tableColumns, rows: tableRows(count: 3)),
+      ),
+    );
+
+    expect(
+      tester.takeException(),
+      isA<FlutterError>().having(
+        (error) => error.message,
+        'message',
+        contains('AppTable requires a bounded height'),
+      ),
+    );
+  });
+
+  testWidgets('a table fitted to its rows is the height of them', (
+    tester,
+  ) async {
+    await pumpBare(
+      tester,
+      SingleChildScrollView(
+        child: SizedBox(
+          width: 1280,
+          child: AppTable(
+            columns: tableColumns,
+            rows: tableRows(count: 3),
+            fitToRows: true,
+          ),
+        ),
+      ),
+    );
+
+    expect(tester.takeException(), isNull);
+    final heading = tester
+        .getSize(find.byKey(const Key('appTableHeaderBackground')))
+        .height;
+    final row = tester.getSize(find.byKey(const ValueKey('row-0'))).height;
+    expect(
+      tester.getSize(find.byType(AppTable)).height,
+      closeTo(heading + row * 3, 0.01),
+    );
+    expect(
+      tester
+          .widget<RawScrollbar>(
+            find.byKey(const Key('appTableVerticalScrollbar')),
+          )
+          .thumbVisibility,
+      isFalse,
+    );
+  });
+
+  testWidgets('a table with no rows shows what it is given instead', (
+    tester,
+  ) async {
+    await pumpBare(
+      tester,
+      const SizedBox(
+        width: 600,
+        height: 400,
+        child: AppTable(
+          columns: tableColumns,
+          rows: [],
+          empty: Text('Nothing to show'),
+        ),
+      ),
+    );
+
+    expect(find.text('Nothing to show'), findsOneWidget);
+    expect(find.text('Name'), findsOneWidget, reason: 'the heading stays');
+  });
+
+  testWidgets('a cell shows as many lines as it allows, later ones styled '
+      'apart', (tester) async {
+    const later = TextStyle(color: Colors.red);
+    await pumpBare(
+      tester,
+      const SizedBox(
+        width: 600,
+        height: 400,
+        child: AppTable(
+          columns: [AppColumn.text('Name'), AppColumn.numeric('Score')],
+          rows: [
+            AppRow(
+              cells: [
+                AppCell.text(
+                  'First\nSecond\nThird',
+                  maxLines: 2,
+                  laterLinesStyle: later,
+                ),
+                AppCell.text('1\n200', maxLines: 2),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+
+    expect(find.text('First'), findsOneWidget);
+    expect(find.text('Second'), findsOneWidget);
+    expect(find.text('Third'), findsNothing);
+    expect(tester.widget<Text>(find.text('Second')).style?.color, Colors.red);
+    expect(
+      tester.widget<Text>(find.text('First')).style?.color,
+      isNot(Colors.red),
+    );
+    // A numeric cell's lines line up on their right, as numbers do.
+    expect(
+      tester.getTopRight(find.text('1')).dx,
+      closeTo(tester.getTopRight(find.text('200')).dx, 0.01),
+    );
+    expect(tester.widget<Text>(find.text('200')).textAlign, TextAlign.end);
+  });
+
+  testWidgets('scrolling a cut-short heading is not news to the page', (
+    tester,
+  ) async {
+    // The floating controls listen for the page's scrolling; reading a long
+    // heading is not scrolling the page.
+    var pageScrolls = 0;
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(fontFamily: 'Roboto'),
+        home: Scaffold(
+          body: NotificationListener<ScrollNotification>(
+            onNotification: (_) {
+              pageScrolls++;
+              return false;
+            },
+            child: MediaQuery(
+              data: const MediaQueryData(textScaler: TextScaler.linear(3.2)),
+              child: Align(
+                alignment: Alignment.topLeft,
+                child: SizedBox(
+                  width: 360,
+                  height: 200,
+                  child: AppTable(
+                    columns: tableColumns,
+                    rows: tableRows(),
+                    frozenLeading: 2,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    pageScrolls = 0;
+    final headingScroller = find.ancestor(
+      of: find.text('Name'),
+      matching: find.byType(SingleChildScrollView),
+    );
+    expect(headingScroller, findsOneWidget);
+
+    await tester.drag(headingScroller, const Offset(0, -40));
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.widget<SingleChildScrollView>(headingScroller).controller?.offset,
+      greaterThan(0),
+      reason: 'the heading scrolled',
+    );
+    expect(pageScrolls, 0);
+    expect(tester.takeException(), isNull);
+  });
 }
