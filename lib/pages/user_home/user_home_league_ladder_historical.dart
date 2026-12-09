@@ -3,11 +3,15 @@ import 'dart:developer';
 
 import 'package:daufootytipping/widgets/app_table/app_table.dart';
 import 'package:flutter/foundation.dart';
+import 'package:daufootytipping/models/daucomp.dart';
+import 'package:daufootytipping/models/game.dart';
 import 'package:daufootytipping/models/league.dart';
 import 'package:daufootytipping/models/scoring.dart';
+import 'package:daufootytipping/models/tip.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
 import 'package:daufootytipping/view_models/gametip_viewmodel.dart';
 import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
+import 'package:daufootytipping/view_models/tips_viewmodel.dart';
 import 'package:flutter/material.dart';
 import 'package:daufootytipping/models/team.dart';
 import 'package:daufootytipping/widgets/team_logo.dart';
@@ -190,59 +194,22 @@ class _LeagueLadderHistoricalMatchupsState
         final bool isCurrentYear =
             game.startTimeUTC.year == DateTime.now().year;
 
-        String winningTeamName;
-        String winType;
-
-        if (game.scoring case Scoring(
-          homeTeamScore: final homeScore?,
-          awayTeamScore: final awayScore?,
-        )) {
-          if (homeScore > awayScore) {
-            winningTeamName = game.homeTeam.name;
-            winType = 'Home';
-          } else if (awayScore > homeScore) {
-            winningTeamName = game.awayTeam.name;
-            winType = 'Away';
-          } else {
-            winningTeamName = 'Draw';
-            winType = 'Draw';
-          }
-        } else {
-          winningTeamName = 'Unknown';
-          winType = 'Unknown';
-        }
-
-        String userTipTeamName = '';
-        if (dauCompsViewModel.selectedTipperTipsViewModel case final allTips?) {
-          try {
-            final TippersViewModel tippersViewModel = di<TippersViewModel>();
-            await allTips.initialLoadCompleted;
-            final tip = await allTips.findTipAcrossCompetitions(
-              game,
-              tippersViewModel.selectedTipper,
-              dauCompsViewModel.daucomps,
-            );
-
-            if (tip != null && !tip.isDefaultTip()) {
-              if (tip.tip == GameResult.a || tip.tip == GameResult.b) {
-                userTipTeamName = game.homeTeam.name;
-              } else if (tip.tip == GameResult.d || tip.tip == GameResult.e) {
-                userTipTeamName = game.awayTeam.name;
-              } else if (tip.tip == GameResult.c) {
-                userTipTeamName = 'Draw';
-              }
-            }
-          } catch (e) {
-            log('Failed to get tip for game ${game.dbkey}: $e');
-          }
-        }
+        final winner = matchupWinner(game);
+        final allTips = dauCompsViewModel.selectedTipperTipsViewModel;
+        final userTipTeamName = allTips == null
+            ? ''
+            : await _tippedTeamNameFor(
+                game,
+                allTips,
+                dauCompsViewModel.daucomps,
+              );
 
         displayData.add(
           HistoricalMatchupUIData(
             year: gameYear,
             month: gameMonth,
-            winningTeamName: winningTeamName,
-            winType: winType,
+            winningTeamName: winner.name,
+            winType: winner.type,
             userTipTeamName: userTipTeamName,
             isCurrentYear: isCurrentYear,
             pastGame: game,
@@ -265,6 +232,28 @@ class _LeagueLadderHistoricalMatchupsState
           _isLoadingHistoricalData = false;
         });
       }
+    }
+  }
+
+  /// The team the selected tipper backed on [game], found in whichever of
+  /// [comps] it was played; empty when there is no tip or it cannot be read.
+  Future<String> _tippedTeamNameFor(
+    Game game,
+    TipsViewModel allTips,
+    List<DAUComp> comps,
+  ) async {
+    try {
+      final TippersViewModel tippersViewModel = di<TippersViewModel>();
+      await allTips.initialLoadCompleted;
+      final tip = await allTips.findTipAcrossCompetitions(
+        game,
+        tippersViewModel.selectedTipper,
+        comps,
+      );
+      return tippedTeamName(game, tip);
+    } catch (e) {
+      log('Failed to get tip for game ${game.dbkey}: $e');
+      return '';
     }
   }
 
@@ -410,4 +399,36 @@ class _LeagueLadderHistoricalMatchupsState
       ),
     );
   }
+}
+
+/// Who won [game]: the winning team's name and 'Home' or 'Away', 'Draw' for
+/// both on a draw, or 'Unknown' for both while the score is not in.
+({String name, String type}) matchupWinner(Game game) {
+  if (game.scoring case Scoring(
+    homeTeamScore: final homeScore?,
+    awayTeamScore: final awayScore?,
+  )) {
+    if (homeScore > awayScore) {
+      return (name: game.homeTeam.name, type: 'Home');
+    }
+    if (awayScore > homeScore) {
+      return (name: game.awayTeam.name, type: 'Away');
+    }
+    return (name: 'Draw', type: 'Draw');
+  }
+  return (name: 'Unknown', type: 'Unknown');
+}
+
+/// The team [tip] backed on [game], 'Draw' for a draw, or empty when there is
+/// no tip or only the default one.
+String tippedTeamName(Game game, Tip? tip) {
+  if (tip == null || tip.isDefaultTip()) {
+    return '';
+  }
+  return switch (tip.tip) {
+    GameResult.a || GameResult.b => game.homeTeam.name,
+    GameResult.d || GameResult.e => game.awayTeam.name,
+    GameResult.c => 'Draw',
+    GameResult.z => '',
+  };
 }

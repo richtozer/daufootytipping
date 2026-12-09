@@ -4,7 +4,6 @@ import 'package:daufootytipping/services/tipping_deadline.dart';
 import 'package:daufootytipping/widgets/app_table/app_table.dart';
 import 'package:flutter/foundation.dart';
 import 'package:daufootytipping/models/daucomp.dart';
-import 'package:daufootytipping/models/dauround.dart';
 import 'package:daufootytipping/models/game.dart';
 import 'package:daufootytipping/models/scoring.dart';
 import 'package:daufootytipping/models/league.dart';
@@ -53,7 +52,6 @@ class _StatRoundGameScoresForTipperState
   // tipping are left out of the table, as another tipper's tips stay hidden
   // until kickoff, so an empty league may only be waiting for its first game.
   Set<League> _leaguesWithGames = {};
-  late DAURound roundToDisplay;
 
   static const columns = [
     AppColumn.text('Teams / Scores'),
@@ -197,7 +195,8 @@ class _StatRoundGameScoresForTipperState
       return;
     }
 
-    roundToDisplay = selectedComp.daurounds[widget.roundNumberToDisplay - 1];
+    final roundToDisplay =
+        selectedComp.daurounds[widget.roundNumberToDisplay - 1];
 
     final groupedGames = dauCompsViewModel.groupGamesIntoLeagues(
       roundToDisplay,

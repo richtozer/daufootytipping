@@ -25,14 +25,15 @@ const Duration handlerSoftDeadline = Duration(seconds: 50);
 /// checkpoint.
 class HandlerDeadline {
   HandlerDeadline({Duration limit = handlerSoftDeadline, int Function()? nowMs})
-    : _limit = limit,
-      _clock = nowMs ?? (() => DateTime.now().millisecondsSinceEpoch) {
-    _startedAtMs = _clock();
-  }
+    : this._(limit, nowMs ?? _wallClockMs);
+
+  HandlerDeadline._(this._limit, this._clock) : _startedAtMs = _clock();
+
+  static int _wallClockMs() => DateTime.now().millisecondsSinceEpoch;
 
   final Duration _limit;
   final int Function() _clock;
-  late final int _startedAtMs;
+  final int _startedAtMs;
 
   /// Whether the time is up.
   bool get expired => _clock() - _startedAtMs >= _limit.inMilliseconds;
