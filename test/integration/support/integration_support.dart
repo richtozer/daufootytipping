@@ -15,14 +15,25 @@ import 'dart:io';
 import 'package:daufootytipping/services/identity_service.dart';
 import 'package:daufootytipping/services/linked_tipper_resolver.dart';
 import 'package:dau_shared/constants/paths.dart' as paths;
-import 'package:flutter_test/flutter_test.dart' show fail;
+import 'package:flutter_test/flutter_test.dart' show fail, test;
 
 /// Why the integration tests are skipped, or null when they will run.
-final String? integrationSkipReason =
+final String? _integrationSkipReason =
     Platform.environment['FIREBASE_DATABASE_EMULATOR_HOST'] == null ||
         Platform.environment['INTEGRATION_SERVER_URL'] == null
     ? 'needs the emulator and the Dart server: run scripts/test-client-integration.sh'
     : null;
+
+/// Whether the emulator and the Dart server are there for these tests. When
+/// they are not, registers one skipped test that says why, so the run shows it.
+bool integrationTestsCanRun() {
+  final skipReason = _integrationSkipReason;
+  if (skipReason == null) return true;
+  // The test is always skipped, so it never runs: it only carries the reason.
+  // ignore: assay/test_requires_assertion
+  test('client integration tests', () {}, skip: skipReason);
+  return false;
+}
 
 /// The namespace of the demo project the emulator runs.
 const String emulatorNamespace = 'demo-dau-rules';
@@ -139,7 +150,7 @@ class EmulatorDatabase {
   /// Everything below is the administrator's.
   Future<DbResult> adminGet(String path) => _send('GET', path);
 
-  Future<DbResult> adminPut(String path, Object? value) =>
+  Future<DbResult> adminPut(String path, Object value) =>
       _send('PUT', path, body: value);
 
   Future<DbResult> adminPatch(String path, Map<String, Object?> updates) =>
@@ -203,7 +214,7 @@ class ClientDatabase {
   Future<DbResult> get(String path) =>
       _db._send('GET', path, userToken: account.idToken);
 
-  Future<DbResult> put(String path, Object? value) =>
+  Future<DbResult> put(String path, Object value) =>
       _db._send('PUT', path, body: value, userToken: account.idToken);
 
   /// A multi-path update, as `DatabaseReference.update` does.
@@ -251,9 +262,8 @@ class RestIdentityReads implements IdentityReads {
 /// Calls the real Dart server's callables over HTTP as one account, and reads
 /// failures the way the client reads those of the `cloud_functions` plugin.
 class HttpIdentityCallableInvoker implements IdentityCallableInvoker {
-  HttpIdentityCallableInvoker(this.account, {String? serverUrl})
+  HttpIdentityCallableInvoker(this.account)
     : _serverUrl =
-          serverUrl ??
           Platform.environment['INTEGRATION_SERVER_URL'] ??
           fail('INTEGRATION_SERVER_URL is missing');
 

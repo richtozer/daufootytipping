@@ -10,10 +10,7 @@ import 'support/integration_support.dart';
 import 'support/person.dart';
 
 void main() {
-  if (integrationSkipReason != null) {
-    test('client integration tests', () {}, skip: integrationSkipReason);
-    return;
-  }
+  if (!integrationTestsCanRun()) return;
 
   late EmulatorDatabase database;
 

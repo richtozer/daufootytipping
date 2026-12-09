@@ -39,10 +39,7 @@ String _requiredId(String? key) =>
     key ?? fail('The signed-up tipper has no database key');
 
 void main() {
-  if (integrationSkipReason != null) {
-    test('client integration tests', () {}, skip: integrationSkipReason);
-    return;
-  }
+  if (!integrationTestsCanRun()) return;
 
   late EmulatorDatabase database;
 

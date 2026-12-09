@@ -50,20 +50,20 @@ void main() {
     registerFallbackValue(_FakeTipper());
   });
 
-  setUp(() {
+  setUp(() async {
     final messaging = _MockMessaging();
     when(() => messaging.initialLoadComplete).thenAnswer((_) async {});
     when(() => messaging.fbmToken).thenReturn('token12345');
     when(() => messaging.registerCurrentToken()).thenAnswer((_) async {});
     if (di.isRegistered<FirebaseMessagingService>()) {
-      di.unregister<FirebaseMessagingService>();
+      await di.unregister<FirebaseMessagingService>();
     }
     di.registerSingleton<FirebaseMessagingService>(messaging);
   });
 
-  tearDown(() {
+  tearDown(() async {
     if (di.isRegistered<FirebaseMessagingService>()) {
-      di.unregister<FirebaseMessagingService>();
+      await di.unregister<FirebaseMessagingService>();
     }
   });
 

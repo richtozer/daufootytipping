@@ -33,10 +33,7 @@ class _Account implements DeletableAccount {
 }
 
 void main() {
-  if (integrationSkipReason != null) {
-    test('client integration tests', () {}, skip: integrationSkipReason);
-    return;
-  }
+  if (!integrationTestsCanRun()) return;
 
   late EmulatorDatabase database;
   late Person admin;

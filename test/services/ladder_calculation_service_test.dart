@@ -20,7 +20,6 @@ Game _createGame({
   int? homeScore,
   int? awayScore,
   int roundNumber = 1,
-  int matchNumber = 1,
 }) {
   Scoring? scoring;
   if (homeScore != null && awayScore != null) {
@@ -34,7 +33,7 @@ Game _createGame({
     location: 'Test Location',
     startTimeUTC: startTime,
     fixtureRoundNumber: roundNumber,
-    fixtureMatchNumber: matchNumber,
+    fixtureMatchNumber: 1,
     scoring: scoring,
   );
 }
