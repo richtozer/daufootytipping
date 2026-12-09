@@ -60,10 +60,10 @@ class TipsViewModel extends ChangeNotifier {
   /// The tipper whose tips this holds.
   final Tipper _tipper;
 
-  late final GamesViewModel _gamesViewModel;
+  final GamesViewModel _gamesViewModel;
   GamesViewModel get gamesViewModel => _gamesViewModel;
 
-  late final TippersViewModel tipperViewModel;
+  final TippersViewModel tipperViewModel;
 
   //constructor - this will get all tips from db for a specific tipper - less expensive and quicker db read
   TipsViewModel.forTipper(

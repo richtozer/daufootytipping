@@ -15,7 +15,7 @@ class TeamsViewModel extends ChangeNotifier {
   final DatabaseReference? _database;
   final Stream<bool> Function() _signedIn;
   DatabaseReference get _db => _database ?? configuredDatabaseRef();
-  late StreamSubscription<DatabaseEvent> _teamsStream;
+  StreamSubscription<DatabaseEvent>? _teamsStream;
   final Completer<void> _initialLoadCompleter = Completer<void>();
   Map<String, List<Team>> _groupedTeams = {};
 
@@ -120,7 +120,7 @@ class TeamsViewModel extends ChangeNotifier {
 
   @override
   void dispose() {
-    unawaited(_teamsStream.cancel());
+    unawaited(_teamsStream?.cancel());
     super.dispose();
   }
 }

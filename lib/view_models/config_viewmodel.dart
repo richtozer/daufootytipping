@@ -29,7 +29,7 @@ class ConfigConnectionFailure implements Exception {
 
 class ConfigViewModel extends ChangeNotifier {
   final DatabaseReference _db;
-  late StreamSubscription<DatabaseEvent> _configStream;
+  StreamSubscription<DatabaseEvent>? _configStream;
   final Duration _initialLoadTimeout;
   final Duration _retryableStartupReconnectDelay;
   final int _maxRetryableStartupReconnectAttempts;
@@ -261,7 +261,7 @@ class ConfigViewModel extends ChangeNotifier {
 
   void _reconnectDatabase() {
     try {
-      unawaited(_configStream.cancel());
+      unawaited(_configStream?.cancel());
       _listenToConfigChanges();
     } catch (e, stackTrace) {
       log('Failed to reconnect database: $e');
@@ -277,7 +277,7 @@ class ConfigViewModel extends ChangeNotifier {
       return;
     }
 
-    await _configStream.cancel();
+    await _configStream?.cancel();
     _beginInitialLoad(resetState: true);
     notifyListeners();
   }
@@ -361,7 +361,7 @@ class ConfigViewModel extends ChangeNotifier {
   @override
   void dispose() {
     _retryableStartupReconnectTimer?.cancel();
-    unawaited(_configStream.cancel());
+    unawaited(_configStream?.cancel());
     super.dispose();
   }
 }

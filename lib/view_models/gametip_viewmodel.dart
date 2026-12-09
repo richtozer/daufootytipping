@@ -71,7 +71,7 @@ class GameTipViewModel extends ChangeNotifier {
   int? get homeTeamScore => _homeTeamScore;
   int? _awayTeamScore;
   int? get awayTeamScore => _awayTeamScore;
-  late GameState _gameState;
+  GameState _gameState;
 
   final DatabaseReference _db;
   final TipAnalyticsLogger _logAnalyticsEvent;
@@ -92,7 +92,7 @@ class GameTipViewModel extends ChangeNotifier {
     _notifyListenersIfAlive();
   }
 
-  late final bool _listensToGamesViewModel;
+  final bool _listensToGamesViewModel;
 
   bool _savingTip = false;
   bool get savingTip => _savingTip;
@@ -114,13 +114,13 @@ class GameTipViewModel extends ChangeNotifier {
        _logAnalyticsEvent = logAnalyticsEvent ?? _defaultLogAnalyticsEvent,
        _writeTipLog = writeTipLog,
        _writeAcknowledgementLimit = writeAcknowledgementLimit,
-       _unconfirmedTips = unconfirmedTips {
+       _unconfirmedTips = unconfirmedTips,
+       _gameState = game.gameState,
+       _listensToGamesViewModel =
+           _currentDAUComp.latestsCompletedRoundNumber() <
+           _currentDAUComp.daurounds.length {
     _homeTeamScore = game.scoring?.currentScore(ScoringTeam.home);
     _awayTeamScore = game.scoring?.currentScore(ScoringTeam.away);
-    _gameState = game.gameState;
-    _listensToGamesViewModel =
-        _currentDAUComp.latestsCompletedRoundNumber() <
-        _currentDAUComp.daurounds.length;
     allTipsViewModel.addListener(_tipsUpdated); // Restored listener for tips
     // only monitor gamesViewModel if the comp still has active rounds
     if (_listensToGamesViewModel) {

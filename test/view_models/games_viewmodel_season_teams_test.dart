@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:daufootytipping/models/daucomp.dart';
 import 'package:daufootytipping/models/game.dart';
 import 'package:daufootytipping/models/league.dart';
@@ -38,6 +40,59 @@ void main() {
 
   setUp(() async => di.reset());
   tearDown(() async => di.reset());
+
+  test('without a teams view model given, it uses the registered one', () {
+    final teams = _MockTeamsViewModel();
+    di.registerSingleton<TeamsViewModel>(teams);
+
+    final games = GamesViewModel(
+      comp('comp-2026'),
+      _MockDAUCompsViewModel(),
+      database: _MockDatabaseReference(),
+      autoInitialize: false,
+    );
+
+    expect(games.teamsViewModel, same(teams));
+    games.dispose();
+    verifyNever(teams.dispose);
+  });
+
+  test(
+    'disposed while starting up, it never opens the games listener',
+    () async {
+      final teamsLoaded = Completer<void>();
+      final teams = _MockTeamsViewModel();
+      when(() => teams.initialLoadComplete)
+          .thenAnswer((_) => teamsLoaded.future);
+      final comps = _MockDAUCompsViewModel();
+      when(() => comps.initialDAUCompLoadComplete).thenAnswer((_) async {});
+      final database = _MockDatabaseReference();
+
+      final games = GamesViewModel(
+        comp('comp-2026'),
+        comps,
+        teamsViewModel: teams,
+        database: database,
+      );
+      games.dispose();
+      teamsLoaded.complete();
+      await Future<void>.delayed(Duration.zero);
+
+      verifyNever(() => database.child(any()));
+    },
+  );
+
+  test('a view model that never started listening disposes cleanly', () {
+    final games = GamesViewModel(
+      comp('comp-2026'),
+      _MockDAUCompsViewModel(),
+      teamsViewModel: _MockTeamsViewModel(),
+      database: _MockDatabaseReference(),
+      autoInitialize: false,
+    );
+
+    expect(games.dispose, returnsNormally);
+  });
 
   test(
     'counts each comp on its own: a club new to the latest comp counts, '

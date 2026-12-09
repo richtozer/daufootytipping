@@ -55,12 +55,9 @@ class StatsViewModel extends ChangeNotifier {
   final Future<void> Function() _refreshProtectedResourceAccess;
   final Lock _gameStatsListenerLock = Lock();
   final Lock _liveScoreReconcileLock = Lock();
-  late StreamSubscription<DatabaseEvent> _liveScoresStream;
-  late StreamSubscription<DatabaseEvent> _allRoundPointsStream;
-  late StreamSubscription<DatabaseEvent> _gameStatsStream;
-  bool _hasLiveScoresListener = false;
-  bool _hasRoundPointsListener = false;
-  bool _hasGameStatsListener = false;
+  StreamSubscription<DatabaseEvent>? _liveScoresStream;
+  StreamSubscription<DatabaseEvent>? _allRoundPointsStream;
+  StreamSubscription<DatabaseEvent>? _gameStatsStream;
   bool _hasGamesListener = false;
   String? _gameStatsListenerSubKey;
   bool _disposed = false;
@@ -156,7 +153,6 @@ class StatsViewModel extends ChangeNotifier {
             log('StatsViewModel() Error listening to round points: $error');
           },
         );
-    _hasRoundPointsListener = true;
 
     _liveScoresStream =
         authAwareStream<DatabaseEvent>(
@@ -172,7 +168,6 @@ class StatsViewModel extends ChangeNotifier {
             log('StatsViewModel() Error listening to live scores: $error');
           },
         );
-    _hasLiveScoresListener = true;
 
     await _listenToGameStats();
   }
@@ -188,7 +183,7 @@ class StatsViewModel extends ChangeNotifier {
         selectedDAUComp,
       );
       final subKey = isPaid ? 'paid' : 'free';
-      if (_hasGameStatsListener && _gameStatsListenerSubKey == subKey) {
+      if (_gameStatsStream != null && _gameStatsListenerSubKey == subKey) {
         _isSelectedTipperPaidUpMember = isPaid;
         return;
       }
@@ -196,9 +191,10 @@ class StatsViewModel extends ChangeNotifier {
       final cohortChanged =
           _gameStatsListenerSubKey != null &&
           _gameStatsListenerSubKey != subKey;
-      if (_hasGameStatsListener) {
-        await _gameStatsStream.cancel();
-        _hasGameStatsListener = false;
+      final previousGameStatsStream = _gameStatsStream;
+      if (previousGameStatsStream != null) {
+        await previousGameStatsStream.cancel();
+        _gameStatsStream = null;
       }
       if (_disposed) {
         return;
@@ -236,7 +232,6 @@ class StatsViewModel extends ChangeNotifier {
               );
             },
           );
-      _hasGameStatsListener = true;
     });
   }
 
@@ -1230,18 +1225,12 @@ class StatsViewModel extends ChangeNotifier {
       gamesViewModel?.removeListener(_handleGamesUpdated);
       _hasGamesListener = false;
     }
-    if (_hasRoundPointsListener) {
-      unawaited(_allRoundPointsStream.cancel());
-      _hasRoundPointsListener = false;
-    }
-    if (_hasLiveScoresListener) {
-      unawaited(_liveScoresStream.cancel());
-      _hasLiveScoresListener = false;
-    }
-    if (_hasGameStatsListener) {
-      unawaited(_gameStatsStream.cancel());
-      _hasGameStatsListener = false;
-    }
+    unawaited(_allRoundPointsStream?.cancel());
+    _allRoundPointsStream = null;
+    unawaited(_liveScoresStream?.cancel());
+    _liveScoresStream = null;
+    unawaited(_gameStatsStream?.cancel());
+    _gameStatsStream = null;
     _roundStatsByTipperDbKey.clear();
     _allTipperRoundStats.clear();
     _liveScoresByGameDbKey.clear();

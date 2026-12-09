@@ -29,14 +29,17 @@ class GamesViewModel extends ChangeNotifier {
   List<Game> _games = [];
   final DatabaseReference _db;
   final Stream<bool> Function() _signedIn;
-  late StreamSubscription<DatabaseEvent> _gamesStream;
+  StreamSubscription<DatabaseEvent>? _gamesStream;
   Future<void> _gamesSnapshotProcessing = Future<void>.value();
 
   final Completer<void> _initialLoadCompleter = Completer<void>();
   Future<void> get initialLoadComplete => _initialLoadCompleter.future;
 
   DAUComp selectedDAUComp;
-  late TeamsViewModel _teamsViewModel;
+  final TeamsViewModel _teamsViewModel;
+
+  /// Set by [dispose], so a start-up still waiting does not open a listener.
+  bool _disposed = false;
   final bool _ownsTeamsViewModel;
   TeamsViewModel get teamsViewModel => _teamsViewModel;
 
@@ -53,12 +56,12 @@ class GamesViewModel extends ChangeNotifier {
   }) : _ownsTeamsViewModel =
            teamsViewModel == null && !di.isRegistered<TeamsViewModel>(),
        _db = database ?? configuredDatabaseRef(),
-       _signedIn = signedIn ?? firebaseSignedInStream {
-    _teamsViewModel =
-        teamsViewModel ??
-        (di.isRegistered<TeamsViewModel>()
-            ? di<TeamsViewModel>()
-            : TeamsViewModel());
+       _signedIn = signedIn ?? firebaseSignedInStream,
+       _teamsViewModel =
+           teamsViewModel ??
+           (di.isRegistered<TeamsViewModel>()
+               ? di<TeamsViewModel>()
+               : TeamsViewModel()) {
     if (autoInitialize) {
       _initialize();
     }
@@ -70,6 +73,9 @@ class GamesViewModel extends ChangeNotifier {
     await _teamsViewModel.initialLoadComplete;
     // await dauComps load to complete
     await _dauCompsViewModel.initialDAUCompLoadComplete;
+    if (_disposed) {
+      return;
+    }
     // Listen to the games in the selected DAUComp
     _listenToGames();
   }
@@ -467,7 +473,8 @@ class GamesViewModel extends ChangeNotifier {
 
   @override
   void dispose() {
-    unawaited(_gamesStream.cancel());
+    _disposed = true;
+    unawaited(_gamesStream?.cancel());
     if (_ownsTeamsViewModel) {
       _teamsViewModel.dispose();
     }

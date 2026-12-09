@@ -33,7 +33,7 @@ enum LeagueLadderAvailability { unknown, ready, insufficientData, unavailable }
 class DAUCompsViewModel extends ChangeNotifier {
   List<DAUComp> _daucomps = [];
   List<DAUComp> get daucomps => _daucomps;
-  late StreamSubscription<DatabaseEvent> _daucompsStream;
+  StreamSubscription<DatabaseEvent>? _daucompsStream;
 
   final String? _initDAUCompDbKey; // this is the comp to init with. typically the active comp, but can be any comp when in admin mode
 
@@ -976,7 +976,7 @@ class DAUCompsViewModel extends ChangeNotifier {
 
   @override
   void dispose() {
-    unawaited(_daucompsStream.cancel());
+    unawaited(_daucompsStream?.cancel());
     _kickoffRefreshScheduler.dispose();
     _disposeChildViewModels();
     _leagueLadderRevision.dispose();
