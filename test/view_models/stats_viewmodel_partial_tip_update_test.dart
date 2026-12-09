@@ -221,6 +221,90 @@ void main() {
 
     viewModel.dispose();
   });
+
+  test('a round with no stats for a tipper gives zero stats and no history entry', () async {
+    final roundTwo = DAURound(
+      dAUroundNumber: 2,
+      firstGameKickOffUTC: DateTime.utc(2030, 1, 8),
+      lastGameKickOffUTC: DateTime.utc(2030, 1, 9),
+    );
+    comp.daurounds = <DAURound>[round, roundTwo];
+    final bob = Tipper(
+      dbkey: 'tipper-2',
+      authuid: 'auth-2',
+      email: 'bob@example.com',
+      name: 'Bob',
+      tipperRole: TipperRole.tipper,
+      compsPaidFor: <DAUComp>[comp],
+    );
+    final viewModel = StatsViewModel(
+      comp,
+      gamesViewModel,
+      database: database,
+      autoInitialize: false,
+    );
+
+    await viewModel.handleRoundPointsEventForTest(
+      _databaseEvent(
+        _snapshot(
+          exists: true,
+          value: <String, Object?>{
+            '1': <String, Object?>{'tipper-1': _roundStatsJson(aflPoints: 2)},
+          },
+        ),
+      ),
+    );
+
+    final roundTwoStats = viewModel.getScoringRoundStats(roundTwo, alice);
+    expect(roundTwoStats.roundNumber, 2);
+    expect(roundTwoStats.aflPoints, 0);
+    expect(roundTwoStats.rank, 0);
+    final bobRoundOneStats = viewModel.getScoringRoundStats(round, bob);
+    expect(bobRoundOneStats.roundNumber, 1);
+    expect(bobRoundOneStats.aflPoints, 0);
+    expect(
+      viewModel.getTipperRoundPointsForComp(alice).map((stats) => stats.aflPoints),
+      <int>[2],
+    );
+    expect(viewModel.getTipperRoundPointsForComp(bob), isEmpty);
+
+    viewModel.dispose();
+  });
+
+  test('round stats that are neither a list nor a map load as no rounds', () async {
+    final viewModel = StatsViewModel(
+      comp,
+      gamesViewModel,
+      database: database,
+      autoInitialize: false,
+    );
+
+    await viewModel.handleRoundPointsEventForTest(
+      _databaseEvent(_snapshot(exists: true, value: 'not round stats')),
+    );
+
+    expect(viewModel.allTipperRoundStats, isEmpty);
+
+    viewModel.dispose();
+  });
+}
+
+Map<String, Object?> _roundStatsJson({required int aflPoints}) {
+  return RoundStats(
+    roundNumber: 1,
+    aflPoints: aflPoints,
+    aflMaxPoints: 4,
+    aflMarginTips: 0,
+    aflMarginUPS: 0,
+    nrlPoints: 0,
+    nrlMaxPoints: 0,
+    nrlMarginTips: 0,
+    nrlMarginUPS: 0,
+    rank: 1,
+    rankChange: 0,
+    nrlTipsOutstanding: 0,
+    aflTipsOutstanding: 0,
+  ).toJson();
 }
 
 MockDatabaseEvent _databaseEvent(DataSnapshot snapshot) {

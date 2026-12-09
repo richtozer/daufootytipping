@@ -593,6 +593,106 @@ void main() {
     viewModel.dispose();
   });
 
+  group('submitLiveScores keeps the game in step', () {
+    late StatsViewModel viewModel;
+
+    setUp(() {
+      viewModel = StatsViewModel(
+        comp,
+        gamesViewModel,
+        database: rootDb,
+        autoInitialize: false,
+      );
+      di.registerSingleton<StatsViewModel>(viewModel);
+    });
+
+    tearDown(() => viewModel.dispose());
+
+    Tip tipFor(Game game, Tipper tipper) => Tip(
+      game: game,
+      tipper: tipper,
+      tip: GameResult.a,
+      submittedTimeUTC: DateTime.utc(2026, 3, 26, 8),
+    );
+
+    test('keeps only the three newest scores for the updated team', () async {
+      CrowdSourcedScore score(ScoringTeam team, int minute, int points) =>
+          CrowdSourcedScore(
+            DateTime.utc(2026, 3, 26, 9, minute),
+            team,
+            'tipper-1',
+            points,
+            false,
+          );
+      activeGame.scoring = Scoring(
+        crowdSourcedScores: <CrowdSourcedScore>[
+          score(ScoringTeam.home, 2, 4),
+          score(ScoringTeam.away, 1, 4),
+          score(ScoringTeam.home, 1, 2),
+          score(ScoringTeam.home, 3, 6),
+        ],
+      );
+
+      await viewModel.submitLiveScores(
+        tip: tipFor(activeGame, alice),
+        homeScore: '9',
+        awayScore: '4',
+        originalHomeScore: '6',
+        originalAwayScore: '4',
+      );
+
+      final scores = activeGame.scoring?.crowdSourcedScores ?? const [];
+      final homeScores = scores
+          .where((score) => score.scoreTeam == ScoringTeam.home)
+          .map((score) => score.interimScore);
+      // The oldest home score was listed second, not first.
+      expect(homeScores, <int>[4, 6, 9]);
+      expect(
+        scores
+            .where((score) => score.scoreTeam == ScoringTeam.away)
+            .map((score) => score.interimScore),
+        <int>[4],
+      );
+    });
+
+    test('gives a game with no scoring its first scores', () async {
+      activeGame.scoring = null;
+
+      await viewModel.submitLiveScores(
+        tip: tipFor(activeGame, alice),
+        homeScore: '8',
+        awayScore: '0',
+        originalHomeScore: '0',
+        originalAwayScore: '0',
+      );
+
+      expect(activeGame.scoring?.currentScore(ScoringTeam.home), 8);
+      expect(activeGame.scoring?.currentScore(ScoringTeam.away), 0);
+    });
+
+    test('refuses a tipper with no database key', () async {
+      final unsavedTipper = Tipper(
+        authuid: 'auth-2',
+        email: 'bob@example.com',
+        name: 'Bob',
+        tipperRole: TipperRole.tipper,
+        compsPaidFor: <DAUComp>[comp],
+      );
+
+      await expectLater(
+        viewModel.submitLiveScores(
+          tip: tipFor(activeGame, unsavedTipper),
+          homeScore: '8',
+          awayScore: '0',
+          originalHomeScore: '0',
+          originalAwayScore: '0',
+        ),
+        throwsStateError,
+      );
+      verifyNever(() => liveScoresRef.update(any()));
+    });
+  });
+
   test('loads game stats from the game stats tree', () async {
     final viewModel = StatsViewModel(
       comp,

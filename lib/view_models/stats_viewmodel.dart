@@ -71,6 +71,11 @@ class StatsViewModel extends ChangeNotifier {
   String get _liveScoresReadRoot => p.liveScoresBackendRoot;
   String get _gameStatsReadRoot => p.gameStatsBackendRoot;
 
+  /// The selected comp's database key, under which all its stats live.
+  String get _compDbKey =>
+      selectedDAUComp.dbkey ??
+      (throw StateError('StatsViewModel needs a comp with a database key'));
+
   final Completer<void> _initialRoundPointsLoadCompleted = Completer();
 
   List<LeaderboardEntry> _compLeaderboard = [];
@@ -212,7 +217,7 @@ class StatsViewModel extends ChangeNotifier {
             signedIn: _signedIn,
             open: () => _db
                 .child(statsPathRootLocal)
-                .child(selectedDAUComp.dbkey!)
+                .child(_compDbKey)
                 .child(_gameStatsReadRoot)
                 .child(subKey)
                 .onValue,
@@ -247,7 +252,7 @@ class StatsViewModel extends ChangeNotifier {
 
           for (final entry in roundPointsJson.entries) {
             roundPoints[entry.key.toString()] = RoundStats.fromJson(
-              Map<String, dynamic>.from(entry.value as Map<dynamic, dynamic>),
+              Map<String, Object?>.from(entry.value as Map<Object?, Object?>),
               fallbackRoundNumber: roundIndex + 1,
             );
           }
@@ -282,15 +287,15 @@ class StatsViewModel extends ChangeNotifier {
     }
   }
 
-  Map<int, Map<dynamic, dynamic>> _roundStatsRowsFromSnapshot(Object? value) {
+  Map<int, Map<Object?, Object?>> _roundStatsRowsFromSnapshot(Object? value) {
     if (value is List) {
-      final rows = <int, Map<dynamic, dynamic>>{};
+      final rows = <int, Map<Object?, Object?>>{};
       for (var index = 0; index < value.length; index++) {
         final row = value[index];
         if (row is Map) {
           final roundIndex = index - 1;
           if (roundIndex >= 0) {
-            rows[roundIndex] = Map<dynamic, dynamic>.from(row);
+            rows[roundIndex] = Map<Object?, Object?>.from(row);
           }
         }
       }
@@ -298,7 +303,7 @@ class StatsViewModel extends ChangeNotifier {
     }
 
     if (value is Map) {
-      final rows = <int, Map<dynamic, dynamic>>{};
+      final rows = <int, Map<Object?, Object?>>{};
       for (final entry in value.entries) {
         final rawRoundKey = entry.key;
         final roundNumber = rawRoundKey is int
@@ -310,13 +315,13 @@ class StatsViewModel extends ChangeNotifier {
         }
         final roundIndex = roundNumber - 1;
         if (roundIndex >= 0) {
-          rows[roundIndex] = Map<dynamic, dynamic>.from(row);
+          rows[roundIndex] = Map<Object?, Object?>.from(row);
         }
       }
       return rows;
     }
 
-    return <int, Map<dynamic, dynamic>>{};
+    return <int, Map<Object?, Object?>>{};
   }
 
   @visibleForTesting
@@ -405,13 +410,13 @@ class StatsViewModel extends ChangeNotifier {
       final nextLiveScoresByGameDbKey = <String, List<CrowdSourcedScore>>{};
 
       if (event.snapshot.exists) {
-        var dbData = event.snapshot.value as Map<dynamic, dynamic>;
+        final dbData = event.snapshot.value as Map<Object?, Object?>;
 
-        for (var entry in dbData.entries) {
+        for (final entry in dbData.entries) {
           final gameDbKey = entry.key as String;
-          final liveScoreEntry = Map<String, dynamic>.from(entry.value as Map);
+          final liveScoreEntry = Map<String, Object?>.from(entry.value as Map);
           final currentLiveScore = liveScoreEntry['current'] is Map
-              ? Map<String, dynamic>.from(liveScoreEntry['current'] as Map)
+              ? Map<String, Object?>.from(liveScoreEntry['current'] as Map)
               : liveScoreEntry;
           final crowdSourcedScores = Scoring.fromJson(currentLiveScore)
               .crowdSourcedScores;
@@ -529,7 +534,7 @@ class StatsViewModel extends ChangeNotifier {
       for (final entry in value.entries) {
         final gameDbKey = entry.key as String;
         final gameStatsEntry = GameStatsEntry.fromJson(
-          Map<String, dynamic>.from(entry.value as Map),
+          Map<String, Object?>.from(entry.value as Map),
         );
         final previousEntry = gamesStatsEntry[gameDbKey];
         if (!gameStatsEntry.hasCompleteStats &&
@@ -683,13 +688,15 @@ class StatsViewModel extends ChangeNotifier {
   Future<GameStatsEntry?> _getGameStatsEntry(Game game) async {
     await di<TippersViewModel>().isUserLinked;
 
-    _isSelectedTipperPaidUpMember = di<TippersViewModel>().selectedTipper
-        .paidForComp(selectedDAUComp);
+    final isPaid = di<TippersViewModel>().selectedTipper.paidForComp(
+      selectedDAUComp,
+    );
+    _isSelectedTipperPaidUpMember = isPaid;
 
-    String subKey = _isSelectedTipperPaidUpMember! ? 'paid' : 'free';
+    String subKey = isPaid ? 'paid' : 'free';
     final gameStatsReference = _db
         .child(statsPathRootLocal)
-        .child(selectedDAUComp.dbkey!)
+        .child(_compDbKey)
         .child(_gameStatsReadRoot)
         .child(subKey)
         .child(game.dbkey);
@@ -705,7 +712,7 @@ class StatsViewModel extends ChangeNotifier {
     }
 
     return GameStatsEntry.fromJson(
-      Map<String, dynamic>.from(snapshot.value as Map),
+      Map<String, Object?>.from(snapshot.value as Map),
     );
   }
 
@@ -760,7 +767,7 @@ class StatsViewModel extends ChangeNotifier {
         RoundStats roundPoints = tipperEntry.value;
         int totalPoints = roundPoints.aflPoints + roundPoints.nrlPoints;
 
-        if (totalPoints == maxRoundPoints[roundNumber]! &&
+        if (totalPoints == maxRoundPoints[roundNumber] &&
             (roundPoints.nrlMaxPoints + roundPoints.aflMaxPoints > 0)) {
           (roundWinners[roundNumber] ??= []).add(
             RoundWinnerEntry(
@@ -1003,8 +1010,8 @@ class StatsViewModel extends ChangeNotifier {
           (di<DAUCompsViewModel>().selectedDAUComp?.daurounds.length ?? 0)) {
         continue;
       }
-      if (round.value.containsKey(tipper)) {
-        tipperRoundPoints.add(round.value[tipper]!);
+      if (round.value[tipper] case final roundStats?) {
+        tipperRoundPoints.add(roundStats);
       }
     }
 
@@ -1018,45 +1025,36 @@ class StatsViewModel extends ChangeNotifier {
     if (crowdSourcedScores.isEmpty) return;
 
     final oldScoring = game.scoring;
+    final scores = <CrowdSourcedScore>[
+      ...?oldScoring?.crowdSourcedScores,
+      ...crowdSourcedScores,
+    ];
+    game.scoring = oldScoring == null
+        ? Scoring(crowdSourcedScores: scores)
+        : oldScoring.copyWith(crowdSourcedScores: scores);
 
-    final newScoring = oldScoring == null
-        ? Scoring(
-            crowdSourcedScores: List<CrowdSourcedScore>.of(crowdSourcedScores),
-          )
-        : oldScoring.copyWith(
-            crowdSourcedScores: oldScoring.crowdSourcedScores == null
-                ? List<CrowdSourcedScore>.of(crowdSourcedScores)
-                : [...oldScoring.crowdSourcedScores!, ...crowdSourcedScores],
-          );
-
-    game.scoring = newScoring;
-
-    // Clean up old scores for each team that was updated
+    // When an updated team has more than three scores, drop its oldest.
     for (final scoreTeam in {ScoringTeam.home, ScoringTeam.away}) {
-      if (crowdSourcedScores.any((score) => score.scoreTeam == scoreTeam)) {
-        if (game.scoring?.crowdSourcedScores != null &&
-            game.scoring!.crowdSourcedScores!
-                    .where((element) => element.scoreTeam == scoreTeam)
-                    .length >
-                3) {
-          game.scoring!.crowdSourcedScores!.removeWhere(
-            (element) =>
-                element.scoreTeam == scoreTeam &&
-                element.submittedTimeUTC ==
-                    game.scoring!.crowdSourcedScores!
-                        .where((element) => element.scoreTeam == scoreTeam)
-                        .reduce(
-                          (value, element) =>
-                              value.submittedTimeUTC.isBefore(
-                                element.submittedTimeUTC,
-                              )
-                              ? value
-                              : element,
-                        )
-                        .submittedTimeUTC,
-          );
-        }
+      if (!crowdSourcedScores.any((score) => score.scoreTeam == scoreTeam)) {
+        continue;
       }
+      final teamScores = scores.where((score) => score.scoreTeam == scoreTeam);
+      if (teamScores.length <= 3) {
+        continue;
+      }
+      final oldestSubmittedTime = teamScores
+          .reduce(
+            (oldest, score) =>
+                oldest.submittedTimeUTC.isBefore(score.submittedTimeUTC)
+                ? oldest
+                : score,
+          )
+          .submittedTimeUTC;
+      scores.removeWhere(
+        (score) =>
+            score.scoreTeam == scoreTeam &&
+            score.submittedTimeUTC == oldestSubmittedTime,
+      );
     }
 
     await di<StatsViewModel>()._writeLiveScoreToDb(game, crowdSourcedScores);
@@ -1085,13 +1083,17 @@ class StatsViewModel extends ChangeNotifier {
       // Process BOTH scores in single atomic operation
       List<CrowdSourcedScore> scoresToAdd = [];
 
+      final tipperDbKey =
+          tip.tipper.dbkey ??
+          (throw StateError('A live score needs a saved tipper.'));
+
       void addScore(ScoringTeam scoreTeam, String score) {
         scoresToAdd.add(
           CrowdSourcedScore(
             DateTime.now().toUtc(),
             scoreTeam,
-            tip.tipper.dbkey!,
-            int.tryParse(score)!,
+            tipperDbKey,
+            int.parse(score),
             false,
           ),
         );
@@ -1141,7 +1143,7 @@ class StatsViewModel extends ChangeNotifier {
 
     await _db
         .child(statsPathRootLocal)
-        .child(selectedDAUComp.dbkey!)
+        .child(_compDbKey)
         .child(p.liveScoresBackendRoot)
         .update(updates);
     log(
@@ -1342,27 +1344,25 @@ class StatsViewModel extends ChangeNotifier {
       );
     }
 
-    if (_allTipperRoundStats[dauRound.dAUroundNumber - 1] != null &&
-        _allTipperRoundStats[dauRound.dAUroundNumber - 1]![selectedTipper] !=
-            null) {
-      return _allTipperRoundStats[dauRound.dAUroundNumber -
-          1]![selectedTipper]!;
-    } else {
-      return RoundStats(
-        roundNumber: dauRound.dAUroundNumber,
-        aflPoints: 0,
-        nrlPoints: 0,
-        aflMaxPoints: 0,
-        nrlMaxPoints: 0,
-        aflMarginTips: 0,
-        nrlMarginTips: 0,
-        aflMarginUPS: 0,
-        nrlMarginUPS: 0,
-        aflTipsOutstanding: 0,
-        nrlTipsOutstanding: 0,
-        rank: 0,
-        rankChange: 0,
-      );
+    final roundStats =
+        _allTipperRoundStats[dauRound.dAUroundNumber - 1]?[selectedTipper];
+    if (roundStats != null) {
+      return roundStats;
     }
+    return RoundStats(
+      roundNumber: dauRound.dAUroundNumber,
+      aflPoints: 0,
+      nrlPoints: 0,
+      aflMaxPoints: 0,
+      nrlMaxPoints: 0,
+      aflMarginTips: 0,
+      nrlMarginTips: 0,
+      aflMarginUPS: 0,
+      nrlMarginUPS: 0,
+      aflTipsOutstanding: 0,
+      nrlTipsOutstanding: 0,
+      rank: 0,
+      rankChange: 0,
+    );
   }
 }
