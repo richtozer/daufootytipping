@@ -381,6 +381,20 @@ void main() {
     expect(find.byType(AppTable), findsNothing);
   });
 
+  testWidgets('a ladder that fails to load says why', (tester) async {
+    when(
+      () => dauCompsViewModel.getOrCalculateLeagueLadder(
+        League.nrl,
+        forceRecalculate: any(named: 'forceRecalculate'),
+      ),
+    ).thenThrow(StateError('games unavailable'));
+
+    await pumpLadder(tester);
+
+    expect(find.text('Error: Bad state: games unavailable'), findsOneWidget);
+    expect(find.byType(AppTable), findsNothing);
+  });
+
   testWidgets('a narrow portrait ladder lays out without overflowing', (
     tester,
   ) async {

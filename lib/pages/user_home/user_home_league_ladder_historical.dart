@@ -9,6 +9,7 @@ import 'package:daufootytipping/models/league.dart';
 import 'package:daufootytipping/models/scoring.dart';
 import 'package:daufootytipping/models/tip.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
+import 'package:daufootytipping/view_models/games_viewmodel.dart';
 import 'package:daufootytipping/view_models/gametip_viewmodel.dart';
 import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
 import 'package:daufootytipping/view_models/tips_viewmodel.dart';
@@ -115,6 +116,7 @@ class _LeagueLadderHistoricalMatchupsState
   }
 
   AppCell _winnerCell(HistoricalMatchupUIData matchup) {
+    final game = matchup.pastGame;
     final home = matchup.winType == 'Home';
     final hasWinner = home || matchup.winType == 'Away';
     final label = home ? 'Home' : 'Away';
@@ -130,9 +132,7 @@ class _LeagueLadderHistoricalMatchupsState
           : matchup.winningTeamName,
       leadingSize: hasWinner ? const Size(20, 20) : Size.zero,
       leading: hasWinner
-          ? _buildTeamLogo(
-              home ? matchup.pastGame.homeTeam : matchup.pastGame.awayTeam,
-            )
+          ? _TeamLogo(home ? game.homeTeam : game.awayTeam)
           : null,
     );
   }
@@ -152,71 +152,14 @@ class _LeagueLadderHistoricalMatchupsState
     });
 
     try {
-      if (widget.teamDbKeys.length != 2) {
-        throw Exception('Two teams required for historical matchups');
-      }
-
-      final DAUCompsViewModel dauCompsViewModel = di<DAUCompsViewModel>();
-      if (dauCompsViewModel.selectedDAUComp == null) {
-        throw Exception('No competition selected');
-      }
-
-      final gamesViewModel = dauCompsViewModel.gamesViewModel;
-      if (gamesViewModel == null) {
-        throw Exception('Games view model not available');
-      }
-
-      await gamesViewModel.initialLoadComplete;
-      await gamesViewModel.teamsViewModel.initialLoadComplete;
-
-      final team1 = gamesViewModel.teamsViewModel.findTeam(
-        widget.teamDbKeys[0],
-      );
-      final team2 = gamesViewModel.teamsViewModel.findTeam(
-        widget.teamDbKeys[1],
-      );
-
-      if (team1 == null || team2 == null) {
-        throw Exception('Could not find teams for comparison');
-      }
-
-      final historicalGames = await gamesViewModel.getCompleteMatchupHistory(
-        team1,
-        team2,
-        widget.league,
-      );
-
-      final List<HistoricalMatchupUIData> displayData =
-          <HistoricalMatchupUIData>[];
-      for (final game in historicalGames) {
-        final String gameYear = game.startTimeUTC.year.toString();
-        final String gameMonth = _getMonthAbbreviation(game.startTimeUTC.month);
-        final bool isCurrentYear =
-            game.startTimeUTC.year == DateTime.now().year;
-
-        final winner = matchupWinner(game);
-        final allTips = dauCompsViewModel.selectedTipperTipsViewModel;
-        final userTipTeamName = allTips == null
-            ? ''
-            : await _tippedTeamNameFor(
-                game,
-                allTips,
-                dauCompsViewModel.daucomps,
-              );
-
-        displayData.add(
-          HistoricalMatchupUIData(
-            year: gameYear,
-            month: gameMonth,
-            winningTeamName: winner.name,
-            winType: winner.type,
-            userTipTeamName: userTipTeamName,
-            isCurrentYear: isCurrentYear,
-            pastGame: game,
-            location: game.location,
-          ),
-        );
-      }
+      final (dauCompsViewModel, gamesViewModel) = _matchupSources();
+      // Read once, so every row's tip comes from the same tipper.
+      final allTips = dauCompsViewModel.selectedTipperTipsViewModel;
+      final matchupGames = await _loadMatchupGames(gamesViewModel);
+      final displayData = <HistoricalMatchupUIData>[
+        for (final game in matchupGames)
+          await _matchupFor(game, allTips, dauCompsViewModel),
+      ];
 
       if (mounted) {
         setState(() {
@@ -233,6 +176,66 @@ class _LeagueLadderHistoricalMatchupsState
         });
       }
     }
+  }
+
+  /// Where the matchups come from. Throws, before anything is awaited, when
+  /// there are not two teams or no competition and games to look in.
+  (DAUCompsViewModel, GamesViewModel) _matchupSources() {
+    if (widget.teamDbKeys.length != 2) {
+      throw Exception('Two teams required for historical matchups');
+    }
+    final DAUCompsViewModel dauCompsViewModel = di<DAUCompsViewModel>();
+    if (dauCompsViewModel.selectedDAUComp == null) {
+      throw Exception('No competition selected');
+    }
+    final gamesViewModel = dauCompsViewModel.gamesViewModel;
+    if (gamesViewModel == null) {
+      throw Exception('Games view model not available');
+    }
+    return (dauCompsViewModel, gamesViewModel);
+  }
+
+  /// The games the two teams have played against each other. Throws when
+  /// either team cannot be found.
+  Future<List<Game>> _loadMatchupGames(GamesViewModel gamesViewModel) async {
+    await gamesViewModel.initialLoadComplete;
+    await gamesViewModel.teamsViewModel.initialLoadComplete;
+
+    final team1 = gamesViewModel.teamsViewModel.findTeam(widget.teamDbKeys[0]);
+    final team2 = gamesViewModel.teamsViewModel.findTeam(widget.teamDbKeys[1]);
+    if (team1 == null || team2 == null) {
+      throw Exception('Could not find teams for comparison');
+    }
+    return gamesViewModel.getCompleteMatchupHistory(
+      team1,
+      team2,
+      widget.league,
+    );
+  }
+
+  /// [game] as a row of the table, with the selected tipper's tip on it.
+  Future<HistoricalMatchupUIData> _matchupFor(
+    Game game,
+    TipsViewModel? allTips,
+    DAUCompsViewModel dauCompsViewModel,
+  ) async {
+    final String gameYear = game.startTimeUTC.year.toString();
+    final String gameMonth = _getMonthAbbreviation(game.startTimeUTC.month);
+    final bool isCurrentYear = game.startTimeUTC.year == DateTime.now().year;
+    final winner = matchupWinner(game);
+    final userTipTeamName = allTips == null
+        ? ''
+        : await _tippedTeamNameFor(game, allTips, dauCompsViewModel.daucomps);
+    return HistoricalMatchupUIData(
+      year: gameYear,
+      month: gameMonth,
+      winningTeamName: winner.name,
+      winType: winner.type,
+      userTipTeamName: userTipTeamName,
+      isCurrentYear: isCurrentYear,
+      pastGame: game,
+      location: game.location,
+    );
   }
 
   /// The team the selected tipper backed on [game], found in whichever of
@@ -320,9 +323,6 @@ class _LeagueLadderHistoricalMatchupsState
     });
   }
 
-  Widget _buildTeamLogo(Team team) =>
-      TeamLogo(teamDbKey: team.dbkey, teamName: team.name, size: 20);
-
   @override
   Widget build(BuildContext context) {
     return AppTableFrame(
@@ -337,19 +337,70 @@ class _LeagueLadderHistoricalMatchupsState
         title: 'Historical Matchups',
         description: 'Recent head-to-head history between these teams. Includes your tipping history (where available). Shaded rows mark games you tipped correctly. Tap column headings to sort.',
       ),
-      table: _matchupsTable(context),
+      table: _MatchupsTableBody(
+        isLoading: _isLoadingHistoricalData,
+        error: _historicalDataError,
+        rows: (_historicalMatchups?.isNotEmpty ?? false)
+            ? _tableRows(context)
+            : null,
+        sort: switch (_historicalSortColumnIndex) {
+          final column? => AppSort(
+            column: column,
+            ascending: _historicalSortAscending,
+          ),
+          null => null,
+        },
+        onSort: _onHistoricalSort,
+        onRetry: _fetchHistoricalMatchups,
+        league: widget.league,
+      ),
     );
   }
+}
 
-  Widget _matchupsTable(BuildContext context) {
-    if (_isLoadingHistoricalData) {
+/// A team's logo beside the winner's name.
+class _TeamLogo extends StatelessWidget {
+  const _TeamLogo(this.team);
+
+  final Team team;
+
+  @override
+  Widget build(BuildContext context) =>
+      TeamLogo(teamDbKey: team.dbkey, teamName: team.name, size: 20);
+}
+
+/// The matchups table, or whichever of loading, error and none found is
+/// standing in for it.
+class _MatchupsTableBody extends StatelessWidget {
+  const _MatchupsTableBody({
+    required this.isLoading,
+    required this.error,
+    required this.rows,
+    required this.sort,
+    required this.onSort,
+    required this.onRetry,
+    required this.league,
+  });
+
+  final bool isLoading;
+  final String? error;
+
+  /// The matchups' rows, or null when there are none.
+  final List<AppRow>? rows;
+  final AppSort? sort;
+  final void Function(int column, bool ascending) onSort;
+  final VoidCallback onRetry;
+  final League league;
+
+  @override
+  Widget build(BuildContext context) {
+    if (isLoading) {
       return const Padding(
         padding: EdgeInsets.all(32.0),
         child: Center(child: CircularProgressIndicator()),
       );
     }
-    final String? error = _historicalDataError;
-    if (error != null) {
+    if (error case final error?) {
       return Padding(
         padding: const EdgeInsets.all(16.0),
         child: Center(
@@ -361,17 +412,14 @@ class _LeagueLadderHistoricalMatchupsState
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 8),
-              ElevatedButton(
-                onPressed: _fetchHistoricalMatchups,
-                child: const Text('Retry'),
-              ),
+              ElevatedButton(onPressed: onRetry, child: const Text('Retry')),
             ],
           ),
         ),
       );
     }
-    final matchups = _historicalMatchups;
-    if (matchups == null || matchups.isEmpty) {
+    final rows = this.rows;
+    if (rows == null) {
       return const Padding(
         padding: EdgeInsets.all(32.0),
         child: Center(
@@ -382,20 +430,17 @@ class _LeagueLadderHistoricalMatchupsState
         ),
       );
     }
-    final int? sortColumn = _historicalSortColumnIndex;
     return Padding(
       padding: const EdgeInsets.all(5.0),
       child: AppTable(
-        columns: columns,
-        rows: _tableRows(context),
+        columns: _LeagueLadderHistoricalMatchupsState.columns,
+        rows: rows,
         frozenLeading: 1,
-        sort: sortColumn == null
-            ? null
-            : AppSort(column: sortColumn, ascending: _historicalSortAscending),
-        onSort: _onHistoricalSort,
+        sort: sort,
+        onSort: onSort,
         fitToRows: true,
         // The AFL ladder keeps the AFL red; other tables take the nav green.
-        scrollbarColour: widget.league == League.afl ? League.afl.colour : null,
+        scrollbarColour: league == League.afl ? League.afl.colour : null,
       ),
     );
   }
