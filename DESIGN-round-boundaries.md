@@ -67,7 +67,7 @@ code first to show they fail.
   - `functions_dart/bin/server.dart` (round linking before the badge count)
   - `functions_dart/bin/demo_stats.dart`
 
-### 2. Fixture import (`functions_dart/bin/server.dart`, `FixtureImportApplier`)
+### 2. Fixture import (`functions_dart/lib/fixture_download/fixture_downloader.dart`, `FixtureImportApplier`)
 
 - Read the existing games before `buildGameUpdates` and apply the kickoff
   freeze (rule 3). Log every ignored kickoff change.

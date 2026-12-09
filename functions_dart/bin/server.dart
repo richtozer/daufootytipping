@@ -7,7 +7,9 @@ import 'package:firebase_functions/firebase_functions.dart'
     hide DataSnapshot;
 import 'package:firebase_dart/database.dart';
 import 'package:dart_functions/auth_bypass_guard.dart';
+import 'package:dart_functions/comp_records.dart';
 import 'package:dart_functions/errors.dart';
+import 'package:dart_functions/fixture_download/fixture_downloader.dart';
 import 'package:dart_functions/fixture_url_guard.dart';
 import 'package:dart_functions/http/secret_command.dart';
 import 'package:dart_functions/identity/admin_gate.dart';
@@ -18,7 +20,6 @@ import 'package:dart_functions/rtdb/emulator_admin_client.dart';
 import 'package:dart_functions/rtdb/rest_database.dart';
 import 'package:dau_shared/constants/paths.dart' as paths;
 import 'package:dau_shared/dau_shared.dart';
-import 'package:intl/intl.dart';
 
 
 void logFunction(String message) {
@@ -43,8 +44,6 @@ const _appBadgeCountOptions = HttpsOptions(
   timeoutSeconds: TimeoutSeconds(120),
   invoker: Invoker.public(),
 );
-const int _idempotencyPruneLimit = 500;
-const Duration _fixtureDownloadLockTtl = Duration(minutes: 10);
 
 void main() async {
   // Before anything is registered or served: a deployed function must not be
@@ -121,14 +120,10 @@ Future<CallableResult<Map<String, Object?>>> _adminFixtureDownload(
     if (compKey == null || compKey.isEmpty) {
       throw InvalidArgumentError('Missing required parameter: compKey');
     }
-    final resultMsg = await executeFixtureDownload(
+    final resultMsg = await _fixtureDownloader(db).downloadForAdministrator(
       authUid: uid,
       compKey: compKey,
-      db: db,
-      fetchFixtureJson: _fetchFixtureJson,
       now: DateTime.now().toUtc(),
-      afterSuccessfulDownload: (comp, now) =>
-          _afterSuccessfulFixtureDownload(db: db, comp: comp, now: now),
     );
     return CallableResult({'success': true, 'message': resultMsg});
   } on HttpResponseException catch (e) {
@@ -412,7 +407,7 @@ Future<Response> _handleAppBadgeCountRequest(
     );
 
     final db = await openDatabase();
-    final comp = await _loadBackendScoringComp(db, compKey);
+    final comp = await loadComp(db, compKey);
     final results = calculateOutstandingTipCounts(
       comp: comp,
       games: await _loadBackendScoringGames(db: db, comp: comp),
@@ -528,13 +523,9 @@ Future<Response> _handleScheduledFixtureDownloadRequest(
     log('request authorized; opening database');
     final db = await openDatabase();
     log('database opened');
-    final result = await executeScheduledFixtureDownload(
-      db: db,
-      fetchFixtureJson: _fetchFixtureJson,
-      now: DateTime.now().toUtc(),
-      afterSuccessfulDownload: (comp, now) =>
-          _afterSuccessfulFixtureDownload(db: db, comp: comp, now: now),
-    );
+    final result = await _fixtureDownloader(
+      db,
+    ).downloadScheduled(now: DateTime.now().toUtc());
     log('completed with status=${result.outcome.apiValue}');
     return Response.ok(
       jsonEncode(<String, dynamic>{
@@ -547,31 +538,14 @@ Future<Response> _handleScheduledFixtureDownloadRequest(
   },
 );
 
-enum FixtureDownloadOutcome {
-  nothingToDo,
-  applied,
-}
-
-extension FixtureDownloadOutcomeApi on FixtureDownloadOutcome {
-  String get apiValue => switch (this) {
-        FixtureDownloadOutcome.nothingToDo => 'nothing_to_do',
-        FixtureDownloadOutcome.applied => 'applied',
-      };
-}
-
-class FixtureDownloadResult {
-  const FixtureDownloadResult({
-    required this.outcome,
-    required this.message,
-  });
-
-  final FixtureDownloadOutcome outcome;
-  final String message;
-}
-
-/// The key of a comp loaded from the database, which always has one.
-String _compKeyOf(DAUComp comp) =>
-    comp.dbkey ?? (throw StateError('Comp ${comp.name} has no key'));
+/// The downloader production uses: real fetches, then the rescore and the
+/// token cleanup.
+FixtureDownloader _fixtureDownloader(RestDatabase db) => FixtureDownloader(
+  db: db,
+  fetchFixtureJson: _fetchFixtureJson,
+  afterSuccessfulDownload: (comp, now) =>
+      _afterSuccessfulFixtureDownload(db: db, comp: comp, now: now),
+);
 
 Future<void> _afterSuccessfulFixtureDownload({
   required RestDatabase db,
@@ -579,7 +553,7 @@ Future<void> _afterSuccessfulFixtureDownload({
   required DateTime now,
 }) async {
   await _triggerBackendScoringAdminRescore(
-    compKey: _compKeyOf(comp),
+    compKey: compKeyOf(comp),
     now: now,
   );
   await _deleteStaleTokens(db);
@@ -614,7 +588,7 @@ Future<void> _triggerBackendScoringAdminRescore({
   );
 
   logFunction(
-    'executeFixtureDownload: triggering backend scoring admin rescore '
+    'fixtureDownload: triggering backend scoring admin rescore '
     'for compKey=$compKey',
   );
   final response = await http.post(
@@ -634,7 +608,7 @@ Future<void> _triggerBackendScoringAdminRescore({
     );
   }
   logFunction(
-    'executeFixtureDownload: triggered backend scoring admin rescore '
+    'fixtureDownload: triggered backend scoring admin rescore '
     'for compKey=$compKey',
   );
 }
@@ -681,17 +655,9 @@ Future<void> _deleteStaleTokens(RestDatabase db) async {
       }
     }
 
-    developer.log(
-      'Fixture download token cleanup removed $deletedCount stale tokens',
-      name: 'fixtureDownloadCleanup',
-    );
+    logFunction('token cleanup removed $deletedCount stale tokens');
   } catch (error, stackTrace) {
-    developer.log(
-      'Fixture download token cleanup failed',
-      name: 'fixtureDownloadCleanup',
-      error: error,
-      stackTrace: stackTrace,
-    );
+    logFunction('token cleanup failed: $error\n$stackTrace');
   }
 }
 
@@ -699,103 +665,10 @@ String _buildBackendScoringCommandId(String sourceEventId) {
   return 'event_${base64Url.encode(utf8.encode(sourceEventId))}';
 }
 
-Future<String> _readCurrentDauCompKey(RestDatabase db) async {
-  final value = await readDatabaseValue(
-    db,
-    '${paths.configPathRoot}/${paths.currentDAUCompKey}',
-  );
-  if (value is String && value.isNotEmpty) {
-    return value;
-  }
-  throw NotFoundError('Current DAU comp is not configured');
-}
-
 Future<Object?> readDatabaseValue(RestDatabase db, String path) async {
   final reference = db.ref(path);
   final snapshot = await reference.once();
   return snapshot.value;
-}
-
-Future<DAUComp> _loadFixtureDownloadComp(
-  RestDatabase db,
-  String compKey,
-) async {
-  final compRaw = await readDatabaseValue(
-    db,
-    '${paths.daucompsPath}/$compKey',
-  );
-  if (compRaw == null) {
-    throw NotFoundError('DAUComp not found for key: $compKey');
-  }
-
-  final compData = Map<String, dynamic>.from(compRaw as Map);
-  final dauroundsList = _deserializeCombinedRounds(compData);
-  return DAUComp.fromJson(compData, compKey, dauroundsList);
-}
-
-Future<bool> _hasStartedResultNotKnownGames({
-  required RestDatabase db,
-  required String compKey,
-  required DateTime now,
-}) async {
-  final gamesRef = db.ref('${paths.gamesPathRoot}/$compKey');
-  final snapshot = await gamesRef.once();
-  final rawGames = snapshot.value;
-  if (rawGames is! Map) {
-    return false;
-  }
-
-  for (final gameEntry in rawGames.entries) {
-    final rawGame = gameEntry.value;
-    if (rawGame is! Map) {
-      continue;
-    }
-
-    final dateUtcRaw = rawGame['DateUtc'];
-    if (dateUtcRaw is! String) {
-      continue;
-    }
-
-    final dateUtc = DateTime.tryParse(dateUtcRaw);
-    if (dateUtc == null || !dateUtc.isBefore(now)) {
-      continue;
-    }
-
-    final homeScore = rawGame['HomeTeamScore'];
-    final awayScore = rawGame['AwayTeamScore'];
-    if (homeScore == null || awayScore == null) {
-      return true;
-    }
-  }
-
-  return false;
-}
-
-Future<void> _writeFixtureDownloadStatus(
-  RestDatabase db,
-  String compKey, {
-  required String state,
-  required DateTime now,
-  required String triggeredBy,
-  required String message,
-  String? error,
-  DateTime? lastAppliedAt,
-}) async {
-  final statusRef = db.ref('${paths.statsPathRoot}/$compKey/${paths.scoringStatusKey}');
-  final status = <String, dynamic>{
-    'state': state,
-    'inProgress': state == 'downloading',
-    'triggeredBy': triggeredBy,
-    'lastCheckedAt': now.toIso8601String(),
-    'message': message,
-  };
-  if (lastAppliedAt != null) {
-    status['lastAppliedAt'] = lastAppliedAt.toIso8601String();
-  }
-  if (error != null) {
-    status['error'] = error;
-  }
-  await statusRef.set(status);
 }
 
 /// The database for one request, identity, scoring or fixture: a new
@@ -821,70 +694,6 @@ Future<RestDatabase> _openDatabase(
 /// Shared by every request in the emulator: one connection pool.
 EmulatorAdminClient? _emulatorClient;
 
-Future<FixtureDownloadResult> executeScheduledFixtureDownload({
-  required RestDatabase db,
-  required Future<List<Object?>> Function(Uri url) fetchFixtureJson,
-  required DateTime now,
-  Future<void> Function(DAUComp comp, DateTime now)? afterSuccessfulDownload,
-}) async {
-  final compKey = await _readCurrentDauCompKey(db);
-  final comp = await _loadFixtureDownloadComp(db, compKey);
-  final shouldTrigger = await _hasStartedResultNotKnownGames(
-    db: db,
-    compKey: compKey,
-    now: now,
-  );
-  if (!shouldTrigger) {
-    await _writeFixtureDownloadStatus(
-      db,
-      compKey,
-      state: 'nothing_to_do',
-      now: now,
-      triggeredBy: 'scheduler',
-      message:
-          'No started games without fixture results were found for ${comp.name}.',
-    );
-    return FixtureDownloadResult(
-      outcome: FixtureDownloadOutcome.nothingToDo,
-      message:
-          'Nothing to do. No started games without fixture results were found for ${comp.name}.',
-    );
-  }
-
-  return _executeFixtureDownloadCore(
-    comp: comp,
-    db: db,
-    fetchFixtureJson: fetchFixtureJson,
-    now: now,
-    triggeredBy: 'scheduler',
-    afterSuccessfulDownload: afterSuccessfulDownload,
-  );
-}
-
-Future<String> executeFixtureDownload({
-  required String authUid,
-  required String compKey,
-  required RestDatabase db,
-  required Future<List<Object?>> Function(Uri url) fetchFixtureJson,
-  required DateTime now,
-  Future<void> Function(DAUComp comp, DateTime now)? afterSuccessfulDownload,
-  AdministratorCheck? requireAdministrator,
-}) async {
-  logFunction('executeFixtureDownload: checking the caller is an administrator');
-  await (requireAdministrator ?? _requireAdministratorIn(db))(authUid);
-
-  final comp = await _loadFixtureDownloadComp(db, compKey);
-  final result = await _executeFixtureDownloadCore(
-    comp: comp,
-    db: db,
-    fetchFixtureJson: fetchFixtureJson,
-    now: now,
-    triggeredBy: 'admin',
-    afterSuccessfulDownload: afterSuccessfulDownload,
-  );
-  return result.message;
-}
-
 typedef BackendScoringCommandExecutor = Future<BackendScoringCommandResult>
     Function({
   required RestDatabase db,
@@ -900,7 +709,7 @@ Future<BackendScoringCommandResult> executeAdminScoringRescore({
   BackendScoringCommandExecutor executeCommand = executeBackendScoringCommand,
   AdministratorCheck? requireAdministrator,
 }) async {
-  await (requireAdministrator ?? _requireAdministratorIn(db))(authUid);
+  await (requireAdministrator ?? requireAdministratorIn(db))(authUid);
 
   final sourceEventId = 'admin_rescore_${compKey}_${now.microsecondsSinceEpoch}';
   return executeCommand(
@@ -930,7 +739,7 @@ Future<bool> checkFixtureUrlActive({
   required RestDatabase db,
   AdministratorCheck? requireAdministrator,
 }) async {
-  await (requireAdministrator ?? _requireAdministratorIn(db))(authUid);
+  await (requireAdministrator ?? requireAdministratorIn(db))(authUid);
 
   final uri = Uri.tryParse(url);
   if (uri == null || !uri.hasScheme || uri.host.isEmpty) {
@@ -948,273 +757,6 @@ Future<bool> checkFixtureUrlActive({
       checkUrl ??
       (target) => fetchFixtureUrlActive(target, resolveHost: resolveHost);
   return checker(uri);
-}
-
-/// Refuses a caller who is not an administrator. A test supplies its own.
-typedef AdministratorCheck = Future<void> Function(String authUid);
-
-/// The administrator check against [db], by the same test as the identity
-/// callables and the R2 database rules: the caller's `/AuthIndex` entry and
-/// private record must name each other and say `admin`. Nothing in public data
-/// counts, and a failed read refuses the call.
-AdministratorCheck _requireAdministratorIn(RestDatabase db) =>
-    (authUid) => requireAdministratorUid(
-      (path) async => (await db.ref(path).once()).value as Object?,
-      authUid,
-    );
-
-Future<FixtureDownloadResult> _executeFixtureDownloadCore({
-  required DAUComp comp,
-  required RestDatabase db,
-  required Future<List<Object?>> Function(Uri url) fetchFixtureJson,
-  required DateTime now,
-  required String triggeredBy,
-  Future<void> Function(DAUComp comp, DateTime now)? afterSuccessfulDownload,
-}) async {
-  final compKey = _compKeyOf(comp);
-  final compPath = '${paths.daucompsPath}/$compKey';
-
-  logFunction('executeFixtureDownload: loading compKey=$compKey');
-
-  final lockRef = db.ref('$compPath/${paths.downloadLockKey}');
-  TransactionResult transactionResult;
-  try {
-    transactionResult = await lockRef.runTransaction((MutableData mutableData) {
-      final currentValue = mutableData.value;
-      if (currentValue != null) {
-        DateTime? lockTimestamp;
-        if (currentValue is String) {
-          lockTimestamp = DateTime.tryParse(currentValue);
-        }
-        if (lockTimestamp != null) {
-          if (now.difference(lockTimestamp) < _fixtureDownloadLockTtl) {
-            return null;
-          }
-        }
-      }
-      mutableData.value = now.toIso8601String();
-      return mutableData;
-    });
-  } catch (e) {
-    throw AbortedError('Fixture download failed to acquire lock: $e');
-  }
-
-  if (!transactionResult.committed) {
-    logFunction('executeFixtureDownload: lock already held for compKey=$compKey');
-    throw AbortedError('Fixture download is already in progress.');
-  }
-  logFunction('executeFixtureDownload: lock acquired for compKey=$compKey');
-
-  try {
-    await _writeFixtureDownloadStatus(
-      db,
-      compKey,
-      state: 'downloading',
-      now: now,
-      triggeredBy: triggeredBy,
-      message: 'Downloading fixtures...',
-    );
-
-    logFunction('executeFixtureDownload: fetching NRL fixture ${comp.nrlFixtureJsonURL}');
-    final nrlGames = await fetchFixtureJson(comp.nrlFixtureJsonURL);
-    logFunction('executeFixtureDownload: fetching AFL fixture ${comp.aflFixtureJsonURL}');
-    final aflGames = await fetchFixtureJson(comp.aflFixtureJsonURL);
-
-    await _writeFixtureDownloadStatus(
-      db,
-      compKey,
-      state: 'downloading',
-      now: now,
-      triggeredBy: triggeredBy,
-      message: 'Applying fixture updates...',
-    );
-
-    final existingGamesValue =
-        await readDatabaseValue(db, '${paths.gamesPathRoot}/$compKey');
-    final Map<String, dynamic> existingGames = existingGamesValue != null
-        ? Map<String, dynamic>.from(existingGamesValue as Map)
-        : {};
-
-    final importApplier = const FixtureImportApplier();
-    final ops = importApplier.buildGameUpdates(
-      nrlGames,
-      aflGames,
-      existingGames: existingGames,
-      now: now,
-      log: (msg) => logFunction('executeFixtureDownload: $msg'),
-    );
-
-    final dbUpdates = <String, dynamic>{};
-
-    final teamsValue = await readDatabaseValue(db, paths.teamsPathRoot);
-    final Map<String, dynamic> existingTeams = teamsValue != null
-        ? Map<String, dynamic>.from(teamsValue as Map)
-        : {};
-    final existingTeamKeys =
-        existingTeams.keys.map((key) => key.toLowerCase()).toSet();
-
-    void ensureTeamExists(String teamName, String league) {
-      final teamKey = '$league-${_normalizeTeamLookupName(teamName)}';
-      if (existingTeamKeys.add(teamKey.toLowerCase())) {
-        dbUpdates['${paths.teamsPathRoot}/$teamKey'] = {
-          'name': teamName.trim(),
-          'league': league,
-        };
-      }
-    }
-
-    for (final op in ops) {
-      for (final entry in op.attributes.entries) {
-        dbUpdates[
-            '${paths.gamesPathRoot}/$compKey/${op.dbkey}/${entry.key}'] =
-            entry.value;
-      }
-      if (op.attributes['HomeTeamScore'] != null &&
-          op.attributes['AwayTeamScore'] != null) {
-        dbUpdates[
-            '${paths.statsPathRoot}/$compKey/${paths.liveScoresBackendRoot}/${op.dbkey}'] =
-            null;
-      }
-      final homeTeam = op.attributes['HomeTeam'] as String?;
-      final awayTeam = op.attributes['AwayTeam'] as String?;
-      if (homeTeam != null) ensureTeamExists(homeTeam, op.league);
-      if (awayTeam != null) ensureTeamExists(awayTeam, op.league);
-    }
-
-    importApplier.tagGamesWithLeagueInPlace(nrlGames, 'nrl');
-    importApplier.tagGamesWithLeagueInPlace(aflGames, 'afl');
-
-    final allGames = [...nrlGames, ...aflGames];
-    final combined = importApplier.computeCombinedRoundsIfMissing(comp, allGames);
-    if (combined != null) {
-      for (final round in combined) {
-        final roundIndex = round.dAUroundNumber - 1;
-        final startDateStr =
-            '${DateFormat('yyyy-MM-dd HH:mm:ss').format(round.firstGameKickOffUTC)}Z';
-        dbUpdates['$compPath/${paths.combinedRoundsPath}/$roundIndex/'
-            '${paths.roundStartDateKey}'] = startDateStr;
-      }
-      // The first download also saves the cutoffs it filled in on comp.
-      for (final (key, cutoff) in [
-        (paths.nrlRegularCompEndDateUTCKey, comp.nrlRegularCompEndDateUTC),
-        (paths.aflRegularCompEndDateUTCKey, comp.aflRegularCompEndDateUTC),
-      ]) {
-        if (cutoff != null) dbUpdates['$compPath/$key'] = cutoff.toUtc().toIso8601String();
-      }
-    }
-    final roundEndUpdates = importApplier.recalculateRoundEndDates(
-      comp: comp,
-      gameUpdates: ops,
-      existingGames: existingGames,
-      roundsOverride: combined,
-      forceWriteAll: combined != null,
-    );
-    for (final entry in roundEndUpdates.entries) {
-      dbUpdates['$compPath/${paths.combinedRoundsPath}/${entry.key}/'
-          '${paths.roundEndDateKey}'] = entry.value;
-    }
-
-    dbUpdates['$compPath/${paths.lastFixtureUTCKey}'] = now.toIso8601String();
-
-    logFunction('executeFixtureDownload: applying ${dbUpdates.length} database updates');
-    await db.ref('/').update(dbUpdates);
-
-    if (afterSuccessfulDownload != null) {
-      await afterSuccessfulDownload(comp, now);
-    }
-
-    try {
-      final prunedCount =
-          await pruneExpiredBackendScoringIdempotencyRecords(
-        compKey: compKey,
-        db: db,
-        now: now,
-      );
-      logFunction(
-        'executeFixtureDownload: pruned $prunedCount expired backend scoring '
-        'idempotency records',
-      );
-    } catch (e) {
-      logFunction(
-        'executeFixtureDownload: backend scoring idempotency prune failed: $e',
-      );
-    }
-
-    final message =
-        'Fixture data loaded. Found ${nrlGames.length} NRL games and ${aflGames.length} AFL games';
-    await _writeFixtureDownloadStatus(
-      db,
-      compKey,
-      state: 'applied',
-      now: now,
-      triggeredBy: triggeredBy,
-      lastAppliedAt: now,
-      message: message,
-    );
-    return FixtureDownloadResult(
-      outcome: FixtureDownloadOutcome.applied,
-      message: message,
-    );
-  } catch (e) {
-    logFunction('executeFixtureDownload: failed with $e');
-    try {
-      await _writeFixtureDownloadStatus(
-        db,
-        compKey,
-        state: 'failed',
-        now: now,
-        triggeredBy: triggeredBy,
-        error: e.toString(),
-        message: 'Fixture download failed.',
-      );
-    } on Object catch (statusError) {
-      logFunction('executeFixtureDownload: status not saved: $statusError');
-    }
-    rethrow;
-  } finally {
-    await lockRef.set(null);
-  }
-}
-
-Future<int> pruneExpiredBackendScoringIdempotencyRecords({
-  required String compKey,
-  required RestDatabase db,
-  required DateTime now,
-}) async {
-
-  final idempotencyRef = db.ref(
-    '${paths.statsPathRoot}/$compKey/'
-    '${paths.scoringIdempotencyBackendRoot}',
-  );
-  final snapshot = await idempotencyRef.once();
-  final rawRecords = snapshot.value;
-  if (rawRecords is! Map) {
-    return 0;
-  }
-
-  // One record per command id, which is always a single key.
-  final updates = <String, dynamic>{};
-  for (final MapEntry(:key, :value) in rawRecords.entries) {
-    if (updates.length >= _idempotencyPruneLimit) {
-      break;
-    }
-    if (key is! String || value is! Map) {
-      continue;
-    }
-    final expiresAtRaw = value['expiresAt'];
-    final expiresAt = expiresAtRaw is String
-        ? DateTime.tryParse(expiresAtRaw)?.toUtc()
-        : null;
-    if (expiresAt != null && !expiresAt.isAfter(now.toUtc())) {
-      updates[key] = null;
-    }
-  }
-  if (updates.isEmpty) {
-    return 0;
-  }
-
-  await idempotencyRef.update(updates);
-  return updates.length;
 }
 
 Future<List<Object?>> _fetchFixtureJson(Uri url) async {
@@ -1466,7 +1008,7 @@ _handleTipWrittenBackendScoringCommand({
     '${paths.statsPathRoot}/${command.compKey}/'
     '${paths.scoringIdempotencyBackendRoot}/${command.commandId}',
   );
-  final comp = await _loadBackendScoringComp(db, command.compKey);
+  final comp = await loadComp(db, command.compKey);
   final tipper = await loadBackendTipper(
     db,
     command.tipperId ?? (throw ArgumentError('tipWritten requires tipperId')),
@@ -1633,7 +1175,7 @@ _handleOfficialScoreWrittenBackendScoringCommand({
     '${paths.statsPathRoot}/${command.compKey}/'
     '${paths.scoringIdempotencyBackendRoot}/${command.commandId}',
   );
-  final comp = await _loadBackendScoringComp(db, command.compKey);
+  final comp = await loadComp(db, command.compKey);
   final games = await _loadBackendScoringGames(
     db: db,
     comp: comp,
@@ -1780,7 +1322,7 @@ _handleAdminRescoreBackendScoringCommand({
   );
 
   try {
-    final comp = await _loadBackendScoringComp(db, command.compKey);
+    final comp = await loadComp(db, command.compKey);
     final games = await _loadBackendScoringGames(
       db: db,
       comp: comp,
@@ -1984,7 +1526,7 @@ Future<_BackendScoringRoundRebuildResult> _rebuildBackendScoringRound({
   final rawTips = tipsByTipperRaw ??
       await _loadBackendScoringTipsByTipperRaw(
         db: db,
-        compKey: _compKeyOf(comp),
+        compKey: compKeyOf(comp),
       );
   final tippers = _filterBackendScoringTippersWithSubmittedTips(
     allTippers: rawTippers,
@@ -2300,50 +1842,6 @@ Map<String, dynamic> _nestBackendGameStatsUpdates(
   return nestedUpdates;
 }
 
-Future<DAUComp> _loadBackendScoringComp(RestDatabase db, String compKey) async {
-  final compSnapshot =
-      await db.ref('${paths.daucompsPath}/$compKey').once();
-  if (compSnapshot.value == null) {
-    throw NotFoundError('DAUComp not found for key: $compKey');
-  }
-
-  final compRaw = Map<String, dynamic>.from(compSnapshot.value as Map);
-  final rounds = _deserializeCombinedRounds(compRaw);
-  return DAUComp.fromJson(compRaw, compKey, rounds);
-}
-
-List<DAURound> _deserializeCombinedRounds(Map<String, dynamic> compRaw) {
-  final rounds = <DAURound>[];
-  final rawRounds = compRaw['combinedRounds2'];
-  if (rawRounds is List) {
-    for (var i = 0; i < rawRounds.length; i++) {
-      final roundRaw = rawRounds[i];
-      if (roundRaw is Map) {
-        rounds.add(
-          DAURound.fromJson(
-            Map<String, dynamic>.from(roundRaw),
-            i + 1,
-          ),
-        );
-      }
-    }
-  } else if (rawRounds is Map) {
-    rawRounds.forEach((key, value) {
-      if (value is Map) {
-        rounds.add(
-          DAURound.fromJson(
-            Map<String, dynamic>.from(value),
-            (int.tryParse(key.toString()) ?? 0) + 1,
-          ),
-        );
-      }
-    });
-  }
-
-  rounds.sort();
-  return rounds;
-}
-
 DAURound? _findRoundByNumber(DAUComp comp, int roundNumber) {
   for (final round in comp.daurounds) {
     if (round.dAUroundNumber == roundNumber) {
@@ -2390,9 +1888,9 @@ Future<List<Game>> _loadBackendScoringGames({
     final gameRaw = Map<String, dynamic>.from(entry.value as Map);
     final leagueName = entry.key.toString().split('-').first;
     final homeTeamKey =
-        '$leagueName-${_normalizeTeamLookupName(gameRaw['HomeTeam'])}';
+        teamLookupKey(leagueName, gameRaw['HomeTeam']);
     final awayTeamKey =
-        '$leagueName-${_normalizeTeamLookupName(gameRaw['AwayTeam'])}';
+        teamLookupKey(leagueName, gameRaw['AwayTeam']);
     final homeTeam = teamsByKey[homeTeamKey];
     final awayTeam = teamsByKey[awayTeamKey];
     if (homeTeam == null || awayTeam == null) {
@@ -2428,10 +1926,6 @@ bool _isBackendScoringGameOutsideRegularComp(DAUComp comp, Game game) {
     return game.startTimeUTC.isAfter(comp.nrlRegularCompEndDateUTC!);
   }
   return false;
-}
-
-String _normalizeTeamLookupName(Object? rawName) {
-  return rawName.toString().trim().toLowerCase();
 }
 
 Map<String, Map<String, dynamic>> _deserializeLiveScores(DataSnapshot snapshot) {

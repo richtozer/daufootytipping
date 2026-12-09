@@ -5,7 +5,9 @@ import 'package:test/test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:firebase_dart/database.dart';
 import 'package:dau_shared/dau_shared.dart';
+import 'package:dart_functions/comp_records.dart';
 import 'package:dart_functions/errors.dart';
+import 'package:dart_functions/fixture_download/fixture_downloader.dart';
 import 'package:dart_functions/fixture_url_guard.dart';
 import 'package:dart_functions/rtdb/rest_database.dart';
 import 'package:firebase_functions/firebase_functions.dart' show Request;
@@ -671,7 +673,7 @@ void main() {
     });
   });
 
-  group('executeFixtureDownload tests', () {
+  group('FixtureDownloader', () {
     // The administrator check is the validated private role, by the same test as
     // the identity callables and the R2 rules (admin_gate_test.dart covers the
     // gate itself); these prove each older endpoint goes through it.
@@ -687,11 +689,12 @@ void main() {
         });
 
         await expectLater(
-          executeFixtureDownload(
-            authUid: 'attacker-uid',
-            compKey: 'comp2026',
+          FixtureDownloader(
             db: db,
             fetchFixtureJson: (_) async => [],
+          ).downloadForAdministrator(
+            authUid: 'attacker-uid',
+            compKey: 'comp2026',
             now: DateTime.now().toUtc(),
           ),
           throwsA(isA<PermissionDeniedError>()),
@@ -857,15 +860,16 @@ void main() {
 
     test('non-admin role throws PermissionDeniedError', () async {
       expect(
-        executeFixtureDownload(
-          authUid: 'user123',
-          compKey: 'comp2026',
+        FixtureDownloader(
           db: administratorsDb(
             uid: 'user123',
             role: 'tipper',
             recordedUid: 'user123',
           ),
           fetchFixtureJson: (_) async => [],
+        ).downloadForAdministrator(
+          authUid: 'user123',
+          compKey: 'comp2026',
           now: DateTime.now().toUtc(),
         ),
         throwsA(isA<PermissionDeniedError>()),
@@ -880,16 +884,56 @@ void main() {
       when(() => mockCompSnapshot.value).thenReturn(null); // Missing comp
 
       expect(
-        executeFixtureDownload(
-          authUid: 'user123',
-          requireAdministrator: _allowAnyone,
-          compKey: 'comp2026',
+        FixtureDownloader(
           db: mockDb,
           fetchFixtureJson: (_) async => [],
+        ).downloadForAdministrator(
+          authUid: 'user123',
+          compKey: 'comp2026',
           now: DateTime.now().toUtc(),
+          requireAdministrator: _allowAnyone,
         ),
         throwsA(isA<NotFoundError>()),
       );
+    });
+
+    test('a lock transaction that fails throws AbortedError', () async {
+      final mockCompRef = MockDatabaseReference();
+      final mockCompSnapshot = MockDataSnapshot();
+      when(() => mockDb.ref('/AllDAUComps/comp2026')).thenReturn(mockCompRef);
+      when(() => mockCompRef.once()).thenAnswer((_) async => mockCompSnapshot);
+      when(() => mockCompSnapshot.value).thenReturn({
+        'name': 'Comp 2026',
+        'aflFixtureJsonURL': 'https://afl.example.com',
+        'nrlFixtureJsonURL': 'https://nrl.example.com',
+      });
+      final mockLockRef = MockDatabaseReference();
+      when(
+        () => mockDb.ref('/AllDAUComps/comp2026/downloadLock'),
+      ).thenReturn(mockLockRef);
+      when(
+        () => mockLockRef.runTransaction(any()),
+      ).thenThrow(StateError('connection lost'));
+
+      await expectLater(
+        FixtureDownloader(
+          db: mockDb,
+          fetchFixtureJson: (_) async => [],
+        ).downloadForAdministrator(
+          authUid: 'user123',
+          compKey: 'comp2026',
+          now: DateTime.now().toUtc(),
+          requireAdministrator: _allowAnyone,
+        ),
+        throwsA(
+          isA<AbortedError>().having(
+            (error) => error.toString(),
+            'message',
+            contains('failed to acquire lock'),
+          ),
+        ),
+      );
+      verifyNever(() => mockLockRef.set(any()));
     });
 
     test('active lock throws AbortedError', () async {
@@ -930,13 +974,14 @@ void main() {
       });
 
       expect(
-        executeFixtureDownload(
-          authUid: 'user123',
-          requireAdministrator: _allowAnyone,
-          compKey: 'comp2026',
+        FixtureDownloader(
           db: mockDb,
           fetchFixtureJson: (_) async => [],
+        ).downloadForAdministrator(
+          authUid: 'user123',
+          compKey: 'comp2026',
           now: lockTime.add(const Duration(minutes: 5)),
+          requireAdministrator: _allowAnyone,
         ),
         throwsA(isA<AbortedError>()),
       );
@@ -1007,14 +1052,16 @@ void main() {
       ).thenAnswer((_) async => mockGamesSnapshot);
       when(() => mockGamesSnapshot.value).thenReturn(null);
 
-      final result = await executeFixtureDownload(
-        authUid: 'user123',
-        requireAdministrator: _allowAnyone,
-        compKey: 'comp2026',
-        db: mockDb,
-        fetchFixtureJson: (_) async => [],
-        now: lockTime.add(const Duration(minutes: 11)),
-      );
+      final result =
+          await FixtureDownloader(
+            db: mockDb,
+            fetchFixtureJson: (_) async => [],
+          ).downloadForAdministrator(
+            authUid: 'user123',
+            compKey: 'comp2026',
+            now: lockTime.add(const Duration(minutes: 11)),
+            requireAdministrator: _allowAnyone,
+          );
 
       expect(result, contains('Found 0 NRL games and 0 AFL games'));
       verify(() => mockRootRef.update(any())).called(1);
@@ -1125,20 +1172,22 @@ void main() {
         },
       ];
 
-      final resultMsg = await executeFixtureDownload(
-        authUid: 'user123',
-        requireAdministrator: _allowAnyone,
-        compKey: 'comp2026',
-        db: mockDb,
-        fetchFixtureJson: (url) async {
-          if (url.toString().contains('afl')) return mockAflGames;
-          return mockNrlGames;
-        },
-        now: DateTime.parse('2026-05-25T12:00:00Z'),
-        afterSuccessfulDownload: (_, _) async {
-          afterSuccessfulDownloadCalls += 1;
-        },
-      );
+      final resultMsg =
+          await FixtureDownloader(
+            db: mockDb,
+            fetchFixtureJson: (url) async {
+              if (url.toString().contains('afl')) return mockAflGames;
+              return mockNrlGames;
+            },
+            afterSuccessfulDownload: (_, _) async {
+              afterSuccessfulDownloadCalls += 1;
+            },
+          ).downloadForAdministrator(
+            authUid: 'user123',
+            compKey: 'comp2026',
+            now: DateTime.parse('2026-05-25T12:00:00Z'),
+            requireAdministrator: _allowAnyone,
+          );
 
       expect(resultMsg, contains('Found 1 NRL games and 3 AFL games'));
       expect(afterSuccessfulDownloadCalls, 1);
@@ -1147,8 +1196,34 @@ void main() {
       verify(() => mockLockRef.runTransaction(any())).called(1);
       verify(() => mockLockRef.set(null)).called(1);
 
-      // Verify status transitions
-      verify(() => mockStatusRef.set(any(that: isA<Map>()))).called(3);
+      // The status moves through both downloading steps to applied.
+      final statuses = verify(
+        () => mockStatusRef.set(captureAny()),
+      ).captured.cast<Map<String, Object?>>();
+      expect(statuses.map((status) => status['state']), [
+        'downloading',
+        'downloading',
+        'applied',
+      ]);
+      expect(statuses.map((status) => status['message']), [
+        'Downloading fixtures...',
+        'Applying fixture updates...',
+        resultMsg,
+      ]);
+      expect(statuses.map((status) => status['inProgress']), [
+        true,
+        true,
+        false,
+      ]);
+      expect(statuses.map((status) => status['triggeredBy']).toSet(), {
+        'admin',
+      });
+      expect(statuses.map((status) => status.containsKey('lastAppliedAt')), [
+        false,
+        false,
+        true,
+      ]);
+      expect(statuses.any((status) => status.containsKey('error')), isFalse);
 
       // Verify updates were written to root database reference
       final capturedUpdates =
@@ -1269,12 +1344,11 @@ void main() {
         ).thenReturn(mockStatusRef);
         when(() => mockStatusRef.set(any())).thenAnswer((_) async {});
 
-        final result = await executeScheduledFixtureDownload(
+        final result = await FixtureDownloader(
           db: mockDb,
           fetchFixtureJson: (_) async =>
               throw StateError('fetch should not run'),
-          now: DateTime.parse('2026-07-01T12:00:00Z'),
-        );
+        ).downloadScheduled(now: DateTime.parse('2026-07-01T12:00:00Z'));
 
         expect(result.outcome, FixtureDownloadOutcome.nothingToDo);
         expect(result.message, contains('Nothing to do'));
@@ -1283,7 +1357,7 @@ void main() {
                 as Map<String, dynamic>;
         expect(capturedStatus['state'], 'nothing_to_do');
         expect(capturedStatus['triggeredBy'], 'scheduler');
-        expect(capturedStatus['lastAppliedAt'], isNull);
+        expect(capturedStatus.containsKey('lastAppliedAt'), isFalse);
       },
     );
 
@@ -1384,17 +1458,16 @@ void main() {
           },
         ];
 
-        final result = await executeScheduledFixtureDownload(
+        final result = await FixtureDownloader(
           db: mockDb,
           fetchFixtureJson: (url) async {
             if (url.toString().contains('afl')) return [];
             return mockNrlGames;
           },
-          now: DateTime.parse('2026-07-01T12:00:00Z'),
           afterSuccessfulDownload: (_, _) async {
             afterSuccessfulDownloadCalls += 1;
           },
-        );
+        ).downloadScheduled(now: DateTime.parse('2026-07-01T12:00:00Z'));
 
         expect(result.outcome, FixtureDownloadOutcome.applied);
         expect(result.outcome.apiValue, 'applied');
@@ -1402,7 +1475,17 @@ void main() {
         expect(afterSuccessfulDownloadCalls, 1);
         verify(() => mockLockRef.runTransaction(any())).called(1);
         verify(() => mockLockRef.set(null)).called(1);
-        verify(() => mockStatusRef.set(any(that: isA<Map>()))).called(3);
+        final statuses = verify(
+          () => mockStatusRef.set(captureAny()),
+        ).captured.cast<Map<String, Object?>>();
+        expect(statuses.map((status) => status['state']), [
+          'downloading',
+          'downloading',
+          'applied',
+        ]);
+        expect(statuses.map((status) => status['triggeredBy']).toSet(), {
+          'scheduler',
+        });
         final capturedUpdates =
             verify(() => mockRootRef.update(captureAny())).captured.single
                 as Map<String, dynamic>;
@@ -1496,16 +1579,17 @@ void main() {
         },
       ];
 
-      await executeFixtureDownload(
-        authUid: 'user123',
-        requireAdministrator: _allowAnyone,
-        compKey: 'comp2026',
+      await FixtureDownloader(
         db: mockDb,
         fetchFixtureJson: (url) async {
           if (url.toString().contains('afl')) return [];
           return mockNrlGames;
         },
+      ).downloadForAdministrator(
+        authUid: 'user123',
+        compKey: 'comp2026',
         now: DateTime.parse('2026-05-25T12:00:00Z'),
+        requireAdministrator: _allowAnyone,
       );
 
       final capturedUpdates =
@@ -1609,10 +1693,7 @@ void main() {
           'nrl-roosters': {'name': 'Roosters', 'league': 'nrl'},
         });
 
-        await executeFixtureDownload(
-          authUid: 'user123',
-          requireAdministrator: _allowAnyone,
-          compKey: 'comp2026',
+        await FixtureDownloader(
           db: mockDb,
           fetchFixtureJson: (url) async {
             if (url.toString().contains('afl')) return [];
@@ -1626,7 +1707,11 @@ void main() {
               },
             ];
           },
+        ).downloadForAdministrator(
+          authUid: 'user123',
+          compKey: 'comp2026',
           now: now,
+          requireAdministrator: _allowAnyone,
         );
 
         final capturedUpdates =
@@ -1756,10 +1841,7 @@ void main() {
           'nrl-roosters': {'name': 'Roosters', 'league': 'nrl'},
         });
 
-        await executeFixtureDownload(
-          authUid: 'admin-uid',
-          requireAdministrator: _allowAnyone,
-          compKey: 'comp2026',
+        await FixtureDownloader(
           db: mockDb,
           fetchFixtureJson: (url) async {
             if (url.toString().contains('afl')) return [];
@@ -1774,7 +1856,11 @@ void main() {
               },
             ];
           },
+        ).downloadForAdministrator(
+          authUid: 'admin-uid',
+          compKey: 'comp2026',
           now: now,
+          requireAdministrator: _allowAnyone,
         );
 
         final capturedUpdates =
@@ -3958,6 +4044,58 @@ void main() {
           contains('paid/nrl-01-001'),
         );
       },
+    );
+  });
+
+  group('loadComp', () {
+    Map<String, Object?> round(String start, String end) => {
+      'roundStartDate': start,
+      'roundEndDate': end,
+    };
+
+    test('numbers rounds stored as a map by their keys', () async {
+      // The database returns an array as a map when its keys are sparse.
+      final comp = await loadComp(
+        FakeReadDatabase({
+          '/AllDAUComps/comp2026': {
+            'name': 'Comp 2026',
+            'aflFixtureJsonURL': 'https://afl.example.com',
+            'nrlFixtureJsonURL': 'https://nrl.example.com',
+            'combinedRounds2': {
+              '2': round('2026-03-20T00:00:00Z', '2026-03-22T00:00:00Z'),
+              '0': round('2026-03-06T00:00:00Z', '2026-03-08T00:00:00Z'),
+              '1': 'not a round',
+            },
+          },
+        }),
+        'comp2026',
+      );
+
+      expect(comp.dbkey, 'comp2026');
+      expect(comp.daurounds.map((round) => round.dAUroundNumber), [1, 3]);
+    });
+
+    test('throws NotFoundError for a missing comp', () async {
+      await expectLater(
+        loadComp(FakeReadDatabase({}), 'missing'),
+        throwsA(isA<NotFoundError>()),
+      );
+    });
+  });
+
+  test('a scheduled download needs a current comp', () async {
+    await expectLater(
+      FixtureDownloader(
+        db: FakeReadDatabase({}),
+        fetchFixtureJson: (_) async => throw StateError('fetch should not run'),
+      ).downloadScheduled(now: DateTime.utc(2026, 7)),
+      throwsA(
+        isA<NotFoundError>().having(
+          (error) => error.toString(),
+          'message',
+          contains('Current DAU comp is not configured'),
+        ),
+      ),
     );
   });
 }

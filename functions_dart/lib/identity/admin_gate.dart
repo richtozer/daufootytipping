@@ -23,6 +23,19 @@ Future<void> requireAdmin(RestDatabase database, CallerToken caller) async {
   );
 }
 
+/// Refuses a caller who is not an administrator. A test supplies its own.
+typedef AdministratorCheck = Future<void> Function(String authUid);
+
+/// The administrator check against [db], by the same test as the identity
+/// callables and the R2 database rules: the caller's `/AuthIndex` entry and
+/// private record must name each other and say `admin`. Nothing in public data
+/// counts, and a failed read refuses the call.
+AdministratorCheck requireAdministratorIn(RestDatabase db) =>
+    (authUid) => requireAdministratorUid(
+      (path) async => (await db.ref(path).once()).value,
+      authUid,
+    );
+
 /// [requireAdmin] over any way of reading a value: [read] gives the value at a
 /// path.
 Future<void> requireAdministratorUid(ReadValue read, String uid) async {

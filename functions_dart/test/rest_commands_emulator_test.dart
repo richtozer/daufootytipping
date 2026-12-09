@@ -1,3 +1,4 @@
+import 'package:dart_functions/fixture_download/fixture_downloader.dart';
 import 'package:dart_functions/rtdb/rest_database.dart';
 import 'package:dau_shared/constants/paths.dart' as paths;
 import 'package:dau_shared/dau_shared.dart';
@@ -120,16 +121,17 @@ void main() {
       );
       Object? lockDuringDownload;
 
-      await executeFixtureDownload(
-        authUid: 'admin-uid',
-        compKey: _comp,
+      await FixtureDownloader(
         db: database,
-        requireAdministrator: (_) async {},
         fetchFixtureJson: (url) async {
           lockDuringDownload ??= (await lockRef.once()).value;
           return url.path.endsWith('nrl.json') ? [_fixtureGame()] : [];
         },
+      ).downloadForAdministrator(
+        authUid: 'admin-uid',
+        compKey: _comp,
         now: DateTime.utc(2026, 1, 5),
+        requireAdministrator: (_) async {},
       );
 
       final game =
@@ -141,6 +143,45 @@ void main() {
       expect(game, isA<Map>());
       expect((game as Map)['HomeTeam'], 'Broncos');
       expect(lock, isNull);
+    });
+
+    test('a failed fixture download says so and releases its lock', () async {
+      final lockRef = database.ref(
+        '${paths.daucompsPath}/$_comp/${paths.downloadLockKey}',
+      );
+
+      Object? lockDuringDownload;
+      await expectLater(
+        FixtureDownloader(
+          db: database,
+          fetchFixtureJson: (_) async {
+            lockDuringDownload = (await lockRef.once()).value;
+            throw StateError('fixture offline');
+          },
+        ).downloadForAdministrator(
+          authUid: 'admin-uid',
+          compKey: _comp,
+          now: DateTime.utc(2026, 1, 5),
+          requireAdministrator: (_) async {},
+        ),
+        throwsA(isA<StateError>()),
+      );
+
+      final status =
+          (await database
+                  .ref(
+                    '${paths.statsPathRoot}/$_comp/${paths.scoringStatusKey}',
+                  )
+                  .once())
+              .value;
+      expect(status, isA<Map>());
+      expect((status as Map)['state'], 'failed');
+      expect(status['inProgress'], isFalse);
+      expect(status['triggeredBy'], 'admin');
+      expect(status['error'], contains('fixture offline'));
+      expect(status.containsKey('lastAppliedAt'), isFalse);
+      expect(lockDuringDownload, isNotNull, reason: 'held while downloading');
+      expect((await lockRef.once()).value, isNull);
     });
   });
 }
