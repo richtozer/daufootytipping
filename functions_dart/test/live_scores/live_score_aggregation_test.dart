@@ -35,16 +35,17 @@ void main() {
   final skip = emulatorSkipReason;
 
   group('the live-score aggregator', () {
-    late RecordRequests recorder;
-    late final RestDatabase db = openEmulatorDatabase(
-      wrap: (inner) => recorder = RecordRequests(inner),
+    late final recording = openWrappedEmulatorDatabase(
+      wrap: RecordRequests.new,
     );
-    late List<String> log;
+    late final RestDatabase db = recording.$1;
+    late final RecordRequests recorder = recording.$2;
+    final log = <String>[];
 
     setUp(() async {
       await clearEmulatorDatabase(db);
       recorder.requests.clear();
-      log = <String>[];
+      log.clear();
     });
 
     Future<void> putHistory(List<CrowdSourcedScore> scores) async {

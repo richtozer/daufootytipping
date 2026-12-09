@@ -153,11 +153,8 @@ Tipper _badgeTestTipper(String key, {DAUComp? comp, bool isAnonymous = false}) {
 }
 
 void main() {
-  late MockDatabase mockDb;
-
-  setUp(() {
-    mockDb = MockDatabase();
-  });
+  final mockDb = MockDatabase();
+  setUp(() => reset(mockDb));
 
   group('configuration resolution', () {
     test(
@@ -470,25 +467,23 @@ void main() {
 
   group('outstanding app badge counts', () {
     final now = DateTime.parse('2026-08-04T12:00:00Z');
-    late DAUComp comp;
-    late List<Game> games;
-    late List<Tipper> tippers;
-
-    setUp(() {
-      comp = _badgeTestComp(now);
-      games = [
+    (DAUComp, List<Game>, List<Tipper>) badgeFixture() {
+      final comp = _badgeTestComp(now);
+      final games = [
         _badgeTestGame('started', now.subtract(const Duration(minutes: 1))),
         _badgeTestGame('soon', now.add(const Duration(hours: 1))),
         _badgeTestGame('future', now.add(const Duration(days: 1))),
       ];
-      tippers = [
+      final tippers = [
         _badgeTestTipper('paid', comp: comp),
         _badgeTestTipper('unpaid'),
         _badgeTestTipper('anonymous', comp: comp, isAnonymous: true),
       ];
-    });
+      return (comp, games, tippers);
+    }
 
     test('counts every upcoming game for a paid tipper with no tips', () {
+      final (comp, games, tippers) = badgeFixture();
       expect(
         calculateOutstandingTipCounts(
           comp: comp,
@@ -503,6 +498,7 @@ void main() {
     });
 
     test('excludes submitted and started games', () {
+      final (comp, games, tippers) = badgeFixture();
       expect(
         calculateOutstandingTipCounts(
           comp: comp,
@@ -519,6 +515,7 @@ void main() {
     });
 
     test('bulk omits unpaid and anonymous tippers', () {
+      final (comp, games, tippers) = badgeFixture();
       expect(
         calculateOutstandingTipCounts(
           comp: comp,
@@ -534,6 +531,7 @@ void main() {
     test(
       'targeted requests return zero for ineligible and missing tippers',
       () {
+        final (comp, games, tippers) = badgeFixture();
         expect(
           calculateOutstandingTipCounts(
             comp: comp,
@@ -2068,8 +2066,8 @@ void main() {
 
   group('checkFixtureUrlActive tests', () {
     // With the administrator check stubbed out, checking a url reads nothing.
-    late List<String> reads;
-    setUp(() => reads = <String>[]);
+    final reads = <String>[];
+    setUp(reads.clear);
     tearDown(() => expect(reads, isEmpty, reason: 'read the database'));
 
     test('rejects non-admin callers before checking the url', () async {

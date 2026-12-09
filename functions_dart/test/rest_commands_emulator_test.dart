@@ -92,17 +92,15 @@ BackendScoringCommand _tipWritten() =>
 /// emulator: the idempotency and lock transactions, and the multi-path update.
 void main() {
   group('the commands on the REST database', skip: emulatorSkipReason, () {
-    late RestDatabase database;
-
-    setUp(() async {
-      database = openEmulatorDatabase();
-      await clearEmulatorDatabase(database);
+    Future<RestDatabase> seededDatabase() async {
+      final database = await openCleanEmulatorDatabase();
+      addTearDown(() => clearEmulatorDatabase(database));
       await _seed(database);
-    });
-
-    tearDown(() => clearEmulatorDatabase(database));
+      return database;
+    }
 
     test('a scoring command delivered twice is scored once', () async {
+      final database = await seededDatabase();
       final now = DateTime.utc(2026, 1, 5);
 
       final first = await executeBackendScoringCommand(
@@ -135,6 +133,7 @@ void main() {
     });
 
     test('a fixture download writes the games and releases its lock', () async {
+      final database = await seededDatabase();
       await database.ref('${paths.gamesPathRoot}/$_comp').remove();
 
       final lockRef = database.ref(
@@ -167,6 +166,7 @@ void main() {
     });
 
     test('a failed fixture download says so and releases its lock', () async {
+      final database = await seededDatabase();
       final lockRef = database.ref(
         '${paths.daucompsPath}/$_comp/${paths.downloadLockKey}',
       );
@@ -206,6 +206,7 @@ void main() {
     });
 
     test('a command whose work fails is recorded as failed', () async {
+      final database = await seededDatabase();
       final command = _command('adminRescore', roundNumber: 9);
 
       await expectLater(
@@ -273,6 +274,7 @@ void main() {
     ]) {
       test('a $commandType whose data cannot be loaded is recorded as failed, '
           'so a retry runs it again', () async {
+        final database = await seededDatabase();
         await database.ref('${paths.tippersPath}/$_tipper').remove();
         final command = _command(
           commandType,
@@ -322,6 +324,7 @@ void main() {
 
     test('a live score held in the current snapshot gives both teams a '
         'crowd score', () async {
+      final database = await seededDatabase();
       await database
           .ref(
             '${paths.statsPathRoot}/$_comp/${paths.liveScoresBackendRoot}/'

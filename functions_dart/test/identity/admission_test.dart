@@ -21,11 +21,11 @@ void main() {
 
   group('admission against a real database', () {
     late final RestDatabase database = openEmulatorDatabase();
-    late List<String> log;
+    final log = <String>[];
 
     setUp(() async {
       await clearEmulatorDatabase(database);
-      log = [];
+      log.clear();
     });
 
     Future<void> setMode(String mode) =>
@@ -232,12 +232,11 @@ void main() {
 
   group('the drain, with the real admission code', () {
     late final RestDatabase database = openEmulatorDatabase();
-    late RestModeStore store;
+    late final store = RestModeStore(database);
     var now = 0;
 
     setUp(() async {
       await clearEmulatorDatabase(database);
-      store = RestModeStore(database);
       now = DateTime.now().millisecondsSinceEpoch;
     });
 
@@ -365,21 +364,20 @@ void main() {
   });
   group('a write that outlives the handler', () {
     late final RestDatabase database = openEmulatorDatabase();
-    late List<String> log;
+    final log = <String>[];
 
     setUp(() async {
       await clearEmulatorDatabase(database);
       await database.ref(identityModePath).update({'mode': 'final'});
-      log = [];
+      log.clear();
     });
 
     test(
       'keeps the marker, so the drain is never quiet while the write is still on its way',
       () async {
-        late HoldRequests held;
-        final gated = openEmulatorDatabase(
+        final (gated, held) = openWrappedEmulatorDatabase(
           requestTimeout: const Duration(milliseconds: 200),
-          wrap: (inner) => held = HoldRequests(
+          wrap: (inner) => HoldRequests(
             inner,
             (request) =>
                 request.method == 'PUT' &&
@@ -508,10 +506,9 @@ void main() {
     test(
       'a write that was on its way and then loses its response does not clear the marker either',
       () async {
-        late HoldRequests held;
-        final gated = openEmulatorDatabase(
+        final (gated, held) = openWrappedEmulatorDatabase(
           requestTimeout: const Duration(milliseconds: 200),
-          wrap: (inner) => held = HoldRequests(
+          wrap: (inner) => HoldRequests(
             LoseResponses(
               inner,
               (request) =>
@@ -559,10 +556,9 @@ void main() {
     test(
       'a marker write that times out and lands late is tidied up once it does',
       () async {
-        late HoldRequests held;
-        final gated = openEmulatorDatabase(
+        final (gated, held) = openWrappedEmulatorDatabase(
           requestTimeout: const Duration(milliseconds: 200),
-          wrap: (inner) => held = HoldRequests(
+          wrap: (inner) => HoldRequests(
             inner,
             (request) =>
                 request.method == 'PUT' &&

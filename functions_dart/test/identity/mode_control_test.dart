@@ -21,11 +21,8 @@ class _Clock {
   }
 }
 
-InflightMarker _marker(String id, {required int startedAtMs}) => InflightMarker(
-  operationId: id,
-  callable: 'link',
-  startedAtMs: startedAtMs,
-);
+InflightMarker _marker(String id, {required int startedAtMs}) =>
+    InflightMarker(operationId: id, callable: 'link', startedAtMs: startedAtMs);
 
 void main() {
   group('switching the mode', () {
@@ -266,8 +263,8 @@ void main() {
   });
 
   group('the Firebase CLI store', () {
-    late List<List<String>> calls;
-    late Map<String, String> answers;
+    final calls = <List<String>>[];
+    final answers = <String, String>{};
 
     CliModeStore store() => CliModeStore(
       project: 'demo-project',
@@ -279,8 +276,8 @@ void main() {
     );
 
     setUp(() {
-      calls = [];
-      answers = {};
+      calls.clear();
+      answers.clear();
     });
 
     test(

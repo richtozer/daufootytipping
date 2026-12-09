@@ -87,9 +87,10 @@ void main() {
   final secret = _env('LIVE_SCORE_WIRING_SECRET');
 
   var testNumber = 0;
-  late String comp;
+  String compKey() => 'wiring$testNumber';
 
-  String livePath() => '/Stats/$comp/${paths.liveScoresBackendRoot}/$_game';
+  String livePath() =>
+      '/Stats/${compKey()}/${paths.liveScoresBackendRoot}/$_game';
   String keyOf(DateTime at, ScoringTeam team) =>
       '${at.microsecondsSinceEpoch}-${team.name}';
 
@@ -97,7 +98,7 @@ void main() {
       (await database.ref(path).once()).value;
 
   Future<void> seedCompetition() async {
-    await database.ref('/AllDAUComps/$comp').set(<String, Object?>{
+    await database.ref('/AllDAUComps/${compKey()}').set(<String, Object?>{
       'name': 'Wiring test comp',
       'aflFixtureJsonURL': 'https://example.invalid/afl.json',
       'nrlFixtureJsonURL': 'https://example.invalid/nrl.json',
@@ -112,31 +113,35 @@ void main() {
       'nrl-broncos': <String, Object?>{'name': 'Broncos', 'league': 'nrl'},
       'nrl-roosters': <String, Object?>{'name': 'Roosters', 'league': 'nrl'},
     });
-    await database.ref('${paths.gamesPathRoot}/$comp').set(<String, Object?>{
-      _game: <String, Object?>{
-        'RoundNumber': 1,
-        'MatchNumber': 1,
-        'HomeTeam': 'Broncos',
-        'AwayTeam': 'Roosters',
-        'Location': 'Stadium One',
-        'DateUtc': _kickoff.toIso8601String(),
+    await database.ref('${paths.gamesPathRoot}/${compKey()}').set(
+      <String, Object?>{
+        _game: <String, Object?>{
+          'RoundNumber': 1,
+          'MatchNumber': 1,
+          'HomeTeam': 'Broncos',
+          'AwayTeam': 'Roosters',
+          'Location': 'Stadium One',
+          'DateUtc': _kickoff.toIso8601String(),
+        },
       },
-    });
+    );
     await database.ref(paths.tippersPath).set(<String, Object?>{
       'tipper-one': <String, Object?>{
         'authuid': 'auth-one',
         'email': 'tipper.one@example.invalid',
         'name': 'Tipper One',
         'tipperRole': 'tipper',
-        'compsParticipatedIn': <String>[comp],
+        'compsParticipatedIn': <String>[compKey()],
         'isAnonymous': false,
       },
     });
-    await database.ref('${paths.tipsPathRoot}/$comp').set(<String, Object?>{
-      'tipper-one': <String, Object?>{
-        _game: <String, Object?>{'r': 'd', 't': 1800000000},
+    await database.ref('${paths.tipsPathRoot}/${compKey()}').set(
+      <String, Object?>{
+        'tipper-one': <String, Object?>{
+          _game: <String, Object?>{'r': 'd', 't': 1800000000},
+        },
       },
-    });
+    );
   }
 
   /// A submission, written the way the app writes one.
@@ -167,17 +172,19 @@ void main() {
     int score, {
     String tipper = 'tipper-one',
   }) async {
-    final runs = log.verbs(comp).length;
+    final runs = log.verbs(compKey()).length;
     await submit(minute, team, score, tipper: tipper);
     await _until(
-      () => log.verbs(comp).length > runs,
+      () => log.verbs(compKey()).length > runs,
       'the aggregator to handle the submission',
     );
   }
 
   Future<List<Map<Object?, Object?>>> idempotencyRecords() async {
     final records =
-        await value('/Stats/$comp/${paths.scoringIdempotencyBackendRoot}')
+        await value(
+              '/Stats/${compKey()}/${paths.scoringIdempotencyBackendRoot}',
+            )
             as Map?;
     return <Map<Object?, Object?>>[
       for (final record in records?.values ?? const <Object?>[])
@@ -221,18 +228,17 @@ void main() {
       <String, Object?>{
         'command': <String, Object?>{
           'commandType': 'liveScoreHistoryWritten',
-          'compKey': comp,
+          'compKey': compKey(),
           'gameKey': ?gameKey,
           'sourceEventId': 'direct-call-$testNumber',
           'sourcePath': '${livePath()}/history',
-          'scopeKey': 'comp:$comp/game:$_game',
+          'scopeKey': 'comp:${compKey()}/game:$_game',
           'commandId': 'direct_call_$testNumber',
         },
       };
 
   setUp(() async {
     testNumber += 1;
-    comp = 'wiring$testNumber';
     await database.ref('/').remove();
     await seedCompetition();
     // Seeding a tip fires the existing tip scoring (itself a check that the
@@ -266,7 +272,7 @@ void main() {
           405,
         );
         await Future<void>.delayed(_quiet);
-        expect(log.verbs(comp), isEmpty, reason: 'nothing ran');
+        expect(log.verbs(compKey()), isEmpty, reason: 'nothing ran');
       },
     );
 
@@ -377,7 +383,7 @@ void main() {
 
         // Nothing more happens by itself.
         await Future<void>.delayed(_quiet);
-        expect(log.verbs(comp), [
+        expect(log.verbs(compKey()), [
           'wrote',
           'wrote',
           'wrote',
@@ -392,7 +398,8 @@ void main() {
         expect(current['basedOnCount'], 3);
 
         final status =
-            (await value('/Stats/$comp/${paths.scoringStatusKey}')) as Map;
+            (await value('/Stats/${compKey()}/${paths.scoringStatusKey}'))
+                as Map;
         expect(status['status'], 'completed');
       },
       timeout: const Timeout(Duration(minutes: 5)),
@@ -401,7 +408,7 @@ void main() {
     test('the same command delivered again changes nothing', () async {
       await submitAndAwaitRun(1, ScoringTeam.home, 6);
       await submitAndAwaitRun(2, ScoringTeam.away, 4, tipper: 'tipper-two');
-      expect(log.verbs(comp), ['wrote', 'wrote']);
+      expect(log.verbs(compKey()), ['wrote', 'wrote']);
 
       // A retry or a duplicate event finds the snapshot already right.
       final scorings = await settledScorings('liveScoreWritten');
@@ -411,10 +418,10 @@ void main() {
       );
       expect(repeat.statusCode, 200, reason: repeat.body);
       await _until(
-        () => log.verbs(comp).length == 3,
+        () => log.verbs(compKey()).length == 3,
         'the repeated command to be handled',
       );
-      expect(log.verbs(comp).last, 'unchanged');
+      expect(log.verbs(compKey()).last, 'unchanged');
       await Future<void>.delayed(_quiet);
       expect(await completedScorings('liveScoreWritten'), scorings);
     }, timeout: const Timeout(Duration(minutes: 5)));
@@ -432,8 +439,8 @@ void main() {
         // What the fixture import writes when a game finishes: the official
         // score and the removal of the game's whole live node, in one update.
         await database.ref('/').update(<String, Object?>{
-          'DAUCompsGames/$comp/$_game/HomeTeamScore': 20,
-          'DAUCompsGames/$comp/$_game/AwayTeamScore': 10,
+          'DAUCompsGames/${compKey()}/$_game/HomeTeamScore': 20,
+          'DAUCompsGames/${compKey()}/$_game/AwayTeamScore': 10,
           livePath().substring(1): null,
         });
 
@@ -444,13 +451,13 @@ void main() {
         // The removal of each history entry reaches the aggregator, and every
         // one of those runs finds the official score and stands aside.
         await _until(
-          () => log.verbs(comp).where((v) => v == 'skipped').length >= 2,
+          () => log.verbs(compKey()).where((v) => v == 'skipped').length >= 2,
           'the removed entries to reach the aggregator',
         );
         await Future<void>.delayed(_quiet);
 
         expect(await value(livePath()), isNull, reason: 'not recreated');
-        final verbs = log.verbs(comp);
+        final verbs = log.verbs(compKey());
         expect(verbs, [
           'wrote',
           'wrote',

@@ -76,14 +76,16 @@ class _Reply {
 void main() {
   final skip = emulatorSkipReason;
 
-  late FirebaseApp app;
-  late FunctionsTestClient client;
+  FunctionsTestClient? client;
   final opened = <RestDatabase>[];
   var openerFails = false;
 
   /// The registered callables, with a database opener that notes every handle
   /// it hands out (or fails, to prove the handler is reached).
   Future<void> register({Duration? deadline}) async {
+    client?.dispose();
+    final app = createMockFirebaseApp();
+    addTearDown(() => FirebaseApp.deleteApp(app));
     client = await runFunctionsTest(
       adminApp: app,
       (firebase) => registerIdentityCallables(
@@ -102,15 +104,14 @@ void main() {
   }
 
   setUp(() async {
-    app = createMockFirebaseApp();
     opened.clear();
     openerFails = false;
     await register();
   });
 
-  tearDown(() async {
-    client.dispose();
-    await FirebaseApp.deleteApp(app);
+  tearDown(() {
+    client?.dispose();
+    client = null;
   });
 
   /// One call, as a client makes it. [appCheck] defaults to a valid token and
@@ -121,7 +122,8 @@ void main() {
     String? idToken,
     String? appCheck = '',
   }) => withMockAppCheckKeys(() async {
-    final response = await client.call(
+    final registered = client ?? fail('Callables have not been registered');
+    final response = await registered.call(
       endpoint,
       data: data,
       idToken: idToken,
@@ -397,12 +399,9 @@ void main() {
         indexAccount: true,
       );
 
-    late Map<String, Object?> seeded;
-
     setUp(() async {
       await clearEmulatorDatabase(db);
-      seeded = baseline().data;
-      await db.ref('/').set(seeded);
+      await db.ref('/').set(baseline().data);
     });
 
     Future<void> setMode(String mode) =>
@@ -766,7 +765,6 @@ void main() {
       });
 
       test('a handler past its deadline stops at its next step', () async {
-        client.dispose();
         await register(deadline: Duration.zero);
         final reply = await asPat(updateTipperAliasEndpoint);
         expect(reply.status, 503);
@@ -784,7 +782,6 @@ void main() {
         expectIdentityConsistent(root, allowPending: true);
 
         // And the same request succeeds when there is time.
-        client.dispose();
         await register();
         final retry = await asPat(updateTipperAliasEndpoint);
         expect(retry.status, 200, reason: '${retry.body}');

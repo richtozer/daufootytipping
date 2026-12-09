@@ -104,10 +104,9 @@ void main() {
     test(
       'a write that timed out and is still on its way keeps the lease: the next operation must not start meanwhile',
       () async {
-        late HoldRequests held;
-        final gated = openEmulatorDatabase(
+        final (gated, held) = openWrappedEmulatorDatabase(
           requestTimeout: const Duration(milliseconds: 200),
-          wrap: (inner) => held = HoldRequests(
+          wrap: (inner) => HoldRequests(
             inner,
             (request) =>
                 request.method == 'PUT' &&
@@ -161,10 +160,9 @@ void main() {
       test(
         'is not overtaken: takeover is refused past the lease\'s own expiry, and the late write cannot clobber the successor',
         () async {
-          late HoldRequests held;
-          final gated = openEmulatorDatabase(
+          final (gated, held) = openWrappedEmulatorDatabase(
             requestTimeout: const Duration(milliseconds: 200),
-            wrap: (inner) => held = HoldRequests(
+            wrap: (inner) => HoldRequests(
               inner,
               (request) =>
                   request.method == 'PUT' &&
@@ -221,10 +219,9 @@ void main() {
       test(
         'is held for the hold period, not just the lease\'s own ttl',
         () async {
-          late HoldRequests held;
-          final gated = openEmulatorDatabase(
+          final (gated, held) = openWrappedEmulatorDatabase(
             requestTimeout: const Duration(milliseconds: 200),
-            wrap: (inner) => held = HoldRequests(
+            wrap: (inner) => HoldRequests(
               inner,
               (request) =>
                   request.method == 'PUT' &&
@@ -257,10 +254,9 @@ void main() {
     test(
       'a write that was on its way and then loses its response does not release the lease either',
       () async {
-        late HoldRequests held;
-        final gated = openEmulatorDatabase(
+        final (gated, held) = openWrappedEmulatorDatabase(
           requestTimeout: const Duration(milliseconds: 200),
-          wrap: (inner) => held = HoldRequests(
+          wrap: (inner) => HoldRequests(
             LoseResponses(
               inner,
               (request) =>

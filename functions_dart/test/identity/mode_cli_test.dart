@@ -9,14 +9,15 @@ import '../support/fake_mode_store.dart';
 typedef _Result = ({int code, String out, String err});
 
 void main() {
-  late FakeModeStore store;
+  FakeModeStore newStore() => FakeModeStore(
+    config: const ServerModeConfig(mode: IdentityMode.finalShape),
+  );
+  var store = newStore();
   var now = 5000000;
   String? project;
 
-  setUp(() {
-    store = FakeModeStore(
-      config: const ServerModeConfig(mode: IdentityMode.finalShape),
-    );
+  tearDown(() {
+    store = newStore();
     now = 5000000;
     project = null;
   });

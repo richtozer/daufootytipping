@@ -995,9 +995,8 @@ void main() {
           'the private and public halves go in ONE atomic update, never as two writes',
           () async {
             await seed(IdentitySeed());
-            late RecordRequests recorder;
-            final recording = openEmulatorDatabase(
-              wrap: (inner) => recorder = RecordRequests(inner),
+            final (recording, recorder) = openWrappedEmulatorDatabase(
+              wrap: RecordRequests.new,
             );
             final result = await call(
               callerToken(_uidA, 'new@example.com'),
