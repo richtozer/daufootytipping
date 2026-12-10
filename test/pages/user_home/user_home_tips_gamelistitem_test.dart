@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:daufootytipping/models/crowdsourcedscore.dart';
 import 'package:daufootytipping/models/daucomp.dart';
 import 'package:daufootytipping/models/dauround.dart';
@@ -11,7 +13,11 @@ import 'package:daufootytipping/models/team.dart';
 import 'package:daufootytipping/models/tip.dart';
 import 'package:daufootytipping/models/tipper.dart';
 import 'package:daufootytipping/models/tipperrole.dart';
+import 'package:daufootytipping/pages/user_home/user_home_league_ladder_page.dart';
 import 'package:daufootytipping/pages/user_home/user_home_tips_gamelistitem.dart';
+import 'package:daufootytipping/pages/user_home/user_home_tips_livescoring_modal.dart';
+import 'package:daufootytipping/widgets/app_content_width.dart';
+import 'package:daufootytipping/widgets/tips/adaptive_tips_card.dart';
 import 'package:daufootytipping/pages/user_home/user_home_tips_card_adapter.dart';
 import 'package:daufootytipping/widgets/tips/tips_card_layout.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
@@ -360,6 +366,11 @@ void main() {
     expect(find.text('?'), findsNothing);
     verify(() => statsViewModel.getGamesStatsEntry(closedGame, false))
         .called(1);
+    final percentCard = tester.widget<AdaptiveTipsCard>(
+      find.byType(AdaptiveTipsCard),
+    );
+    expect(percentCard.onTip, isNull, reason: 'no tipping from the stats tab');
+    expect(percentCard.activePanel, TipsPanel.percentages);
 
     gameStatsEntry = GameStatsEntry(
       percentageTippedHomeMargin: 0.035,
@@ -817,6 +828,21 @@ void main() {
       );
     });
 
+    testWidgets('a rebuild for new stats keeps the panel the tipper chose', (
+      tester,
+    ) async {
+      await tester.pumpWidget(buildSubject());
+      await tester.pump();
+      AdaptiveTipsCard card() =>
+          tester.widget<AdaptiveTipsCard>(find.byType(AdaptiveTipsCard));
+      expect(card().activePanel, TipsPanel.result);
+
+      card().onPanelChanged(TipsPanel.info);
+      statsListener();
+      await tester.pump();
+      expect(card().activePanel, TipsPanel.info);
+    });
+
     testWidgets('does not request stats from the tips tab', (tester) async {
       await tester.pumpWidget(buildSubject());
       await tester.pump();
@@ -824,6 +850,243 @@ void main() {
       verifyNever(() => statsViewModel.getGamesStatsEntry(finishedGame, any()));
     });
   });
+
+  group('what the card is handed', () {
+    late List<Route<Object?>> pushed;
+
+    Widget subjectFor(Game shown) {
+      pushed = [];
+      when(() => mockGameTipViewModel.game).thenReturn(shown);
+      return MaterialApp(
+        navigatorObservers: [_PushRecorder(pushed)],
+        home: Scaffold(
+          body: GameListItem(
+            layout: testTipsCardLayout(),
+            game: shown,
+            currentTipper: currentTipper,
+            currentDAUComp: currentComp,
+            allTipsViewModel: mockTipsViewModel,
+            isPercentStatsPage: false,
+            gameTipViewModel: mockGameTipViewModel,
+          ),
+        ),
+      );
+    }
+
+    AdaptiveTipsCard card(WidgetTester tester) =>
+        tester.widget<AdaptiveTipsCard>(find.byType(AdaptiveTipsCard));
+
+    Game startedAgo(Duration ago) => Game(
+      dbkey: game.dbkey,
+      league: game.league,
+      homeTeam: game.homeTeam,
+      awayTeam: game.awayTeam,
+      location: game.location,
+      startTimeUTC: DateTime.now().toUtc().subtract(ago),
+      fixtureRoundNumber: game.fixtureRoundNumber,
+      fixtureMatchNumber: game.fixtureMatchNumber,
+      scoring: Scoring(),
+    );
+
+    Tip tipOn(Game tipped) => Tip(
+      game: tipped,
+      tipper: currentTipper,
+      tip: GameResult.a,
+      submittedTimeUTC: DateTime.now().toUtc().subtract(
+        const Duration(days: 1),
+      ),
+    );
+
+    testWidgets('the chosen panel is kept across rebuilds, and one the card '
+        'no longer has falls back to the first', (tester) async {
+      await tester.pumpWidget(subjectFor(game));
+      await tester.pump();
+      expect(card(tester).activePanel, TipsPanel.tips);
+
+      card(tester).onPanelChanged(TipsPanel.info);
+      // A ladder change rebuilds the item.
+      ladderRevision.value++;
+      await tester.pump();
+      await tester.pump();
+      expect(card(tester).activePanel, TipsPanel.info);
+
+      card(tester).onPanelChanged(TipsPanel.percentages);
+      ladderRevision.value++;
+      await tester.pump();
+      await tester.pump();
+      expect(card(tester).activePanel, TipsPanel.tips);
+    });
+
+    testWidgets('a rebuild for the game tip keeps the chosen panel and the '
+        'ranks', (tester) async {
+      final listeners = <VoidCallback>[];
+      when(() => mockGameTipViewModel.addListener(any())).thenAnswer(
+        (invocation) =>
+            listeners.add(invocation.positionalArguments[0] as VoidCallback),
+      );
+      await tester.pumpWidget(subjectFor(game));
+      await tester.pump();
+      await tester.pump();
+      expect(card(tester).data.home.rank, '1st');
+
+      card(tester).onPanelChanged(TipsPanel.info);
+      for (final listener in listeners) {
+        listener();
+      }
+      await tester.pump();
+      expect(card(tester).activePanel, TipsPanel.info);
+      expect(card(tester).data.home.rank, '1st');
+      expect(listeners, isNotEmpty);
+    });
+
+    testWidgets('a tip goes through the usual submit, which explains '
+        'read-only mode', (tester) async {
+      when(() => mockGameTipViewModel.currentTipper).thenReturn(
+        Tipper(
+          dbkey: 'anon',
+          compsPaidFor: const [],
+          authuid: 'auth-anon',
+          email: null,
+          name: 'Anon',
+          tipperRole: TipperRole.tipper,
+          isAnonymous: true,
+        ),
+      );
+      await tester.pumpWidget(subjectFor(game));
+      await tester.pump();
+
+      final onTip = card(tester).onTip;
+      expect(onTip, isNotNull);
+      onTip?.call(GameResult.a);
+      await tester.pump();
+      expect(find.textContaining('Read-only mode'), findsOneWidget);
+    });
+
+    testWidgets('the matchup of a game not yet played opens the two teams on '
+        'the ladder, under this game\'s logo tags', (tester) async {
+      await tester.pumpWidget(subjectFor(game));
+      await tester.pump();
+
+      card(tester).onMatchup?.call();
+      expect(pushed, hasLength(2), reason: 'the home route, then the ladder');
+      final page = ((pushed.last as MaterialPageRoute<Object?>).builder(
+        tester.element(find.byType(GameListItem)),
+      ) as AppPageWidth).child;
+      expect(page, isA<LeagueLadderPage>());
+      final ladder = page as LeagueLadderPage;
+      expect(ladder.league, League.nrl);
+      expect(ladder.teamDbKeysToDisplay, ['nrl-home', 'nrl-away']);
+      expect(ladder.customTitle, 'League Leaderboard comparison.');
+      expect(ladder.heroTags, {
+        'nrl-home': tipsCardHeroTag(
+          gameDbKey: game.dbkey,
+          teamDbKey: 'nrl-home',
+        ),
+        'nrl-away': tipsCardHeroTag(
+          gameDbKey: game.dbkey,
+          teamDbKey: 'nrl-away',
+        ),
+      });
+    });
+
+    testWidgets('the matchup of a game under way that the tipper tipped '
+        'opens live scoring', (tester) async {
+      final live = startedAgo(const Duration(minutes: 30));
+      when(() => mockGameTipViewModel.tip).thenReturn(tipOn(live));
+      await tester.pumpWidget(subjectFor(live));
+      await tester.pump();
+
+      card(tester).onMatchup?.call();
+      await tester.pumpAndSettle();
+      expect(find.byType(LiveScoringModal), findsOneWidget);
+      expect(pushed.whereType<MaterialPageRoute<Object?>>(), hasLength(1));
+    });
+
+    testWidgets('live scoring waits until tipping has closed', (tester) async {
+      final justStarted = startedAgo(const Duration(seconds: 10));
+      when(() => mockGameTipViewModel.tip).thenReturn(tipOn(justStarted));
+      await tester.pumpWidget(subjectFor(justStarted));
+      await tester.pump();
+
+      card(tester).onMatchup?.call();
+      await tester.pumpAndSettle();
+      expect(find.byType(LiveScoringModal), findsNothing);
+      expect(
+        find.text(
+          'Live scoring is not open yet. Please try again in a moment.',
+        ),
+        findsOneWidget,
+      );
+      expect(pushed, hasLength(1));
+    });
+
+    testWidgets('a tipped game not yet under way opens the ladder', (
+      tester,
+    ) async {
+      when(() => mockGameTipViewModel.tip).thenReturn(tipOn(game));
+      await tester.pumpWidget(subjectFor(game));
+      await tester.pump();
+
+      card(tester).onMatchup?.call();
+      expect(pushed, hasLength(2), reason: 'the home route, then the ladder');
+    });
+
+    testWidgets('the ranks show dashes while the ladder loads', (tester) async {
+      final ladder = Completer<LeagueLadder?>();
+      when(
+        () => mockDauCompsViewModel.getOrCalculateLeagueLadder(
+          League.nrl,
+          forceRecalculate: any(named: 'forceRecalculate'),
+        ),
+      ).thenAnswer((_) => ladder.future);
+      await tester.pumpWidget(subjectFor(game));
+      await tester.pump();
+      expect(card(tester).data.home.rank, '--');
+      expect(card(tester).data.away.rank, '--');
+
+      ladder.complete(currentLadder);
+      await tester.pump();
+      await tester.pump();
+      expect(card(tester).data.home.rank, '1st');
+      expect(card(tester).data.away.rank, '2nd');
+    });
+
+    testWidgets('a game under way that the tipper did not tip opens the '
+        'ladder', (tester) async {
+      await tester.pumpWidget(
+        subjectFor(startedAgo(const Duration(minutes: 30))),
+      );
+      await tester.pump();
+
+      card(tester).onMatchup?.call();
+      expect(pushed, hasLength(2));
+      expect(find.byType(LiveScoringModal), findsNothing);
+    });
+
+    testWidgets('the interim score opens the list of games using them', (
+      tester,
+    ) async {
+      final stats = MockStatsViewModel();
+      when(() => stats.gamesWithLiveScores).thenReturn(const []);
+      di.registerSingleton<StatsViewModel>(stats);
+      await tester.pumpWidget(subjectFor(game));
+      await tester.pump();
+
+      card(tester).onInterimScore?.call();
+      await tester.pumpAndSettle();
+      expect(find.text('Games using interim scores'), findsOneWidget);
+    });
+  });
+}
+
+class _PushRecorder extends NavigatorObserver {
+  _PushRecorder(this.pushed);
+
+  final List<Route<Object?>> pushed;
+
+  @override
+  void didPush(Route<Object?> route, Route<Object?>? previousRoute) =>
+      pushed.add(route);
 }
 
 Finder _findBanner(String message) {
