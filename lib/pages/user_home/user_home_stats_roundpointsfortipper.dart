@@ -194,7 +194,12 @@ class _StatRoundPointsForTipperState extends State<StatRoundPointsForTipper> {
           frozenLeading: 1,
           banner: LiveScoresWarningCard(),
           heading: AppTableHeading(
-            leading: avatarPic(widget.statsTipper),
+            leading: TipperAvatar(
+              tipperKey: widget.statsTipper.dbkey,
+              name: widget.statsTipper.name,
+              photoUrl: widget.statsTipper.photoURL,
+              radius: 30,
+            ),
             title: 'Round Points',
             subtitle: widget.statsTipper.name,
             description: 'Tap a row to see tips for that round. Tap column headings to sort.',
@@ -220,16 +225,5 @@ class _StatRoundPointsForTipperState extends State<StatRoundPointsForTipper> {
       sortColumnIndex = columnIndex;
       isAscending = ascending;
     });
-  }
-
-  Widget avatarPic(Tipper tipper) {
-    return Hero(
-      tag: tipper.dbkey ?? 'anonymous-avatar',
-      child: circleAvatarWithFallback(
-        imageUrl: tipper.photoURL,
-        text: tipper.name,
-        radius: 30,
-      ),
-    );
   }
 }

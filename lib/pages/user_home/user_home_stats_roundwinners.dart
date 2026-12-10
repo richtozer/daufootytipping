@@ -2,7 +2,6 @@ import 'package:daufootytipping/theme_data.dart';
 import 'package:daufootytipping/widgets/app_table/app_table.dart';
 import 'package:flutter/foundation.dart';
 import 'package:daufootytipping/models/scoring_roundwinners.dart';
-import 'package:daufootytipping/models/tipper.dart';
 import 'package:daufootytipping/view_models/stats_viewmodel.dart';
 import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
 import 'package:daufootytipping/pages/user_home/user_home_avatar.dart';
@@ -12,8 +11,6 @@ import 'package:daufootytipping/widgets/app_content_width.dart';
 import 'package:daufootytipping/widgets/app_under_controls_area.dart';
 import 'package:daufootytipping/widgets/empty_state_card.dart';
 import 'package:flutter/material.dart';
-
-import 'package:provider/provider.dart';
 import 'package:watch_it/watch_it.dart';
 
 class StatRoundWinners extends StatefulWidget {
@@ -55,19 +52,7 @@ class _StatRoundWinnersState extends State<StatRoundWinners> {
       highlight,
       bandColour,
       selected,
-      for (final winner in winners) ...[
-        winner.roundNumber,
-        winner.tipper,
-        winner.tipper.name,
-        winner.tipper.photoURL,
-        winner.total,
-        winner.nRL,
-        winner.aFL,
-        winner.aflMargins,
-        winner.nrlMargins,
-        winner.aflUPS,
-        winner.nrlUPS,
-      ],
+      for (final winner in winners) ..._shownValues(winner),
     ];
     if (listEquals(_renderedValues, values)) return _rows;
     _renderedValues = values;
@@ -87,7 +72,13 @@ class _StatRoundWinnersState extends State<StatRoundWinners> {
               AppCell.text(winner.roundNumber.toString()),
               AppCell.text(
                 winner.tipper.name,
-                leading: avatarPic(winner.tipper, winner.roundNumber),
+                leading: TipperAvatar(
+                  tipperKey: winner.tipper.dbkey,
+                  name: winner.tipper.name,
+                  photoUrl: winner.tipper.photoURL,
+                  radius: 15,
+                  round: winner.roundNumber,
+                ),
                 leadingSize: const Size(30, 30),
               ),
               AppCell.total(winner.total.toString()),
@@ -103,6 +94,21 @@ class _StatRoundWinnersState extends State<StatRoundWinners> {
     return _rows;
   }
 
+  /// What a row shows of [winner], to tell when it needs drawing again.
+  static List<Object?> _shownValues(RoundWinnerEntry winner) => [
+    winner.roundNumber,
+    winner.tipper,
+    winner.tipper.name,
+    winner.tipper.photoURL,
+    winner.total,
+    winner.nRL,
+    winner.aFL,
+    winner.aflMargins,
+    winner.nrlMargins,
+    winner.aflUPS,
+    winner.nrlUPS,
+  ];
+
   @override
   void initState() {
     super.initState();
@@ -112,48 +118,46 @@ class _StatRoundWinnersState extends State<StatRoundWinners> {
 
   @override
   Widget build(BuildContext context) {
-    return ChangeNotifierProvider<StatsViewModel>.value(
-      value: statsViewModel,
-      child: Consumer<StatsViewModel>(
-        builder: (context, statsViewModelConsumer, child) {
-          return Scaffold(
-            body: AppUnderControlsArea(
-              child: AppTableFrame(
-                columns: columns,
-                rows: _tableRows(context),
-                frozenLeading: 2,
-                banner: LiveScoresWarningCard(),
-                heading: const AppTableHeading(
-                  leading: Hero(
-                    tag: 'person',
-                    child: Icon(Icons.person, size: 50),
-                  ),
-                  title: 'Round Winners',
-                  description: 'Round winners grouped by round. Tap a row to see the full round leaderboard. Tap column headings to sort.',
+    return ListenableBuilder(
+      listenable: statsViewModel,
+      builder: (context, _) {
+        return Scaffold(
+          body: AppUnderControlsArea(
+            child: AppTableFrame(
+              columns: columns,
+              rows: _tableRows(context),
+              frozenLeading: 2,
+              banner: LiveScoresWarningCard(),
+              heading: const AppTableHeading(
+                leading: Hero(
+                  tag: 'person',
+                  child: Icon(Icons.person, size: 50),
                 ),
-                table: statsViewModel.roundWinners.isEmpty
-                    ? const EmptyStateCard(
-                        title: 'Round winners coming soon',
-                        message: "Each round's leaders will appear once its first game has been scored.",
-                      )
-                    : Padding(
-                        padding: const EdgeInsets.all(5.0),
-                        child: AppTable(
-                          columns: columns,
-                          rows: _tableRows(context),
-                          frozenLeading: 2,
-                          sort: AppSort(
-                            column: sortColumnIndex ?? 0,
-                            ascending: isAscending,
-                          ),
-                          onSort: onSort,
-                        ),
-                      ),
+                title: 'Round Winners',
+                description: 'Round winners grouped by round. Tap a row to see the full round leaderboard. Tap column headings to sort.',
               ),
+              table: statsViewModel.roundWinners.isEmpty
+                  ? const EmptyStateCard(
+                      title: 'Round winners coming soon',
+                      message: "Each round's leaders will appear once its first game has been scored.",
+                    )
+                  : Padding(
+                      padding: const EdgeInsets.all(5.0),
+                      child: AppTable(
+                        columns: columns,
+                        rows: _tableRows(context),
+                        frozenLeading: 2,
+                        sort: AppSort(
+                          column: sortColumnIndex ?? 0,
+                          ascending: isAscending,
+                        ),
+                        onSort: onSort,
+                      ),
+                    ),
             ),
-          );
-        },
-      ),
+          ),
+        );
+      },
     );
   }
 
@@ -200,16 +204,5 @@ class _StatRoundWinnersState extends State<StatRoundWinners> {
       isAscending = ascending;
       sortColumnIndex = columnIndex;
     });
-  }
-
-  Widget avatarPic(Tipper tipper, int roundNumber) {
-    return Hero(
-      tag: '$roundNumber-${tipper.dbkey}', // disambiguate the tag when tipper has won multiple rounds
-      child: circleAvatarWithFallback(
-        imageUrl: tipper.photoURL,
-        text: tipper.name,
-        radius: 15,
-      ),
-    );
   }
 }

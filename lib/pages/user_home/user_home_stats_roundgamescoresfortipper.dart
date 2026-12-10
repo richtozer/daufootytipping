@@ -206,22 +206,11 @@ class _StatRoundGameScoresForTipperState
       League.afl: List<Game>.of(groupedGames[League.afl] ?? const <Game>[]),
     };
 
-    // Revisit the screen at the next tipping deadline even if no score changes.
-    _tipDeadlineRefresh?.cancel();
     final now = tippingNow();
-    final deadlines =
-        filteredGames.values
-            .expand((games) => games)
-            .map((game) => tippingDeadline(game.startTimeUTC))
-            .where((deadline) => deadline.isAfter(now))
-            .toList()
-          ..sort();
-    if (deadlines.isNotEmpty) {
-      _tipDeadlineRefresh = Timer(
-        deadlines.first.difference(now),
-        _refreshTableData,
-      );
-    }
+    _scheduleDeadlineRefresh(
+      filteredGames.values.expand((games) => games),
+      now,
+    );
     filteredGames.forEach((league, gameList) {
       gameList.retainWhere(
         (game) => !tippingIsOpen(game.startTimeUTC, now: now),
@@ -237,16 +226,7 @@ class _StatRoundGameScoresForTipperState
       return;
     }
 
-    final tipsByGameKey = <String, Tip?>{};
-    for (final leagueGames in filteredGames.values) {
-      for (final game in leagueGames) {
-        tipsByGameKey[game.dbkey] = await localTipsViewModel.findTip(
-          game,
-          widget.statsTipper,
-        );
-      }
-    }
-
+    final tipsByGameKey = await _findTips(localTipsViewModel, filteredGames);
     if (!mounted) {
       return;
     }
@@ -264,41 +244,67 @@ class _StatRoundGameScoresForTipperState
     });
   }
 
+  /// Revisits the screen at the next tipping deadline among [games], even if
+  /// no score changes, so a game shows once its tips can be read.
+  void _scheduleDeadlineRefresh(Iterable<Game> games, DateTime now) {
+    _tipDeadlineRefresh?.cancel();
+    final deadlines =
+        games
+            .map((game) => tippingDeadline(game.startTimeUTC))
+            .where((deadline) => deadline.isAfter(now))
+            .toList()
+          ..sort();
+    if (deadlines.isEmpty) return;
+    _tipDeadlineRefresh = Timer(
+      deadlines.first.difference(now),
+      _refreshTableData,
+    );
+  }
+
+  /// The shown tipper's tip in each of [games], by game key, asked for one
+  /// game at a time.
+  Future<Map<String, Tip?>> _findTips(
+    TipsViewModel tipsViewModel,
+    Map<League, List<Game>> games,
+  ) async {
+    final tipsByGameKey = <String, Tip?>{};
+    for (final leagueGames in games.values) {
+      for (final game in leagueGames) {
+        tipsByGameKey[game.dbkey] = await tipsViewModel.findTip(
+          game,
+          widget.statsTipper,
+        );
+      }
+    }
+    return tipsByGameKey;
+  }
+
   @override
   Widget build(BuildContext context) {
+    final rows = _tableRows(context);
     return Scaffold(
       body: AppUnderControlsArea(
         child: AppTableFrame(
           columns: columns,
-          rows: _tableRows(context),
+          rows: rows,
           frozenLeading: 1,
           banner: LiveScoresWarningCard(),
           heading: AppTableHeading(
-            leading: avatarPic(widget.statsTipper, widget.roundNumberToDisplay),
+            leading: TipperAvatar(
+              tipperKey: widget.statsTipper.dbkey,
+              name: widget.statsTipper.name,
+              photoUrl: widget.statsTipper.photoURL,
+              radius: 30,
+              round: widget.roundNumberToDisplay,
+            ),
             title: 'Round ${widget.roundNumberToDisplay} Games',
             subtitle: widget.statsTipper.name,
           ),
           table: Padding(
             padding: const EdgeInsets.all(5.0),
-            child: AppTable(
-              columns: columns,
-              rows: _tableRows(context),
-              frozenLeading: 1,
-            ),
+            child: AppTable(columns: columns, rows: rows, frozenLeading: 1),
           ),
         ),
-      ),
-    );
-  }
-
-  Widget avatarPic(Tipper tipper, int round) {
-    return Hero(
-      tag: '$round-${tipper.dbkey}', // disambiguate the tag when tipper has won multiple rounds
-
-      child: circleAvatarWithFallback(
-        imageUrl: tipper.photoURL,
-        text: tipper.name,
-        radius: 30,
       ),
     );
   }
