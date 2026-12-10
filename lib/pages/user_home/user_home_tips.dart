@@ -5,16 +5,26 @@ import 'package:daufootytipping/pages/user_home/user_home_tips_geometry.dart';
 import 'package:daufootytipping/services/startup_profiling.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
 import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
-import 'package:daufootytipping/widgets/app_icon.dart';
 import 'package:daufootytipping/theme_data.dart';
 import 'package:daufootytipping/models/game.dart';
 import 'package:flutter/material.dart';
 import 'package:daufootytipping/pages/user_home/user_home_tips_card_adapter.dart';
+import 'package:daufootytipping/pages/user_home/user_home_tips_comp_boundary.dart';
 import 'package:daufootytipping/widgets/tips/tips_card_layout.dart';
 import 'package:flutter/services.dart';
 import 'package:watch_it/watch_it.dart';
 
 typedef _TipsScrollTarget = ({double offset, int sectionIndex});
+
+/// A list laid out for a width and height: its cards, its sections, where
+/// each section's header starts, and the controller it was placed with.
+typedef _TipsPlacement = ({
+  TipsCardLayout layout,
+  List<TipsLeagueSection> sections,
+  List<double> sectionTops,
+  ScrollController controller,
+  double topInset,
+});
 
 class TipsTab extends StatefulWidget {
   const TipsTab({super.key});
@@ -79,14 +89,25 @@ class TipsTabState extends State<TipsTab> {
           );
         }
         return LayoutBuilder(
-          builder: (context, constraints) =>
-              _buildList(context, constraints, selectedComp),
+          builder: (context, constraints) {
+            final placement = _layOut(context, constraints, selectedComp);
+            return _TipsList(
+              listKey: ValueKey(_placementKey),
+              placement: placement,
+              daucompsViewModel: daucompsViewModel,
+              focusNode: focusNode,
+              onKeyEvent: _handleKeyEvent,
+              onScrollNotification: _trackDrag,
+            );
+          },
         );
       },
     );
   }
 
-  Widget _buildList(
+  /// Lays the list out for [constraints] and places its controller, keeping
+  /// what it was laid out with so the next layout can keep the reader's place.
+  _TipsPlacement _layOut(
     BuildContext context,
     BoxConstraints constraints,
     DAUComp selectedComp,
@@ -119,52 +140,12 @@ class TipsTabState extends State<TipsTab> {
     ];
     _laidOutSections = sections;
     _laidOutMaxScrollExtent = maxScrollExtent;
-    final currentTipper = di<TippersViewModel>().selectedTipper;
-
-    return KeyboardListener(
-      focusNode: focusNode,
-      autofocus: true,
-      onKeyEvent: _handleKeyEvent,
-      child: Theme(
-        data: myTheme,
-        child: NotificationListener<ScrollNotification>(
-          onNotification: _trackDrag,
-          child: CustomScrollView(
-            key: ValueKey(_placementKey),
-            controller: controller,
-            slivers: [
-              // The status bar's height, pinned and see-through: the cards
-              // scroll up under the status bar, and every round's header
-              // pins below it. Taps there do not reach a card that has
-              // scrolled past; a drag from there still scrolls.
-              PinnedHeaderSliver(
-                child: AbsorbPointer(child: SizedBox(height: topInset)),
-              ),
-              SliverToBoxAdapter(
-                child: SizedBox(
-                  height: WelcomeHeader.height,
-                  child: WelcomeHeader(
-                    daucompsViewmodelConsumer: daucompsViewModel,
-                  ),
-                ),
-              ),
-              for (final (index, section) in sections.indexed)
-                buildRoundLeagueSection(
-                  section: section,
-                  dauCompsViewModel: daucompsViewModel,
-                  currentTipper: currentTipper,
-                  isPercentStatsPage: false,
-                  layout: layout,
-                  pinnedIn: (
-                    controller: controller,
-                    sectionTop: sectionTops[index],
-                  ),
-                ),
-              const SliverToBoxAdapter(child: EndFooter()),
-            ],
-          ),
-        ),
-      ),
+    return (
+      layout: layout,
+      sections: sections,
+      sectionTops: sectionTops,
+      controller: controller,
+      topInset: topInset,
     );
   }
 
@@ -441,125 +422,79 @@ class TipsTabState extends State<TipsTab> {
   }
 }
 
-/// The last card of the list.
-///
-/// Taller by the room the floating controls take along the bottom, so the card
-/// can scroll clear of them. Its content stays where it was, at the top, and the
-/// extra is simply card below it.
-class EndFooter extends StatelessWidget {
-  const EndFooter({super.key});
-
-  static const double height = kTipsEndFooterHeight;
-
-  /// The footer's height here, the room for the floating controls included.
-  static double extentIn(BuildContext context) =>
-      height + MediaQuery.paddingOf(context).bottom;
-
-  @override
-  Widget build(BuildContext context) {
-    final controlsRoom = MediaQuery.paddingOf(context).bottom;
-    return SizedBox(
-      height: extentIn(context),
-      child: _CompBoundaryCard(
-        iconSize: 46,
-        title: 'End of regular competition',
-        body: 'Hope to see you again next year.',
-        bottomRoom: controlsRoom,
-      ),
-    );
-  }
-}
-
-class WelcomeHeader extends StatelessWidget {
-  const WelcomeHeader({required this.daucompsViewmodelConsumer, super.key});
-
-  final DAUCompsViewModel daucompsViewmodelConsumer;
-
-  static const double height = kTipsWelcomeHeaderHeight;
-
-  @override
-  Widget build(BuildContext context) {
-    return _CompBoundaryCard(
-      iconSize: 64,
-      title:
-          'Start of competition\n${daucompsViewmodelConsumer.selectedDAUComp?.name ?? ''}',
-      body: 'New here? You will find instructions and scoring information in the [Help...] section on the Profile Tab.',
-    );
-  }
-}
-
-class _CompBoundaryCard extends StatelessWidget {
-  const _CompBoundaryCard({
-    required this.iconSize,
-    required this.title,
-    this.body,
-    this.bottomRoom = 0,
+/// The tips list: the welcome header, each round's league sections, and the
+/// footer, under a see-through strip the height of the status bar. Scrolls
+/// from the keyboard too.
+class _TipsList extends StatelessWidget {
+  const _TipsList({
+    required this.listKey,
+    required this.placement,
+    required this.daucompsViewModel,
+    required this.focusNode,
+    required this.onKeyEvent,
+    required this.onScrollNotification,
   });
 
-  final double iconSize;
-  final String title;
-  final String? body;
+  /// Changes when the list is placed for something else, which starts a new
+  /// list at the new target.
+  final Key listKey;
 
-  /// Extra card kept empty below the content.
-  final double bottomRoom;
+  final _TipsPlacement placement;
+  final DAUCompsViewModel daucompsViewModel;
+  final FocusNode focusNode;
+  final ValueChanged<KeyEvent> onKeyEvent;
+
+  /// Told of the list's scrolling, to know when a finger is on it.
+  final NotificationListenerCallback<ScrollNotification> onScrollNotification;
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(kCardCornerRadius),
-      ),
-      color: Colors.black38,
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(18.0, 10.0, 18.0, 10.0 + bottomRoom),
-        child: Row(
-          children: [
-            SizedBox(
-              width: iconSize + 8,
-              child: Center(child: AppIcon(size: iconSize, borderRadius: 12)),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: body == null
-                  ? Text(
-                      title,
-                      style: const TextStyle(
-                        color: Colors.white70,
-                        fontSize: 18,
-                      ),
-                      textAlign: TextAlign.center,
-                    )
-                  : Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          title,
-                          style: const TextStyle(
-                            color: Colors.white70,
-                            fontSize: 16,
-                            height: 1.1,
-                          ),
-                          softWrap: true,
-                          textAlign: TextAlign.center,
-                        ),
-                        const SizedBox(height: 6),
-                        Flexible(
-                          child: Text(
-                            body!,
-                            style: const TextStyle(
-                              color: Colors.white70,
-                              fontSize: 14,
-                              height: 1.15,
-                            ),
-                            softWrap: true,
-                            textAlign: TextAlign.center,
-                          ),
-                        ),
-                      ],
-                    ),
-            ),
-          ],
+    final currentTipper = di<TippersViewModel>().selectedTipper;
+    final controller = placement.controller;
+    return KeyboardListener(
+      focusNode: focusNode,
+      autofocus: true,
+      onKeyEvent: onKeyEvent,
+      child: Theme(
+        data: myTheme,
+        child: NotificationListener<ScrollNotification>(
+          onNotification: onScrollNotification,
+          child: CustomScrollView(
+            key: listKey,
+            controller: controller,
+            slivers: [
+              // The status bar's height, pinned and see-through: the cards
+              // scroll up under the status bar, and every round's header
+              // pins below it. Taps there do not reach a card that has
+              // scrolled past; a drag from there still scrolls.
+              PinnedHeaderSliver(
+                child: AbsorbPointer(
+                  child: SizedBox(height: placement.topInset),
+                ),
+              ),
+              SliverToBoxAdapter(
+                child: SizedBox(
+                  height: WelcomeHeader.height,
+                  child: WelcomeHeader(
+                    daucompsViewmodelConsumer: daucompsViewModel,
+                  ),
+                ),
+              ),
+              for (final (index, section) in placement.sections.indexed)
+                buildRoundLeagueSection(
+                  section: section,
+                  dauCompsViewModel: daucompsViewModel,
+                  currentTipper: currentTipper,
+                  isPercentStatsPage: false,
+                  layout: placement.layout,
+                  pinnedIn: (
+                    controller: controller,
+                    sectionTop: placement.sectionTops[index],
+                  ),
+                ),
+              const SliverToBoxAdapter(child: EndFooter()),
+            ],
+          ),
         ),
       ),
     );
