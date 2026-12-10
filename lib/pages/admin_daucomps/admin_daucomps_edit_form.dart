@@ -35,215 +35,220 @@ class AdminDaucompsEditForm extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final existingComp = daucomp;
     return Form(
       key: formKey,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Row(
-            children: [
-              if (daucomp != null)
-                const Text(
-                  'Active\nComp:',
-                  style: TextStyle(fontWeight: FontWeight.bold),
-                ),
-              if (daucomp != null)
-                Switch(
-                  value: isLocallyMarkedActive,
-                  onChanged: (bool value) {
-                    onActiveStatusChangedLocally(value);
-                  },
-                ),
-              if (daucomp != null) const SizedBox(width: 10),
-              const Text(
-                'Name: ',
-                style: TextStyle(fontWeight: FontWeight.bold),
-              ),
-              Expanded(
-                child: TextFormField(
-                  controller: daucompNameController,
-                  decoration: const InputDecoration(
-                    hintText: 'DAU Comp name',
-                    isDense: true,
-                  ),
-                  validator: (String? value) {
-                    if (value == null || value.isEmpty) {
-                      return 'Please enter a DAU Comp name';
-                    }
-                    return null;
-                  },
-                ),
-              ),
-            ],
+          _NameRow(
+            controller: daucompNameController,
+            showActiveSwitch: existingComp != null,
+            isActive: isLocallyMarkedActive,
+            onActiveChanged: onActiveStatusChangedLocally,
           ),
-          const Text(
-            'NRL json URL:',
-            style: TextStyle(fontWeight: FontWeight.bold),
+          const _BoldText('NRL json URL:'),
+          _UrlField(
+            controller: daucompNrlJsonURLController,
+            emptyMessage: 'Please enter a NRL fixture link',
           ),
-          Row(
-            children: [
-              Expanded(
-                child: TextFormField(
-                  style: const TextStyle(fontSize: 14),
-                  decoration: const InputDecoration(
-                    hintText: 'enter URL here',
-                    isDense: true,
-                  ),
-                  controller: daucompNrlJsonURLController,
-                  validator: (String? value) {
-                    if (value == null || value.isEmpty) {
-                      return 'Please enter a NRL fixture link';
-                    }
-                    return null;
-                  },
-                ),
-              ),
-            ],
-          ),
-          const Text(
-            'AFL json URL:',
-            style: TextStyle(fontWeight: FontWeight.bold),
-          ),
-          Row(
-            children: [
-              Expanded(
-                child: TextFormField(
-                  style: const TextStyle(fontSize: 14),
-                  decoration: const InputDecoration(
-                    hintText: 'enter URL here',
-                    isDense: true,
-                  ),
-                  controller: daucompAflJsonURLController,
-                  validator: (String? value) {
-                    if (value == null || value.isEmpty) {
-                      return 'Please enter a AFL fixture link';
-                    }
-                    return null;
-                  },
-                ),
-              ),
-            ],
+          const _BoldText('AFL json URL:'),
+          _UrlField(
+            controller: daucompAflJsonURLController,
+            emptyMessage: 'Please enter a AFL fixture link',
           ),
           // A new comp's first download sets its cutoffs from the fixture.
-          if (daucomp != null) ...[
-            Row(
-              children: [
-                const Text(
-                  'NRL Regular Comp Cutoff: ',
-                  style: TextStyle(fontWeight: FontWeight.bold),
-                ),
-                Expanded(
-                  child: TextFormField(
-                    controller: nrlRegularCompEndDateController,
-                    decoration: const InputDecoration(
-                      hintText: 'not set',
-                      isDense: true,
-                    ),
-                    onTap: () async {
-                      FocusScope.of(context).requestFocus(FocusNode());
-                      DateTime? date = await showDatePicker(
-                        context: context,
-                        initialDate:
-                            daucomp?.nrlRegularCompEndDateUTC ?? DateTime.now(),
-                        firstDate: DateTime(2000),
-                        lastDate: DateTime(2100),
-                      );
-                      if (date != null) {
-                        nrlRegularCompEndDateController.text = DateFormat(
-                          'yyyy-MM-dd',
-                        ).format(date);
-                        onFormInteracted();
-                      }
-                    },
-                    validator: (String? value) {
-                      if (value != null && value.isNotEmpty) {
-                        try {
-                          DateFormat('yyyy-MM-dd').parse(value);
-                        } on FormatException {
-                          return 'Invalid date format';
-                        } on ArgumentError {
-                          // A year past DateTime's range, such as 280000.
-                          return 'Invalid date format';
-                        }
-                      }
-                      return null;
-                    },
-                  ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.clear),
-                  onPressed: () {
-                    nrlRegularCompEndDateController.clear();
-                    onFormInteracted();
-                  },
-                ),
-              ],
+          if (existingComp != null) ...[
+            _CutoffRow(
+              label: 'NRL Regular Comp Cutoff: ',
+              controller: nrlRegularCompEndDateController,
+              savedCutoff: existingComp.nrlRegularCompEndDateUTC,
+              onChanged: onFormInteracted,
             ),
-            Row(
-              children: [
-                const Text(
-                  'AFL Regular Comp Cutoff: ',
-                  style: TextStyle(fontWeight: FontWeight.bold),
-                ),
-                Expanded(
-                  child: TextFormField(
-                    controller: aflRegularCompEndDateController,
-                    decoration: const InputDecoration(
-                      hintText: 'not set',
-                      isDense: true,
-                    ),
-                    onTap: () async {
-                      FocusScope.of(context).requestFocus(FocusNode());
-                      DateTime? date = await showDatePicker(
-                        context: context,
-                        initialDate:
-                            daucomp?.aflRegularCompEndDateUTC ?? DateTime.now(),
-                        firstDate: DateTime(2000),
-                        lastDate: DateTime(2100),
-                      );
-                      if (date != null) {
-                        aflRegularCompEndDateController.text = DateFormat(
-                          'yyyy-MM-dd',
-                        ).format(date);
-                        onFormInteracted();
-                      }
-                    },
-                    validator: (String? value) {
-                      if (value != null && value.isNotEmpty) {
-                        try {
-                          DateFormat('yyyy-MM-dd').parse(value);
-                        } on FormatException {
-                          return 'Invalid date format';
-                        } on ArgumentError {
-                          // A year past DateTime's range, such as 280000.
-                          return 'Invalid date format';
-                        }
-                      }
-                      return null;
-                    },
-                  ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.clear),
-                  onPressed: () {
-                    aflRegularCompEndDateController.clear();
-                    onFormInteracted();
-                  },
-                ),
-              ],
+            _CutoffRow(
+              label: 'AFL Regular Comp Cutoff: ',
+              controller: aflRegularCompEndDateController,
+              savedCutoff: existingComp.aflRegularCompEndDateUTC,
+              onChanged: onFormInteracted,
             ),
           ],
           const SizedBox(height: 20.0),
-          if (daucomp == null)
-            const Text(
+          if (existingComp == null)
+            const _BoldText(
               'Save downloads the fixture and sets each league\'s regular '
               'comp cutoff from it. Open the comp again from the list to check '
               'its rounds and cutoffs, and change a cutoff there if the '
               'regular comp fixture changes.',
-              style: TextStyle(fontWeight: FontWeight.bold),
             ),
         ],
       ),
+    );
+  }
+}
+
+/// The pattern a cutoff is shown and typed in.
+const String _cutoffPattern = 'yyyy-MM-dd';
+
+/// A label in bold.
+class _BoldText extends StatelessWidget {
+  const _BoldText(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) =>
+      Text(text, style: const TextStyle(fontWeight: FontWeight.bold));
+}
+
+/// The comp's name, with the active switch before it for an existing comp.
+class _NameRow extends StatelessWidget {
+  const _NameRow({
+    required this.controller,
+    required this.showActiveSwitch,
+    required this.isActive,
+    required this.onActiveChanged,
+  });
+
+  final TextEditingController controller;
+  final bool showActiveSwitch;
+  final bool isActive;
+  final ValueChanged<bool> onActiveChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        if (showActiveSwitch) ...[
+          const _BoldText('Active\nComp:'),
+          Switch(value: isActive, onChanged: onActiveChanged),
+          const SizedBox(width: 10),
+        ],
+        const _BoldText('Name: '),
+        Expanded(
+          child: TextFormField(
+            controller: controller,
+            decoration: const InputDecoration(
+              hintText: 'DAU Comp name',
+              isDense: true,
+            ),
+            validator: (String? value) {
+              if (value == null || value.isEmpty) {
+                return 'Please enter a DAU Comp name';
+              }
+              return null;
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// A league's fixture URL, which must not be empty.
+class _UrlField extends StatelessWidget {
+  const _UrlField({required this.controller, required this.emptyMessage});
+
+  final TextEditingController controller;
+
+  /// What the field says when it is left empty.
+  final String emptyMessage;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: TextFormField(
+            style: const TextStyle(fontSize: 14),
+            decoration: const InputDecoration(
+              hintText: 'enter URL here',
+              isDense: true,
+            ),
+            controller: controller,
+            validator: (String? value) {
+              if (value == null || value.isEmpty) {
+                return emptyMessage;
+              }
+              return null;
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// A league's regular comp cutoff: picked from a calendar, cleared with a
+/// button, or typed. Empty means not set.
+class _CutoffRow extends StatelessWidget {
+  const _CutoffRow({
+    required this.label,
+    required this.controller,
+    required this.savedCutoff,
+    required this.onChanged,
+  });
+
+  final String label;
+  final TextEditingController controller;
+
+  /// The comp's stored cutoff, where the calendar opens; today when unset.
+  final DateTime? savedCutoff;
+
+  /// Called after the calendar or the clear button changes the cutoff.
+  final VoidCallback onChanged;
+
+  Future<void> _pickDate(BuildContext context) async {
+    FocusScope.of(context).requestFocus(FocusNode());
+    DateTime? date = await showDatePicker(
+      context: context,
+      initialDate: savedCutoff ?? DateTime.now(),
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+    );
+    if (date != null) {
+      controller.text = DateFormat(_cutoffPattern).format(date);
+      onChanged();
+    }
+  }
+
+  static String? _validate(String? value) {
+    if (value != null && value.isNotEmpty) {
+      try {
+        DateFormat(_cutoffPattern).parse(value);
+      } on FormatException {
+        return 'Invalid date format';
+      } on ArgumentError {
+        // A year past DateTime's range, such as 280000.
+        return 'Invalid date format';
+      }
+    }
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        _BoldText(label),
+        Expanded(
+          child: TextFormField(
+            controller: controller,
+            decoration: const InputDecoration(
+              hintText: 'not set',
+              isDense: true,
+            ),
+            onTap: () => _pickDate(context),
+            validator: _validate,
+          ),
+        ),
+        IconButton(
+          icon: const Icon(Icons.clear),
+          onPressed: () {
+            controller.clear();
+            onChanged();
+          },
+        ),
+      ],
     );
   }
 }
