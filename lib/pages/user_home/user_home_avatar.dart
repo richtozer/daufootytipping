@@ -11,11 +11,16 @@ class TipperAvatar extends StatelessWidget {
     required this.name,
     required this.photoUrl,
     required this.radius,
+    this.round,
   });
 
   /// The tipper's database key, which tags the picture's flight. A tipper
   /// without one flies as the anonymous avatar.
   final String? tipperKey;
+
+  /// The round the picture stands for, on pages that show a tipper once per
+  /// round. It joins the tag, so each round's picture flies on its own.
+  final int? round;
 
   /// The tipper's name, whose initials stand in for a missing picture.
   final String name;
@@ -28,8 +33,11 @@ class TipperAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final shownRound = round;
     return Hero(
-      tag: tipperKey ?? 'anonymous-avatar',
+      tag: shownRound == null
+          ? tipperKey ?? 'anonymous-avatar'
+          : '$shownRound-$tipperKey',
       child: circleAvatarWithFallback(
         imageUrl: photoUrl,
         text: name,
