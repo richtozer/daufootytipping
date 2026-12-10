@@ -206,6 +206,33 @@ void main() {
     expect(header.bottom, lessThanOrEqualTo(list.bottom));
   }
 
+  testWidgets('a round header scrolls with its games, inside 4 of padding', (
+    tester,
+  ) async {
+    stubSeason(tester, seasonComp(roundCount: 3, completedRounds: 3));
+    await pumpPage(tester);
+
+    final header = find.byType(RoundLeagueHeaderListTile).first;
+    final padding = tester.widget<Padding>(
+      find.ancestor(of: header, matching: find.byType(Padding)).first,
+    );
+    expect(padding.padding, const EdgeInsets.all(4));
+
+    final top = tester.getTopLeft(header).dy;
+    final position = tester
+        .state<ScrollableState>(find.byType(Scrollable).first)
+        .position;
+    final scrolled = (position.pixels + 40).clamp(
+      position.minScrollExtent,
+      position.maxScrollExtent,
+    );
+    final by = scrolled - position.pixels;
+    expect(by.abs(), greaterThan(0), reason: 'the list must be able to scroll');
+    position.jumpTo(scrolled);
+    await tester.pump();
+    expect(tester.getTopLeft(header).dy, closeTo(top - by, 0.5));
+  });
+
   // The page once opened on round 16 of a finished 20-round comp: it guessed
   // the list's height from fixed card heights, and its cards are taller.
   testWidgets('a finished comp opens on its last round', (tester) async {

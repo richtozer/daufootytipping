@@ -507,6 +507,31 @@ void main() {
     expect(pill.center.dx, 420 - 40, reason: 'inside the 80pt strip');
   });
 
+  testWidgets('round headers fill their slot, with the label beside the '
+      'number only on a wide layout', (tester) async {
+    List<RoundLeagueHeaderListTile> headers() => tester
+        .widgetList<RoundLeagueHeaderListTile>(
+          find.byType(RoundLeagueHeaderListTile, skipOffstage: false),
+        )
+        .toList();
+
+    await pumpHome(tester);
+    expect(headers(), isNotEmpty);
+    for (final header in headers()) {
+      expect(header.inlineRoundLabel, isFalse);
+      expect((header.logoWidth, header.logoHeight), (50, 50));
+      expect(header.margin, EdgeInsets.zero);
+    }
+
+    tester.view.physicalSize = const Size(1400, 800);
+    await tester.pump();
+    await tester.pump();
+    expect(headers(), isNotEmpty);
+    for (final header in headers()) {
+      expect(header.inlineRoundLabel, isTrue);
+    }
+  });
+
   testWidgets('the arrow keys, space and page keys scroll the list', (
     tester,
   ) async {
