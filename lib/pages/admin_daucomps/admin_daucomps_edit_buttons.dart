@@ -22,29 +22,8 @@ Future<void> runAdminUpdates({
   required DAUComp daucomp,
   required ValueChanged<bool> onDisableBack,
 }) async {
-  if (dauCompsViewModel.isDownloading) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        backgroundColor: League.afl.colour,
-        content: const Text('Fixture download already in progress'),
-      ),
-    );
-    return;
-  }
-
-  final selectedSteps = await _showAdminUpdateStepsDialog(context);
+  final selectedSteps = await _chooseSteps(context, dauCompsViewModel);
   if (selectedSteps == null) {
-    return;
-  }
-  if (!selectedSteps.hasAnyStep) {
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          backgroundColor: Colors.orange,
-          content: Text('Select at least one update step.'),
-        ),
-      );
-    }
     return;
   }
   log(
@@ -53,109 +32,160 @@ Future<void> runAdminUpdates({
     'recalculateScoring=${selectedSteps.recalculateScoring}',
   );
 
-  var progressDialogShown = false;
-  final adminProgress = ValueNotifier<AdminUpdateProgress>(
-    const AdminUpdateProgress('Preparing admin update...', null),
-  );
-  Future<void>? progressDialogClosed;
-  var progressDialogPopRequested = false;
+  final progressDialog = _ProgressDialog();
   try {
     onDisableBack(true);
     await Future.delayed(const Duration(milliseconds: 100));
-
     if (context.mounted) {
-      progressDialogShown = true;
-      progressDialogClosed = showDialog<void>(
-        context: context,
-        barrierDismissible: false,
-        builder: (_) =>
-            _AdminUpdateProgressDialog(adminProgress: adminProgress),
-      );
-      unawaited(progressDialogClosed);
+      progressDialog.show(context);
     }
 
-    String? fixtureResult;
-    if (selectedSteps.downloadFixtures) {
-      log('runAdminUpdates: starting fixture download step.');
-      adminProgress.value = const AdminUpdateProgress(
-        'Downloading fixtures...',
-        null,
-      );
-      fixtureResult = await dauCompsViewModel.getNetworkFixtureData(daucomp);
-      log('runAdminUpdates: fixture download step completed: $fixtureResult');
-    }
+    final message = await _runSteps(
+      dauCompsViewModel,
+      daucomp,
+      selectedSteps,
+      progressDialog.progress,
+    );
 
-    String? scoringResult;
-    final skipUiScoringAfterBackendFixtureDownload =
-        selectedSteps.downloadFixtures &&
-        dauCompsViewModel.lastFixtureDownloadRanViaCloudFunction;
-    if (selectedSteps.recalculateScoring &&
-        skipUiScoringAfterBackendFixtureDownload) {
-      log(
-        'runAdminUpdates: skipping UI scoring step because backend fixture download already triggered scoring.',
-      );
-    } else if (selectedSteps.recalculateScoring) {
-      log('runAdminUpdates: starting backend scoring update step.');
-      adminProgress.value = const AdminUpdateProgress(
-        'Updating scores...',
-        null,
-      );
-      scoringResult = await dauCompsViewModel.rescoreWithBackend(daucomp);
-      log('runAdminUpdates: backend scoring update step completed.');
-    }
-
-    if (context.mounted) {
-      if (progressDialogShown) {
-        Navigator.of(context, rootNavigator: true).pop();
-        progressDialogPopRequested = true;
-        await progressDialogClosed?.catchError((_) {});
-      }
-      if (!context.mounted) {
-        return;
-      }
-      if (scoringResult ?? fixtureResult case final message?) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            backgroundColor: Colors.green,
-            content: Text(message),
-            duration: const Duration(seconds: 4),
-          ),
-        );
-      }
-    }
+    if (!context.mounted) return;
+    await progressDialog.close(context);
+    if (!context.mounted || message == null) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        backgroundColor: Colors.green,
+        content: Text(message),
+        duration: const Duration(seconds: 4),
+      ),
+    );
   } catch (e, stackTrace) {
     log(
       'runAdminUpdates: admin update failed: $e',
       error: e,
       stackTrace: stackTrace,
     );
-    if (context.mounted) {
-      if (progressDialogShown) {
-        Navigator.of(context, rootNavigator: true).pop();
-        progressDialogPopRequested = true;
-        await progressDialogClosed?.catchError((_) {});
-      }
-      if (!context.mounted) {
-        return;
-      }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: Colors.orange,
-          content: Text(
-            _adminUpdateErrorMessage(e, selectedSteps.recalculateScoring),
-          ),
-          duration: const Duration(seconds: 6),
+    if (!context.mounted) return;
+    await progressDialog.close(context);
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        backgroundColor: Colors.orange,
+        content: Text(
+          _adminUpdateErrorMessage(e, selectedSteps.recalculateScoring),
         ),
-      );
-    }
+        duration: const Duration(seconds: 6),
+      ),
+    );
   } finally {
-    if (progressDialogPopRequested) {
-      await progressDialogClosed?.catchError((_) {});
-    }
-    adminProgress.dispose();
+    await progressDialog.dispose();
     if (context.mounted) {
       onDisableBack(false);
     }
+  }
+}
+
+/// Asks which steps to run, unless a download is already running. Null when
+/// there is nothing to run, having told the admin why.
+Future<AdminUpdateStepSelection?> _chooseSteps(
+  BuildContext context,
+  DAUCompsViewModel dauCompsViewModel,
+) async {
+  if (dauCompsViewModel.isDownloading) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        backgroundColor: League.afl.colour,
+        content: const Text('Fixture download already in progress'),
+      ),
+    );
+    return null;
+  }
+
+  final selectedSteps = await showDialog<AdminUpdateStepSelection>(
+    context: context,
+    builder: (_) => const _AdminUpdateStepsDialog(),
+  );
+  if (selectedSteps == null || selectedSteps.hasAnyStep) {
+    return selectedSteps;
+  }
+  if (context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        backgroundColor: Colors.orange,
+        content: Text('Select at least one update step.'),
+      ),
+    );
+  }
+  return null;
+}
+
+/// Runs the chosen steps, reporting each to [progress], and returns what the
+/// last one to run had to say.
+Future<String?> _runSteps(
+  DAUCompsViewModel dauCompsViewModel,
+  DAUComp daucomp,
+  AdminUpdateStepSelection selectedSteps,
+  ValueNotifier<AdminUpdateProgress> progress,
+) async {
+  String? fixtureResult;
+  if (selectedSteps.downloadFixtures) {
+    log('runAdminUpdates: starting fixture download step.');
+    progress.value = const AdminUpdateProgress('Downloading fixtures...', null);
+    fixtureResult = await dauCompsViewModel.getNetworkFixtureData(daucomp);
+    log('runAdminUpdates: fixture download step completed: $fixtureResult');
+  }
+
+  if (!selectedSteps.recalculateScoring) {
+    return fixtureResult;
+  }
+  // A backend fixture download rescores as it goes.
+  if (selectedSteps.downloadFixtures &&
+      dauCompsViewModel.lastFixtureDownloadRanViaCloudFunction) {
+    log(
+      'runAdminUpdates: skipping UI scoring step because backend fixture download already triggered scoring.',
+    );
+    return fixtureResult;
+  }
+  log('runAdminUpdates: starting backend scoring update step.');
+  progress.value = const AdminUpdateProgress('Updating scores...', null);
+  final scoringResult = await dauCompsViewModel.rescoreWithBackend(daucomp);
+  log('runAdminUpdates: backend scoring update step completed.');
+  return scoringResult;
+}
+
+/// The progress dialog shown while the steps run, and what it shows.
+class _ProgressDialog {
+  final ValueNotifier<AdminUpdateProgress> progress = ValueNotifier(
+    const AdminUpdateProgress('Preparing admin update...', null),
+  );
+  Future<void>? _closed;
+  bool _open = false;
+  bool _popRequested = false;
+
+  void show(BuildContext context) {
+    _open = true;
+    final closed = showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _AdminUpdateProgressDialog(adminProgress: progress),
+    );
+    _closed = closed;
+    unawaited(closed);
+  }
+
+  /// Closes the dialog if it is open, and waits for it to go.
+  Future<void> close(BuildContext context) async {
+    if (!_open) return;
+    _open = false;
+    Navigator.of(context, rootNavigator: true).pop();
+    _popRequested = true;
+    await _closed?.catchError((_) {});
+  }
+
+  /// Waits for a closing dialog to go, then releases [progress].
+  Future<void> dispose() async {
+    if (_popRequested) {
+      await _closed?.catchError((_) {});
+    }
+    progress.dispose();
   }
 }
 
@@ -422,75 +452,71 @@ class AdminUpdateProgress {
   const AdminUpdateProgress(this.message, this.value);
 }
 
-Future<AdminUpdateStepSelection?> _showAdminUpdateStepsDialog(
-  BuildContext context,
-) {
-  var downloadFixtures = false;
-  var recalculateScoring = true;
+/// Asks which manual repair steps to run: Run returns the choice, Cancel
+/// returns null.
+class _AdminUpdateStepsDialog extends StatefulWidget {
+  const _AdminUpdateStepsDialog();
 
-  return showDialog<AdminUpdateStepSelection>(
-    context: context,
-    builder: (context) {
-      return StatefulBuilder(
-        builder: (context, setDialogState) {
-          return AlertDialog(
-            title: const Text('Run admin updates'),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Fixture downloads and scoring updates are normally handled automatically. Use these manual repair steps only when you see fixture, scoring, or average point issues.',
-                ),
-                const SizedBox(height: 12),
-                CheckboxListTile(
-                  value: downloadFixtures,
-                  onChanged: (value) {
-                    setDialogState(() {
-                      downloadFixtures = value ?? false;
-                    });
-                  },
-                  title: const Text('Download fixtures'),
-                  subtitle: const Text(
-                    'Fetch latest fixture scores through the backend and save game updates.',
-                  ),
-                  controlAffinity: ListTileControlAffinity.leading,
-                ),
-                CheckboxListTile(
-                  value: recalculateScoring,
-                  onChanged: (value) {
-                    setDialogState(() {
-                      recalculateScoring = value ?? false;
-                    });
-                  },
-                  title: const Text('Recalculate scoring'),
-                  subtitle: const Text(
-                    'Rebuild round points, leaderboards, and game averages.',
-                  ),
-                  controlAffinity: ListTileControlAffinity.leading,
-                ),
-              ],
+  @override
+  State<_AdminUpdateStepsDialog> createState() =>
+      _AdminUpdateStepsDialogState();
+}
+
+class _AdminUpdateStepsDialogState extends State<_AdminUpdateStepsDialog> {
+  bool _downloadFixtures = false;
+  bool _recalculateScoring = true;
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Run admin updates'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Fixture downloads and scoring updates are normally handled automatically. Use these manual repair steps only when you see fixture, scoring, or average point issues.',
+          ),
+          const SizedBox(height: 12),
+          CheckboxListTile(
+            value: _downloadFixtures,
+            onChanged: (value) =>
+                setState(() => _downloadFixtures = value ?? false),
+            title: const Text('Download fixtures'),
+            subtitle: const Text(
+              'Fetch latest fixture scores through the backend and save game updates.',
             ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(),
-                child: const Text('Cancel'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.of(context).pop(
-                  AdminUpdateStepSelection(
-                    downloadFixtures: downloadFixtures,
-                    recalculateScoring: recalculateScoring,
-                  ),
-                ),
-                child: const Text('Run'),
-              ),
-            ],
-          );
-        },
-      );
-    },
-  );
+            controlAffinity: ListTileControlAffinity.leading,
+          ),
+          CheckboxListTile(
+            value: _recalculateScoring,
+            onChanged: (value) =>
+                setState(() => _recalculateScoring = value ?? false),
+            title: const Text('Recalculate scoring'),
+            subtitle: const Text(
+              'Rebuild round points, leaderboards, and game averages.',
+            ),
+            controlAffinity: ListTileControlAffinity.leading,
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(
+            AdminUpdateStepSelection(
+              downloadFixtures: _downloadFixtures,
+              recalculateScoring: _recalculateScoring,
+            ),
+          ),
+          child: const Text('Run'),
+        ),
+      ],
+    );
+  }
 }
 
 class _AdminUpdateProgressDialog extends StatelessWidget {
