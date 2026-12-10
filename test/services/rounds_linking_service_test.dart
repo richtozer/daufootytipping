@@ -298,6 +298,217 @@ void main() {
         expect(split.single.assignedRoundNumber, 2);
         expect(split.single.homeRoundNumber, 1);
       });
+
+      DAURound round(int number, List<Game> games) => DAURound(
+        dAUroundNumber: number,
+        firstGameKickOffUTC: DateTime.utc(2026, 3, number * 7),
+        lastGameKickOffUTC: DateTime.utc(2026, 3, number * 7 + 2),
+        games: games,
+      );
+
+      /// `(game key, assigned round, home round)` for each flagged game.
+      List<(String, int, int)> flagged(List<SplitRoundGame> split) => [
+        for (final s in split)
+          (s.game.dbkey, s.assignedRoundNumber, s.homeRoundNumber),
+      ];
+
+      test('the even-split tie goes to the lower round number even when the '
+          'rounds are listed out of order', () {
+        final split = svc.computeSplitRoundGames(
+          rounds: [
+            round(2, [makeGame('nrl-02-002', League.nrl, 2, now.add(_day))]),
+            round(1, [makeGame('nrl-02-001', League.nrl, 2, now.add(_day))]),
+          ],
+          now: now,
+        );
+        expect(flagged(split), [('nrl-02-002', 2, 1)]);
+      });
+
+      test('the home round is the one with the most games, not just more '
+          'than the first', () {
+        Game g(String key) => makeGame(key, League.nrl, 2, now.add(_day));
+        final split = svc.computeSplitRoundGames(
+          rounds: [
+            round(1, [g('nrl-02-001')]),
+            round(2, [g('nrl-02-002'), g('nrl-02-003'), g('nrl-02-004')]),
+            round(3, [g('nrl-02-005'), g('nrl-02-006')]),
+          ],
+          now: now,
+        );
+        expect(flagged(split).map((f) => f.$3).toSet(), {2});
+        expect(flagged(split).map((f) => f.$1), [
+          'nrl-02-001',
+          'nrl-02-005',
+          'nrl-02-006',
+        ]);
+      });
+
+      test('NRL and AFL rounds with the same number are counted apart', () {
+        final split = svc.computeSplitRoundGames(
+          rounds: [
+            round(1, [
+              makeGame('nrl-02-001', League.nrl, 2, now.add(_day)),
+              makeGame('nrl-02-002', League.nrl, 2, now.add(_day)),
+            ]),
+            round(2, [makeGame('afl-02-001', League.afl, 2, now.add(_day))]),
+          ],
+          now: now,
+        );
+        expect(split, isEmpty);
+      });
+
+      for (final league in League.values) {
+        test('only the ${league.name} cutoff applies to ${league.name} '
+            'games', () {
+          final other = league == League.nrl ? League.afl : League.nrl;
+          final pastCutoff = DateTime.utc(2026, 3, 20);
+          Game g(League l, String key) => makeGame(key, l, 2, pastCutoff);
+          final cutoff = DateTime.utc(2026, 3, 12);
+          final split = svc.computeSplitRoundGames(
+            rounds: [
+              round(1, [
+                g(league, '${league.name}-a'),
+                g(other, '${other.name}-a'),
+              ]),
+              round(2, [
+                g(league, '${league.name}-b'),
+                g(league, '${league.name}-c'),
+                g(other, '${other.name}-b'),
+                g(other, '${other.name}-c'),
+              ]),
+            ],
+            nrlCutoff: league == League.nrl ? cutoff : null,
+            aflCutoff: league == League.afl ? cutoff : null,
+            now: now,
+          );
+          expect(flagged(split), [('${other.name}-a', 1, 2)]);
+        });
+      }
+
+      test('each fixture round has its own home round', () {
+        Game g(String key, int fixtureRound) =>
+            makeGame(key, League.nrl, fixtureRound, now.add(_day));
+        final split = svc.computeSplitRoundGames(
+          rounds: [
+            round(1, [g('nrl-02-001', 2), g('nrl-02-002', 2)]),
+            round(2, [g('nrl-03-001', 3)]),
+          ],
+          now: now,
+        );
+        expect(split, isEmpty);
+      });
+
+      test('a game kicking off exactly at the cutoff can be flagged', () {
+        final cutoff = DateTime.utc(2026, 3, 12);
+        Game g(String key) => makeGame(key, League.nrl, 2, cutoff);
+        final split = svc.computeSplitRoundGames(
+          rounds: [
+            round(1, [g('nrl-02-001')]),
+            round(2, [g('nrl-02-002'), g('nrl-02-003')]),
+          ],
+          nrlCutoff: cutoff,
+          now: now,
+        );
+        expect(flagged(split), [('nrl-02-001', 1, 2)]);
+      });
+
+      test('a higher round with more games wins even when listed first', () {
+        Game g(String key) => makeGame(key, League.nrl, 2, now.add(_day));
+        final split = svc.computeSplitRoundGames(
+          rounds: [
+            round(2, [g('nrl-02-002'), g('nrl-02-003')]),
+            round(1, [g('nrl-02-001')]),
+          ],
+          now: now,
+        );
+        expect(flagged(split), [('nrl-02-001', 1, 2)]);
+      });
+
+      test('with both cutoffs set, each league uses its own', () {
+        Game g(League league, String key, {int days = 1}) =>
+            makeGame(key, league, 2, now.add(_day * days));
+        final split = svc.computeSplitRoundGames(
+          rounds: [
+            round(1, [g(League.nrl, 'nrl-a'), g(League.afl, 'afl-a')]),
+            round(2, [
+              for (final key in ['b', 'c']) ...[
+                g(League.nrl, 'nrl-$key'),
+                g(League.afl, 'afl-$key'),
+              ],
+            ]),
+            // Day 7 is after the NRL cutoff and before the AFL one.
+            round(3, [
+              g(League.nrl, 'nrl-d', days: 7),
+              g(League.afl, 'afl-d', days: 7),
+            ]),
+          ],
+          nrlCutoff: now.add(_day * 5),
+          aflCutoff: now.add(_day * 9),
+          now: now,
+        );
+        expect(flagged(split), [
+          ('afl-a', 1, 2),
+          ('nrl-a', 1, 2),
+          ('afl-d', 3, 2),
+        ]);
+      });
+
+      test('started games still decide the home round', () {
+        Game g(String key, DateTime kickoff) =>
+            makeGame(key, League.nrl, 2, kickoff);
+        final started = now.subtract(_day);
+        final split = svc.computeSplitRoundGames(
+          rounds: [
+            round(1, [g('nrl-02-001', started), g('nrl-02-002', started)]),
+            round(2, [g('nrl-02-003', now.add(_day))]),
+          ],
+          now: now,
+        );
+        expect(flagged(split), [('nrl-02-003', 2, 1)]);
+      });
+
+      test('no rounds give no split games', () {
+        expect(svc.computeSplitRoundGames(rounds: const [], now: now), isEmpty);
+      });
+
+      test('a game kicking off exactly now counts as started', () {
+        Game g(String key, DateTime kickoff) =>
+            makeGame(key, League.nrl, 2, kickoff);
+        final split = svc.computeSplitRoundGames(
+          rounds: [
+            round(1, [g('nrl-02-001', now)]),
+            round(2, [
+              g('nrl-02-002', now.add(_day)),
+              g('nrl-02-003', now.add(_day)),
+            ]),
+          ],
+          now: now,
+        );
+        expect(split, isEmpty);
+      });
+
+      test('flagged games are sorted by kickoff, then by key', () {
+        Game g(String key, DateTime kickoff) =>
+            makeGame(key, League.nrl, 2, kickoff);
+        final split = svc.computeSplitRoundGames(
+          rounds: [
+            round(1, [
+              g('nrl-02-009', now.add(_day * 2)),
+              g('nrl-02-008', now.add(_day)),
+              g('nrl-02-001', now.add(_day * 2)),
+            ]),
+            round(2, [
+              for (var i = 0; i < 4; i++) g('nrl-02-1$i', now.add(_day)),
+            ]),
+          ],
+          now: now,
+        );
+        expect(flagged(split).map((f) => f.$1), [
+          'nrl-02-008',
+          'nrl-02-001',
+          'nrl-02-009',
+        ]);
+      });
     });
 
     group('admin start and cutoff validation', () {
@@ -497,3 +708,5 @@ void main() {
     });
   });
 }
+
+const Duration _day = Duration(days: 1);
