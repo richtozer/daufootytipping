@@ -153,8 +153,8 @@ Tipper _badgeTestTipper(String key, {DAUComp? comp, bool isAnonymous = false}) {
 }
 
 void main() {
-  final mockDb = MockDatabase();
-  setUp(() => reset(mockDb));
+  var mockDb = MockDatabase();
+  setUp(() => mockDb = MockDatabase());
 
   group('configuration resolution', () {
     test(

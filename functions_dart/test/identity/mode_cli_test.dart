@@ -16,7 +16,7 @@ void main() {
   var now = 5000000;
   String? project;
 
-  tearDown(() {
+  setUp(() {
     store = newStore();
     now = 5000000;
     project = null;

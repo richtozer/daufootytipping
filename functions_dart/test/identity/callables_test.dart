@@ -96,9 +96,10 @@ void main() {
 
   /// The registered callables, with a database opener that notes every handle
   /// it hands out (or fails, to prove the handler is reached). Without a
-  /// [deadline] the handlers get the default one, as in production.
+  /// [deadline] the handlers get the default one, as in production. Each
+  /// registration's client is disposed before its app is deleted, when the
+  /// test ends.
   Future<void> register({Duration? deadline}) async {
-    client?.dispose();
     final app = createMockFirebaseApp();
     addTearDown(() => FirebaseApp.deleteApp(app));
     Future<RestDatabase> openDatabase() async {
@@ -110,7 +111,7 @@ void main() {
       return database;
     }
 
-    client = await runFunctionsTest(
+    final registered = await runFunctionsTest(
       adminApp: app,
       (firebase) => deadline == null
           ? registerIdentityCallables(firebase, openDatabase: openDatabase)
@@ -120,17 +121,15 @@ void main() {
               handlerDeadline: deadline,
             ),
     );
+    addTearDown(registered.dispose);
+    client = registered;
   }
 
   setUp(() async {
+    client = null;
     opened.clear();
     openerFails = false;
     await register();
-  });
-
-  tearDown(() {
-    client?.dispose();
-    client = null;
   });
 
   /// One call, as a client makes it. [appCheck] defaults to a valid token and

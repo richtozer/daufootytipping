@@ -21,11 +21,11 @@ void main() {
 
   group('admission against a real database', () {
     late final RestDatabase database = openEmulatorDatabase();
-    final log = <String>[];
+    var log = <String>[];
 
     setUp(() async {
       await clearEmulatorDatabase(database);
-      log.clear();
+      log = <String>[];
     });
 
     Future<void> setMode(String mode) =>
@@ -364,12 +364,12 @@ void main() {
   });
   group('a write that outlives the handler', () {
     late final RestDatabase database = openEmulatorDatabase();
-    final log = <String>[];
+    var log = <String>[];
 
     setUp(() async {
       await clearEmulatorDatabase(database);
       await database.ref(identityModePath).update({'mode': 'final'});
-      log.clear();
+      log = <String>[];
     });
 
     test(

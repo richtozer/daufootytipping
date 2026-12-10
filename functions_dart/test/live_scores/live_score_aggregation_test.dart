@@ -40,12 +40,12 @@ void main() {
     );
     late final RestDatabase db = recording.$1;
     late final RecordRequests recorder = recording.$2;
-    final log = <String>[];
+    var log = <String>[];
 
     setUp(() async {
       await clearEmulatorDatabase(db);
       recorder.requests.clear();
-      log.clear();
+      log = <String>[];
     });
 
     Future<void> putHistory(List<CrowdSourcedScore> scores) async {
