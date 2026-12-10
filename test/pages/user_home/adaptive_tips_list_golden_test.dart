@@ -1,8 +1,8 @@
-import 'package:daufootytipping/dev/adaptive_tips_prototype.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:watch_it/watch_it.dart';
 
+import '../../support/adaptive_tips_prototype.dart';
 import '../../support/load_tips_fonts.dart';
 import '../../support/seed_team_logos.dart';
 

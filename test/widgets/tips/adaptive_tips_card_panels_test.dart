@@ -1,5 +1,4 @@
 import 'package:carousel_slider/carousel_slider.dart';
-import 'package:daufootytipping/dev/adaptive_tips_samples.dart';
 import 'package:daufootytipping/models/scoring.dart';
 import 'package:daufootytipping/theme_data.dart';
 import 'package:daufootytipping/widgets/tips/adaptive_tips_card.dart';
@@ -9,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../support/adaptive_tips_samples.dart';
 import '../../support/load_tips_fonts.dart';
 
 /// The card's tip, percentage and result panels, in light and dark, and its
