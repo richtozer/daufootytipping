@@ -197,7 +197,12 @@ class _ProfileHeader extends StatelessWidget {
       children: [
         Padding(
           padding: const EdgeInsets.all(5.0),
-          child: _ProfileAvatar(tipper: tipper),
+          child: TipperAvatar(
+            tipperKey: tipper.dbkey,
+            name: tipper.name,
+            photoUrl: tipper.photoURL,
+            radius: 40,
+          ),
         ),
         Expanded(
           child: Padding(
@@ -288,25 +293,6 @@ class _LoginRow extends StatelessWidget {
           },
         ),
       ],
-    );
-  }
-}
-
-/// The tipper's picture, which flies to the same picture on other pages.
-class _ProfileAvatar extends StatelessWidget {
-  const _ProfileAvatar({required this.tipper});
-
-  final Tipper tipper;
-
-  @override
-  Widget build(BuildContext context) {
-    return Hero(
-      tag: tipper.dbkey ?? 'anonymous-avatar',
-      child: circleAvatarWithFallback(
-        imageUrl: tipper.photoURL,
-        text: tipper.name,
-        radius: 40,
-      ),
     );
   }
 }

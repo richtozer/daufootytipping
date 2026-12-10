@@ -349,4 +349,19 @@ void main() {
     expect(tester.getSize(find.byType(ListView)).height, greaterThan(150));
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('each tipper\'s picture is 30pt and tagged for their Hero', (
+    tester,
+  ) async {
+    await pumpPage(tester, width: 1280);
+
+    final first = entries.first.tipper;
+    final row = table(tester).rows
+        .firstWhere((row) => row.key == ValueKey(first.dbkey));
+    await tester.pumpWidget(
+      MaterialApp(home: Center(child: row.cells.first.leading)),
+    );
+    expect(tester.widget<Hero>(find.byType(Hero)).tag, first.dbkey);
+    expect(tester.getSize(find.byType(CircleAvatar)), const Size.square(30));
+  });
 }

@@ -60,22 +60,7 @@ class _StatCompLeaderboardState extends State<StatCompLeaderboard> {
       style,
       scaler,
       direction,
-      for (final entry in sortedLeaderboard) ...[
-        entry.tipper,
-        entry.tipper.name,
-        entry.tipper.photoURL,
-        entry.rank,
-        entry.previousRank,
-        entry.rankChange,
-        entry.total,
-        entry.nRL,
-        entry.aFL,
-        entry.numRoundsWon,
-        entry.aflMargins,
-        entry.nrlMargins,
-        entry.aflUPS,
-        entry.nrlUPS,
-      ],
+      for (final entry in sortedLeaderboard) ..._shownValues(entry),
     ];
     if (listEquals(_renderedValues, values)) return _rows;
     _renderedValues = values;
@@ -89,7 +74,12 @@ class _StatCompLeaderboardState extends State<StatCompLeaderboard> {
             AppCell.text(
               entry.tipper.name,
               leadingSize: const Size(30, 30),
-              leading: avatarPic(entry.tipper),
+              leading: TipperAvatar(
+                tipperKey: entry.tipper.dbkey,
+                name: entry.tipper.name,
+                photoUrl: entry.tipper.photoURL,
+                radius: 15,
+              ),
             ),
             AppCell.text(entry.rank.toString()),
             _rankChangeCell(entry, style, scaler, direction),
@@ -105,6 +95,24 @@ class _StatCompLeaderboardState extends State<StatCompLeaderboard> {
     ];
     return _rows;
   }
+
+  /// Everything a row shows of [entry].
+  static List<Object?> _shownValues(LeaderboardEntry entry) => [
+    entry.tipper,
+    entry.tipper.name,
+    entry.tipper.photoURL,
+    entry.rank,
+    entry.previousRank,
+    entry.rankChange,
+    entry.total,
+    entry.nRL,
+    entry.aFL,
+    entry.numRoundsWon,
+    entry.aflMargins,
+    entry.nrlMargins,
+    entry.aflUPS,
+    entry.nrlUPS,
+  ];
 
   AppCell _rankChangeCell(
     LeaderboardEntry entry,
@@ -177,91 +185,34 @@ class _StatCompLeaderboardState extends State<StatCompLeaderboard> {
     _sortLeaderboard(sortColumnIndex, isAscending);
   }
 
+  /// What each column sorts by. Change is plain: its first tap still shows
+  /// the biggest gains first, but the column asks for that by starting
+  /// descending rather than by sorting backwards, which left the arrow
+  /// pointing up over a descending list.
+  static final List<Comparable<Object> Function(LeaderboardEntry)> _sortKeys = [
+    (entry) => entry.tipper.name.toLowerCase(),
+    (entry) => entry.rank,
+    (entry) => entry.rankChange ?? 0,
+    (entry) => entry.total,
+    (entry) => entry.nRL,
+    (entry) => entry.aFL,
+    (entry) => entry.numRoundsWon,
+    (entry) => entry.aflMargins + entry.nrlMargins,
+    (entry) => entry.aflUPS + entry.nrlUPS,
+  ];
+
   void _sortLeaderboard(int columnIndex, bool ascending) {
-    switch (columnIndex) {
-      case 0:
-        sortedLeaderboard.sort(
-          (a, b) => ascending
-              ? a.tipper.name.toLowerCase().compareTo(
-                  b.tipper.name.toLowerCase(),
-                )
-              : b.tipper.name.toLowerCase().compareTo(
-                  a.tipper.name.toLowerCase(),
-                ),
-        );
-        break;
-      case 1:
-        sortedLeaderboard.sort(
-          (a, b) =>
-              ascending ? a.rank.compareTo(b.rank) : b.rank.compareTo(a.rank),
-        );
-        break;
-      case 2:
-        // Plain. The first Change tap still shows the biggest gains first,
-        // but the column now asks for that by starting descending rather
-        // than by sorting backwards -- which left the arrow pointing up
-        // over a descending list.
-        sortedLeaderboard.sort(
-          (a, b) => ascending
-              ? (a.rankChange ?? 0).compareTo(b.rankChange ?? 0)
-              : (b.rankChange ?? 0).compareTo(a.rankChange ?? 0),
-        );
-        break;
-      case 3:
-        sortedLeaderboard.sort(
-          (a, b) => ascending
-              ? a.total.compareTo(b.total)
-              : b.total.compareTo(a.total),
-        );
-        break;
-      case 4:
-        sortedLeaderboard.sort(
-          (a, b) => ascending ? a.nRL.compareTo(b.nRL) : b.nRL.compareTo(a.nRL),
-        );
-        break;
-      case 5:
-        sortedLeaderboard.sort(
-          (a, b) => ascending ? a.aFL.compareTo(b.aFL) : b.aFL.compareTo(a.aFL),
-        );
-        break;
-      case 6:
-        sortedLeaderboard.sort(
-          (a, b) => ascending
-              ? a.numRoundsWon.compareTo(b.numRoundsWon)
-              : b.numRoundsWon.compareTo(a.numRoundsWon),
-        );
-        break;
-      case 7:
-        sortedLeaderboard.sort(
-          (a, b) => ascending
-              ? (a.aflMargins + a.nrlMargins).compareTo(
-                  b.aflMargins + b.nrlMargins,
-                )
-              : (b.aflMargins + b.nrlMargins).compareTo(
-                  a.aflMargins + a.nrlMargins,
-                ),
-        );
-        break;
-      case 8:
-        sortedLeaderboard.sort(
-          (a, b) => ascending
-              ? (a.aflUPS + a.nrlUPS).compareTo(b.aflUPS + b.nrlUPS)
-              : (b.aflUPS + b.nrlUPS).compareTo(a.aflUPS + a.nrlUPS),
-        );
-        break;
-    }
+    if (columnIndex < 0 || columnIndex >= _sortKeys.length) return;
+    final key = _sortKeys[columnIndex];
+    sortedLeaderboard.sort(
+      (a, b) => ascending ? key(a).compareTo(key(b)) : key(b).compareTo(key(a)),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    return buildScaffold(
-      context,
-      di<TippersViewModel>().selectedTipper.dbkey ?? '',
-      appSelectionColor(context),
-    );
-  }
-
-  Widget buildScaffold(BuildContext context, String dbkey, Color color) {
+    final dbkey = di<TippersViewModel>().selectedTipper.dbkey ?? '';
+    final rows = _tableRows(context, dbkey, appSelectionColor(context));
     final latestRound =
         di<DAUCompsViewModel>().selectedDAUComp
             ?.latestRoundWithGamesCompletedOrUnderway() ??
@@ -270,7 +221,7 @@ class _StatCompLeaderboardState extends State<StatCompLeaderboard> {
       body: AppUnderControlsArea(
         child: AppTableFrame(
           columns: columns,
-          rows: _tableRows(context, dbkey, color),
+          rows: rows,
           frozenLeading: 1,
           banner: LiveScoresWarningCard(),
           heading: AppTableHeading(
@@ -291,7 +242,7 @@ class _StatCompLeaderboardState extends State<StatCompLeaderboard> {
                   padding: const EdgeInsets.all(5.0),
                   child: AppTable(
                     columns: columns,
-                    rows: _tableRows(context, dbkey, color),
+                    rows: rows,
                     frozenLeading: 1,
                     sort: AppSort(
                       column: sortColumnIndex,
@@ -318,16 +269,5 @@ class _StatCompLeaderboardState extends State<StatCompLeaderboard> {
       sortColumnIndex = columnIndex;
       isAscending = ascending;
     });
-  }
-
-  Widget avatarPic(Tipper tipper) {
-    return Hero(
-      tag: tipper.dbkey ?? 'anonymous-avatar',
-      child: circleAvatarWithFallback(
-        imageUrl: tipper.photoURL,
-        text: tipper.name,
-        radius: 15,
-      ),
-    );
   }
 }

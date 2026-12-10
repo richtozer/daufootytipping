@@ -1,6 +1,44 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
+/// A tipper's picture, or their initials, which flies to the same picture on
+/// the next page.
+class TipperAvatar extends StatelessWidget {
+  /// The picture of [tipperKey]'s tipper, [radius] across.
+  const TipperAvatar({
+    super.key,
+    required this.tipperKey,
+    required this.name,
+    required this.photoUrl,
+    required this.radius,
+  });
+
+  /// The tipper's database key, which tags the picture's flight. A tipper
+  /// without one flies as the anonymous avatar.
+  final String? tipperKey;
+
+  /// The tipper's name, whose initials stand in for a missing picture.
+  final String name;
+
+  /// Where the tipper's picture is, if they have one.
+  final String? photoUrl;
+
+  /// The picture's radius.
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    return Hero(
+      tag: tipperKey ?? 'anonymous-avatar',
+      child: circleAvatarWithFallback(
+        imageUrl: photoUrl,
+        text: name,
+        radius: radius,
+      ),
+    );
+  }
+}
+
 Widget circleAvatarWithFallback({
   String? imageUrl,
   required String text,
