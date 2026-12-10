@@ -241,8 +241,247 @@ void main() {
     });
   });
 
+  group('kickoff freeze, edge cases', () {
+    const applier = FixtureImportApplier();
+    final scoredOnJune1 = <String, dynamic>{
+      'nrl-01-001': <String, dynamic>{
+        'DateUtc': '2026-06-01 10:00:00Z',
+        'HomeTeamScore': 18,
+        'AwayTeamScore': 12,
+      },
+    };
+
+    List<GameUpdate> importKickoff(
+      String dateUtc,
+      Map<String, dynamic> existing,
+      List<String> logs, {
+      bool noClock = false,
+    }) => applier.buildGameUpdates(
+      [
+        {'RoundNumber': 1, 'MatchNumber': 1, 'DateUtc': dateUtc},
+      ],
+      const [],
+      existingGames: existing,
+      now: noClock ? null : DateTime.utc(2026, 6, 1, 11),
+      log: logs.add,
+    );
+
+    Map<String, dynamic> unscoredAt(String dateUtc) => {
+      'nrl-01-001': <String, dynamic>{'DateUtc': dateUtc},
+    };
+
+    test('a scored game whose kickoff is unchanged logs nothing', () {
+      final logs = <String>[];
+      final ops = importKickoff('2026-06-01 10:00:00Z', scoredOnJune1, logs);
+
+      expect(ops.single.attributes[dateUtcKey], '2026-06-01 10:00:00Z');
+      expect(logs, isEmpty);
+    });
+
+    test('the same kickoff written another way keeps the stored text and '
+        'logs nothing', () {
+      final logs = <String>[];
+      final ops = importKickoff('2026-06-01T10:00:00Z', scoredOnJune1, logs);
+
+      expect(ops.single.attributes[dateUtcKey], '2026-06-01 10:00:00Z');
+      expect(logs, isEmpty);
+    });
+
+    for (final scoreKey in ['HomeTeamScore', 'AwayTeamScore']) {
+      test('a game with only $scoreKey is not frozen', () {
+        final logs = <String>[];
+        final ops = importKickoff('2026-06-09 10:00:00Z', {
+          'nrl-01-001': <String, dynamic>{
+            'DateUtc': '2026-06-08 10:00:00Z',
+            scoreKey: 18,
+          },
+        }, logs);
+
+        expect(ops.single.attributes[dateUtcKey], '2026-06-09 10:00:00Z');
+        expect(logs, isEmpty);
+      });
+    }
+
+    test('a kickoff at this very moment has already passed', () {
+      final logs = <String>[];
+      final ops = importKickoff(
+        '2026-06-09 10:00:00Z',
+        unscoredAt('2026-06-01 11:00:00Z'),
+        logs,
+      );
+
+      expect(ops.single.attributes[dateUtcKey], '2026-06-01 11:00:00Z');
+      expect(logs.single, contains('has already passed'));
+    });
+
+    test('a kickoff a second away is inside the grace window', () {
+      final logs = <String>[];
+      final ops = importKickoff(
+        '2026-06-09 10:00:00Z',
+        unscoredAt('2026-06-01 11:00:01Z'),
+        logs,
+      );
+
+      expect(ops.single.attributes[dateUtcKey], '2026-06-01 11:00:01Z');
+      expect(logs.single, contains('grace window'));
+    });
+
+    test('with no clock, a scored game is still frozen', () {
+      final logs = <String>[];
+      final ops = importKickoff(
+        '2026-06-09 10:00:00Z',
+        scoredOnJune1,
+        logs,
+        noClock: true,
+      );
+
+      expect(ops.single.attributes[dateUtcKey], '2026-06-01 10:00:00Z');
+      expect(logs.single, contains('official score'));
+    });
+
+    test('with no clock, an unscored game takes the new kickoff', () {
+      final logs = <String>[];
+      final ops = importKickoff(
+        '2026-06-09 10:00:00Z',
+        unscoredAt('2026-06-01 10:00:00Z'),
+        logs,
+        noClock: true,
+      );
+
+      expect(ops.single.attributes[dateUtcKey], '2026-06-09 10:00:00Z');
+      expect(logs, isEmpty);
+    });
+  });
+
   group('recalculateRoundEndDates', () {
     const applier = FixtureImportApplier();
+
+    ({DAUComp comp, List<DAURound> rounds}) twoRounds() {
+      final rounds = [
+        DAURound(
+          dAUroundNumber: 1,
+          firstGameKickOffUTC: DateTime.utc(2026, 3, 1, 5),
+          lastGameKickOffUTC: DateTime.utc(2026, 3, 1, 12),
+        ),
+        DAURound(
+          dAUroundNumber: 2,
+          firstGameKickOffUTC: DateTime.utc(2026, 3, 8, 5),
+          lastGameKickOffUTC: DateTime.utc(2026, 3, 8, 13),
+        ),
+      ];
+      return (
+        comp: DAUComp(
+          dbkey: 'c1',
+          name: 'Comp1',
+          aflFixtureJsonURL: Uri.parse('https://afl'),
+          nrlFixtureJsonURL: Uri.parse('https://nrl'),
+          daurounds: rounds,
+        ),
+        rounds: rounds,
+      );
+    }
+
+    final scoredRound1 = <String, dynamic>{
+      'nrl-01-001': <String, dynamic>{
+        'DateUtc': '2026-03-01 08:00:00Z',
+        'HomeTeamScore': 20,
+        'AwayTeamScore': 10,
+      },
+      'nrl-02-001': <String, dynamic>{'DateUtc': '2026-03-08 10:00:00Z'},
+    };
+
+    test('stored scores count when the feed leaves them out', () {
+      final setup = twoRounds();
+
+      final changed = applier.recalculateRoundEndDates(
+        comp: setup.comp,
+        gameUpdates: [
+          GameUpdate(
+            dbkey: 'nrl-01-001',
+            league: 'nrl',
+            attributes: {'DateUtc': '2026-03-01 08:00:00Z'},
+          ),
+        ],
+        existingGames: scoredRound1,
+      );
+
+      expect(changed, isEmpty);
+    });
+
+    test('an update moves a stored kickoff, and adds a game', () {
+      final setup = twoRounds();
+
+      final changed = applier.recalculateRoundEndDates(
+        comp: setup.comp,
+        gameUpdates: [
+          GameUpdate(
+            dbkey: 'nrl-01-001',
+            league: 'nrl',
+            attributes: {'DateUtc': '2026-03-01 07:00:00Z'},
+          ),
+          GameUpdate(
+            dbkey: 'nrl-02-002',
+            league: 'nrl',
+            attributes: {'DateUtc': '2026-03-08 11:00:00Z'},
+          ),
+        ],
+        existingGames: <String, dynamic>{
+          'nrl-01-001': <String, dynamic>{'DateUtc': '2026-03-01 06:00:00Z'},
+          'nrl-02-001': <String, dynamic>{'DateUtc': '2026-03-08 10:00:00Z'},
+        },
+      );
+
+      expect(changed, {0: '2026-03-01 10:00:00Z', 1: '2026-03-08 14:00:00Z'});
+    });
+
+    test('a round with any game unscored is recalculated', () {
+      final setup = twoRounds();
+
+      final changed = applier.recalculateRoundEndDates(
+        comp: setup.comp,
+        gameUpdates: const [],
+        existingGames: <String, dynamic>{
+          ...scoredRound1,
+          'nrl-01-002': <String, dynamic>{'DateUtc': '2026-03-01 07:00:00Z'},
+        },
+      );
+
+      expect(changed, {0: '2026-03-01 11:00:00Z'});
+    });
+
+    test(
+      'forceWriteAll recalculates a scored round and writes every round',
+      () {
+        final setup = twoRounds();
+
+        final changed = applier.recalculateRoundEndDates(
+          comp: setup.comp,
+          gameUpdates: const [],
+          existingGames: scoredRound1,
+          forceWriteAll: true,
+        );
+
+        expect(changed, {0: '2026-03-01 11:00:00Z', 1: '2026-03-08 13:00:00Z'});
+      },
+    );
+
+    test('a round ends three hours after its latest game, wherever that game '
+        'is listed', () {
+      final setup = twoRounds();
+
+      final changed = applier.recalculateRoundEndDates(
+        comp: setup.comp,
+        gameUpdates: const [],
+        existingGames: <String, dynamic>{
+          'nrl-01-001': <String, dynamic>{'DateUtc': '2026-03-01 10:00:00Z'},
+          'nrl-01-002': <String, dynamic>{'DateUtc': '2026-03-01 08:00:00Z'},
+          'nrl-02-001': <String, dynamic>{'DateUtc': '2026-03-08 08:00:00Z'},
+          'nrl-02-002': <String, dynamic>{'DateUtc': '2026-03-08 10:00:00Z'},
+        },
+      );
+
+      expect(changed, {0: '2026-03-01 13:00:00Z'});
+    });
 
     test('computes maxKickoff + 3h, caps 1s before next start, handles empty and skips fully scored rounds', () {
       final rounds = [

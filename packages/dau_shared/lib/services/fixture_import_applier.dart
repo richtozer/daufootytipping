@@ -18,6 +18,9 @@ class GameUpdate {
   });
 }
 
+/// One game in a round: its kickoff and whether it has official scores.
+typedef _RoundGame = ({DateTime kickoff, bool scored});
+
 class FixtureImportApplier {
   const FixtureImportApplier();
 
@@ -93,34 +96,18 @@ class FixtureImportApplier {
       return;
     }
     final existingKickoffMs = _tryParseKickoffEpochMs(existingDateUtc);
-    final isScored =
-        existingGame['HomeTeamScore'] != null &&
-        existingGame['AwayTeamScore'] != null;
+    final isScored = _isScored(existingGame);
     final nowMs = now?.toUtc().millisecondsSinceEpoch;
-    final freezeHorizonMs = nowMs != null
-        ? nowMs + maxTipGracePeriodSeconds * 1000
-        : null;
-    final isFrozenByTime =
-        freezeHorizonMs != null &&
-        existingKickoffMs != null &&
-        existingKickoffMs <= freezeHorizonMs;
-    if (!isScored && !isFrozenByTime) {
+    if (!isScored &&
+        !_kickoffWithin(existingKickoffMs, nowMs, maxTipGracePeriodSeconds)) {
       return;
     }
 
     final incomingDateUtc = attributes[dateUtcKey];
-    final incomingKickoffMs = incomingDateUtc is String
-        ? _tryParseKickoffEpochMs(incomingDateUtc)
-        : null;
-    final kickoffChanged =
-        incomingDateUtc != existingDateUtc &&
-        (existingKickoffMs == null || incomingKickoffMs != existingKickoffMs);
-    if (kickoffChanged) {
+    if (_kickoffChanged(incomingDateUtc, existingDateUtc, existingKickoffMs)) {
       final reason = isScored
           ? 'game already has an official score'
-          : (nowMs != null &&
-                existingKickoffMs != null &&
-                existingKickoffMs <= nowMs)
+          : _kickoffWithin(existingKickoffMs, nowMs, 0)
           ? 'stored kickoff ($existingDateUtc) has already passed'
           : 'stored kickoff ($existingDateUtc) is within the ${maxTipGracePeriodSeconds}s grace window';
       log?.call(
@@ -128,6 +115,36 @@ class FixtureImportApplier {
       );
     }
     attributes[dateUtcKey] = existingDateUtc;
+  }
+
+  /// Whether a stored game has both official scores.
+  bool _isScored(Map<Object?, Object?> game) =>
+      game['HomeTeamScore'] != null && game['AwayTeamScore'] != null;
+
+  /// Whether [kickoffMs] is no later than [leewaySeconds] after [nowMs]. False
+  /// when either is unknown.
+  bool _kickoffWithin(int? kickoffMs, int? nowMs, int leewaySeconds) =>
+      kickoffMs != null &&
+      nowMs != null &&
+      kickoffMs <= nowMs + leewaySeconds * 1000;
+
+  /// Whether the feed's [incomingDateUtc] names a different kickoff from the
+  /// stored [existingDateUtc], whose time is [existingKickoffMs].
+  bool _kickoffChanged(
+    Object? incomingDateUtc,
+    String existingDateUtc,
+    int? existingKickoffMs,
+  ) {
+    if (incomingDateUtc == existingDateUtc) {
+      return false;
+    }
+    if (existingKickoffMs == null) {
+      return true;
+    }
+    final incomingKickoffMs = incomingDateUtc is String
+        ? _tryParseKickoffEpochMs(incomingDateUtc)
+        : null;
+    return incomingKickoffMs != existingKickoffMs;
   }
 
   int? _tryParseKickoffEpochMs(String dateUtc) {
@@ -158,6 +175,37 @@ class FixtureImportApplier {
     final sortedRounds = [...rounds]
       ..sort((a, b) => a.dAUroundNumber.compareTo(b.dAUroundNumber));
 
+    final gamesByRoundNumber = _gamesByRoundNumber(
+      comp,
+      sortedRounds,
+      _mergeGames(existingGames, gameUpdates),
+    );
+
+    final changedEnds = <int, String>{};
+    for (var i = 0; i < sortedRounds.length; i++) {
+      final round = sortedRounds[i];
+      final newEnd = _roundEnd(
+        round,
+        gamesByRoundNumber[round.dAUroundNumber] ?? const [],
+        nextRound: i + 1 < sortedRounds.length ? sortedRounds[i + 1] : null,
+        forceWriteAll: forceWriteAll,
+      );
+      final newEndStr = dateUtcFromDateTime(newEnd);
+      final currentEndStr = dateUtcFromDateTime(round.lastGameKickOffUTC);
+      if (forceWriteAll || newEndStr != currentEndStr) {
+        round.lastGameKickOffUTC = newEnd;
+        changedEnds[round.dAUroundNumber - 1] = newEndStr;
+      }
+    }
+
+    return changedEnds;
+  }
+
+  /// The stored games with [gameUpdates] laid over them, by key.
+  Map<String, Map<String, dynamic>> _mergeGames(
+    Map<String, dynamic> existingGames,
+    List<GameUpdate> gameUpdates,
+  ) {
     final mergedByKey = <String, Map<String, dynamic>>{};
     existingGames.forEach((dbkey, raw) {
       if (raw is Map) {
@@ -170,15 +218,22 @@ class FixtureImportApplier {
         ...op.attributes,
       };
     }
+    return mergedByKey;
+  }
 
-    final gamesByRoundNumber = <int, List<({DateTime kickoff, bool scored})>>{
+  /// Each round's games, by round number, as kickoff and whether scored. A
+  /// game with no league, no readable kickoff or no round is left out.
+  Map<int, List<_RoundGame>> _gamesByRoundNumber(
+    DAUComp comp,
+    List<DAURound> sortedRounds,
+    Map<String, Map<String, dynamic>> gamesByKey,
+  ) {
+    final gamesByRoundNumber = <int, List<_RoundGame>>{
       for (final round in sortedRounds) round.dAUroundNumber: [],
     };
-
-    for (final entry in mergedByKey.entries) {
-      final dbkey = entry.key;
+    for (final entry in gamesByKey.entries) {
       final data = entry.value;
-      final league = _leagueFromGameEntry(dbkey, data);
+      final league = _leagueFromGameEntry(entry.key, data);
       if (league == null) continue;
       final dateUtc = data[dateUtcKey];
       if (dateUtc is! String || dateUtc.isEmpty) continue;
@@ -195,53 +250,43 @@ class FixtureImportApplier {
       );
       if (assignedRound == null) continue;
 
-      final scored =
-          data['HomeTeamScore'] != null && data['AwayTeamScore'] != null;
       gamesByRoundNumber[assignedRound.dAUroundNumber]?.add((
         kickoff: kickoff,
-        scored: scored,
+        scored: _isScored(data),
       ));
     }
+    return gamesByRoundNumber;
+  }
 
-    final changedEnds = <int, String>{};
-    for (var i = 0; i < sortedRounds.length; i++) {
-      final round = sortedRounds[i];
-      final assigned = gamesByRoundNumber[round.dAUroundNumber] ?? const [];
-
-      DateTime newEnd;
-      if (!forceWriteAll &&
-          assigned.isNotEmpty &&
-          assigned.every((g) => g.scored)) {
-        newEnd = round.lastGameKickOffUTC.toUtc();
-      } else if (assigned.isEmpty) {
-        newEnd = round.getRoundStartDate().toUtc();
-      } else {
-        var maxKickoff = assigned.first.kickoff;
-        for (final g in assigned.skip(1)) {
-          if (g.kickoff.isAfter(maxKickoff)) {
-            maxKickoff = g.kickoff;
-          }
-        }
-        newEnd = maxKickoff.add(const Duration(hours: 3));
-      }
-
-      if (assigned.isNotEmpty && i + 1 < sortedRounds.length) {
-        final nextStart = sortedRounds[i + 1].getRoundStartDate().toUtc();
-        final cap = nextStart.subtract(const Duration(seconds: 1));
-        if (newEnd.isAfter(cap)) {
-          newEnd = cap;
-        }
-      }
-
-      final newEndStr = dateUtcFromDateTime(newEnd);
-      final currentEndStr = dateUtcFromDateTime(round.lastGameKickOffUTC);
-      if (forceWriteAll || newEndStr != currentEndStr) {
-        round.lastGameKickOffUTC = newEnd;
-        changedEnds[round.dAUroundNumber - 1] = newEndStr;
-      }
+  /// When [round] ends, given its [assigned] games: kept as stored once every
+  /// game is scored, its start when it has none, otherwise three hours after
+  /// its last kickoff. A round with games ends no later than one second
+  /// before [nextRound] starts.
+  DateTime _roundEnd(
+    DAURound round,
+    List<_RoundGame> assigned, {
+    required DAURound? nextRound,
+    required bool forceWriteAll,
+  }) {
+    if (assigned.isEmpty) {
+      return round.getRoundStartDate().toUtc();
     }
-
-    return changedEnds;
+    DateTime newEnd;
+    if (!forceWriteAll && assigned.every((g) => g.scored)) {
+      newEnd = round.lastGameKickOffUTC.toUtc();
+    } else {
+      final lastKickoff = assigned
+          .map((g) => g.kickoff)
+          .reduce((a, b) => b.isAfter(a) ? b : a);
+      newEnd = lastKickoff.add(const Duration(hours: 3));
+    }
+    if (nextRound == null) {
+      return newEnd;
+    }
+    final cap = nextRound.getRoundStartDate().toUtc().subtract(
+      const Duration(seconds: 1),
+    );
+    return newEnd.isAfter(cap) ? cap : newEnd;
   }
 
   League? _leagueFromGameEntry(String dbkey, Map<String, dynamic> data) {
