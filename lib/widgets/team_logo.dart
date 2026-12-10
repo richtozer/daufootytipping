@@ -28,20 +28,38 @@ class TeamLogo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!di.isRegistered<TeamLogosViewModel>()) {
-      return _logoFor(null);
+      return TeamInitialsBadge(teamName: teamName, size: size);
     }
     final TeamLogosViewModel logos = di<TeamLogosViewModel>();
     return ListenableBuilder(
       listenable: logos,
-      builder: (context, _) => _logoFor(logos.svgFor(teamDbKey)),
+      builder: (context, _) =>
+          _Logo(svg: logos.svgFor(teamDbKey), teamName: teamName, size: size),
     );
   }
+}
 
-  Widget _logoFor(String? svg) {
+/// The stored [svg], or the initials badge while it is missing, loading or
+/// cannot be drawn.
+class _Logo extends StatelessWidget {
+  const _Logo({required this.svg, required this.teamName, required this.size});
+
+  /// The team's stored logo, if it has one.
+  final String? svg;
+
+  /// The team's display name.
+  final String teamName;
+
+  /// The logo's width and height.
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
     final Widget badge = TeamInitialsBadge(teamName: teamName, size: size);
-    if (svg == null) return badge;
+    final logo = svg;
+    if (logo == null) return badge;
     return SvgPicture.string(
-      svg,
+      logo,
       width: size,
       height: size,
       semanticsLabel: teamName,

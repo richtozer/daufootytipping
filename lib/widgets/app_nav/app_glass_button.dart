@@ -103,7 +103,6 @@ class _ActionIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = AppGlassStyle.of(context);
     return Semantics(
       button: true,
       enabled: action.onPressed != null,
@@ -118,15 +117,25 @@ class _ActionIcon extends StatelessWidget {
           child: Center(
             child: Opacity(
               opacity: action.onPressed == null ? 0.4 : 1,
-              child: _content(style),
+              child: _ActionContent(action: action, iconSize: iconSize),
             ),
           ),
         ),
       ),
     );
   }
+}
 
-  Widget _content(AppGlassStyle style) {
+/// An action's icon, or its label a word to a line when it has none.
+class _ActionContent extends StatelessWidget {
+  const _ActionContent({required this.action, required this.iconSize});
+
+  final AppGlassAction action;
+  final double iconSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = AppGlassStyle.of(context);
     final Color foreground = action.colour != null && action.onPressed != null
         ? Colors.white
         : style.foreground;
