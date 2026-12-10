@@ -11,6 +11,8 @@ import 'package:daufootytipping/widgets/app_content_width.dart';
 import 'package:flutter/material.dart';
 import 'package:watch_it/watch_it.dart';
 
+typedef _Entry = MapEntry<Tipper, RoundStats>;
+
 class RoundMissingTipsStats extends StatefulWidget {
   //constructor
   const RoundMissingTipsStats(this.roundNumberToDisplay, {super.key});
@@ -41,11 +43,7 @@ class _RoundMissingTipsStatsState extends State<RoundMissingTipsStats> {
     final selected = di<TippersViewModel>().selectedTipper;
     final highlight = appSelectionColor(context);
     final entries = roundLeaderboard.entries
-        .where(
-          (entry) =>
-              entry.value.nrlTipsOutstanding + entry.value.aflTipsOutstanding >
-              0,
-        )
+        .where((entry) => _tipsNeeded(entry.value) > 0)
         .toList();
     final values = <Object?>[
       selected,
@@ -69,13 +67,16 @@ class _RoundMissingTipsStatsState extends State<RoundMissingTipsStats> {
           cells: [
             AppCell.text(
               entry.key.name,
-              leading: avatarPic(entry.key, widget.roundNumberToDisplay),
+              leading: TipperAvatar(
+                tipperKey: entry.key.dbkey,
+                name: entry.key.name,
+                photoUrl: entry.key.photoURL,
+                radius: 15,
+                round: widget.roundNumberToDisplay,
+              ),
               leadingSize: const Size(30, 30),
             ),
-            AppCell.text(
-              (entry.value.nrlTipsOutstanding + entry.value.aflTipsOutstanding)
-                  .toString(),
-            ),
+            AppCell.text(_tipsNeeded(entry.value).toString()),
             AppCell.text(entry.value.nrlTipsOutstanding.toString()),
             AppCell.text(entry.value.aflTipsOutstanding.toString()),
           ],
@@ -127,8 +128,7 @@ class _RoundMissingTipsStatsState extends State<RoundMissingTipsStats> {
     final rows = _tableRows(context);
     final outstanding = roundLeaderboard.values.fold<int>(
       0,
-      (total, tips) =>
-          total + tips.nrlTipsOutstanding + tips.aflTipsOutstanding,
+      (total, tips) => total + _tipsNeeded(tips),
     );
     final heading = AppTableHeading(
       leading: const Hero(
@@ -184,99 +184,28 @@ class _RoundMissingTipsStatsState extends State<RoundMissingTipsStats> {
     );
   }
 
+  /// The tips [stats]'s tipper still has to make in the round.
+  static int _tipsNeeded(RoundStats stats) =>
+      stats.nrlTipsOutstanding + stats.aflTipsOutstanding;
+
+  /// What each column sorts by, in column order. Ties stay in the order
+  /// they were.
+  static final List<Comparable<Object> Function(_Entry)> _sortKeys = [
+    (entry) => entry.key.name.toLowerCase(),
+    (entry) => _tipsNeeded(entry.value),
+    (entry) => entry.value.nrlTipsOutstanding,
+    (entry) => entry.value.aflTipsOutstanding,
+  ];
+
   void _sortLeaderboard(int columnIndex, bool ascending) {
-    if (columnIndex == 0) {
-      if (ascending) {
-        // Sort by tipper.name
-        var sortedEntries = roundLeaderboard.entries.toList()
-          ..sort(
-            (a, b) =>
-                a.key.name.toLowerCase().compareTo(b.key.name.toLowerCase()),
-          );
-
-        roundLeaderboard = Map.fromEntries(sortedEntries);
-      } else {
-        // Sort by tipper.name
-        var sortedEntries = roundLeaderboard.entries.toList()
-          ..sort(
-            (a, b) =>
-                b.key.name.toLowerCase().compareTo(a.key.name.toLowerCase()),
-          );
-
-        roundLeaderboard = Map.fromEntries(sortedEntries);
-      }
-    }
-    if (columnIndex == 1) {
-      if (ascending) {
-        // Sort by total tips outstanding
-        var sortedEntries = roundLeaderboard.entries.toList()
-          ..sort(
-            (a, b) => (a.value.nrlTipsOutstanding + a.value.aflTipsOutstanding)
-                .compareTo(
-                  b.value.nrlTipsOutstanding + b.value.aflTipsOutstanding,
-                ),
-          );
-
-        roundLeaderboard = Map.fromEntries(sortedEntries);
-      } else {
-        // Sort by total tips outstanding
-        var sortedEntries = roundLeaderboard.entries.toList()
-          ..sort(
-            (a, b) => (b.value.nrlTipsOutstanding + b.value.aflTipsOutstanding)
-                .compareTo(
-                  a.value.nrlTipsOutstanding + a.value.aflTipsOutstanding,
-                ),
-          );
-
-        roundLeaderboard = Map.fromEntries(sortedEntries);
-      }
-    }
-    if (columnIndex == 2) {
-      if (ascending) {
-        // Sort by nrl tips outstanding
-        var sortedEntries = roundLeaderboard.entries.toList()
-          ..sort(
-            (a, b) => a.value.nrlTipsOutstanding.compareTo(
-              b.value.nrlTipsOutstanding,
-            ),
-          );
-
-        roundLeaderboard = Map.fromEntries(sortedEntries);
-      } else {
-        // Sort by nrl tips outstanding
-        var sortedEntries = roundLeaderboard.entries.toList()
-          ..sort(
-            (a, b) => b.value.nrlTipsOutstanding.compareTo(
-              a.value.nrlTipsOutstanding,
-            ),
-          );
-
-        roundLeaderboard = Map.fromEntries(sortedEntries);
-      }
-    }
-    if (columnIndex == 3) {
-      if (ascending) {
-        // Sort by afl tips outstanding
-        var sortedEntries = roundLeaderboard.entries.toList()
-          ..sort(
-            (a, b) => a.value.aflTipsOutstanding.compareTo(
-              b.value.aflTipsOutstanding,
-            ),
-          );
-
-        roundLeaderboard = Map.fromEntries(sortedEntries);
-      } else {
-        // Sort by afl tips outstanding
-        var sortedEntries = roundLeaderboard.entries.toList()
-          ..sort(
-            (a, b) => b.value.aflTipsOutstanding.compareTo(
-              a.value.aflTipsOutstanding,
-            ),
-          );
-
-        roundLeaderboard = Map.fromEntries(sortedEntries);
-      }
-    }
+    if (columnIndex < 0 || columnIndex >= _sortKeys.length) return;
+    final key = _sortKeys[columnIndex];
+    roundLeaderboard = Map.fromEntries(
+      roundLeaderboard.entries.toList()..sort(
+        (a, b) =>
+            ascending ? key(a).compareTo(key(b)) : key(b).compareTo(key(a)),
+      ),
+    );
   }
 
   void onSort(int columnIndex, bool ascending) {
@@ -285,16 +214,5 @@ class _RoundMissingTipsStatsState extends State<RoundMissingTipsStats> {
       sortColumnIndex = columnIndex;
       isAscending = ascending;
     });
-  }
-
-  Widget avatarPic(Tipper tipper, int round) {
-    return Hero(
-      tag: '$round-${tipper.dbkey}', // disambiguate the tag when tipper has won multiple rounds
-      child: circleAvatarWithFallback(
-        imageUrl: tipper.photoURL,
-        text: tipper.name,
-        radius: 15,
-      ),
-    );
   }
 }
