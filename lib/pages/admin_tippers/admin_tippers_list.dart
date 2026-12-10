@@ -144,45 +144,6 @@ class _TippersAdminPageState extends State<TippersAdminPage> {
     }).toList();
   }
 
-  /// One line for everything above the table: the filter, with how many tippers
-  /// it lets through and the help for it at its end.
-  Widget _filterRow(
-    BuildContext context, {
-    required SearchQueryProvider searchQueryProvider,
-    required int shown,
-    required int total,
-  }) {
-    if (_searchController.text != searchQueryProvider.searchQuery) {
-      _searchController.text = searchQueryProvider.searchQuery;
-    }
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: TextField(
-        controller: _searchController,
-        decoration: InputDecoration(
-          labelText: 'Filter tippers',
-          isDense: true,
-          prefixIcon: const Icon(Icons.search),
-          suffixIcon: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('$shown of $total'),
-              IconButton(
-                icon: const Icon(Icons.info_outline),
-                tooltip: 'Filter help',
-                onPressed: () => _showSearchHelpDialog(context),
-              ),
-            ],
-          ),
-          border: const OutlineInputBorder(),
-        ),
-        onChanged: (value) {
-          searchQueryProvider.updateSearchQuery(value.toLowerCase());
-        },
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return ChangeNotifierProvider<TippersViewModel>.value(
@@ -194,15 +155,17 @@ class _TippersAdminPageState extends State<TippersAdminPage> {
           padding: appAdminBodyPadding(context),
           child: Consumer2<TippersViewModel, SearchQueryProvider>(
             builder: (context, tipperViewModel, searchQueryProvider, child) {
-              final tippers = _matching(
-                tipperViewModel,
-                searchQueryProvider.searchQuery,
-              );
+              final searchQuery = searchQueryProvider.searchQuery;
+              final tippers = _matching(tipperViewModel, searchQuery);
+              if (_searchController.text != searchQuery) {
+                _searchController.text = searchQuery;
+              }
               return Column(
                 children: [
-                  _filterRow(
-                    context,
-                    searchQueryProvider: searchQueryProvider,
+                  _FilterRow(
+                    controller: _searchController,
+                    onChanged: searchQueryProvider.updateSearchQuery,
+                    onHelp: () => _showSearchHelpDialog(context),
                     shown: tippers.length,
                     total: tipperViewModel.tippers.length,
                   ),
@@ -286,7 +249,7 @@ class _TippersAdminPageState extends State<TippersAdminPage> {
                 maxLines: 2,
                 laterLinesStyle: const TextStyle(fontWeight: FontWeight.bold),
                 leadingSize: const Size.square(_avatarSize),
-                leading: avatarPic(tipper),
+                leading: _ListAvatar(tipper, radius: _avatarSize / 2),
                 semanticLabel: _status(tipper) == null
                     ? tipper.name
                     : '${tipper.name}, ${_status(tipper)}',
@@ -321,14 +284,90 @@ class _TippersAdminPageState extends State<TippersAdminPage> {
     }
     return DateFormat('dd MMM yy').format(dateTime.toLocal());
   }
+}
 
-  Widget avatarPic(Tipper tipper) {
-    final avatar = circleAvatarWithFallback(
-      imageUrl: tipper.photoURL,
-      text: tipper.name,
-      radius: _avatarSize / 2,
+/// One line for everything above the table: the filter, with how many tippers
+/// it lets through and the help for it at its end.
+class _FilterRow extends StatelessWidget {
+  const _FilterRow({
+    required this.controller,
+    required this.onChanged,
+    required this.onHelp,
+    required this.shown,
+    required this.total,
+  });
+
+  /// The filter's text.
+  final TextEditingController controller;
+
+  /// Called with the filter, in lower case, as it is typed.
+  final ValueChanged<String> onChanged;
+
+  /// Opens the filter's help.
+  final VoidCallback onHelp;
+
+  /// How many tippers the filter lets through.
+  final int shown;
+
+  /// How many tippers there are.
+  final int total;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: TextField(
+        controller: controller,
+        decoration: InputDecoration(
+          labelText: 'Filter tippers',
+          isDense: true,
+          prefixIcon: const Icon(Icons.search),
+          suffixIcon: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('$shown of $total'),
+              IconButton(
+                icon: const Icon(Icons.info_outline),
+                tooltip: 'Filter help',
+                onPressed: onHelp,
+              ),
+            ],
+          ),
+          border: const OutlineInputBorder(),
+        ),
+        onChanged: (value) => onChanged(value.toLowerCase()),
+      ),
     );
-    final heroTag = tipper.dbkey;
-    return heroTag == null ? avatar : Hero(tag: heroTag, child: avatar);
+  }
+}
+
+/// A tipper's picture in the list. It is tagged by the tipper's key, as on
+/// other pages, but a tipper with no key yet has no tag at all: two of them
+/// would share one, which a page cannot have.
+class _ListAvatar extends StatelessWidget {
+  const _ListAvatar(this.tipper, {required this.radius});
+
+  /// The tipper shown.
+  final Tipper tipper;
+
+  /// The picture's radius.
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final tipperKey = tipper.dbkey;
+    if (tipperKey == null) {
+      return circleAvatarWithFallback(
+        imageUrl: tipper.photoURL,
+        text: tipper.name,
+        radius: radius,
+      );
+    }
+    return TipperAvatar(
+      tipperKey: tipperKey,
+      name: tipper.name,
+      photoUrl: tipper.photoURL,
+      radius: radius,
+    );
   }
 }
