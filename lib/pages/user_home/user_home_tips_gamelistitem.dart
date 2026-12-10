@@ -340,8 +340,9 @@ class _GameListItemState extends State<GameListItem> {
   // _buildNewHistoricalMatchupsCard has been removed.
 }
 
-/// The stats tab's card: follows the game's stats from the [StatsViewModel]
-/// above it, asks for them if they are missing, and hands them to [builder].
+/// The stats tab's card: follows the game's stats from the selected comp's
+/// [StatsViewModel], asks for them if they are missing, and hands them to
+/// [builder].
 class _PercentStatsCard extends StatelessWidget {
   const _PercentStatsCard({
     required this.gameTipViewModel,
@@ -356,28 +357,21 @@ class _PercentStatsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Selector<
-      StatsViewModel?,
-      ({
-        StatsViewModel? viewModel,
-        GameStatsEntry? entry,
-        GameStatsLoadState loadState,
-      })
-    >(
-      selector: (_, statsViewModel) {
-        final game = gameTipViewModel.game;
-        return (
-          viewModel: statsViewModel,
-          entry: statsViewModel?.gameStatsEntryFor(game),
-          loadState:
-              statsViewModel?.gameStatsLoadStateFor(game) ??
-              GameStatsLoadState.notRequested,
-        );
-      },
-      builder: (context, statsSelection, child) => _PercentStatsRequest(
+    final statsViewModel = di<DAUCompsViewModel>().statsViewModel;
+    if (statsViewModel == null) {
+      return _PercentStatsRequest(
         gameTipViewModel: gameTipViewModel,
-        statsViewModel: statsSelection.viewModel,
-        gameStatsEntry: statsSelection.entry,
+        statsViewModel: null,
+        gameStatsEntry: null,
+        builder: builder,
+      );
+    }
+    return ListenableBuilder(
+      listenable: statsViewModel,
+      builder: (context, child) => _PercentStatsRequest(
+        gameTipViewModel: gameTipViewModel,
+        statsViewModel: statsViewModel,
+        gameStatsEntry: statsViewModel.gameStatsEntryFor(gameTipViewModel.game),
         builder: builder,
       ),
     );

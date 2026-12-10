@@ -6,7 +6,7 @@
     "lib/view_models/stats_viewmodel.dart": 1339
   },
   "counts": {
-    "Provider widgets in lib": 13,
+    "Provider widgets in lib": 12,
     "dynamic in lib": 35,
     "service locator in view models": 38
   }

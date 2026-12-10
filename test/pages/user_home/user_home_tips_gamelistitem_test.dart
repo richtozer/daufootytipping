@@ -27,7 +27,6 @@ import 'package:daufootytipping/view_models/tips_viewmodel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
-import 'package:provider/provider.dart';
 import 'package:watch_it/watch_it.dart';
 
 /// A layout measured at phone width, so the card renders its standard form.
@@ -165,18 +164,15 @@ void main() {
   ) async {
     await tester.pumpWidget(
       MaterialApp(
-        home: Provider<StatsViewModel?>.value(
-          value: null,
-          child: Scaffold(
-            body: GameListItem(
-              layout: testTipsCardLayout(),
-              game: game,
-              currentTipper: currentTipper,
-              currentDAUComp: currentComp,
-              allTipsViewModel: mockTipsViewModel,
-              isPercentStatsPage: false,
-              gameTipViewModel: mockGameTipViewModel,
-            ),
+        home: Scaffold(
+          body: GameListItem(
+            layout: testTipsCardLayout(),
+            game: game,
+            currentTipper: currentTipper,
+            currentDAUComp: currentComp,
+            allTipsViewModel: mockTipsViewModel,
+            isPercentStatsPage: false,
+            gameTipViewModel: mockGameTipViewModel,
           ),
         ),
       ),
@@ -205,18 +201,15 @@ void main() {
   ) async {
     await tester.pumpWidget(
       MaterialApp(
-        home: Provider<StatsViewModel?>.value(
-          value: null,
-          child: Scaffold(
-            body: GameListItem(
-              layout: testTipsCardLayout(),
-              game: game,
-              currentTipper: currentTipper,
-              currentDAUComp: previousComp,
-              allTipsViewModel: mockTipsViewModel,
-              isPercentStatsPage: false,
-              gameTipViewModel: mockGameTipViewModel,
-            ),
+        home: Scaffold(
+          body: GameListItem(
+            layout: testTipsCardLayout(),
+            game: game,
+            currentTipper: currentTipper,
+            currentDAUComp: previousComp,
+            allTipsViewModel: mockTipsViewModel,
+            isPercentStatsPage: false,
+            gameTipViewModel: mockGameTipViewModel,
           ),
         ),
       ),
@@ -240,18 +233,15 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        home: Provider<StatsViewModel?>.value(
-          value: null,
-          child: Scaffold(
-            body: GameListItem(
-              layout: testTipsCardLayout(),
-              game: game,
-              currentTipper: currentTipper,
-              currentDAUComp: currentComp,
-              allTipsViewModel: mockTipsViewModel,
-              isPercentStatsPage: false,
-              gameTipViewModel: mockGameTipViewModel,
-            ),
+        home: Scaffold(
+          body: GameListItem(
+            layout: testTipsCardLayout(),
+            game: game,
+            currentTipper: currentTipper,
+            currentDAUComp: currentComp,
+            allTipsViewModel: mockTipsViewModel,
+            isPercentStatsPage: false,
+            gameTipViewModel: mockGameTipViewModel,
           ),
         ),
       ),
@@ -276,18 +266,15 @@ void main() {
     'refetches ladder ranks when fixture scores invalidate the ladder',
     (tester) async {
       Widget buildSubject() => MaterialApp(
-        home: Provider<StatsViewModel?>.value(
-          value: null,
-          child: Scaffold(
-            body: GameListItem(
-              layout: testTipsCardLayout(),
-              game: game,
-              currentTipper: currentTipper,
-              currentDAUComp: currentComp,
-              allTipsViewModel: mockTipsViewModel,
-              isPercentStatsPage: false,
-              gameTipViewModel: mockGameTipViewModel,
-            ),
+        home: Scaffold(
+          body: GameListItem(
+            layout: testTipsCardLayout(),
+            game: game,
+            currentTipper: currentTipper,
+            currentDAUComp: currentComp,
+            allTipsViewModel: mockTipsViewModel,
+            isPercentStatsPage: false,
+            gameTipViewModel: mockGameTipViewModel,
           ),
         ),
       );
@@ -323,6 +310,7 @@ void main() {
     tester,
   ) async {
     final statsViewModel = MockStatsViewModel();
+    when(() => mockDauCompsViewModel.statsViewModel).thenReturn(statsViewModel);
     // How the field tipped exists only once tipping has closed.
     final closedGame = _closedGameLike(game);
     when(() => mockGameTipViewModel.game).thenReturn(closedGame);
@@ -344,18 +332,15 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        home: ChangeNotifierProvider<StatsViewModel?>.value(
-          value: statsViewModel,
-          child: Scaffold(
-            body: GameListItem(
-              layout: testTipsCardLayout(percentStats: true),
-              game: closedGame,
-              currentTipper: currentTipper,
-              currentDAUComp: currentComp,
-              allTipsViewModel: mockTipsViewModel,
-              isPercentStatsPage: true,
-              gameTipViewModel: mockGameTipViewModel,
-            ),
+        home: Scaffold(
+          body: GameListItem(
+            layout: testTipsCardLayout(percentStats: true),
+            game: closedGame,
+            currentTipper: currentTipper,
+            currentDAUComp: currentComp,
+            allTipsViewModel: mockTipsViewModel,
+            isPercentStatsPage: true,
+            gameTipViewModel: mockGameTipViewModel,
           ),
         ),
       ),
@@ -396,6 +381,8 @@ void main() {
     'repairs an incomplete first percentage card with a direct stats read',
     (tester) async {
       final statsViewModel = MockStatsViewModel();
+      when(() => mockDauCompsViewModel.statsViewModel)
+          .thenReturn(statsViewModel);
       // How the field tipped exists only once tipping has closed.
       final closedGame = _closedGameLike(game);
       when(() => mockGameTipViewModel.game).thenReturn(closedGame);
@@ -426,18 +413,15 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
-          home: ChangeNotifierProvider<StatsViewModel?>.value(
-            value: statsViewModel,
-            child: Scaffold(
-              body: GameListItem(
-                layout: testTipsCardLayout(percentStats: true),
-                game: closedGame,
-                currentTipper: currentTipper,
-                currentDAUComp: currentComp,
-                allTipsViewModel: mockTipsViewModel,
-                isPercentStatsPage: true,
-                gameTipViewModel: mockGameTipViewModel,
-              ),
+          home: Scaffold(
+            body: GameListItem(
+              layout: testTipsCardLayout(percentStats: true),
+              game: closedGame,
+              currentTipper: currentTipper,
+              currentDAUComp: currentComp,
+              allTipsViewModel: mockTipsViewModel,
+              isPercentStatsPage: true,
+              gameTipViewModel: mockGameTipViewModel,
             ),
           ),
         ),
@@ -464,6 +448,8 @@ void main() {
     'shows question marks after percentage stats resolve unavailable',
     (tester) async {
       final statsViewModel = MockStatsViewModel();
+      when(() => mockDauCompsViewModel.statsViewModel)
+          .thenReturn(statsViewModel);
       var loadState = GameStatsLoadState.notRequested;
       late VoidCallback statsListener;
       when(() => statsViewModel.addListener(any())).thenAnswer((invocation) {
@@ -480,18 +466,15 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
-          home: ChangeNotifierProvider<StatsViewModel?>.value(
-            value: statsViewModel,
-            child: Scaffold(
-              body: GameListItem(
-                layout: testTipsCardLayout(percentStats: true),
-                game: game,
-                currentTipper: currentTipper,
-                currentDAUComp: currentComp,
-                allTipsViewModel: mockTipsViewModel,
-                isPercentStatsPage: true,
-                gameTipViewModel: mockGameTipViewModel,
-              ),
+          home: Scaffold(
+            body: GameListItem(
+              layout: testTipsCardLayout(percentStats: true),
+              game: game,
+              currentTipper: currentTipper,
+              currentDAUComp: currentComp,
+              allTipsViewModel: mockTipsViewModel,
+              isPercentStatsPage: true,
+              gameTipViewModel: mockGameTipViewModel,
             ),
           ),
         ),
@@ -517,6 +500,8 @@ void main() {
     final statsViewModel = MockStatsViewModel();
     final currentStatsViewModel = ValueNotifier<StatsViewModel?>(null);
     addTearDown(currentStatsViewModel.dispose);
+    when(() => mockDauCompsViewModel.statsViewModel)
+        .thenAnswer((_) => currentStatsViewModel.value);
     when(() => statsViewModel.addListener(any())).thenReturn(null);
     when(() => statsViewModel.removeListener(any())).thenReturn(null);
     when(() => statsViewModel.gameStatsEntryFor(game)).thenReturn(null);
@@ -528,18 +513,15 @@ void main() {
         home: ValueListenableBuilder<StatsViewModel?>(
           valueListenable: currentStatsViewModel,
           builder: (context, value, child) {
-            return ChangeNotifierProvider<StatsViewModel?>.value(
-              value: value,
-              child: Scaffold(
-                body: GameListItem(
-                  layout: testTipsCardLayout(percentStats: true),
-                  game: game,
-                  currentTipper: currentTipper,
-                  currentDAUComp: currentComp,
-                  allTipsViewModel: mockTipsViewModel,
-                  isPercentStatsPage: true,
-                  gameTipViewModel: mockGameTipViewModel,
-                ),
+            return Scaffold(
+              body: GameListItem(
+                layout: testTipsCardLayout(percentStats: true),
+                game: game,
+                currentTipper: currentTipper,
+                currentDAUComp: currentComp,
+                allTipsViewModel: mockTipsViewModel,
+                isPercentStatsPage: true,
+                gameTipViewModel: mockGameTipViewModel,
               ),
             );
           },
@@ -562,18 +544,15 @@ void main() {
   ) async {
     Widget buildSubject() {
       return MaterialApp(
-        home: Provider<StatsViewModel?>.value(
-          value: null,
-          child: Scaffold(
-            body: GameListItem(
-              layout: testTipsCardLayout(),
-              game: game,
-              currentTipper: currentTipper,
-              currentDAUComp: currentComp,
-              allTipsViewModel: mockTipsViewModel,
-              isPercentStatsPage: false,
-              gameTipViewModel: mockGameTipViewModel,
-            ),
+        home: Scaffold(
+          body: GameListItem(
+            layout: testTipsCardLayout(),
+            game: game,
+            currentTipper: currentTipper,
+            currentDAUComp: currentComp,
+            allTipsViewModel: mockTipsViewModel,
+            isPercentStatsPage: false,
+            gameTipViewModel: mockGameTipViewModel,
           ),
         ),
       );
@@ -639,18 +618,15 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
-          home: Provider<StatsViewModel?>.value(
-            value: null,
-            child: Scaffold(
-              body: GameListItem(
-                layout: testTipsCardLayout(),
-                game: liveScoredGame,
-                currentTipper: currentTipper,
-                currentDAUComp: currentComp,
-                allTipsViewModel: mockTipsViewModel,
-                isPercentStatsPage: false,
-                gameTipViewModel: mockGameTipViewModel,
-              ),
+          home: Scaffold(
+            body: GameListItem(
+              layout: testTipsCardLayout(),
+              game: liveScoredGame,
+              currentTipper: currentTipper,
+              currentDAUComp: currentComp,
+              allTipsViewModel: mockTipsViewModel,
+              isPercentStatsPage: false,
+              gameTipViewModel: mockGameTipViewModel,
             ),
           ),
         ),
@@ -700,18 +676,15 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        home: Provider<StatsViewModel?>.value(
-          value: null,
-          child: Scaffold(
-            body: GameListItem(
-              layout: testTipsCardLayout(),
-              game: finalScoredGame,
-              currentTipper: currentTipper,
-              currentDAUComp: currentComp,
-              allTipsViewModel: mockTipsViewModel,
-              isPercentStatsPage: false,
-              gameTipViewModel: mockGameTipViewModel,
-            ),
+        home: Scaffold(
+          body: GameListItem(
+            layout: testTipsCardLayout(),
+            game: finalScoredGame,
+            currentTipper: currentTipper,
+            currentDAUComp: currentComp,
+            allTipsViewModel: mockTipsViewModel,
+            isPercentStatsPage: false,
+            gameTipViewModel: mockGameTipViewModel,
           ),
         ),
       ),
