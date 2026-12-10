@@ -512,7 +512,7 @@ void main() {
       MaterialApp(
         home: ValueListenableBuilder<StatsViewModel?>(
           valueListenable: currentStatsViewModel,
-          builder: (context, value, child) {
+          builder: (context, _, child) {
             return Scaffold(
               body: GameListItem(
                 layout: testTipsCardLayout(percentStats: true),
@@ -537,6 +537,54 @@ void main() {
     await tester.pump();
 
     verify(() => statsViewModel.getGamesStatsEntry(game, false)).called(1);
+  });
+
+  testWidgets('requests percentage stats again when the comp changes', (
+    tester,
+  ) async {
+    StatsViewModel stubbedStats() {
+      final stats = MockStatsViewModel();
+      when(() => stats.addListener(any())).thenReturn(null);
+      when(() => stats.removeListener(any())).thenReturn(null);
+      when(() => stats.gameStatsEntryFor(game)).thenReturn(null);
+      when(() => stats.gameStatsLoadStateFor(game))
+          .thenReturn(GameStatsLoadState.notRequested);
+      return stats;
+    }
+
+    final firstCompStats = stubbedStats();
+    final secondCompStats = stubbedStats();
+    final currentStatsViewModel = ValueNotifier<StatsViewModel>(firstCompStats);
+    addTearDown(currentStatsViewModel.dispose);
+    when(() => mockDauCompsViewModel.statsViewModel)
+        .thenAnswer((_) => currentStatsViewModel.value);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ValueListenableBuilder<StatsViewModel>(
+          valueListenable: currentStatsViewModel,
+          builder: (context, _, child) => Scaffold(
+            body: GameListItem(
+              layout: testTipsCardLayout(percentStats: true),
+              game: game,
+              currentTipper: currentTipper,
+              currentDAUComp: currentComp,
+              allTipsViewModel: mockTipsViewModel,
+              isPercentStatsPage: true,
+              gameTipViewModel: mockGameTipViewModel,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    verify(() => firstCompStats.getGamesStatsEntry(game, false)).called(1);
+
+    currentStatsViewModel.value = secondCompStats;
+    await tester.pump();
+
+    verify(() => secondCompStats.getGamesStatsEntry(game, false)).called(1);
+    verifyNever(() => firstCompStats.getGamesStatsEntry(game, false));
   });
 
   testWidgets('does not show an endless spinner when an untipped game starts', (

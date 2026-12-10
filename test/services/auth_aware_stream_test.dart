@@ -341,6 +341,7 @@ void main() {
     test('a source that $name while being listened to is opened again on the '
         'next sign-in event', () async {
       var opened = 0;
+      final eagerSources = <StreamController<int>>[];
       final stream = authAwareStream<int>(
         signedIn: () => auth.stream,
         open: () {
@@ -354,6 +355,7 @@ void main() {
             sync: true,
             onListen: () => end(eager),
           );
+          eagerSources.add(eager);
           return eager.stream;
         },
         onSourceError: (Object error, StackTrace _) => reported.add(error),
@@ -363,6 +365,7 @@ void main() {
       await settle();
       expect(opened, 1);
       expect(reported, hasLength(name == 'fails' ? 1 : 0));
+      expect(eagerSources.single.hasListener, isFalse);
 
       auth.add(true);
       await settle();
