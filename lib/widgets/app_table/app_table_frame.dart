@@ -188,6 +188,11 @@ class _AppTableFrameState extends State<AppTableFrame> {
   Widget build(BuildContext context) {
     final bool portrait =
         MediaQuery.orientationOf(context) == Orientation.portrait;
+    final tableArea = _TableArea(
+      tableKey: _tableKey,
+      banner: widget.banner,
+      table: widget.table,
+    );
     return LayoutBuilder(
       builder: (context, bounds) {
         final double pane = bounds.maxWidth;
@@ -227,39 +232,30 @@ class _AppTableFrameState extends State<AppTableFrame> {
                           )
                         : Padding(padding: railPadding, child: widget.heading),
                   ),
-                  Expanded(child: _tableArea()),
+                  Expanded(child: tableArea),
                 ],
               ),
             ),
           );
         }
-        final Widget table = _tableArea();
         return Column(
           mainAxisSize: widget.fill ? MainAxisSize.max : MainAxisSize.min,
           children: [
-            _railed(context, pane, widget.heading),
-            if (widget.fill) Expanded(child: table) else table,
+            _Railed(
+              width: _headingWidth(context, pane),
+              lane: _lane,
+              child: widget.heading,
+            ),
+            if (widget.fill) Expanded(child: tableArea) else tableArea,
           ],
         );
       },
     );
   }
 
-  Widget _tableArea() {
-    final banner = widget.banner;
-    final table = KeyedSubtree(key: _tableKey, child: widget.table);
-    if (banner == null) return table;
-    return Column(
-      children: [
-        banner,
-        Expanded(child: table),
-      ],
-    );
-  }
-
-  /// Holds the heading to the rails the rows are drawn on. The rows are
-  /// centred within the pane less the scrollbar lane, so the heading is too.
-  Widget _railed(BuildContext context, double pane, Widget heading) {
+  /// How wide the heading is in portrait: as wide as the rows' rails, within
+  /// the pane less the scrollbar lane and the padding.
+  double _headingWidth(BuildContext context, double pane) {
     final double available = math.max(
       1.0,
       pane - _lane - _horizontalPadding * 2,
@@ -268,20 +264,72 @@ class _AppTableFrameState extends State<AppTableFrame> {
       context,
       pane - _horizontalPadding * 2,
     );
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        _horizontalPadding,
-        8,
-        _horizontalPadding + _lane,
-        8,
-      ),
-      child: Align(
-        alignment: AlignmentDirectional.topCenter,
-        child: SizedBox(width: math.min(content, available), child: heading),
-      ),
-    );
+    return math.min(content, available);
   }
 
   /// The padding every table page puts around its table.
   static const double _horizontalPadding = 5;
+}
+
+/// The table, under its banner if it has one. The key holds the table's place
+/// when rotating moves it from one arrangement to the other.
+class _TableArea extends StatelessWidget {
+  const _TableArea({
+    required this.tableKey,
+    required this.banner,
+    required this.table,
+  });
+
+  /// Keeps the table's state, and so its scroll position, across rotation.
+  final GlobalKey tableKey;
+
+  /// Shown above the table: the live-scores warning.
+  final Widget? banner;
+
+  /// The table, or what stands in for it.
+  final Widget table;
+
+  @override
+  Widget build(BuildContext context) {
+    final shownBanner = banner;
+    final keyed = KeyedSubtree(key: tableKey, child: table);
+    if (shownBanner == null) return keyed;
+    return Column(
+      children: [
+        shownBanner,
+        Expanded(child: keyed),
+      ],
+    );
+  }
+}
+
+/// Holds the heading to the rails the rows are drawn on. The rows are centred
+/// within the pane less the scrollbar lane, so the heading is too.
+class _Railed extends StatelessWidget {
+  const _Railed({required this.width, required this.lane, required this.child});
+
+  /// The heading's width: that of the rows' rails.
+  final double width;
+
+  /// The room kept beside the rows for their scrollbar.
+  final double lane;
+
+  /// The heading.
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        _AppTableFrameState._horizontalPadding,
+        8,
+        _AppTableFrameState._horizontalPadding + lane,
+        8,
+      ),
+      child: Align(
+        alignment: AlignmentDirectional.topCenter,
+        child: SizedBox(width: width, child: child),
+      ),
+    );
+  }
 }
