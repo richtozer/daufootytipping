@@ -4,13 +4,12 @@
     "functions_dart/bin/server.dart": 770,
     "functions_dart/lib/identity/link_or_create.dart": 670,
     "lib/main.dart": 668,
-    "lib/pages/admin_daucomps/admin_daucomps_edit.dart": 671,
     "lib/view_models/daucomps_viewmodel.dart": 1308,
     "lib/view_models/stats_viewmodel.dart": 1350,
     "lib/view_models/tips_viewmodel.dart": 612
   },
   "counts": {
-    "Provider widgets in lib": 15,
+    "Provider widgets in lib": 13,
     "dynamic in lib": 35,
     "service locator in view models": 38
   }

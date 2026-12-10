@@ -11,8 +11,9 @@ class AdminDaucompsEditForm extends StatelessWidget {
   final TextEditingController daucompNrlJsonURLController;
   final TextEditingController nrlRegularCompEndDateController;
   final TextEditingController aflRegularCompEndDateController;
-  final DAUCompsViewModel
-  dauCompsViewModel; // This is the dauCompsViewModelConsumer from parent
+
+  /// The edit page's own view model, for the comp being edited.
+  final DAUCompsViewModel dauCompsViewModel;
   final VoidCallback onFormInteracted;
   final bool isLocallyMarkedActive; // New
   final Function(bool newValue) onActiveStatusChangedLocally; // New
