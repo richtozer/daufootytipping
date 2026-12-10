@@ -1,5 +1,6 @@
 import 'package:dart_functions/errors.dart';
 import 'package:dart_functions/identity/admin_merge_tippers.dart';
+import 'package:dart_functions/identity/claim_moves.dart';
 import 'package:dart_functions/identity/faults.dart';
 import 'package:dart_functions/identity/keys.dart';
 import 'package:dart_functions/identity/leases.dart';
@@ -301,6 +302,26 @@ void main() {
       }, skip: skip);
 
       test(
+        'a dry run that leaves tips and login behind counts neither',
+        () async {
+          final plan = await merge(
+            const AdminMergeTippersRequest(
+              originalId: 'tNew',
+              targetId: 'tOld',
+              mergeTips: false,
+              mergeLogon: false,
+              dryRun: true,
+            ),
+          );
+          expect(
+            (plan.tipsMoved, plan.tipsReplaced, plan.loginMoved),
+            (0, 0, false),
+          );
+        },
+        skip: skip,
+      );
+
+      test(
         'without the options, the tips and the login stay where they are',
         () async {
           final result = await merge(
@@ -459,6 +480,38 @@ void main() {
             rowAt(root, 'TipperPrivate', 'tOld')['logon'],
             'same@example.com',
           );
+        },
+        skip: skip,
+      );
+
+      test(
+        'the same login on both records, held by the original, when the login '
+        'is not being moved: the target still ends up holding it',
+        () async {
+          await seed(
+            baseline(
+              oldLogon: 'same@example.com',
+              newLogon: 'same@example.com',
+            ),
+          );
+          await db
+              .ref('LogonIndex/${logonIndexKey('same@example.com')}')
+              .set('tNew');
+          final result = await merge(
+            const AdminMergeTippersRequest(
+              originalId: 'tNew',
+              targetId: 'tOld',
+              mergeTips: true,
+              mergeLogon: false,
+            ),
+          );
+          expect(result.loginMoved, false);
+          final root = await readRoot(db);
+          expect(
+            (root['LogonIndex'] as Map)[logonIndexKey('same@example.com')],
+            'tOld',
+          );
+          expectIdentityConsistent(root);
         },
         skip: skip,
       );
@@ -661,6 +714,10 @@ void main() {
         const steps = <String>[
           'merge:tips',
           'merge:tokens',
+          'move:journalled',
+          'move:claimed',
+          'move:written',
+          'move:released',
           'merge:logon',
           'merge:old-account',
           'merge:authuid',
@@ -689,6 +746,159 @@ void main() {
       skip: skip,
       timeout: const Timeout(Duration(minutes: 3)),
     );
+
+    group('loose ends, and a clash that appears mid-merge', () {
+      /// A checkpoint that writes [changes] on reaching [step].
+      Checkpoint writeAt(String step, Map<String, Object?> changes) =>
+          (reached) async {
+            if (reached == step) {
+              await db.ref('/').update(changes);
+            }
+          };
+
+      /// Starts renaming [tipperId] to [name] and stops once the new alias is
+      /// claimed, as a crash would.
+      Future<void> renameCutShort(String tipperId, String name) async {
+        await expectLater(
+          performClaimMove(
+            db,
+            tipperId: tipperId,
+            kind: ClaimKind.alias,
+            toKey: aliasIndexKey(name),
+            toValue: name,
+            nowMs: _t0,
+            checkpoint: crashAfter('move:claimed'),
+          ),
+          throwsA(isA<SimulatedCrash>()),
+        );
+      }
+
+      test('a rename of the original cut short is finished first', () async {
+        await renameCutShort('tNew', 'Trish');
+        await merge(_everything);
+        final root = await readRoot(db);
+        expect(
+          (root['AliasIndex'] as Map).values,
+          isNot(contains('tNew')),
+          reason: 'no claim is left for the removed record',
+        );
+        expectIdentityConsistent(root);
+      }, skip: skip);
+
+      test('a rename of the target cut short is finished first', () async {
+        await renameCutShort('tOld', 'Patty');
+        await merge(_everything);
+        final root = await readRoot(db);
+        expect(rowAt(root, 'AllTippers', 'tOld')['name'], 'Patty');
+        expect((root['AliasIndex'] as Map)[aliasIndexKey('Patty')], 'tOld');
+        expect(
+          (root['AliasIndex'] as Map).containsKey(aliasIndexKey('Pat')),
+          false,
+        );
+        expectIdentityConsistent(root);
+      }, skip: skip);
+
+      test(
+        'a login address taken by a third tipper mid-merge is refused',
+        () async {
+          await expectLater(
+            merge(
+              _everything,
+              checkpoint: writeAt('merge:tokens', {
+                'LogonIndex/${logonIndexKey('pat.new@example.com')}': 't2',
+              }),
+            ),
+            refusedAs('claimed'),
+          );
+          final root = await readRoot(db);
+          expect(
+            (root['LogonIndex'] as Map)[logonIndexKey('pat.new@example.com')],
+            't2',
+          );
+          expect(
+            rowAt(root, 'TipperPrivate', 'tOld')['logon'],
+            'pat.old@example.com',
+          );
+        },
+        skip: skip,
+      );
+
+      test('an account taken by a third tipper mid-merge is refused, and kept '
+          'by that tipper', () async {
+        await expectLater(
+          merge(
+            _everything,
+            checkpoint: writeAt('merge:authuid', {'AuthIndex/$_uidNew': 't2'}),
+          ),
+          refusedAs('claimed'),
+        );
+        expect((await readRoot(db))['AuthIndex'], containsPair(_uidNew, 't2'));
+      }, skip: skip);
+
+      test('an account index entry that vanished mid-merge is written for the '
+          'target', () async {
+        final result = await merge(
+          _everything,
+          checkpoint: writeAt('merge:authuid', {'AuthIndex/$_uidNew': null}),
+        );
+        expect(result.accountMoved, true);
+        expect(
+          (await readRoot(db))['AuthIndex'],
+          containsPair(_uidNew, 'tOld'),
+        );
+      }, skip: skip);
+
+      test(
+        'a retry after the account moved never takes the target\'s access away',
+        () async {
+          await expectLater(
+            merge(_everything, checkpoint: crashAfter('merge:index')),
+            throwsA(isA<SimulatedCrash>()),
+          );
+          Object? heldDuringRetry;
+          await merge(
+            _everything,
+            at: _t0 + tipperLeaseTtl.inMilliseconds + 1000,
+            checkpoint: (step) async {
+              if (step == 'merge:old-account') {
+                heldDuringRetry =
+                    (await db.ref('AuthIndex/$_uidNew').once()).value;
+              }
+            },
+          );
+          expect(heldDuringRetry, 'tOld');
+        },
+        skip: skip,
+      );
+
+      test(
+        'a journal on the original that cannot be read is removed',
+        () async {
+          await db.ref('ClaimMoves/tNew').set({'kind': 'nonsense'});
+          await merge(_everything);
+          expect((await readRoot(db))['ClaimMoves'], isNull);
+        },
+        skip: skip,
+      );
+
+      test(
+        'the original\'s create intent is dropped, another tipper\'s kept',
+        () async {
+          await db.ref('CreateIntents').set({
+            _uidNew: {'tipperId': 'tNew', 'createdAtMs': _t0},
+          });
+          await merge(_everything);
+          expect((await readRoot(db))['CreateIntents'], isNull);
+
+          await seed();
+          final other = {'tipperId': 'tZ', 'createdAtMs': _t0};
+          await db.ref('CreateIntents').set({_uidNew: other});
+          await merge(_everything);
+          expect((await readRoot(db))['CreateIntents'], {_uidNew: other});
+        },
+        skip: skip,
+      );
+    });
 
     group('a person who deleted their account and then signed up again', () {
       /// Pat deletes the account on `tOld` (which has the history) through the
