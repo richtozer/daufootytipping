@@ -6,7 +6,9 @@ import 'package:daufootytipping/models/scoring.dart';
 import 'package:daufootytipping/models/tip.dart';
 import 'package:daufootytipping/services/write_acknowledgement.dart';
 import 'package:daufootytipping/view_models/gametip_viewmodel.dart';
+import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
 import 'package:flutter/material.dart';
+import 'package:watch_it/watch_it.dart';
 
 /// Submits a tip, with the permission, timing and God Mode checks the tip
 /// buttons have always applied. Presentation lives in the adaptive card; this
@@ -26,7 +28,7 @@ Future<void> submitTip(
   }
 
   try {
-    if (gameTipViewModel.allTipsViewModel.tipperViewModel.inGodMode) {
+    if (di<TippersViewModel>().inGodMode) {
       await _confirmGodModeTip(context, gameTipViewModel, option);
       return;
     }

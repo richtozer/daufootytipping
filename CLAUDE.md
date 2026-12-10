@@ -55,8 +55,7 @@ ConfigViewModel (root)
     ├── GamesViewModel
     │   └── TeamsViewModel
     ├── TipsViewModel
-    │   ├── GamesViewModel (shared)
-    │   └── TippersViewModel
+    │   └── GamesViewModel (shared)
     └── StatsViewModel
         ├── GamesViewModel (shared)
         ├── TippersViewModel (shared)

@@ -8,15 +8,12 @@ import 'package:daufootytipping/models/tip.dart';
 import 'package:daufootytipping/models/tipper.dart';
 import 'package:daufootytipping/models/tipperrole.dart';
 import 'package:daufootytipping/view_models/games_viewmodel.dart';
-import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
 import 'package:daufootytipping/view_models/tips_viewmodel.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:test/test.dart';
 
 class MockGamesViewModel extends Mock implements GamesViewModel {}
-
-class MockTippersViewModel extends Mock implements TippersViewModel {}
 
 class MockDatabaseReference extends Mock implements DatabaseReference {}
 
@@ -71,7 +68,6 @@ void main() {
       ],
     );
     tipsViewModel = TipsViewModel.forTipper(
-      MockTippersViewModel(),
       comp,
       gamesViewModel,
       tipper,

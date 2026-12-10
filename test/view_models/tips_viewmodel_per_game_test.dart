@@ -9,15 +9,12 @@ import 'package:daufootytipping/models/team.dart';
 import 'package:daufootytipping/models/tipper.dart';
 import 'package:daufootytipping/models/tipperrole.dart';
 import 'package:daufootytipping/view_models/games_viewmodel.dart';
-import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
 import 'package:daufootytipping/view_models/tips_viewmodel.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:test/test.dart';
 
 class _MockGamesViewModel extends Mock implements GamesViewModel {}
-
-class _MockTippersViewModel extends Mock implements TippersViewModel {}
 
 class _MockDatabaseReference extends Mock implements DatabaseReference {}
 
@@ -107,7 +104,6 @@ void main() {
     Duration retryDelay = TipsViewModel.defaultGameReadRetryDelay,
     Stream<bool> Function()? signedIn,
   }) => TipsViewModel.forTipperGames(
-    _MockTippersViewModel(),
     comp,
     games,
     tipper,
@@ -146,7 +142,6 @@ void main() {
       () async {
         final auth = StreamController<bool>.broadcast();
         final tips = TipsViewModel.forTipper(
-          _MockTippersViewModel(),
           comp,
           games,
           tipper,
@@ -389,6 +384,28 @@ void main() {
         expect((await tips.findTip(started, tipper))?.tip.name, 'a');
       });
 
+      test('gets its retries back each time it answers', () async {
+        final tips = build(retryDelay: quickRetry);
+        addTearDown(tips.dispose);
+        final loaded = tips.watchGames([started]);
+        // One refusal more than the retries allow, each retried and answered.
+        for (
+          var refusal = 0;
+          refusal <= TipsViewModel.maxAutomaticGameReadRetries;
+          refusal++
+        ) {
+          await database.fail(tipPath(started));
+          if (refusal == 0) await loaded;
+          await Future<void>.delayed(longEnoughForARetry);
+          await database.emit(tipPath(started), {'r': 'a', 't': 1700000000});
+        }
+
+        expect(
+          database.requestedPaths,
+          hasLength(2 + TipsViewModel.maxAutomaticGameReadRetries),
+        );
+      });
+
       test('is not tried again once it is no longer wanted', () async {
         final tips = build(retryDelay: quickRetry);
         addTearDown(tips.dispose);
@@ -430,7 +447,6 @@ void main() {
 
     test('a view model for the whole tipper node ignores watchGames', () async {
       final tips = TipsViewModel.forTipper(
-        _MockTippersViewModel(),
         comp,
         games,
         tipper,
@@ -449,7 +465,6 @@ void main() {
         'game', () async {
       when(() => games.getGames()).thenAnswer((_) async => [started]);
       final tips = TipsViewModel.forTipper(
-        _MockTippersViewModel(),
         comp,
         games,
         tipper,

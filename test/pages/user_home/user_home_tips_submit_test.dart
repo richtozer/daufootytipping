@@ -9,14 +9,12 @@ import 'package:daufootytipping/pages/user_home/user_home_tips_submit.dart';
 import 'package:daufootytipping/services/write_acknowledgement.dart';
 import 'package:daufootytipping/view_models/gametip_viewmodel.dart';
 import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
-import 'package:daufootytipping/view_models/tips_viewmodel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:watch_it/watch_it.dart';
 
 class MockGameTipViewModel extends Mock implements GameTipViewModel {}
-
-class MockTipsViewModel extends Mock implements TipsViewModel {}
 
 class MockTippersViewModel extends Mock implements TippersViewModel {}
 
@@ -24,9 +22,14 @@ class FakeTip extends Fake implements Tip {}
 
 void main() {
   late MockGameTipViewModel gameTipViewModel;
+  late MockTippersViewModel tippersViewModel;
 
   setUpAll(() {
     registerFallbackValue(FakeTip());
+  });
+
+  tearDown(() async {
+    await di.reset();
   });
 
   setUp(() {
@@ -49,15 +52,13 @@ void main() {
       fixtureMatchNumber: 1,
       scoring: Scoring(),
     );
-    final MockTippersViewModel tippersViewModel = MockTippersViewModel();
+    tippersViewModel = MockTippersViewModel();
     when(() => tippersViewModel.inGodMode).thenReturn(false);
-    final MockTipsViewModel tipsViewModel = MockTipsViewModel();
-    when(() => tipsViewModel.tipperViewModel).thenReturn(tippersViewModel);
+    di.registerSingleton<TippersViewModel>(tippersViewModel);
 
     gameTipViewModel = MockGameTipViewModel();
     when(() => gameTipViewModel.currentTipper).thenReturn(tipper);
     when(() => gameTipViewModel.game).thenReturn(game);
-    when(() => gameTipViewModel.allTipsViewModel).thenReturn(tipsViewModel);
     when(() => gameTipViewModel.tip).thenReturn(null);
   });
 
@@ -176,5 +177,41 @@ void main() {
 
     expect(find.textContaining('Error submitting tip'), findsOneWidget);
     expect(find.textContaining('has not reached the server yet'), findsNothing);
+  });
+
+  group('in god mode', () {
+    setUp(() {
+      when(() => tippersViewModel.inGodMode).thenReturn(true);
+      when(() => gameTipViewModel.addTip(any())).thenAnswer((_) async {});
+    });
+
+    testWidgets('asks first, then tips even after the deadline', (
+      tester,
+    ) async {
+      startedSecondsAgo(3600);
+      await submit(tester);
+
+      expect(find.text('Warning: God Mode'), findsOneWidget);
+      verifyNever(() => gameTipViewModel.addTip(any()));
+
+      await tester.tap(find.text('Submit'));
+      await tester.pumpAndSettle();
+
+      final tip =
+          verify(() => gameTipViewModel.addTip(captureAny())).captured.single
+              as Tip;
+      expect(tip.tip, GameResult.b);
+      expect(find.text('Tipping for this game has closed.'), findsNothing);
+    });
+
+    testWidgets('Cancel tips nothing', (tester) async {
+      await submit(tester);
+
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Warning: God Mode'), findsNothing);
+      verifyNever(() => gameTipViewModel.addTip(any()));
+    });
   });
 }

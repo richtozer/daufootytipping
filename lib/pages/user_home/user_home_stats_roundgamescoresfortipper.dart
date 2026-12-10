@@ -11,7 +11,6 @@ import 'package:daufootytipping/widgets/live_scores_warning_card.dart';
 import 'package:daufootytipping/models/tip.dart';
 import 'package:daufootytipping/models/tipper.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
-import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
 import 'package:daufootytipping/view_models/tips_viewmodel.dart';
 import 'package:daufootytipping/pages/user_home/user_home_avatar.dart';
 import 'package:daufootytipping/widgets/app_under_controls_area.dart';
@@ -169,7 +168,6 @@ class _StatRoundGameScoresForTipperState
     final tipsViewModel =
         widget.createTipsViewModel?.call(selectedComp, widget.statsTipper) ??
         TipsViewModel.forTipperGames(
-          di<TippersViewModel>(),
           selectedComp,
           dauCompsViewModel.gamesViewModel ??
               (throw StateError('Games are not loaded')),

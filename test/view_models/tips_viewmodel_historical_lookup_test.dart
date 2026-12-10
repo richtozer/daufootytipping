@@ -9,21 +9,20 @@ import 'package:daufootytipping/models/tip.dart';
 import 'package:daufootytipping/models/tipper.dart';
 import 'package:daufootytipping/models/tipperrole.dart';
 import 'package:daufootytipping/view_models/games_viewmodel.dart';
-import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
 import 'package:daufootytipping/view_models/tips_viewmodel.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:test/test.dart';
 
 class MockGamesViewModel extends Mock implements GamesViewModel {}
-class MockTippersViewModel extends Mock implements TippersViewModel {}
+
 class MockDatabaseReference extends Mock implements DatabaseReference {}
+
 class MockDataSnapshot extends Mock implements DataSnapshot {}
 
 void main() {
   group('TipsViewModel historical lookup', () {
     late MockGamesViewModel mockGamesViewModel;
-    late MockTippersViewModel mockTippersViewModel;
     late MockDatabaseReference mockDb;
     late Tipper tipper;
     late Team homeTeam;
@@ -43,10 +42,7 @@ void main() {
       );
     }
 
-    Game buildGame({
-      required String dbkey,
-      required DateTime startTimeUTC,
-    }) {
+    Game buildGame({required String dbkey, required DateTime startTimeUTC}) {
       return Game(
         dbkey: dbkey,
         league: League.nrl,
@@ -62,7 +58,6 @@ void main() {
 
     setUp(() {
       mockGamesViewModel = MockGamesViewModel();
-      mockTippersViewModel = MockTippersViewModel();
       mockDb = MockDatabaseReference();
 
       when(() => mockGamesViewModel.addListener(any())).thenReturn(null);
@@ -110,7 +105,6 @@ void main() {
 
     test('findTip does not collide with a different season using the same game key', () async {
       final vm = TipsViewModel.forTipper(
-        mockTippersViewModel,
         currentComp,
         mockGamesViewModel,
         tipper,
@@ -145,7 +139,6 @@ void main() {
 
     test('findTip preserves a submitted current-comp tip after fixture start changes', () async {
       final vm = TipsViewModel.forTipper(
-        mockTippersViewModel,
         currentComp,
         mockGamesViewModel,
         tipper,
@@ -181,7 +174,6 @@ void main() {
 
     test('findTipAcrossCompetitions loads and caches a historical tip from the owning comp', () async {
       final vm = TipsViewModel.forTipper(
-        mockTippersViewModel,
         currentComp,
         mockGamesViewModel,
         tipper,
@@ -201,10 +193,8 @@ void main() {
       when(() => mockDb.child(path)).thenReturn(historicalTipRef);
       when(() => historicalTipRef.get()).thenAnswer((_) async => snapshot);
       when(() => snapshot.exists).thenReturn(true);
-      when(() => snapshot.value).thenReturn({
-        'r': GameResult.b.name,
-        't': 1740823200,
-      });
+      when(() => snapshot.value)
+          .thenReturn({'r': GameResult.b.name, 't': 1740823200});
 
       final firstResult = await vm.findTipAcrossCompetitions(
         historicalSeasonGame,
@@ -245,7 +235,6 @@ void main() {
       );
 
       final vm = TipsViewModel.forTipper(
-        mockTippersViewModel,
         currentComp,
         mockGamesViewModel,
         tipper,
@@ -314,6 +303,160 @@ void main() {
       );
       expect(resWithinEnd?.isDefaultTip(), isFalse);
       expect(resWithinEnd?.tip, GameResult.a);
+    });
+
+    test('findTipAcrossCompetitions takes a real tip from the current comp '
+        'without reading', () async {
+      final vm = TipsViewModel.forTipper(
+        currentComp,
+        mockGamesViewModel,
+        tipper,
+        database: mockDb,
+        listenToTips: false,
+      );
+      final game = buildGame(
+        dbkey: 'nrl-01-001',
+        startTimeUTC: DateTime.parse('2026-03-10T10:00:00Z'),
+      );
+      vm.setTipsForTest([
+        Tip(
+          game: game,
+          tipper: tipper,
+          tip: GameResult.e,
+          submittedTimeUTC: DateTime.parse('2026-03-09T10:00:00Z'),
+        ),
+      ]);
+
+      final result = await vm.findTipAcrossCompetitions(game, tipper, [
+        historicalComp,
+        currentComp,
+      ]);
+
+      expect(result?.tip, GameResult.e);
+      verifyNever(() => mockDb.child(any()));
+    });
+
+    test('findTipAcrossCompetitions remembers a comp with no tip, and falls '
+        'back to the default', () async {
+      // A comp spanning both seasons, so the game belongs to it and to the
+      // current comp, which has no tip for it.
+      final spanningComp = DAUComp(
+        dbkey: 'comp-span',
+        name: 'Span',
+        aflFixtureJsonURL: Uri.parse('https://example.com/afl/span'),
+        nrlFixtureJsonURL: Uri.parse('https://example.com/nrl/span'),
+        daurounds: [
+          round(
+            number: 1,
+            start: DateTime.parse('2026-03-01T00:00:00Z'),
+            end: DateTime.parse('2026-03-31T23:59:59Z'),
+          ),
+        ],
+      );
+      final vm = TipsViewModel.forTipper(
+        currentComp,
+        mockGamesViewModel,
+        tipper,
+        database: mockDb,
+        listenToTips: false,
+      );
+      final game = buildGame(
+        dbkey: 'nrl-01-001',
+        startTimeUTC: DateTime.parse('2026-03-10T10:00:00Z'),
+      );
+      final ref = MockDatabaseReference();
+      final snapshot = MockDataSnapshot();
+      when(
+        () => mockDb.child(
+          '${p.tipsPathRoot}/${spanningComp.dbkey}/${tipper.dbkey}/${game.dbkey}',
+        ),
+      ).thenReturn(ref);
+      when(() => ref.get()).thenAnswer((_) async => snapshot);
+      when(() => snapshot.exists).thenReturn(false);
+      when(() => snapshot.value).thenReturn(null);
+
+      final first = await vm.findTipAcrossCompetitions(game, tipper, [
+        currentComp,
+        spanningComp,
+      ]);
+      final second = await vm.findTipAcrossCompetitions(game, tipper, [
+        currentComp,
+        spanningComp,
+      ]);
+
+      expect(first?.isDefaultTip(), isTrue);
+      expect(second?.isDefaultTip(), isTrue);
+      verify(() => ref.get()).called(1);
+      verifyNever(
+        () => mockDb.child(
+          '${p.tipsPathRoot}/${currentComp.dbkey}/${tipper.dbkey}/${game.dbkey}',
+        ),
+      );
+    });
+
+    test('a change to the games reads other comps afresh', () async {
+      final listeners = <void Function()>[];
+      when(() => mockGamesViewModel.addListener(any())).thenAnswer(
+        (invocation) => listeners.add(
+          invocation.positionalArguments.first as void Function(),
+        ),
+      );
+      final vm = TipsViewModel.forTipper(
+        currentComp,
+        mockGamesViewModel,
+        tipper,
+        database: mockDb,
+        listenToTips: false,
+      );
+      final game = buildGame(
+        dbkey: 'nrl-01-001',
+        startTimeUTC: DateTime.parse('2025-03-10T10:00:00Z'),
+      );
+      final ref = MockDatabaseReference();
+      final snapshot = MockDataSnapshot();
+      when(
+        () => mockDb.child(
+          '${p.tipsPathRoot}/${historicalComp.dbkey}/${tipper.dbkey}/${game.dbkey}',
+        ),
+      ).thenReturn(ref);
+      when(() => ref.get()).thenAnswer((_) async => snapshot);
+      when(() => snapshot.exists).thenReturn(true);
+      when(() => snapshot.value).thenReturn({'r': GameResult.b.name, 't': 1});
+
+      await vm.findTipAcrossCompetitions(game, tipper, [historicalComp]);
+      for (final listener in listeners) {
+        listener();
+      }
+      await vm.findTipAcrossCompetitions(game, tipper, [historicalComp]);
+
+      verify(() => ref.get()).called(2);
+    });
+
+    test('a comp with no key is skipped', () async {
+      final vm = TipsViewModel.forTipper(
+        currentComp,
+        mockGamesViewModel,
+        tipper,
+        database: mockDb,
+        listenToTips: false,
+      );
+      final keyless = DAUComp(
+        name: 'No key',
+        aflFixtureJsonURL: Uri.parse('https://example.com/afl/x'),
+        nrlFixtureJsonURL: Uri.parse('https://example.com/nrl/x'),
+        daurounds: historicalComp.daurounds,
+      );
+      final game = buildGame(
+        dbkey: 'nrl-01-001',
+        startTimeUTC: DateTime.parse('2025-03-10T10:00:00Z'),
+      );
+
+      final result = await vm.findTipAcrossCompetitions(game, tipper, [
+        keyless,
+      ]);
+
+      expect(result?.isDefaultTip(), isTrue);
+      verifyNever(() => mockDb.child(any()));
     });
   });
 }

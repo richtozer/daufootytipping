@@ -4,9 +4,8 @@
     "functions_dart/bin/server.dart": 770,
     "functions_dart/lib/identity/link_or_create.dart": 670,
     "lib/main.dart": 668,
-    "lib/view_models/daucomps_viewmodel.dart": 1308,
-    "lib/view_models/stats_viewmodel.dart": 1350,
-    "lib/view_models/tips_viewmodel.dart": 612
+    "lib/view_models/daucomps_viewmodel.dart": 1307,
+    "lib/view_models/stats_viewmodel.dart": 1350
   },
   "counts": {
     "Provider widgets in lib": 13,

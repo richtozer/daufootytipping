@@ -272,7 +272,6 @@ class DAUCompsViewModel extends ChangeNotifier {
             createTipsViewModel: (gamesVm) => StartupProfiling.trackSync(
               'startup.create_tips_view_model',
               () => TipsViewModel.forTipper(
-                _tippers(),
                 _requireSelectedComp(),
                 gamesVm,
                 _tippers().selectedTipper,
