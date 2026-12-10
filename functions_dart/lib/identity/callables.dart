@@ -67,14 +67,29 @@ void registerIdentityCallables(
   required DatabaseOpener openDatabase,
   Duration handlerDeadline = handlerSoftDeadline,
 }) {
+  final server = _Server(openDatabase: openDatabase, deadline: handlerDeadline);
+  _registerAccountCallables(firebase, server);
+  _registerDeviceTokenCallables(firebase, server);
+  _registerAdminCallables(firebase, server);
+}
+
+/// How the callables reach the database, and how long a handler may run.
+class _Server {
+  const _Server({required this.openDatabase, required this.deadline});
+
+  final DatabaseOpener openDatabase;
+  final Duration deadline;
+}
+
+/// `link-or-create-tipper`, `update-tipper-alias` and `unlink-my-account`.
+void _registerAccountCallables(Firebase firebase, _Server server) {
   firebase.https.onCall(
     name: linkOrCreateTipperEndpoint,
     options: identityCallableOptions,
     (request, response) => _serve<LinkOrCreateTipperRequest>(
       request,
+      server,
       callable: linkOrCreateTipperEndpoint,
-      openDatabase: openDatabase,
-      deadline: handlerDeadline,
       parse: LinkOrCreateTipperRequest.fromJson,
       handle: (call) async => (await linkOrCreateTipper(
         database: call.database,
@@ -91,9 +106,8 @@ void registerIdentityCallables(
     options: identityCallableOptions,
     (request, response) => _serve<UpdateTipperAliasRequest>(
       request,
+      server,
       callable: updateTipperAliasEndpoint,
-      openDatabase: openDatabase,
-      deadline: handlerDeadline,
       parse: UpdateTipperAliasRequest.fromJson,
       badRequestReason: identityReasonInvalidAlias,
       handle: (call) async => (await updateTipperAlias(
@@ -107,13 +121,32 @@ void registerIdentityCallables(
   );
 
   firebase.https.onCall(
+    name: unlinkMyAccountEndpoint,
+    options: identityCallableOptions,
+    (request, response) => _serve<UnlinkMyAccountRequest>(
+      request,
+      server,
+      callable: unlinkMyAccountEndpoint,
+      parse: UnlinkMyAccountRequest.fromJson,
+      handle: (call) async => (await unlinkMyAccount(
+        database: call.database,
+        caller: call.caller,
+        admission: call.admission,
+        checkpoint: call.checkpoint,
+      )).toJson(),
+    ),
+  );
+}
+
+/// `register-device-token` and `unregister-device-token`.
+void _registerDeviceTokenCallables(Firebase firebase, _Server server) {
+  firebase.https.onCall(
     name: registerDeviceTokenEndpoint,
     options: identityCallableOptions,
     (request, response) => _serve<DeviceTokenRequest>(
       request,
+      server,
       callable: registerDeviceTokenEndpoint,
-      openDatabase: openDatabase,
-      deadline: handlerDeadline,
       parse: DeviceTokenRequest.fromJson,
       badRequestReason: identityReasonInvalidToken,
       handle: (call) async => (await registerDeviceToken(
@@ -130,9 +163,8 @@ void registerIdentityCallables(
     options: identityCallableOptions,
     (request, response) => _serve<DeviceTokenRequest>(
       request,
+      server,
       callable: unregisterDeviceTokenEndpoint,
-      openDatabase: openDatabase,
-      deadline: handlerDeadline,
       parse: DeviceTokenRequest.fromJson,
       badRequestReason: identityReasonInvalidToken,
       handle: (call) async => (await unregisterDeviceToken(
@@ -143,33 +175,17 @@ void registerIdentityCallables(
       )).toJson(),
     ),
   );
+}
 
-  firebase.https.onCall(
-    name: unlinkMyAccountEndpoint,
-    options: identityCallableOptions,
-    (request, response) => _serve<UnlinkMyAccountRequest>(
-      request,
-      callable: unlinkMyAccountEndpoint,
-      openDatabase: openDatabase,
-      deadline: handlerDeadline,
-      parse: UnlinkMyAccountRequest.fromJson,
-      handle: (call) async => (await unlinkMyAccount(
-        database: call.database,
-        caller: call.caller,
-        admission: call.admission,
-        checkpoint: call.checkpoint,
-      )).toJson(),
-    ),
-  );
-
+/// `admin-update-tipper` and `admin-merge-tippers`.
+void _registerAdminCallables(Firebase firebase, _Server server) {
   firebase.https.onCall(
     name: adminUpdateTipperEndpoint,
     options: identityCallableOptions,
     (request, response) => _serve<AdminUpdateTipperRequest>(
       request,
+      server,
       callable: adminUpdateTipperEndpoint,
-      openDatabase: openDatabase,
-      deadline: handlerDeadline,
       parse: AdminUpdateTipperRequest.fromJson,
       handle: (call) async => (await adminUpdateTipper(
         database: call.database,
@@ -186,9 +202,8 @@ void registerIdentityCallables(
     options: identityCallableOptions,
     (request, response) => _serve<AdminMergeTippersRequest>(
       request,
+      server,
       callable: adminMergeTippersEndpoint,
-      openDatabase: openDatabase,
-      deadline: handlerDeadline,
       parse: AdminMergeTippersRequest.fromJson,
       handle: (call) async => (await adminMergeTippers(
         database: call.database,
@@ -219,10 +234,9 @@ class _Call<Request> {
 }
 
 Future<CallableResult<Map<String, Object?>>> _serve<Request>(
-  CallableRequest<Object?> call, {
+  CallableRequest<Object?> call,
+  _Server server, {
   required String callable,
-  required DatabaseOpener openDatabase,
-  required Duration deadline,
   required Request Function(Object? data) parse,
   required Future<Map<String, Object?>> Function(_Call<Request> call) handle,
   String? badRequestReason,
@@ -245,7 +259,7 @@ Future<CallableResult<Map<String, Object?>>> _serve<Request>(
 
   final RestDatabase database;
   try {
-    database = await openDatabase();
+    database = await server.openDatabase();
   } on Object catch (error) {
     // Only the type: the message can quote a credentials file.
     stdout.writeln('[identity] database open failed: ${error.runtimeType}');
@@ -255,7 +269,7 @@ Future<CallableResult<Map<String, Object?>>> _serve<Request>(
     );
   }
 
-  final limit = HandlerDeadline(limit: deadline);
+  final limit = HandlerDeadline(limit: server.deadline);
   final result = await runAdmitted<Map<String, Object?>>(
     database: database,
     callable: callable,
