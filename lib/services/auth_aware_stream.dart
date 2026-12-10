@@ -29,7 +29,7 @@ Stream<T> authAwareStream<T>({
   required Stream<T> Function() open,
   void Function(Object error, StackTrace stackTrace)? onSourceError,
 }) {
-  late final StreamController<T> controller;
+  final controller = StreamController<T>();
   StreamSubscription<bool>? authSubscription;
   StreamSubscription<T>? source;
 
@@ -41,14 +41,15 @@ Stream<T> authAwareStream<T>({
 
   void openSource() {
     try {
-      late final StreamSubscription<T> subscription;
+      // Null only if the source delivers inside listen() itself.
+      StreamSubscription<T>? subscription;
       subscription = open().listen(
         controller.add,
         onError: (Object error, StackTrace stackTrace) {
           if (identical(source, subscription)) {
             source = null;
           }
-          unawaited(subscription.cancel());
+          unawaited(subscription?.cancel());
           _report(onSourceError, error, stackTrace);
         },
         onDone: () {
@@ -64,8 +65,8 @@ Stream<T> authAwareStream<T>({
     }
   }
 
-  controller = StreamController<T>(
-    onListen: () {
+  controller
+    ..onListen = () {
       authSubscription = signedIn().listen((bool isSignedIn) {
         if (!isSignedIn) {
           unawaited(closeSource());
@@ -73,13 +74,12 @@ Stream<T> authAwareStream<T>({
           openSource();
         }
       });
-    },
-    onCancel: () async {
+    }
+    ..onCancel = () async {
       await authSubscription?.cancel();
       authSubscription = null;
       await closeSource();
-    },
-  );
+    };
   return controller.stream;
 }
 
