@@ -151,7 +151,7 @@ class GamesViewModel extends ChangeNotifier {
       );
       if (snapshot.exists) {
         final allGames = snapshot.value as Map<Object?, Object?>;
-        List<Game> gamesList = [
+        final gamesList = [
           for (final MapEntry(key: dbKey, value: rawGame) in allGames.entries)
             _gameFromJson(dbKey as String, rawGame) ??
                 (throw Exception(
@@ -159,24 +159,16 @@ class GamesViewModel extends ChangeNotifier {
                 )),
         ];
 
-        final configuredSeasonYear = selectedDAUComp.configuredSeasonYear();
-        if (configuredSeasonYear != null) {
-          final filteredGames = gamesList
-              .where((game) => game.startTimeUTC.year == configuredSeasonYear)
-              .toList();
-          final droppedGamesCount = gamesList.length - filteredGames.length;
-          if (droppedGamesCount > 0) {
-            log(
-              'GamesViewModel_handleEvent: ignored $droppedGamesCount out-of-season game(s) for ${selectedDAUComp.name} (${selectedDAUComp.dbkey}) while loading configured season $configuredSeasonYear.',
-            );
-          }
-          gamesList = filteredGames;
-        }
-
         gamesList.sort();
         _games = gamesList;
+        final droppedGamesCount = gamesList.length - _seasonGames.length;
+        if (droppedGamesCount > 0) {
+          log(
+            'GamesViewModel: ignored $droppedGamesCount out-of-season games for ${selectedDAUComp.name}.',
+          );
+        }
         log(
-          'GamesViewModel_handleEvent: ${_games.length} games found for DAUComp ${selectedDAUComp.name}',
+          'GamesViewModel_handleEvent: received ${_games.length} fixture rows for ${selectedDAUComp.name}',
         );
       } else {
         log('No games found for DAUComp ${selectedDAUComp.name}');
@@ -187,7 +179,7 @@ class GamesViewModel extends ChangeNotifier {
         StartupProfiling.instant(
           'startup.games_initial_load_complete',
           arguments: <String, Object?>{
-            'gameCount': _games.length,
+            'gameCount': _seasonGames.length,
             'compDbKey': selectedDAUComp.dbkey ?? 'unknown',
           },
         );
@@ -207,7 +199,7 @@ class GamesViewModel extends ChangeNotifier {
 
   Future<List<Game>> getGames() async {
     await initialLoadComplete;
-    return _games;
+    return _seasonGames.toList();
   }
 
   Future<void> refreshFromServer() async {
@@ -223,13 +215,13 @@ class GamesViewModel extends ChangeNotifier {
 
   Future<Game?> findGame(String gameDbKey) async {
     await initialLoadComplete;
-    return _games.firstWhereOrNull((game) => game.dbkey == gameDbKey);
+    return _seasonGames.firstWhereOrNull((game) => game.dbkey == gameDbKey);
   }
 
   Future<List<Game>> getGamesForRound(DAURound dauRound) async {
     await initialLoadComplete;
 
-    List<Game> gamesForRound = _games
+    List<Game> gamesForRound = _seasonGames
         .where(
           (game) =>
               game.getDAURound(selectedDAUComp)?.dAUroundNumber ==
@@ -239,6 +231,33 @@ class GamesViewModel extends ChangeNotifier {
 
     return gamesForRound;
   }
+
+  // Round dates can change independently of the games snapshot. Historical
+  // competitions retain the year filter used to exclude other seasons' data.
+  Iterable<Game> get _seasonGames {
+    final year = selectedDAUComp.configuredSeasonYear();
+    if (year == null) return _games;
+    final activeKey = _dauCompsViewModel.activeDAUComp?.dbkey;
+    final active = activeKey != null && selectedDAUComp.dbkey == activeKey;
+    return _games.where(
+      (game) =>
+          game.startTimeUTC.year == year ||
+          (active && _fallsWithinScheduledRounds(game)),
+    );
+  }
+
+  // The active schedule can cross New Year. Keep its published final kickoff
+  // as the upper bound so a stray game from a later season is still excluded.
+  bool _fallsWithinScheduledRounds(Game game) =>
+      Game.roundForKickoff(
+        kickoffUTC: game.startTimeUTC,
+        league: game.league,
+        rounds: selectedDAUComp.daurounds,
+        aflCutoffUTC: selectedDAUComp.aflRegularCompEndDateUTC,
+        nrlCutoffUTC: selectedDAUComp.nrlRegularCompEndDateUTC,
+        boundFinalRoundByEndDate: true,
+      ) !=
+      null;
 
   /// Builds a game from its database JSON, or null when either team is unknown.
   Game? _gameFromJson(String gameDbKey, Object? rawGame) {

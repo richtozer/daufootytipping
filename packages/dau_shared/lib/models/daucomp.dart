@@ -96,17 +96,15 @@ class DAUComp implements Comparable<DAUComp> {
     return roundNumber;
   }
 
-  // get lowest round number where RoundState is notStarted or started
+  /// Earliest nonempty round after the last completed round. Falls back to
+  /// the final round number when the season is over (zero for an empty season).
   int firstNotEndedRoundNumber() {
     int lowestRoundNumber = daurounds.length;
 
-    // work backwards from highestRoundNumber to find the lowest round number where roundState is notStarted or started
-    for (var i = lowestRoundNumber; i > 0; i--) {
-      if (daurounds[i - 1].roundState == RoundState.notStarted ||
-          daurounds[i - 1].roundState == RoundState.started) {
-        lowestRoundNumber = i;
-      } else {
-        break;
+    for (final round in daurounds.reversed) {
+      if (round.roundState == RoundState.allGamesEnded) break;
+      if (round.roundState != RoundState.noGames) {
+        lowestRoundNumber = round.dAUroundNumber;
       }
     }
 

@@ -55,6 +55,7 @@ void main() {
     required int? homeScore,
     required int? awayScore,
     String dateUtc = '2026-04-06 18:00:00Z',
+    int matchNumber = 1,
   }) {
     return <String, Object?>{
       'AwayTeam': 'Away',
@@ -63,7 +64,7 @@ void main() {
       'HomeTeam': 'Home',
       'HomeTeamScore': homeScore,
       'Location': 'Stadium',
-      'MatchNumber': 1,
+      'MatchNumber': matchNumber,
       'RoundNumber': 1,
     };
   }
@@ -156,6 +157,59 @@ void main() {
     await auth.close();
   });
 
+  test('loads a January fixture in the active season but excludes a later stray game', () async {
+    final active = DAUComp(
+      dbkey: 'comp-1',
+      name: 'Cross-year season',
+      aflFixtureJsonURL: Uri.parse('https://example.com/afl-2026'),
+      nrlFixtureJsonURL: Uri.parse('https://example.com/nrl-2026'),
+      daurounds: [
+        DAURound(
+          dAUroundNumber: 1,
+          firstGameKickOffUTC: DateTime.utc(2026, 12, 29),
+          lastGameKickOffUTC: DateTime.utc(2027, 1, 3),
+        ),
+      ],
+    );
+    when(() => dauCompsViewModel.activeDAUComp).thenReturn(active);
+    final vm = GamesViewModel(
+      active,
+      dauCompsViewModel,
+      teamsViewModel: teamsViewModel,
+      signedIn: () => Stream.value(true),
+      database: rootDb,
+    );
+    addTearDown(vm.dispose);
+    await settleAsyncWork();
+    gamesController.add(
+      _databaseEvent(
+        _snapshot(
+          exists: true,
+          value: {
+            'nrl-01-001': gameJson(
+              homeScore: null,
+              awayScore: null,
+              dateUtc: '2027-01-03 00:00:00Z',
+            ),
+            'nrl-01-002': gameJson(
+              homeScore: null,
+              awayScore: null,
+              dateUtc: '2027-01-04 00:00:00Z',
+              matchNumber: 2,
+            ),
+          },
+        ),
+      ),
+    );
+    await vm.initialLoadComplete;
+    expect((await vm.getGames()).map((game) => game.dbkey), ['nrl-01-001']);
+    active.daurounds.single.lastGameKickOffUTC = DateTime.utc(2027, 1, 4);
+    expect((await vm.getGamesForRound(active.daurounds.single)), hasLength(2));
+    expect(await vm.findGame('nrl-01-002'), isNotNull);
+    when(() => dauCompsViewModel.activeDAUComp).thenReturn(null);
+    expect(await vm.getGames(), isEmpty);
+  });
+
   test(
     'ignores out-of-season games when loading a historical competition',
     () async {
@@ -190,6 +244,7 @@ void main() {
                 homeScore: 14,
                 awayScore: 12,
                 dateUtc: '2026-03-05 02:15:00Z',
+                matchNumber: 2,
               ),
             },
           ),
