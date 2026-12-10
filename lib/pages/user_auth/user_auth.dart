@@ -1,12 +1,13 @@
 import 'dart:async';
 import 'dart:developer';
 
+import 'package:daufootytipping/pages/user_auth/user_auth_alias_dialog.dart';
+import 'package:daufootytipping/pages/user_auth/user_auth_link_phase_view.dart';
 import 'package:daufootytipping/pages/user_auth/user_auth_login_issue_screen.dart';
 import 'package:daufootytipping/pages/user_auth/user_auth_sign_in_form.dart';
 import 'package:daufootytipping/pages/user_auth/app_loading_screen.dart';
 import 'package:daufootytipping/pages/user_auth/app_root_navigator.dart';
 import 'package:daufootytipping/pages/user_auth/user_auth_background.dart';
-import 'package:daufootytipping/pages/user_home/user_home.dart';
 import 'package:daufootytipping/services/firebase_messaging_service.dart';
 import 'package:daufootytipping/services/linked_tipper_resolver.dart';
 import 'package:daufootytipping/services/tipper_link_service.dart';
@@ -171,123 +172,51 @@ class UserAuthPageState extends State<UserAuthPage> {
     }
   }
 
-  void _showEditNameDialog(BuildContext context) {
-    final TextEditingController nameController = TextEditingController();
-    String? errorMessage;
+  /// Asks a new account for its alias, once per account, after this frame.
+  void _askForAliasOnce(BuildContext context) {
+    if (_newTipperDialogShown) return;
+    _newTipperDialogShown = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _showEditNameDialog(context);
+      }
+    });
+  }
 
+  void _showEditNameDialog(BuildContext context) {
     unawaited(
-      showDialog(
+      showDialog<void>(
         context: context,
         barrierDismissible:
             false, // Prevent dismissing the dialog without saving
-        builder: (BuildContext context) {
-          return StatefulBuilder(
-            builder: (BuildContext context, StateSetter setState) {
-              return AlertDialog(
-                title: const Text('New Tipper Alias'),
-                content: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text(
-                      'Welcome! To get started, pick a unique tipper alias. '
-                      'This is the name other tippers will see you as in the '
-                      'competition.',
-                    ),
-                    const SizedBox(height: 8),
-                    TextField(
-                      controller: nameController,
-                      autofocus: true,
-                      textCapitalization: TextCapitalization.words,
-                      decoration: const InputDecoration(
-                        labelText: 'Tipper Alias',
-                        hintText: 'e.g. The Oracle',
-                      ),
-                    ),
-                    if (errorMessage != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 8.0),
-                        child: Text(
-                          errorMessage!,
-                          style: const TextStyle(color: Colors.red),
-                        ),
-                      ),
-                  ],
-                ),
-                actions: [
-                  TextButton(
-                    onPressed: () async {
-                      Navigator.of(context).pop();
-                      await signOut();
-                    },
-                    child: const Text('Cancel'),
-                  ),
-                  TextButton(
-                    child: const Text('Save'),
-                    onPressed: () async {
-                      String newName = nameController.text.trim();
-                      if (newName.isEmpty) {
-                        setState(() {
-                          errorMessage = 'Alias cannot be empty.';
-                        });
-                        return;
-                      }
-                      if (newName.length < 2) {
-                        setState(() {
-                          errorMessage =
-                              'Alias must be at least 2 characters long.';
-                        });
-                        return;
-                      }
-                      try {
-                        // Ask the server to create the tipper with this alias. On
-                        // success the page moves on by itself; if the alias is not
-                        // accepted, say why and stay here.
-                        final linkController =
-                            _linkController ??
-                            (throw StateError('Sign-in has ended.'));
-                        final bool created = await linkController.submitAlias(
-                          newName,
-                        );
-                        if (created) {
-                          if (context.mounted) {
-                            Navigator.of(context).pop();
-                          }
-                        } else {
-                          setState(() {
-                            errorMessage =
-                                _linkController?.aliasError ??
-                                'Failed to create tipper.';
-                          });
-                        }
-                      } catch (e) {
-                        setState(() {
-                          errorMessage = '$e';
-                        });
-                      }
-                    },
-                  ),
-                ],
-              );
-            },
-          );
-        },
+        builder: (_) => NewTipperAliasDialog(
+          // Read when Save is tapped: sign-in may have ended since.
+          submitAlias: (alias) =>
+              (_linkController ?? (throw StateError('Sign-in has ended.')))
+                  .submitAlias(alias),
+          aliasError: () => _linkController?.aliasError,
+          onCancel: signOut,
+        ),
       ),
     );
+  }
+
+  /// Sends a verification email to an account that signed in with an
+  /// unverified email address, and says whether it did.
+  bool _sentEmailVerification(User user) {
+    if (user.emailVerified || user.isAnonymous) return false;
+    unawaited(user.sendEmailVerification());
+    return true;
   }
 
   @override
   Widget build(BuildContext context) {
     if (widget.isUserLoggingOut) {
+      // While signing out, a spinner, or why it failed.
       unawaited(_startExitActionIfNeeded());
-
-      if (_exitActionError != null) {
-        return LoginIssueScreen(
-          message: _exitActionError!,
-          displaySignOutButton: false,
-        );
-      }
-
-      return const AppLoadingScreen();
+      final error = _exitActionError;
+      if (error == null) return const AppLoadingScreen();
+      return LoginIssueScreen(message: error, displaySignOutButton: false);
     }
 
     return Scaffold(
@@ -318,11 +247,7 @@ class UserAuthPageState extends State<UserAuthPage> {
               );
             }
 
-            if (authenticatedFirebaseUser.emailVerified == false &&
-                !authenticatedFirebaseUser.isAnonymous) {
-              // Also check for non-anonymous user
-              unawaited(authenticatedFirebaseUser.sendEmailVerification());
-
+            if (_sentEmailVerification(authenticatedFirebaseUser)) {
               return const LoginIssueScreen(
                 message: 'Your email is not verified. Please check your inbox or junk/spam and verify your email first. Then try log in again',
                 msgColor: Colors.green,
@@ -335,51 +260,15 @@ class UserAuthPageState extends State<UserAuthPage> {
               ),
             );
 
-            final controller = _ensureLinkControllerForUser(
-              authenticatedFirebaseUser,
-            );
-            return ListenableBuilder(
-              listenable: controller,
-              builder: (context, _) => _buildForLinkPhase(context, controller),
+            return UserAuthLinkPhaseView(
+              controller: _ensureLinkControllerForUser(
+                authenticatedFirebaseUser,
+              ),
+              onNeedsAlias: _askForAliasOnce,
             );
           },
         ),
       ),
     );
-  }
-
-  /// Draws where linking the account to its tipper has got to.
-  Widget _buildForLinkPhase(
-    BuildContext context,
-    SignInLinkController controller,
-  ) {
-    switch (controller.phase) {
-      case LinkPhase.resolving:
-        return const AppLoadingScreen();
-      case LinkPhase.ready:
-        return const HomePage();
-      case LinkPhase.needsAlias:
-        // A new account: ask for the alias it will be known by, once.
-        if (!_newTipperDialogShown) {
-          _newTipperDialogShown = true;
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) {
-              _showEditNameDialog(context);
-            }
-          });
-        }
-        return Container();
-      case LinkPhase.unavailable:
-        return LoginIssueScreen(
-          message:
-              controller.message ??
-              'Could not sign you in right now. Please try again.',
-          onRetry: controller.retry,
-        );
-      case LinkPhase.refused:
-        return LoginIssueScreen(
-          message: controller.message ?? 'Something went wrong signing you in. Please try again. If it keeps happening, tap Get help.',
-        );
-    }
   }
 }
