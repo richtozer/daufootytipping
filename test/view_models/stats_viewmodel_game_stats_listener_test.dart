@@ -119,7 +119,6 @@ void main() {
       null,
       database: root,
       signedIn: () async* { yield signedIn; yield* auth.stream; },
-      refreshProtectedResourceAccess: () async {},
     );
     await _settleAsyncWork();
 
@@ -168,7 +167,6 @@ void main() {
       database: root,
       signedIn: () => Stream.value(true),
       autoInitialize: false,
-      refreshProtectedResourceAccess: () async {},
     );
     final completeEntry = GameStatsEntry(
       percentageTippedHomeMargin: 0,

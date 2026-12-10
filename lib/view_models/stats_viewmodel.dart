@@ -5,6 +5,7 @@ import 'package:daufootytipping/services/configured_realtime_database.dart';
 import 'package:daufootytipping/services/auth_aware_stream.dart';
 import 'package:daufootytipping/services/tipping_deadline.dart';
 import 'package:daufootytipping/services/crashlytics_error_classifier.dart';
+import 'package:daufootytipping/services/game_stats_read_retry.dart';
 import 'package:daufootytipping/services/live_score_history_entry.dart';
 import 'package:flutter/foundation.dart';
 import 'package:daufootytipping/models/scoring_gamestats.dart';
@@ -21,7 +22,6 @@ import 'package:daufootytipping/models/tip.dart';
 import 'package:daufootytipping/models/tipper.dart';
 import 'package:daufootytipping/view_models/games_viewmodel.dart';
 import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
-import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:watch_it/watch_it.dart';
 import 'package:daufootytipping/constants/paths.dart' as p;
@@ -51,8 +51,7 @@ class StatsViewModel extends ChangeNotifier {
       List<Game>.unmodifiable(_gamesWithLiveScores);
 
   final DatabaseReference _db;
-  final List<Duration> _gameStatsRetryDelays;
-  final Future<void> Function() _refreshProtectedResourceAccess;
+  final GameStatsReadRetry _gameStatsRetry;
   final Lock _gameStatsListenerLock = Lock();
   final Lock _liveScoreReconcileLock = Lock();
   StreamSubscription<DatabaseEvent>? _liveScoresStream;
@@ -94,20 +93,10 @@ class StatsViewModel extends ChangeNotifier {
     DatabaseReference? database,
     bool autoInitialize = true,
     Stream<bool> Function()? signedIn,
-    List<Duration> gameStatsRetryDelays = const [
-      Duration(milliseconds: 250),
-      Duration(seconds: 1),
-      Duration(seconds: 2),
-    ],
-    Future<void> Function()? refreshProtectedResourceAccess,
+    GameStatsReadRetry gameStatsRetry = const GameStatsReadRetry(),
   }) : _db = database ?? configuredDatabaseRef(),
        _signedIn = signedIn ?? firebaseSignedInStream,
-       _gameStatsRetryDelays = gameStatsRetryDelays,
-       _refreshProtectedResourceAccess =
-           refreshProtectedResourceAccess ??
-           (() async {
-             await FirebaseAppCheck.instance.getToken(true);
-           }) {
+       _gameStatsRetry = gameStatsRetry {
     log('StatsViewModel(ALL TIPPERS) for comp: ${selectedDAUComp.dbkey}');
     log(
       'StatsViewModel scoring reads: backend=true '
@@ -654,7 +643,7 @@ class StatsViewModel extends ChangeNotifier {
 
         if (isProtectedResourceError) {
           try {
-            await _refreshProtectedResourceAccess();
+            await _gameStatsRetry.refreshProtectedResourceAccess();
           } catch (refreshError, refreshStackTrace) {
             log(
               'Failed to refresh protected resource access while reading game stats for game: ${game.dbkey}',
@@ -664,7 +653,7 @@ class StatsViewModel extends ChangeNotifier {
           }
         }
 
-        if (attempt >= _gameStatsRetryDelays.length) {
+        if (attempt >= _gameStatsRetry.delays.length) {
           log(
             'Retryable Realtime Database error while reading game stats for game: ${game.dbkey}; retries exhausted.',
             error: error,
@@ -673,7 +662,7 @@ class StatsViewModel extends ChangeNotifier {
           return gameStatsEntryFor(game);
         }
 
-        final retryDelay = _gameStatsRetryDelays[attempt];
+        final retryDelay = _gameStatsRetry.delays[attempt];
         log(
           'Retryable Realtime Database error while reading game stats for game: ${game.dbkey}; retrying in ${retryDelay.inMilliseconds}ms.',
           error: error,

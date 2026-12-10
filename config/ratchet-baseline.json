@@ -3,7 +3,7 @@
     "functions/src/backend_scoring.ts": 628,
     "functions_dart/bin/server.dart": 770,
     "lib/view_models/daucomps_viewmodel.dart": 1159,
-    "lib/view_models/stats_viewmodel.dart": 1350
+    "lib/view_models/stats_viewmodel.dart": 1339
   },
   "counts": {
     "Provider widgets in lib": 13,
