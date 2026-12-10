@@ -1,6 +1,8 @@
 import 'package:daufootytipping/models/game.dart';
 import 'package:daufootytipping/models/team.dart';
+import 'package:daufootytipping/models/ladder_team.dart';
 import 'package:daufootytipping/models/league.dart';
+import 'package:daufootytipping/models/league_ladder.dart';
 import 'package:daufootytipping/models/scoring.dart';
 import 'package:daufootytipping/services/ladder_calculation_service.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -153,102 +155,99 @@ void main() {
       expect(ladder?.teams.first.teamName, 'NRL Team A');
     });
 
-    test(
-      'should correctly calculate AFL ladder for multiple rounds with wins and draws',
-      () {
-        // Round 1 games
-        final game1 = _createGame(
-          dbkey: 'afl-1-1',
-          homeTeam: teamAflA,
-          awayTeam: teamAflB,
-          league: League.afl,
-          startTime: DateTime.now().subtract(const Duration(days: 4)),
-          homeScore: 60,
-          awayScore: 90,
-          roundNumber: 1,
-        );
-        final game2 = _createGame(
-          dbkey: 'afl-1-2',
-          homeTeam: teamAflA,
-          awayTeam: teamAflC,
-          league: League.afl,
-          startTime: DateTime.now().subtract(const Duration(days: 3)),
-          homeScore: 70,
-          awayScore: 70,
-          roundNumber: 1,
-        );
+    test('should correctly calculate AFL ladder for multiple rounds with wins and draws', () {
+      // Round 1 games
+      final game1 = _createGame(
+        dbkey: 'afl-1-1',
+        homeTeam: teamAflA,
+        awayTeam: teamAflB,
+        league: League.afl,
+        startTime: DateTime.now().subtract(const Duration(days: 4)),
+        homeScore: 60,
+        awayScore: 90,
+        roundNumber: 1,
+      );
+      final game2 = _createGame(
+        dbkey: 'afl-1-2',
+        homeTeam: teamAflA,
+        awayTeam: teamAflC,
+        league: League.afl,
+        startTime: DateTime.now().subtract(const Duration(days: 3)),
+        homeScore: 70,
+        awayScore: 70,
+        roundNumber: 1,
+      );
 
-        // Round 2 games
-        final game3 = _createGame(
-          dbkey: 'afl-2-1',
-          homeTeam: teamAflB,
-          awayTeam: teamAflC,
-          league: League.afl,
-          startTime: DateTime.now().subtract(const Duration(days: 2)),
-          homeScore: 85,
-          awayScore: 75,
-          roundNumber: 2,
-        );
+      // Round 2 games
+      final game3 = _createGame(
+        dbkey: 'afl-2-1',
+        homeTeam: teamAflB,
+        awayTeam: teamAflC,
+        league: League.afl,
+        startTime: DateTime.now().subtract(const Duration(days: 2)),
+        homeScore: 85,
+        awayScore: 75,
+        roundNumber: 2,
+      );
 
-        // Round 3 games
-        final game4 = _createGame(
-          dbkey: 'afl-3-1',
-          homeTeam: teamAflC,
-          awayTeam: teamAflA,
-          league: League.afl,
-          startTime: DateTime.now().subtract(const Duration(days: 1)),
-          homeScore: 80,
-          awayScore: 65,
-          roundNumber: 3,
-        );
+      // Round 3 games
+      final game4 = _createGame(
+        dbkey: 'afl-3-1',
+        homeTeam: teamAflC,
+        awayTeam: teamAflA,
+        league: League.afl,
+        startTime: DateTime.now().subtract(const Duration(days: 1)),
+        homeScore: 80,
+        awayScore: 65,
+        roundNumber: 3,
+      );
 
-        final ladder = service.calculateLadder(
-          allGames: [game1, game2, game3, game4],
-          leagueTeams: [teamAflA, teamAflB, teamAflC],
-          league: League.afl,
-        );
+      final ladder = service.calculateLadder(
+        allGames: [game1, game2, game3, game4],
+        leagueTeams: [teamAflA, teamAflB, teamAflC],
+        league: League.afl,
+      );
 
-        expect(ladder?.teams.length, 3);
-        final ltA = ladder?.teams.firstWhere((t) => t.teamName == 'AFL Team A');
-        final ltB = ladder?.teams.firstWhere((t) => t.teamName == 'AFL Team B');
-        final ltC = ladder?.teams.firstWhere((t) => t.teamName == 'AFL Team C');
+      expect(ladder?.teams.length, 3);
+      final ltA = ladder?.teams.firstWhere((t) => t.teamName == 'AFL Team A');
+      final ltB = ladder?.teams.firstWhere((t) => t.teamName == 'AFL Team B');
+      final ltC = ladder?.teams.firstWhere((t) => t.teamName == 'AFL Team C');
 
-        // Team B (Won 2)
-        expect(ltB?.played, 2);
-        expect(ltB?.won, 2);
-        expect(ltB?.lost, 0);
-        expect(ltB?.drawn, 0);
-        expect(ltB?.pointsFor, 175); // 90 + 85
-        expect(ltB?.pointsAgainst, 135); // 60 + 75
-        expect(ltB?.points, 8); // AFL: 4 + 4 = 8 points
-        expect(ltB?.percentage, closeTo((175 / 135) * 100, 0.1));
+      // Team B (Won 2)
+      expect(ltB?.played, 2);
+      expect(ltB?.won, 2);
+      expect(ltB?.lost, 0);
+      expect(ltB?.drawn, 0);
+      expect(ltB?.pointsFor, 175); // 90 + 85
+      expect(ltB?.pointsAgainst, 135); // 60 + 75
+      expect(ltB?.points, 8); // AFL: 4 + 4 = 8 points
+      expect(ltB?.percentage, closeTo((175 / 135) * 100, 0.1));
 
-        // Team C (Won 1, Lost 1, Drew 1)
-        expect(ltC?.played, 3);
-        expect(ltC?.won, 1);
-        expect(ltC?.lost, 1);
-        expect(ltC?.drawn, 1);
-        expect(ltC?.pointsFor, 225); // 70 + 75 + 80
-        expect(ltC?.pointsAgainst, 220); // 70 + 85 + 65
-        expect(ltC?.points, 6); // AFL: 2 + 0 + 4 = 6 points
-        expect(ltC?.percentage, closeTo((225 / 220) * 100, 0.1));
+      // Team C (Won 1, Lost 1, Drew 1)
+      expect(ltC?.played, 3);
+      expect(ltC?.won, 1);
+      expect(ltC?.lost, 1);
+      expect(ltC?.drawn, 1);
+      expect(ltC?.pointsFor, 225); // 70 + 75 + 80
+      expect(ltC?.pointsAgainst, 220); // 70 + 85 + 65
+      expect(ltC?.points, 6); // AFL: 2 + 0 + 4 = 6 points
+      expect(ltC?.percentage, closeTo((225 / 220) * 100, 0.1));
 
-        // Team A (Lost 2, Drew 1)
-        expect(ltA?.played, 3);
-        expect(ltA?.won, 0);
-        expect(ltA?.lost, 2);
-        expect(ltA?.drawn, 1);
-        expect(ltA?.pointsFor, 195); // 60 + 70 + 65
-        expect(ltA?.pointsAgainst, 240); // 90 + 70 + 80
-        expect(ltA?.points, 2); // AFL: 0 + 2 + 0 = 2 points
-        expect(ltA?.percentage, closeTo((195 / 240) * 100, 0.1));
+      // Team A (Lost 2, Drew 1)
+      expect(ltA?.played, 3);
+      expect(ltA?.won, 0);
+      expect(ltA?.lost, 2);
+      expect(ltA?.drawn, 1);
+      expect(ltA?.pointsFor, 195); // 60 + 70 + 65
+      expect(ltA?.pointsAgainst, 240); // 90 + 70 + 80
+      expect(ltA?.points, 2); // AFL: 0 + 2 + 0 = 2 points
+      expect(ltA?.percentage, closeTo((195 / 240) * 100, 0.1));
 
-        // Check sorting: B (8pts), then C (6pts), then A (2pts)
-        expect(ladder?.teams[0].teamName, 'AFL Team B');
-        expect(ladder?.teams[1].teamName, 'AFL Team C');
-        expect(ladder?.teams[2].teamName, 'AFL Team A');
-      },
-    );
+      // Check sorting: B (8pts), then C (6pts), then A (2pts)
+      expect(ladder?.teams[0].teamName, 'AFL Team B');
+      expect(ladder?.teams[1].teamName, 'AFL Team C');
+      expect(ladder?.teams[2].teamName, 'AFL Team A');
+    });
 
     test('should return null when requesting ladder for different league', () {
       final nrlGame = _createGame(
@@ -339,34 +338,37 @@ void main() {
       final allGames = [
         // Round 1 (C has a bye)
         _createGame(
-            dbkey: 'nrl-1-1',
-            league: League.nrl,
-            homeTeam: teamNrlA,
-            awayTeam: teamNrlB,
-            startTime: DateTime.now().subtract(const Duration(days: 3)),
-            homeScore: 10,
-            awayScore: 0,
-            roundNumber: 1),
+          dbkey: 'nrl-1-1',
+          league: League.nrl,
+          homeTeam: teamNrlA,
+          awayTeam: teamNrlB,
+          startTime: DateTime.now().subtract(const Duration(days: 3)),
+          homeScore: 10,
+          awayScore: 0,
+          roundNumber: 1,
+        ),
         // Round 2 (B has a bye)
         _createGame(
-            dbkey: 'nrl-2-1',
-            league: League.nrl,
-            homeTeam: teamNrlA,
-            awayTeam: teamNrlC,
-            startTime: DateTime.now().subtract(const Duration(days: 2)),
-            homeScore: 10,
-            awayScore: 20,
-            roundNumber: 2),
+          dbkey: 'nrl-2-1',
+          league: League.nrl,
+          homeTeam: teamNrlA,
+          awayTeam: teamNrlC,
+          startTime: DateTime.now().subtract(const Duration(days: 2)),
+          homeScore: 10,
+          awayScore: 20,
+          roundNumber: 2,
+        ),
         // Round 3 (A has a bye)
         _createGame(
-            dbkey: 'nrl-3-1',
-            league: League.nrl,
-            homeTeam: teamNrlB,
-            awayTeam: teamNrlC,
-            startTime: DateTime.now().subtract(const Duration(days: 1)),
-            homeScore: 10,
-            awayScore: 0,
-            roundNumber: 3),
+          dbkey: 'nrl-3-1',
+          league: League.nrl,
+          homeTeam: teamNrlB,
+          awayTeam: teamNrlC,
+          startTime: DateTime.now().subtract(const Duration(days: 1)),
+          homeScore: 10,
+          awayScore: 0,
+          roundNumber: 3,
+        ),
       ];
 
       final ladder = service.calculateLadder(
@@ -402,40 +404,44 @@ void main() {
       final teamNrlC = _createTeam('nrl-teamC', 'NRL Team C', League.nrl);
       final allGames = [
         _createGame(
-            dbkey: 'nrl-1-1',
-            league: League.nrl,
-            homeTeam: teamNrlA,
-            awayTeam: teamNrlB,
-            startTime: DateTime.now().subtract(const Duration(days: 10)),
-            homeScore: 10,
-            awayScore: 0,
-            roundNumber: 1),
+          dbkey: 'nrl-1-1',
+          league: League.nrl,
+          homeTeam: teamNrlA,
+          awayTeam: teamNrlB,
+          startTime: DateTime.now().subtract(const Duration(days: 10)),
+          homeScore: 10,
+          awayScore: 0,
+          roundNumber: 1,
+        ),
         _createGame(
-            dbkey: 'nrl-2-1',
-            league: League.nrl,
-            homeTeam: teamNrlA,
-            awayTeam: teamNrlC,
-            startTime: DateTime.now().subtract(const Duration(days: 9)),
-            homeScore: 10,
-            awayScore: 20,
-            roundNumber: 2),
+          dbkey: 'nrl-2-1',
+          league: League.nrl,
+          homeTeam: teamNrlA,
+          awayTeam: teamNrlC,
+          startTime: DateTime.now().subtract(const Duration(days: 9)),
+          homeScore: 10,
+          awayScore: 20,
+          roundNumber: 2,
+        ),
         _createGame(
-            dbkey: 'nrl-3-1',
-            league: League.nrl,
-            homeTeam: teamNrlB,
-            awayTeam: teamNrlC,
-            startTime: DateTime.now().subtract(const Duration(days: 8)),
-            homeScore: 10,
-            awayScore: 0,
-            roundNumber: 3),
+          dbkey: 'nrl-3-1',
+          league: League.nrl,
+          homeTeam: teamNrlB,
+          awayTeam: teamNrlC,
+          startTime: DateTime.now().subtract(const Duration(days: 8)),
+          homeScore: 10,
+          awayScore: 0,
+          roundNumber: 3,
+        ),
         // Round 4 is in the future, so C's bye should not be counted
         _createGame(
-            dbkey: 'nrl-4-1',
-            league: League.nrl,
-            homeTeam: teamNrlA,
-            awayTeam: teamNrlB,
-            startTime: DateTime.now().add(const Duration(days: 1)),
-            roundNumber: 4),
+          dbkey: 'nrl-4-1',
+          league: League.nrl,
+          homeTeam: teamNrlA,
+          awayTeam: teamNrlB,
+          startTime: DateTime.now().add(const Duration(days: 1)),
+          roundNumber: 4,
+        ),
       ];
 
       final ladder = service.calculateLadder(
@@ -455,83 +461,85 @@ void main() {
       expect(ltC.played, 2);
     });
 
-    test(
-      'should exclude expansion teams that do not appear in the selected season games',
-      () {
-        final expansionTeam = _createTeam('nrl-dolphins', 'Dolphins', League.nrl);
-        final allGames = [
-          _createGame(
-              dbkey: 'nrl-1-1',
-              league: League.nrl,
-              homeTeam: teamNrlA,
-              awayTeam: teamNrlB,
-              startTime: DateTime.now().subtract(const Duration(days: 3)),
-              homeScore: 12,
-              awayScore: 0,
-              roundNumber: 1),
-          _createGame(
-              dbkey: 'nrl-2-1',
-              league: League.nrl,
-              homeTeam: teamNrlB,
-              awayTeam: teamNrlA,
-              startTime: DateTime.now().subtract(const Duration(days: 2)),
-              homeScore: 8,
-              awayScore: 20,
-              roundNumber: 2),
-          _createGame(
-              dbkey: 'nrl-3-1',
-              league: League.nrl,
-              homeTeam: teamNrlA,
-              awayTeam: teamNrlB,
-              startTime: DateTime.now().subtract(const Duration(days: 1)),
-              homeScore: 10,
-              awayScore: 4,
-              roundNumber: 3),
-        ];
-
-        final ladder = service.calculateLadder(
-          allGames: allGames,
-          leagueTeams: [teamNrlA, teamNrlB, expansionTeam],
-          league: League.nrl,
-        );
-
-        expect(ladder, isNotNull);
-        expect(ladder?.teams.length, 2);
-        expect(ladder?.teams.any((t) => t.teamName == 'Dolphins'), isFalse);
-      },
-    );
-
-    test('should ignore "To be announced" teams in ladder calculation', () {
-      final dummyTeam =
-          _createTeam('nrl-tba', 'To be announced', League.nrl);
+    test('should exclude expansion teams that do not appear in the selected season games', () {
+      final expansionTeam = _createTeam('nrl-dolphins', 'Dolphins', League.nrl);
       final allGames = [
         _createGame(
-            dbkey: 'nrl-1-1',
-            league: League.nrl,
-            homeTeam: teamNrlA,
-            awayTeam: teamNrlB,
-            startTime: DateTime.now().subtract(const Duration(days: 3)),
-            homeScore: 10,
-            awayScore: 0,
-            roundNumber: 1),
+          dbkey: 'nrl-1-1',
+          league: League.nrl,
+          homeTeam: teamNrlA,
+          awayTeam: teamNrlB,
+          startTime: DateTime.now().subtract(const Duration(days: 3)),
+          homeScore: 12,
+          awayScore: 0,
+          roundNumber: 1,
+        ),
         _createGame(
-            dbkey: 'nrl-2-1',
-            league: League.nrl,
-            homeTeam: teamNrlA,
-            awayTeam: teamNrlB,
-            startTime: DateTime.now().subtract(const Duration(days: 2)),
-            homeScore: 10,
-            awayScore: 20,
-            roundNumber: 2),
+          dbkey: 'nrl-2-1',
+          league: League.nrl,
+          homeTeam: teamNrlB,
+          awayTeam: teamNrlA,
+          startTime: DateTime.now().subtract(const Duration(days: 2)),
+          homeScore: 8,
+          awayScore: 20,
+          roundNumber: 2,
+        ),
         _createGame(
-            dbkey: 'nrl-3-1',
-            league: League.nrl,
-            homeTeam: teamNrlA,
-            awayTeam: teamNrlB,
-            startTime: DateTime.now().subtract(const Duration(days: 1)),
-            homeScore: 10,
-            awayScore: 10,
-            roundNumber: 3),
+          dbkey: 'nrl-3-1',
+          league: League.nrl,
+          homeTeam: teamNrlA,
+          awayTeam: teamNrlB,
+          startTime: DateTime.now().subtract(const Duration(days: 1)),
+          homeScore: 10,
+          awayScore: 4,
+          roundNumber: 3,
+        ),
+      ];
+
+      final ladder = service.calculateLadder(
+        allGames: allGames,
+        leagueTeams: [teamNrlA, teamNrlB, expansionTeam],
+        league: League.nrl,
+      );
+
+      expect(ladder, isNotNull);
+      expect(ladder?.teams.length, 2);
+      expect(ladder?.teams.any((t) => t.teamName == 'Dolphins'), isFalse);
+    });
+
+    test('should ignore "To be announced" teams in ladder calculation', () {
+      final dummyTeam = _createTeam('nrl-tba', 'To be announced', League.nrl);
+      final allGames = [
+        _createGame(
+          dbkey: 'nrl-1-1',
+          league: League.nrl,
+          homeTeam: teamNrlA,
+          awayTeam: teamNrlB,
+          startTime: DateTime.now().subtract(const Duration(days: 3)),
+          homeScore: 10,
+          awayScore: 0,
+          roundNumber: 1,
+        ),
+        _createGame(
+          dbkey: 'nrl-2-1',
+          league: League.nrl,
+          homeTeam: teamNrlA,
+          awayTeam: teamNrlB,
+          startTime: DateTime.now().subtract(const Duration(days: 2)),
+          homeScore: 10,
+          awayScore: 20,
+          roundNumber: 2,
+        ),
+        _createGame(
+          dbkey: 'nrl-3-1',
+          league: League.nrl,
+          homeTeam: teamNrlA,
+          awayTeam: teamNrlB,
+          startTime: DateTime.now().subtract(const Duration(days: 1)),
+          homeScore: 10,
+          awayScore: 10,
+          roundNumber: 3,
+        ),
       ];
       final ladder = service.calculateLadder(
         allGames: allGames,
@@ -550,49 +558,54 @@ void main() {
       final allGames = [
         // 3 completed rounds before cutoff
         _createGame(
-            dbkey: 'nrl-1-1',
-            league: League.nrl,
-            homeTeam: teamNrlA,
-            awayTeam: teamNrlB,
-            startTime: DateTime.now().subtract(const Duration(days: 5)),
-            homeScore: 10,
-            awayScore: 0,
-            roundNumber: 1),
+          dbkey: 'nrl-1-1',
+          league: League.nrl,
+          homeTeam: teamNrlA,
+          awayTeam: teamNrlB,
+          startTime: DateTime.now().subtract(const Duration(days: 5)),
+          homeScore: 10,
+          awayScore: 0,
+          roundNumber: 1,
+        ),
         _createGame(
-            dbkey: 'nrl-2-1',
-            league: League.nrl,
-            homeTeam: teamNrlA,
-            awayTeam: teamNrlB,
-            startTime: DateTime.now().subtract(const Duration(days: 4)),
-            homeScore: 10,
-            awayScore: 0,
-            roundNumber: 2),
+          dbkey: 'nrl-2-1',
+          league: League.nrl,
+          homeTeam: teamNrlA,
+          awayTeam: teamNrlB,
+          startTime: DateTime.now().subtract(const Duration(days: 4)),
+          homeScore: 10,
+          awayScore: 0,
+          roundNumber: 2,
+        ),
         _createGame(
-            dbkey: 'nrl-3-1',
-            league: League.nrl,
-            homeTeam: teamNrlA,
-            awayTeam: teamNrlB,
-            startTime: DateTime.now().subtract(const Duration(days: 3)),
-            homeScore: 10,
-            awayScore: 0,
-            roundNumber: 3),
+          dbkey: 'nrl-3-1',
+          league: League.nrl,
+          homeTeam: teamNrlA,
+          awayTeam: teamNrlB,
+          startTime: DateTime.now().subtract(const Duration(days: 3)),
+          homeScore: 10,
+          awayScore: 0,
+          roundNumber: 3,
+        ),
         // This game is after cutoff, should be excluded
         _createGame(
-            dbkey: 'nrl-4-1',
-            league: League.nrl,
-            homeTeam: teamNrlA,
-            awayTeam: teamNrlB,
-            startTime: DateTime.now().subtract(const Duration(days: 1)),
-            homeScore: 10,
-            awayScore: 10,
-            roundNumber: 4),
+          dbkey: 'nrl-4-1',
+          league: League.nrl,
+          homeTeam: teamNrlA,
+          awayTeam: teamNrlB,
+          startTime: DateTime.now().subtract(const Duration(days: 1)),
+          homeScore: 10,
+          awayScore: 10,
+          roundNumber: 4,
+        ),
       ];
 
       final ladder = service.calculateLadder(
-          allGames: allGames,
-          leagueTeams: [teamNrlA, teamNrlB],
-          league: League.nrl,
-          cutoffDate: cutoffDate);
+        allGames: allGames,
+        leagueTeams: [teamNrlA, teamNrlB],
+        league: League.nrl,
+        cutoffDate: cutoffDate,
+      );
 
       // Ladder should be calculated, but only with games before the cutoff.
       expect(ladder, isNotNull);
@@ -602,6 +615,319 @@ void main() {
       // Team A won 3 games before the cutoff.
       expect(ladderTeamA.won, 3);
       expect(ladderTeamA.played, 3);
+    });
+  });
+
+  group('which games and teams count', () {
+    final service = LadderCalculationService();
+    final teamA = _createTeam('nrl-teamA', 'NRL Team A', League.nrl);
+    final teamB = _createTeam('nrl-teamB', 'NRL Team B', League.nrl);
+    final teamC = _createTeam('nrl-teamC', 'NRL Team C', League.nrl);
+    final tba = _createTeam('nrl-tba', 'To be announced', League.nrl);
+    final aflA = _createTeam('afl-teamA', 'AFL Team A', League.afl);
+    final aflB = _createTeam('afl-teamB', 'AFL Team B', League.afl);
+    final aflC = _createTeam('afl-teamC', 'AFL Team C', League.afl);
+    final now = DateTime.now().toUtc();
+
+    Game game(
+      Team home,
+      Team away, {
+      required DateTime start,
+      (int, int)? score,
+      int round = 1,
+      League league = League.nrl,
+    }) => _createGame(
+      dbkey: '${home.dbkey}-${away.dbkey}-$round',
+      league: league,
+      homeTeam: home,
+      awayTeam: away,
+      startTime: start,
+      homeScore: score?.$1,
+      awayScore: score?.$2,
+      roundNumber: round,
+    );
+
+    /// Round 1, played a day ago: A beat B.
+    Game aBeatB() => game(
+      teamA,
+      teamB,
+      start: now.subtract(const Duration(days: 1)),
+      score: (20, 10),
+    );
+
+    test('a game that starts exactly at the cutoff is left out', () {
+      final cutoff = now.subtract(const Duration(days: 1));
+      final ladder = service.calculateLadder(
+        allGames: [
+          game(
+            teamA,
+            teamB,
+            start: now.subtract(const Duration(days: 2)),
+            score: (20, 10),
+          ),
+          game(teamB, teamA, start: cutoff, score: (30, 0), round: 2),
+        ],
+        leagueTeams: [teamA, teamB],
+        league: League.nrl,
+        cutoffDate: cutoff,
+      );
+      expect(ladder?.teams.first.played, 1);
+    });
+
+    test('a team list with only "To be announced" gives no ladder', () {
+      final ladder = service.calculateLadder(
+        allGames: [aBeatB()],
+        leagueTeams: [tba],
+        league: League.nrl,
+      );
+      expect(ladder, isNull);
+    });
+
+    test('a team list with only the other league\'s teams gives no ladder', () {
+      final ladder = service.calculateLadder(
+        allGames: [aBeatB()],
+        leagueTeams: [aflA, aflB],
+        league: League.nrl,
+      );
+      expect(ladder, isNull);
+    });
+
+    test('games with only "To be announced" teams give no ladder', () {
+      final ladder = service.calculateLadder(
+        allGames: [
+          game(
+            tba,
+            tba,
+            start: now.subtract(const Duration(days: 1)),
+            score: (1, 0),
+          ),
+        ],
+        leagueTeams: [teamA, teamB],
+        league: League.nrl,
+      );
+      expect(ladder, isNull);
+    });
+
+    test('a team takes its name from the team list, not the game', () {
+      final renamedA = _createTeam('nrl-teamA', 'Old Name A', League.nrl);
+      final ladder = service.calculateLadder(
+        allGames: [
+          game(
+            renamedA,
+            teamB,
+            start: now.subtract(const Duration(days: 1)),
+            score: (20, 10),
+          ),
+        ],
+        leagueTeams: [teamA, teamB],
+        league: League.nrl,
+      );
+      expect(ladder?.teams.map((t) => t.teamName), contains('NRL Team A'));
+    });
+
+    for (final (home, away) in [(teamC, tba), (tba, teamC)]) {
+      test('a scored game ${home.name} v ${away.name} is skipped, and C gets '
+          'no bye for that round', () {
+        final ladder = service.calculateLadder(
+          allGames: [
+            // Listed first, so the games after it must still be counted.
+            game(
+              home,
+              away,
+              start: now.subtract(const Duration(days: 1)),
+              score: (5, 3),
+            ),
+            aBeatB(),
+          ],
+          leagueTeams: [teamA, teamB, teamC],
+          league: League.nrl,
+        );
+        expect(
+          ladder?.teams.map((t) => t.dbkey),
+          ['nrl-teamA', 'nrl-teamB'],
+          reason:
+              'C played only "To be announced", so it has no result and no '
+              'bye',
+        );
+      });
+    }
+
+    for (final (missing, scoring) in [
+      ('home', Scoring(awayTeamScore: 3)),
+      ('away', Scoring(homeTeamScore: 3)),
+    ]) {
+      test(
+        'a round where one game lacks its $missing score is not finished',
+        () {
+          final halfScored = Game(
+            dbkey: 'nrl-1-2',
+            league: League.nrl,
+            homeTeam: teamC,
+            awayTeam: teamA,
+            location: 'Test Location',
+            startTimeUTC: now.subtract(const Duration(days: 1)),
+            fixtureRoundNumber: 1,
+            fixtureMatchNumber: 2,
+            scoring: scoring,
+          );
+          final ladder = service.calculateLadder(
+            allGames: [aBeatB(), halfScored],
+            leagueTeams: [teamA, teamB, teamC],
+            league: League.nrl,
+          );
+          expect(ladder, isNull);
+        },
+      );
+    }
+
+    for (final latestFirst in [false, true]) {
+      test('a round is unfinished while its latest game is under three hours '
+          'old (latest listed ${latestFirst ? 'first' : 'last'})', () {
+        final recent = game(
+          teamC,
+          teamA,
+          start: now.subtract(const Duration(hours: 1)),
+          score: (5, 3),
+        );
+        final ladder = service.calculateLadder(
+          allGames: latestFirst ? [recent, aBeatB()] : [aBeatB(), recent],
+          leagueTeams: [teamA, teamB, teamC],
+          league: League.nrl,
+        );
+        expect(ladder, isNull);
+      });
+    }
+
+    for (final (ago, finished) in [
+      (const Duration(hours: 2, minutes: 59), false),
+      (const Duration(hours: 3, minutes: 1), true),
+    ]) {
+      test('a game that started $ago ago ${finished ? 'has' : 'has not'} '
+          'finished its round', () {
+        final ladder = service.calculateLadder(
+          allGames: [
+            game(
+              teamA,
+              teamB,
+              start: DateTime.now().toUtc().subtract(ago),
+              score: (2, 1),
+            ),
+          ],
+          leagueTeams: [teamA, teamB],
+          league: League.nrl,
+        );
+        expect(ladder != null, finished);
+      });
+    }
+
+    test('a team missing from the team list keeps the game\'s name', () {
+      final ladder = service.calculateLadder(
+        allGames: [aBeatB()],
+        leagueTeams: [teamA],
+        league: League.nrl,
+      );
+      expect(ladder?.teams.map((t) => t.teamName), [
+        'NRL Team A',
+        'NRL Team B',
+      ]);
+    });
+
+    test('the other league\'s games and teams change nothing', () {
+      LeagueLadder? ladderOf(List<Game> games, List<Team> teams) =>
+          service.calculateLadder(
+            allGames: games,
+            leagueTeams: teams,
+            league: League.nrl,
+          );
+      final nrlOnly = ladderOf([aBeatB()], [teamA, teamB, teamC]);
+      final mixed = ladderOf(
+        [
+          game(
+            aflA,
+            aflC,
+            start: now.subtract(const Duration(days: 1)),
+            score: (90, 10),
+            league: League.afl,
+          ),
+          aBeatB(),
+          game(
+            aflB,
+            aflA,
+            start: now.subtract(const Duration(days: 2)),
+            score: (50, 60),
+            round: 2,
+            league: League.afl,
+          ),
+        ],
+        [aflA, teamA, aflB, teamB, aflC, teamC],
+      );
+      String summary(LeagueLadder? ladder) => [
+        for (final t in ladder?.teams ?? const <LadderTeam>[])
+          '${t.dbkey} ${t.played} ${t.points} ${t.byes} ${t.pointsFor}',
+      ].join(', ');
+      expect(nrlOnly, isNotNull);
+      expect(summary(mixed), summary(nrlOnly));
+    });
+
+    test('a scored game counts even while its round is unfinished, but that '
+        'round gives no byes', () {
+      final ladder = service.calculateLadder(
+        allGames: [
+          aBeatB(),
+          game(
+            teamC,
+            teamA,
+            start: now.subtract(const Duration(hours: 1)),
+            score: (5, 3),
+            round: 2,
+          ),
+        ],
+        leagueTeams: [teamA, teamB, teamC],
+        league: League.nrl,
+      );
+      final a = ladder?.teams.firstWhere((t) => t.dbkey == 'nrl-teamA');
+      final b = ladder?.teams.firstWhere((t) => t.dbkey == 'nrl-teamB');
+      final c = ladder?.teams.firstWhere((t) => t.dbkey == 'nrl-teamC');
+      expect(a?.played, 2);
+      expect(b?.byes, 0, reason: 'round 2 is not finished');
+      expect((c?.played, c?.byes), (1, 1));
+    });
+
+    test('an NRL team with only byes stays on the ladder', () {
+      final ladder = service.calculateLadder(
+        allGames: [
+          aBeatB(),
+          game(teamC, teamA, start: now.add(const Duration(days: 6)), round: 2),
+        ],
+        leagueTeams: [teamA, teamB, teamC],
+        league: League.nrl,
+      );
+      final c = ladder?.teams.firstWhere((t) => t.dbkey == 'nrl-teamC');
+      expect((c?.played, c?.points, c?.byes), (0, 2, 1));
+    });
+
+    test('an AFL team with no finished game is left off the ladder', () {
+      final ladder = service.calculateLadder(
+        allGames: [
+          game(
+            aflA,
+            aflB,
+            start: now.subtract(const Duration(days: 1)),
+            score: (80, 70),
+            league: League.afl,
+          ),
+          game(
+            aflC,
+            aflA,
+            start: now.add(const Duration(days: 6)),
+            round: 2,
+            league: League.afl,
+          ),
+        ],
+        leagueTeams: [aflA, aflB, aflC],
+        league: League.afl,
+      );
+      expect(ladder?.teams.map((t) => t.dbkey), ['afl-teamA', 'afl-teamB']);
     });
   });
 }
