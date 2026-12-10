@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math';
 
 import 'package:dart_functions/errors.dart';
 import 'package:dart_functions/identity/caller.dart';
@@ -21,7 +20,6 @@ import '../support/identity_helpers.dart';
 import '../support/identity_invariants.dart';
 
 const int _t0 = 1700000000000;
-int _seed = 1;
 const String _uidA = 'uidA00000000000000000000001';
 const String _uidB = 'uidB00000000000000000000002';
 
@@ -49,7 +47,6 @@ void main() {
       admission: admissionFor(),
       nowMs: () => at,
       checkpoint: checkpoint,
-      random: Random(_seed++),
     );
 
     /// Runs [action] and proves it changed nothing in the database.
@@ -860,6 +857,231 @@ void main() {
         },
         skip: skip,
       );
+    });
+
+    group('creating: losing a claim, and what the intent keeps', () {
+      /// An account's twin record, tied to [_uidA] but not yet indexed: the
+      /// record a double tap's other call would have linked.
+      IdentitySeed withTwin() => IdentitySeed()
+        ..tipper(
+          'tTwin',
+          name: 'Twin',
+          authuid: _uidA,
+          logon: 'other@example.com',
+          email: 'other@example.com',
+        );
+
+      /// A checkpoint that, on reaching [step], makes the twin the account's
+      /// link and gives it the [claims] as well.
+      Checkpoint twinLinksAt(String step, Map<String, Object?> claims) =>
+          (reached) async {
+            if (reached == step) {
+              await db.ref('/').update({
+                'AuthIndex/$_uidA': 'tTwin',
+                ...claims,
+              });
+            }
+          };
+
+      test('the twin that took the alias first is the answer', () async {
+        await seed(withTwin());
+        final result = await call(
+          callerToken(_uidA, 'new@example.com'),
+          alias: 'Pat',
+          checkpoint: twinLinksAt('create:intent', {
+            'AliasIndex/${aliasIndexKey('Pat')}': 'tTwin',
+          }),
+        );
+        expect(
+          (result.outcome, result.tipperId),
+          (LinkOutcome.existing, 'tTwin'),
+        );
+        final root = await readRoot(db);
+        expect(root['CreateIntents'], isNull);
+        expect((root['AliasIndex'] as Map)[aliasIndexKey('Pat')], 'tTwin');
+        expect(
+          (root['LogonIndex'] as Map).keys,
+          isNot(contains(logonIndexKey('new@example.com'))),
+        );
+      }, skip: skip);
+
+      test(
+        'the twin that took the login address first is the answer',
+        () async {
+          await seed(withTwin());
+          final result = await call(
+            callerToken(_uidA, 'new@example.com'),
+            alias: 'Pat',
+            checkpoint: twinLinksAt('create:alias', {
+              'LogonIndex/${logonIndexKey('new@example.com')}': 'tTwin',
+            }),
+          );
+          expect(
+            (result.outcome, result.tipperId),
+            (LinkOutcome.existing, 'tTwin'),
+          );
+          final root = await readRoot(db);
+          expect(
+            (root['AliasIndex'] as Map).keys,
+            isNot(contains(aliasIndexKey('Pat'))),
+            reason: 'the alias claimed for the abandoned create is let go',
+          );
+          expect(root['CreateIntents'], isNull);
+          expect(
+            (root['LogonIndex'] as Map)[logonIndexKey('new@example.com')],
+            'tTwin',
+          );
+        },
+        skip: skip,
+      );
+
+      test('losing the commit removes the records it wrote', () async {
+        await seed(withTwin());
+        await expectLater(
+          call(
+            callerToken(_uidA, 'new@example.com'),
+            alias: 'Pat',
+            checkpoint: twinLinksAt('create:records', const {}),
+          ),
+          refusedAs(identityReasonClaimed),
+        );
+        final root = await readRoot(db);
+        expect((root['AllTippers'] as Map).keys, ['tTwin']);
+        expect((root['TipperPrivate'] as Map).keys, ['tTwin']);
+        expect(root['CreateIntents'], isNull);
+        expect(root['AliasIndex'], {aliasIndexKey('Twin'): 'tTwin'});
+        expect(root['LogonIndex'], {
+          logonIndexKey('other@example.com'): 'tTwin',
+        });
+      }, skip: skip);
+
+      test('the alias is trimmed', () async {
+        await seed(IdentitySeed());
+        final result = await call(
+          callerToken(_uidA, 'new@example.com'),
+          alias: '  Pat  ',
+        );
+        final id = result.tipperId ?? fail('a created record has an id');
+        expect(rowAt(await readRoot(db), 'AllTippers', id)['name'], 'Pat');
+      }, skip: skip);
+
+      test(
+        'a retry under a new alias leaves only that alias named in the intent',
+        () async {
+          await seed(IdentitySeed());
+          final caller = callerToken(_uidA, 'new@example.com');
+          await expectLater(
+            call(
+              caller,
+              alias: 'First',
+              checkpoint: crashAfter('create:alias'),
+            ),
+            throwsA(isA<SimulatedCrash>()),
+          );
+          await expectLater(
+            call(
+              caller,
+              alias: 'Second',
+              at: _t0 + tipperLeaseTtl.inMilliseconds + 1,
+              checkpoint: crashAfter('create:alias'),
+            ),
+            throwsA(isA<SimulatedCrash>()),
+          );
+          final intent =
+              (await db.ref('/CreateIntents/$_uidA').once()).value as Map;
+          expect(intent['aliasKeys'], [aliasIndexKey('Second')]);
+        },
+        skip: skip,
+      );
+
+      test(
+        'a retry under a new login address leaves only that address named in '
+        'the intent',
+        () async {
+          await seed(IdentitySeed());
+          await expectLater(
+            call(
+              callerToken(_uidA, 'old@example.com'),
+              alias: 'Pat',
+              checkpoint: crashAfter('create:logon'),
+            ),
+            throwsA(isA<SimulatedCrash>()),
+          );
+          await expectLater(
+            call(
+              callerToken(_uidA, 'new@example.com'),
+              alias: 'Pat',
+              at: _t0 + tipperLeaseTtl.inMilliseconds + 1,
+              checkpoint: crashAfter('create:logon'),
+            ),
+            throwsA(isA<SimulatedCrash>()),
+          );
+          final root = await readRoot(db);
+          final intent =
+              (root['CreateIntents'] as Map<String, Object?>)[_uidA] as Map;
+          expect(intent['logonKeys'], [logonIndexKey('new@example.com')]);
+          expect((root['LogonIndex'] as Map).keys, [
+            logonIndexKey('new@example.com'),
+          ]);
+        },
+        skip: skip,
+      );
+
+      test(
+        'intent keys stored as an object rather than a list are read',
+        () async {
+          final s = IdentitySeed();
+          s.data['CreateIntents'] = {
+            _uidA: {
+              'tipperId': 'T-old',
+              'createdAtMs': _t0,
+              'aliasKeys': {'3': aliasIndexKey('Old')},
+              'logonKeys': [logonIndexKey('new@example.com')],
+            },
+          };
+          s.data['AliasIndex'] = {aliasIndexKey('Old'): 'T-old'};
+          await seed(s);
+          expect(
+            (await db.ref('/CreateIntents/$_uidA/aliasKeys').once()).value,
+            isA<Map<Object?, Object?>>(),
+            reason: 'the database keeps a sparse key set as an object',
+          );
+
+          final result = await call(
+            callerToken(_uidA, 'new@example.com'),
+            alias: 'Pat',
+          );
+          expect(result.tipperId, 'T-old');
+          expect((await readRoot(db))['AliasIndex'], {
+            aliasIndexKey('Pat'): 'T-old',
+          });
+        },
+        skip: skip,
+      );
+
+      test('signing in leaves an intent for another tipper alone', () async {
+        final s = IdentitySeed()
+          ..tipper(
+            't1',
+            name: 'Pat',
+            authuid: _uidA,
+            logon: 'pat@example.com',
+            email: 'pat@example.com',
+            indexAccount: true,
+          );
+        final intent = {
+          'tipperId': 'tZ',
+          'createdAtMs': _t0,
+          'aliasKeys': [aliasIndexKey('Zed')],
+          'logonKeys': [logonIndexKey('pat@example.com')],
+        };
+        s.data['CreateIntents'] = {_uidA: intent};
+        await seed(s);
+
+        final result = await call(callerToken(_uidA, 'pat@example.com'));
+        expect(result.outcome, LinkOutcome.existing);
+        expect((await db.ref('/CreateIntents/$_uidA').once()).value, intent);
+      }, skip: skip);
     });
 
     group('a crash after any step of a create, then a retry', () {

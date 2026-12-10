@@ -6,8 +6,8 @@ const String _alphabet =
 /// A new tipper id in the Firebase push-id format: 8 characters of time, so ids
 /// sort by creation, then 12 random characters (72 bits), so two made in the
 /// same millisecond do not collide. Existing tipper ids look like this.
-String newPushId(int nowMs, {Random? random}) {
-  final source = random ?? Random.secure();
+String newPushId(int nowMs) {
+  final source = Random.secure();
   final time = List<String>.filled(8, '');
   var remaining = nowMs;
   for (var index = 7; index >= 0; index--) {
