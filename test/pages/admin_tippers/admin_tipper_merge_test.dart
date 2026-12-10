@@ -184,6 +184,75 @@ void main() {
     },
   );
 
+  testWidgets('the targets are listed by name, without the source', (
+    tester,
+  ) async {
+    await pumpMergePage(tester);
+
+    final dropdown = tester.widget<DropdownButton<Tipper>>(
+      find.byType(DropdownButton<Tipper>),
+    );
+    expect(
+      [
+        for (final item in dropdown.items ?? <DropdownMenuItem<Tipper>>[])
+          item.value?.name,
+      ],
+      ['Other', 'Target'],
+    );
+  });
+
+  testWidgets('choosing another target starts a new preview, and the first '
+      'one answering late changes nothing', (tester) async {
+    final first = Completer<AdminMergeTippersResult>();
+    final second = Completer<AdminMergeTippersResult>();
+    when(() => merge(dryRun: true)).thenAnswer((_) => first.future);
+    when(
+      () => identity.adminMergeTippers(
+        originalId: 'source',
+        targetId: 'other',
+        mergeTips: true,
+        mergeLogon: true,
+        dryRun: true,
+      ),
+    ).thenAnswer((_) => second.future);
+    await pumpMergePage(tester);
+    await chooseTarget(tester);
+
+    await tester.tap(find.byType(DropdownButton<Tipper>));
+    // Not pumpAndSettle: the first preview's spinner never settles.
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text('Other').last);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    first.complete(preview);
+    await tester.pump();
+    expect(mergeAction(tester), isNull);
+    expect(find.text('• move 5 tips to Target'), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byKey(AdminTipperMergeEditPage.previewKey),
+        matching: find.byType(CircularProgressIndicator),
+      ),
+      findsOneWidget,
+    );
+
+    second.complete(
+      const AdminMergeTippersResult(
+        targetId: 'other',
+        tipsMoved: 1,
+        tipsReplaced: 0,
+        loginMoved: true,
+        accountMoved: true,
+        dryRun: true,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('• move 1 tips to Other'), findsOneWidget);
+    expect(mergeAction(tester), isNotNull);
+  });
+
   testWidgets('a login that changes shows the old one crossed out', (
     tester,
   ) async {
@@ -255,6 +324,21 @@ void main() {
     await tester.pump();
     // The hold is announced after the frame it is set in.
     await tester.pump();
+    expect(
+      find.descendant(
+        of: find.byKey(AdminTipperMergeEditPage.mergeButtonKey),
+        matching: find.byType(CircularProgressIndicator),
+      ),
+      findsOneWidget,
+    );
+    expect(mergeAction(tester), isNull);
+    expect(
+      tester
+          .widget<DropdownButton<Tipper>>(find.byType(DropdownButton<Tipper>))
+          .onChanged,
+      isNull,
+      reason: 'the target cannot change mid-merge',
+    );
 
     final back = find.byWidgetPredicate(
       (widget) =>
@@ -296,10 +380,57 @@ void main() {
 
     await chooseTarget(tester);
     expect(mergeAction(tester), isNull);
+    expect(
+      find.descendant(
+        of: find.byKey(AdminTipperMergeEditPage.previewKey),
+        matching: find.byType(CircularProgressIndicator),
+      ),
+      findsOneWidget,
+    );
 
     pending.complete(preview);
     await tester.pumpAndSettle();
     expect(mergeAction(tester), isNotNull);
+  });
+
+  testWidgets('a merge that moves only tips says the rest stays', (
+    tester,
+  ) async {
+    when(() => merge(dryRun: true)).thenAnswer(
+      (_) async => const AdminMergeTippersResult(
+        targetId: 'target',
+        tipsMoved: 3,
+        tipsReplaced: 0,
+        loginMoved: false,
+        accountMoved: false,
+        dryRun: true,
+      ),
+    );
+    await pumpMergePage(tester);
+
+    await chooseTarget(tester);
+
+    expect(find.text('• move 3 tips to Target'), findsOneWidget);
+    expect(find.textContaining('replace'), findsNothing);
+    expect(find.text('• leave the login as it is'), findsOneWidget);
+    expect(find.text('• leave the sign-in account as it is'), findsOneWidget);
+    expect(find.text('• delete Source'), findsOneWidget);
+  });
+
+  testWidgets('a preview that fails some other way shows the error', (
+    tester,
+  ) async {
+    when(() => merge(dryRun: true))
+        .thenAnswer((_) async => throw Exception('offline'));
+    await pumpMergePage(tester);
+
+    await chooseTarget(tester);
+
+    expect(
+      find.text('Could not check the merge: Exception: offline'),
+      findsOneWidget,
+    );
+    expect(mergeAction(tester), isNull);
   });
 
   testWidgets('a refused preview is explained, and merging stays off', (
