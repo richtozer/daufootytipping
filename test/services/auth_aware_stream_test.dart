@@ -333,4 +333,41 @@ void main() {
       expect(reported, isEmpty);
     },
   );
+
+  for (final (name, end) in <(String, void Function(StreamController<int>))>[
+    ('fails', (eager) => eager.addError(StateError('sync-fail'))),
+    ('finishes', (eager) => unawaited(eager.close())),
+  ]) {
+    test('a source that $name while being listened to is opened again on the '
+        'next sign-in event', () async {
+      var opened = 0;
+      final stream = authAwareStream<int>(
+        signedIn: () => auth.stream,
+        open: () {
+          opened += 1;
+          if (opened > 1) {
+            return Stream<int>.value(4);
+          }
+          // Breaks the Stream contract on purpose: ends inside listen().
+          late final StreamController<int> eager;
+          eager = StreamController<int>.broadcast(
+            sync: true,
+            onListen: () => end(eager),
+          );
+          return eager.stream;
+        },
+        onSourceError: (Object error, StackTrace _) => reported.add(error),
+      );
+      subscription = stream.listen(received.add);
+      auth.add(true);
+      await settle();
+      expect(opened, 1);
+      expect(reported, hasLength(name == 'fails' ? 1 : 0));
+
+      auth.add(true);
+      await settle();
+      expect(opened, 2);
+      expect(received, [4]);
+    });
+  }
 }

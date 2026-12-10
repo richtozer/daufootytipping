@@ -41,24 +41,31 @@ Stream<T> authAwareStream<T>({
 
   void openSource() {
     try {
-      // Null only if the source delivers inside listen() itself.
+      // Null, and [ended] set, only if the source fails or finishes inside
+      // listen() itself: then it is cancelled and never kept as the source.
       StreamSubscription<T>? subscription;
+      var ended = false;
+      void end() {
+        ended = true;
+        if (identical(source, subscription)) {
+          source = null;
+        }
+        unawaited(subscription?.cancel());
+      }
+
       subscription = open().listen(
         controller.add,
         onError: (Object error, StackTrace stackTrace) {
-          if (identical(source, subscription)) {
-            source = null;
-          }
-          unawaited(subscription?.cancel());
+          end();
           _report(onSourceError, error, stackTrace);
         },
-        onDone: () {
-          if (identical(source, subscription)) {
-            source = null;
-          }
-        },
+        onDone: end,
       );
-      source = subscription;
+      if (ended) {
+        unawaited(subscription.cancel());
+      } else {
+        source = subscription;
+      }
     } on Object catch (error, stackTrace) {
       source = null;
       _report(onSourceError, error, stackTrace);
