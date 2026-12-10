@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:daufootytipping/view_models/daucomps_collaborators.dart';
 import 'package:daufootytipping/constants/paths.dart' as p;
 import 'package:daufootytipping/models/daucomp.dart';
 import 'package:daufootytipping/models/dauround.dart';
@@ -124,11 +125,13 @@ void main() {
       'comp-a',
       true,
       repo: repo,
-      selectionInit: _FakeSelectionInitCoordinator(
-        SelectionInitResult(
-          gamesViewModel: games,
-          statsViewModel: stats,
-          tipsViewModel: null,
+      collaborators: DauCompsCollaborators(
+        selectionInit: _FakeSelectionInitCoordinator(
+          SelectionInitResult(
+            gamesViewModel: games,
+            statsViewModel: stats,
+            tipsViewModel: null,
+          ),
         ),
       ),
     );
@@ -178,6 +181,42 @@ void main() {
     await repo.events.close();
   });
 
+  test(
+    'changing the active comp waits until the starting comp is shown',
+    () async {
+      final repo = _FakeDauCompsRepository();
+      final viewModel = DAUCompsViewModel(
+        'comp-a',
+        true,
+        repo: repo,
+        collaborators: DauCompsCollaborators(
+          selectionInit: _FakeSelectionInitCoordinator(
+            SelectionInitResult(
+              gamesViewModel: games,
+              statsViewModel: stats,
+              tipsViewModel: null,
+            ),
+          ),
+        ),
+      );
+
+      // Asked before the comps have even loaded.
+      final changed = viewModel.changeActiveComp('comp-b');
+      repo.events.add(
+        event({'comp-a': compJson('Comp A'), 'comp-b': compJson('Comp B')}),
+      );
+      await changed;
+      await pumpEventQueue();
+
+      // The starting comp is shown first, so the change is the one that stays.
+      expect(viewModel.selectedDAUComp?.dbkey, 'comp-b');
+      expect(viewModel.activeDAUComp?.dbkey, 'comp-b');
+
+      viewModel.dispose();
+      await repo.events.close();
+    },
+  );
+
   test('a tipper\'s view models replace the registered stats view model and are listened to', () async {
     final previousStats = _MockStatsViewModel();
     di.registerSingleton<StatsViewModel>(previousStats);
@@ -185,11 +224,13 @@ void main() {
       null,
       false,
       skipInit: true,
-      selectionInit: _FakeSelectionInitCoordinator(
-        SelectionInitResult(
-          gamesViewModel: games,
-          statsViewModel: stats,
-          tipsViewModel: tips,
+      collaborators: DauCompsCollaborators(
+        selectionInit: _FakeSelectionInitCoordinator(
+          SelectionInitResult(
+            gamesViewModel: games,
+            statsViewModel: stats,
+            tipsViewModel: tips,
+          ),
         ),
       ),
     )..completeInitialDAUCompLoadForTest();

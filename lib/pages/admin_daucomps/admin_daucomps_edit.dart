@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:developer';
 
+import 'package:daufootytipping/services/admin_function_endpoints.dart';
 import 'package:daufootytipping/models/daucomp.dart';
 import 'package:daufootytipping/models/dauround.dart';
 import 'package:daufootytipping/models/game.dart';
@@ -30,14 +31,14 @@ DAUCompsViewModel createAdminDauCompsViewModel({
     compKey,
     true,
     skipInit: skipInit,
-    cloudFunctionsBaseURLOverride: cloudFunctionsBaseURLOverride,
-    cloudFunctionsBaseURLProvider: () => configViewModel.cloudFunctionsBaseURL,
-    adminScoringRescoreURLProvider: () =>
-        configViewModel.adminScoringRescoreURL,
-    adminScoringRescoreURLLoader: configViewModel.loadAdminScoringRescoreURL,
-    adminCheckFixtureUrlURLProvider: () =>
-        configViewModel.adminCheckFixtureUrlURL,
-    adminCheckFixtureUrlURLLoader: configViewModel.loadAdminCheckFixtureUrlURL,
+    endpoints: AdminFunctionEndpoints(
+      baseURLOverride: cloudFunctionsBaseURLOverride,
+      baseURLProvider: () => configViewModel.cloudFunctionsBaseURL,
+      rescoreURLProvider: () => configViewModel.adminScoringRescoreURL,
+      rescoreURLLoader: configViewModel.loadAdminScoringRescoreURL,
+      checkFixtureUrlURLProvider: () => configViewModel.adminCheckFixtureUrlURL,
+      checkFixtureUrlURLLoader: configViewModel.loadAdminCheckFixtureUrlURL,
+    ),
   );
 }
 

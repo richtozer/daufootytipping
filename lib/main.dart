@@ -4,6 +4,7 @@ import 'dart:developer';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
+import 'package:daufootytipping/services/admin_function_endpoints.dart';
 import 'package:daufootytipping/pages/user_auth/user_auth.dart';
 import 'package:daufootytipping/pages/user_auth/app_version_gate.dart';
 import 'package:daufootytipping/pages/user_auth/app_loading_screen.dart';
@@ -92,7 +93,7 @@ Future<void> main() async {
       ? '10.0.2.2'
       : 'localhost';
   final String? cloudFunctionsBaseURLOverride =
-      DAUCompsViewModel.resolveDefaultCloudFunctionsBaseURLOverride(
+      AdminFunctionEndpoints.defaultOverride(
         useFirebaseEmulators: useFirebaseEmulators,
         configuredFirebaseEmulatorHost: firebaseEmulatorHost,
       );
@@ -514,13 +515,12 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       createDauComps: () => DAUCompsViewModel(
         activeCompKey,
         false,
-        cloudFunctionsBaseURLOverride: widget.cloudFunctionsBaseURLOverride,
-        cloudFunctionsBaseURLProvider: () =>
-            configViewModel.cloudFunctionsBaseURL,
-        adminScoringRescoreURLProvider: () =>
-            configViewModel.adminScoringRescoreURL,
-        adminScoringRescoreURLLoader:
-            configViewModel.loadAdminScoringRescoreURL,
+        endpoints: AdminFunctionEndpoints(
+          baseURLOverride: widget.cloudFunctionsBaseURLOverride,
+          baseURLProvider: () => configViewModel.cloudFunctionsBaseURL,
+          rescoreURLProvider: () => configViewModel.adminScoringRescoreURL,
+          rescoreURLLoader: configViewModel.loadAdminScoringRescoreURL,
+        ),
       ),
     );
 

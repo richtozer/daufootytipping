@@ -11,6 +11,8 @@ import 'package:daufootytipping/models/league_ladder.dart'; // Added import
 import 'package:daufootytipping/services/comp_edit_check.dart';
 import 'package:daufootytipping/services/daucomps_snapshot_applier.dart';
 import 'package:daufootytipping/services/url_health_checker.dart';
+import 'package:daufootytipping/services/admin_function_endpoints.dart';
+import 'package:daufootytipping/view_models/daucomps_collaborators.dart';
 import 'package:daufootytipping/repositories/daucomps_repository.dart';
 import 'package:daufootytipping/services/rounds_linking_service.dart';
 import 'package:daufootytipping/view_models/games_viewmodel.dart';
@@ -78,69 +80,54 @@ class DAUCompsViewModel extends ChangeNotifier {
   Map<League, List<Game>>? _cachedGroupedGames;
   final DauCompsSnapshotApplier _snapshotApplier =
       const DauCompsSnapshotApplier();
-  late final UrlHealthChecker _urlHealthChecker;
+  final DauCompsCollaborators _collaborators;
+  late final UrlHealthChecker _urlHealthChecker =
+      _collaborators.urlHealthChecker ??
+      UrlHealthChecker(
+        remoteChecker: _checkFixtureUrlActiveViaCloudFunction,
+        // On web, a direct fallback would just recreate the browser CORS
+        // failure this backend proxy exists to avoid, and misreport a
+        // proxy/config outage as "URL not active". Non-web platforms can
+        // still fall back to a direct request.
+        allowDirectFallback: !kIsWeb,
+      );
   final RoundsLinkingService _roundsLinking = const RoundsLinkingService();
   final KickoffRefreshScheduler _kickoffRefreshScheduler;
   final SelectionInitCoordinator _selectionInit;
-  final String? _cloudFunctionsBaseURLOverride;
-  final String? Function()? _cloudFunctionsBaseURLProvider;
-  final String? Function()? _adminScoringRescoreURLProvider;
-  final Future<String?> Function()? _adminScoringRescoreURLLoader;
-  final String? Function()? _adminCheckFixtureUrlURLProvider;
-  final Future<String?> Function()? _adminCheckFixtureUrlURLLoader;
-  final Future<String> Function(DAUComp comp)? _networkFixtureDownloader;
+  final AdminFunctionEndpoints _endpoints;
+
+  /// Where the admin functions this view model calls live.
+  @visibleForTesting
+  AdminFunctionEndpoints get endpoints => _endpoints;
 
   final DauCompsRepository _repo;
   final TippersViewModel Function() _tippers;
-  static const String _firebaseProjectId = 'dau-footy-tipping-f8a42';
-  static const String _fixtureFunctionRegion = 'asia-southeast1';
 
+  /// Shows the comp [_initDAUCompDbKey], or the first comp when it is null.
+  /// With [skipInit], loads nothing until a test drives it.
   DAUCompsViewModel(
     this._initDAUCompDbKey,
     this._adminMode, {
     bool skipInit = false,
     DauCompsRepository? repo,
-    SelectionInitCoordinator? selectionInit,
-    UrlHealthChecker? urlHealthChecker,
-    String? cloudFunctionsBaseURLOverride,
-    String? Function()? cloudFunctionsBaseURLProvider,
-    String? Function()? adminScoringRescoreURLProvider,
-    Future<String?> Function()? adminScoringRescoreURLLoader,
-    String? Function()? adminCheckFixtureUrlURLProvider,
-    Future<String?> Function()? adminCheckFixtureUrlURLLoader,
-    Future<String> Function(DAUComp comp)? networkFixtureDownloader,
-    KickoffRefreshScheduler? kickoffRefreshScheduler,
+    AdminFunctionEndpoints? endpoints,
+    DauCompsCollaborators collaborators = const DauCompsCollaborators(),
   }) : _repo = repo ?? FirebaseDauCompsRepository(),
        _tippers = (() => di<TippersViewModel>()),
-       _selectionInit = selectionInit ?? const SelectionInitCoordinator(),
+       _collaborators = collaborators,
+       _selectionInit =
+           collaborators.selectionInit ?? const SelectionInitCoordinator(),
        _kickoffRefreshScheduler =
-           kickoffRefreshScheduler ?? KickoffRefreshScheduler(),
-       _cloudFunctionsBaseURLProvider = cloudFunctionsBaseURLProvider,
-       _adminScoringRescoreURLProvider = adminScoringRescoreURLProvider,
-       _adminScoringRescoreURLLoader = adminScoringRescoreURLLoader,
-       _adminCheckFixtureUrlURLProvider = adminCheckFixtureUrlURLProvider,
-       _adminCheckFixtureUrlURLLoader = adminCheckFixtureUrlURLLoader,
-       _networkFixtureDownloader = networkFixtureDownloader,
-       _cloudFunctionsBaseURLOverride =
-           cloudFunctionsBaseURLOverride ??
-           resolveDefaultCloudFunctionsBaseURLOverride() {
-    _urlHealthChecker =
-        urlHealthChecker ??
-        UrlHealthChecker(
-          remoteChecker: _checkFixtureUrlActiveViaCloudFunction,
-          // On web, a direct fallback would just recreate the browser CORS
-          // failure this backend proxy exists to avoid, and misreport a
-          // proxy/config outage as "URL not active". Non-web platforms can
-          // still fall back to a direct request.
-          allowDirectFallback: !kIsWeb,
-        );
+           collaborators.kickoffRefreshScheduler ?? KickoffRefreshScheduler(),
+       _endpoints = endpoints ?? AdminFunctionEndpoints() {
     log(
       'DAUCompsViewModel() created with comp: $_initDAUCompDbKey, adminMode: $_adminMode',
     );
-    _initDone = skipInit ? Future<void>.value() : _init();
+    _initDone.complete(skipInit ? null : _init());
   }
 
-  late final Future<void> _initDone;
+  /// Completes when the comp this view model started with is shown.
+  final Completer<void> _initDone = Completer<void>();
 
   @visibleForTesting
   void setSelectedCompForTest(DAUComp comp) {
@@ -203,7 +190,7 @@ class DAUCompsViewModel extends ChangeNotifier {
   /// Makes [compDbKey] the active comp and shows it, after the comp this view
   /// model started with, so screens holding this view model follow the change.
   Future<void> changeActiveComp(String compDbKey) async {
-    await _initDone;
+    await _initDone.future;
     final DAUComp? comp = await findComp(compDbKey);
     log(
       'DAUCompsViewModel.changeActiveComp: $compDbKey found: ${comp != null}',
@@ -425,7 +412,7 @@ class DAUCompsViewModel extends ChangeNotifier {
     final options = HttpsCallableOptions(timeout: timeout);
     if (isLocalEmulatorUrl) {
       final functions = FirebaseFunctions.instanceFor(
-        region: _fixtureFunctionRegion,
+        region: AdminFunctionEndpoints.region,
       );
       functions.useFunctionsEmulator(uri.host, uri.port);
       log(
@@ -447,14 +434,12 @@ class DAUCompsViewModel extends ChangeNotifier {
   }
 
   Future<String> rescoreWithBackend(DAUComp daucompToUpdate) async {
-    var adminScoringRescoreURL = resolveConfiguredAdminScoringRescoreURL();
+    var adminScoringRescoreURL = _endpoints.rescoreURL;
     if (adminScoringRescoreURL == null) {
       log(
         'DAUCompsViewModel_rescoreWithBackend: configured URL is not cached; refreshing AppConfig.',
       );
-      adminScoringRescoreURL = parseCloudFunctionsBaseURLValue(
-        await _adminScoringRescoreURLLoader?.call(),
-      );
+      adminScoringRescoreURL = await _endpoints.loadRescoreURL();
     }
     if (adminScoringRescoreURL == null || adminScoringRescoreURL.isEmpty) {
       throw StateError(
@@ -481,15 +466,12 @@ class DAUCompsViewModel extends ChangeNotifier {
   /// The configured address of the fixture download function. Throws
   /// [StateError] when none is configured.
   String _fixtureDownloadBaseURL() {
-    final String? cloudFunctionsBaseURL =
-        resolveConfiguredCloudFunctionsBaseURL();
+    final String? cloudFunctionsBaseURL = _endpoints.baseURL;
     final String configDescription =
-        parseCloudFunctionsBaseURLValue(
-          _cloudFunctionsBaseURLProvider?.call(),
-        ) ??
+        AdminFunctionEndpoints.parseURL(_endpoints.baseURLProvider?.call()) ??
         '<not set>';
     final String overrideDescription =
-        parseCloudFunctionsBaseURLValue(_cloudFunctionsBaseURLOverride) ??
+        AdminFunctionEndpoints.parseURL(_endpoints.baseURLOverride) ??
         '<not set>';
     log(
       'DAUCompsViewModel_getNetworkFixtureData: cloudFunctionsBaseURL resolved to ${cloudFunctionsBaseURL ?? '<not set>'} from ConfigViewModel (config=$configDescription, override=$overrideDescription)',
@@ -510,8 +492,9 @@ class DAUCompsViewModel extends ChangeNotifier {
     }
     await initialDAUCompLoadComplete;
     // The backend downloads by comp key, so no games need to be loaded here.
-    if (_networkFixtureDownloader != null) {
-      return await _networkFixtureDownloader(daucompToUpdate);
+    final downloader = _collaborators.networkFixtureDownloader;
+    if (downloader != null) {
+      return await downloader(daucompToUpdate);
     }
 
     final cloudFunctionsBaseURL = _fixtureDownloadBaseURL();
@@ -550,64 +533,10 @@ class DAUCompsViewModel extends ChangeNotifier {
     }
   }
 
-  static String? parseCloudFunctionsBaseURLValue(Object? value) {
-    final parsed = _parseOptionalStringLike(value);
-    if (parsed == null) {
-      return null;
-    }
-
-    final uri = Uri.tryParse(parsed);
-    if (uri == null || !uri.hasScheme || uri.host.isEmpty) {
-      return null;
-    }
-
-    if (uri.scheme != 'http' && uri.scheme != 'https') {
-      return null;
-    }
-
-    return parsed;
-  }
-
-  static String? resolveCloudFunctionsBaseURLValue({
-    required Object? configValue,
-    Object? overrideValue,
-  }) {
-    final override = parseCloudFunctionsBaseURLValue(overrideValue);
-    if (override != null) {
-      return override;
-    }
-    return parseCloudFunctionsBaseURLValue(configValue);
-  }
-
-  @visibleForTesting
-  String? resolveConfiguredCloudFunctionsBaseURL() {
-    return resolveCloudFunctionsBaseURLValue(
-      configValue: _cloudFunctionsBaseURLProvider?.call(),
-      overrideValue: _cloudFunctionsBaseURLOverride,
-    );
-  }
-
-  @visibleForTesting
-  String? resolveConfiguredAdminScoringRescoreURL() {
-    return resolveCloudFunctionsBaseURLValue(
-      configValue: _adminScoringRescoreURLProvider?.call(),
-      overrideValue: _cloudFunctionsBaseURLOverride,
-    );
-  }
-
-  @visibleForTesting
-  String? resolveConfiguredAdminCheckFixtureUrlURL() {
-    return resolveCloudFunctionsBaseURLValue(
-      configValue: _adminCheckFixtureUrlURLProvider?.call(),
-      overrideValue: _cloudFunctionsBaseURLOverride,
-    );
-  }
-
   Future<bool> _checkFixtureUrlActiveViaCloudFunction(Uri uri) async {
-    var adminCheckFixtureUrlURL = resolveConfiguredAdminCheckFixtureUrlURL();
-    adminCheckFixtureUrlURL ??= parseCloudFunctionsBaseURLValue(
-      await _adminCheckFixtureUrlURLLoader?.call(),
-    );
+    final adminCheckFixtureUrlURL =
+        _endpoints.checkFixtureUrlURL ??
+        await _endpoints.loadCheckFixtureUrlURL();
     if (adminCheckFixtureUrlURL == null || adminCheckFixtureUrlURL.isEmpty) {
       throw StateError(
         'Fixture URL health check backend is not configured. Set /AppConfig/adminCheckFixtureUrlURL.',
@@ -636,50 +565,6 @@ class DAUCompsViewModel extends ChangeNotifier {
       return data['active'] as bool;
     }
     throw StateError('Unexpected $functionName response for $uri: $data');
-  }
-
-  static String? resolveDefaultCloudFunctionsBaseURLOverride({
-    bool? useFirebaseEmulators,
-    String? configuredFirebaseEmulatorHost,
-    bool? isDebugMode,
-    bool? isWeb,
-    TargetPlatform? targetPlatform,
-  }) {
-    final parsedOverride = parseCloudFunctionsBaseURLValue(
-      const String.fromEnvironment(
-        'CLOUD_FUNCTIONS_BASE_URL_OVERRIDE',
-        defaultValue: '',
-      ),
-    );
-    if (parsedOverride != null) {
-      return parsedOverride;
-    }
-
-    final emulatorsEnabled =
-        useFirebaseEmulators ??
-        const bool.fromEnvironment(
-          'USE_FIREBASE_EMULATORS',
-          defaultValue: true,
-        );
-    if (!(isDebugMode ?? kDebugMode) || !emulatorsEnabled) {
-      return null;
-    }
-
-    final configuredHost =
-        configuredFirebaseEmulatorHost ??
-        const String.fromEnvironment(
-          'FIREBASE_EMULATOR_HOST',
-          defaultValue: '',
-        );
-    final host = configuredHost.isNotEmpty
-        ? configuredHost
-        : (!(isWeb ?? kIsWeb) &&
-              (targetPlatform ?? defaultTargetPlatform) ==
-                  TargetPlatform.android)
-        ? '10.0.2.2'
-        : 'localhost';
-
-    return 'http://$host:9229/$_firebaseProjectId/$_fixtureFunctionRegion';
   }
 
   @visibleForTesting
@@ -1271,37 +1156,4 @@ class DAUCompsViewModel extends ChangeNotifier {
       }
     }
   }
-}
-
-String? _parseOptionalStringLike(Object? value) {
-  if (value is String) {
-    final trimmed = value.trim();
-    if (trimmed.isEmpty || trimmed.toLowerCase() == 'null') {
-      return null;
-    }
-    return trimmed;
-  }
-
-  if (value is Map) {
-    final candidates = <Object?>[
-      value['value'],
-      value['.value'],
-      if (value.length == 1) value.values.first,
-    ];
-    for (final candidate in candidates) {
-      final parsed = _parseOptionalStringLike(candidate);
-      if (parsed != null) {
-        return parsed;
-      }
-    }
-
-    for (final candidate in value.values) {
-      final parsed = _parseOptionalStringLike(candidate);
-      if (parsed != null) {
-        return parsed;
-      }
-    }
-  }
-
-  return null;
 }

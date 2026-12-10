@@ -53,14 +53,8 @@ void main() {
       cloudFunctionsBaseURLOverride: 'not-a-url',
     );
 
-    expect(
-      viewModel.resolveConfiguredCloudFunctionsBaseURL(),
-      'https://fixture.example.com',
-    );
-    expect(
-      viewModel.resolveConfiguredAdminScoringRescoreURL(),
-      'https://rescore.example.com',
-    );
+    expect(viewModel.endpoints.baseURL, 'https://fixture.example.com');
+    expect(viewModel.endpoints.rescoreURL, 'https://rescore.example.com');
   });
 
   setUp(() async {

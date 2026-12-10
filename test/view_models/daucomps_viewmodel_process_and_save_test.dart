@@ -1,6 +1,7 @@
 import 'package:mocktail/mocktail.dart';
 import 'package:test/test.dart';
 
+import 'package:daufootytipping/view_models/daucomps_collaborators.dart';
 import 'package:daufootytipping/models/daucomp.dart';
 import 'package:daufootytipping/models/dauround.dart';
 import 'package:daufootytipping/models/game.dart';
@@ -47,17 +48,19 @@ void main() {
         true,
         skipInit: true,
         repo: repo,
-        networkFixtureDownloader: (comp) async {
-          downloadedComp = comp;
-          return 'Fixture download succeeded';
-        },
-        urlHealthChecker: UrlHealthChecker(
-          remoteChecker: (_) async {
-            fail(
-              'URL health check should be skipped when the fixture URLs '
-              'are unchanged from the saved comp',
-            );
+        collaborators: DauCompsCollaborators(
+          networkFixtureDownloader: (comp) async {
+            downloadedComp = comp;
+            return 'Fixture download succeeded';
           },
+          urlHealthChecker: UrlHealthChecker(
+            remoteChecker: (_) async {
+              fail(
+                'URL health check should be skipped when the fixture URLs '
+                'are unchanged from the saved comp',
+              );
+            },
+          ),
         ),
       );
       vm.completeInitialDAUCompLoadForTest();
@@ -114,10 +117,12 @@ void main() {
           true,
           skipInit: true,
           repo: repo,
-          networkFixtureDownloader: (_) async {
-            downloadCalled = true;
-            return 'should not run';
-          },
+          collaborators: DauCompsCollaborators(
+            networkFixtureDownloader: (_) async {
+              downloadCalled = true;
+              return 'should not run';
+            },
+          ),
         );
         vm.completeInitialDAUCompLoadForTest();
 
@@ -158,9 +163,11 @@ void main() {
         true,
         skipInit: true,
         repo: repo,
-        networkFixtureDownloader: (_) async {
-          throw StateError('network timeout');
-        },
+        collaborators: DauCompsCollaborators(
+          networkFixtureDownloader: (_) async {
+            throw StateError('network timeout');
+          },
+        ),
       );
       vm.completeInitialDAUCompLoadForTest();
 
@@ -202,11 +209,13 @@ void main() {
         true,
         skipInit: true,
         repo: repo,
-        urlHealthChecker: UrlHealthChecker(remoteChecker: (_) async => true),
-        networkFixtureDownloader: (comp) async {
-          downloadedComp = comp;
-          return 'Fixture download succeeded';
-        },
+        collaborators: DauCompsCollaborators(
+          urlHealthChecker: UrlHealthChecker(remoteChecker: (_) async => true),
+          networkFixtureDownloader: (comp) async {
+            downloadedComp = comp;
+            return 'Fixture download succeeded';
+          },
+        ),
       );
       vm.completeInitialDAUCompLoadForTest();
 
@@ -238,8 +247,10 @@ void main() {
         true,
         skipInit: true,
         repo: _FakeDauCompsRepository(newKey: 'comp-2027'),
-        urlHealthChecker: UrlHealthChecker(remoteChecker: (_) async => true),
-        networkFixtureDownloader: (_) async => 'Fixture download succeeded',
+        collaborators: DauCompsCollaborators(
+          urlHealthChecker: UrlHealthChecker(remoteChecker: (_) async => true),
+          networkFixtureDownloader: (_) async => 'Fixture download succeeded',
+        ),
       );
       vm.completeInitialDAUCompLoadForTest();
 
@@ -273,10 +284,12 @@ void main() {
         true,
         skipInit: true,
         repo: repo,
-        networkFixtureDownloader: (_) async {
-          downloadCalled = true;
-          return 'should not run';
-        },
+        collaborators: DauCompsCollaborators(
+          networkFixtureDownloader: (_) async {
+            downloadCalled = true;
+            return 'should not run';
+          },
+        ),
       );
       vm.gamesViewModel = mockGamesVm;
       vm.completeInitialDAUCompLoadForTest();
@@ -385,10 +398,12 @@ void main() {
           true,
           skipInit: true,
           repo: repo,
-          networkFixtureDownloader: (_) async {
-            downloadCalls++;
-            return 'Download complete';
-          },
+          collaborators: DauCompsCollaborators(
+            networkFixtureDownloader: (_) async {
+              downloadCalls++;
+              return 'Download complete';
+            },
+          ),
         );
         vm.gamesViewModel = mockGamesVm;
         vm.completeInitialDAUCompLoadForTest();
@@ -473,10 +488,12 @@ void main() {
         true,
         skipInit: true,
         repo: repo,
-        networkFixtureDownloader: (_) async {
-          downloadCalls++;
-          return 'Download complete';
-        },
+        collaborators: DauCompsCollaborators(
+          networkFixtureDownloader: (_) async {
+            downloadCalls++;
+            return 'Download complete';
+          },
+        ),
       );
       vm.gamesViewModel = mockGamesVm;
       vm.completeInitialDAUCompLoadForTest();

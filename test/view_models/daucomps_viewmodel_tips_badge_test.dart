@@ -1,6 +1,7 @@
 import 'package:mocktail/mocktail.dart';
 import 'package:test/test.dart';
 
+import 'package:daufootytipping/view_models/daucomps_collaborators.dart';
 import 'package:daufootytipping/models/daucomp.dart';
 import 'package:daufootytipping/models/dauround.dart';
 import 'package:daufootytipping/models/league.dart';
@@ -47,7 +48,9 @@ void main() {
         null,
         false,
         skipInit: true,
-        kickoffRefreshScheduler: kickoffRefreshScheduler,
+        collaborators: DauCompsCollaborators(
+          kickoffRefreshScheduler: kickoffRefreshScheduler,
+        ),
       );
       mockTipsViewModel = MockTipsViewModel();
     });

@@ -1,3 +1,5 @@
+import 'package:daufootytipping/view_models/daucomps_collaborators.dart';
+import 'package:daufootytipping/services/admin_function_endpoints.dart';
 import 'package:daufootytipping/models/daucomp.dart';
 import 'package:daufootytipping/models/dauround.dart';
 import 'package:daufootytipping/models/game.dart';
@@ -78,11 +80,13 @@ void main() {
       true,
       skipInit: true,
       repo: repo,
-      urlHealthChecker: UrlHealthChecker(remoteChecker: (_) async => false),
-      networkFixtureDownloader: (_) async {
-        downloadCalls++;
-        return 'Download complete';
-      },
+      collaborators: DauCompsCollaborators(
+        urlHealthChecker: UrlHealthChecker(remoteChecker: (_) async => false),
+        networkFixtureDownloader: (_) async {
+          downloadCalls++;
+          return 'Download complete';
+        },
+      ),
     );
     vm.completeInitialDAUCompLoadForTest();
   });
@@ -206,13 +210,15 @@ void main() {
       true,
       skipInit: true,
       repo: repo,
-      urlHealthChecker: UrlHealthChecker(
-        remoteChecker: (_) async {
-          urlChecks++;
-          return true;
-        },
+      collaborators: DauCompsCollaborators(
+        urlHealthChecker: UrlHealthChecker(
+          remoteChecker: (_) async {
+            urlChecks++;
+            return true;
+          },
+        ),
+        networkFixtureDownloader: (_) async => 'Download complete',
       ),
-      networkFixtureDownloader: (_) async => 'Download complete',
     );
     vm.completeInitialDAUCompLoadForTest();
 
@@ -234,7 +240,7 @@ void main() {
       true,
       skipInit: true,
       repo: repo,
-      cloudFunctionsBaseURLOverride: '',
+      endpoints: AdminFunctionEndpoints(baseURLOverride: ''),
     );
     vm.completeInitialDAUCompLoadForTest();
 
