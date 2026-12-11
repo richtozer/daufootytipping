@@ -305,4 +305,29 @@ void main() {
 
     expect(find.text('Create Tipper Alias'), findsOneWidget);
   });
+
+  testWidgets('shows prompt, prefilled field, and red error text', (
+    tester,
+  ) async {
+    await openDialog(tester, size: const Size(390, 844), name: 'toaster');
+
+    expect(
+      find.text(
+        'This is the name other tippers will see you as in the '
+        'competition. It must be unique.',
+      ),
+      findsOneWidget,
+    );
+    final field = tester.widget<TextField>(find.byType(TextField));
+    expect(field.controller?.text, 'toaster');
+    expect(field.decoration?.labelText, 'Tipper Alias');
+    expect(field.decoration?.hintText, 'e.g. The Oracle');
+
+    await tester.enterText(find.byType(TextField), '');
+    await tester.tap(find.text('Save'));
+    await tester.pump();
+
+    final errorText = tester.widget<Text>(find.text('Alias cannot be empty.'));
+    expect(errorText.style?.color, Colors.red);
+  });
 }

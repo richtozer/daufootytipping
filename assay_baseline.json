@@ -4,7 +4,6 @@
     {"seq": 1, "at": "2026-12-07T17:30:14Z", "added": 1389}
   ],
   "entries": [
-    {"fingerprint": "e215002ecdb43d5e91f18490ade02ea946058728802747164f61ff7a3eeb44a3", "rule": "max_function_length", "file": "lib/pages/user_home/user_home_profile_alias_dialog.dart", "lineDigest": "f8cadcafe6008759d180ec0061cf8f62401c4f6474844918c53a4e85d547de4d", "ordinal": 0, "addedIn": 1},
     {"fingerprint": "d1462578b9d45837e69b81c0230d66722a9fc8934d24d822327f73619d9db9d0", "rule": "max_cyclomatic_complexity", "file": "lib/pages/user_home/user_home_tips_card_adapter.dart", "lineDigest": "5dc413360439d31717547f7f31530c17d8b13e6d3cf1f1e696b657cf3789f843", "ordinal": 0, "addedIn": 1},
     {"fingerprint": "cf3d66216591c3236cfcd95e5b8c0b72c07dc75ec74b0d285cceae2925c4623c", "rule": "max_function_length", "file": "lib/view_models/config_viewmodel.dart", "lineDigest": "e284076055d66bd47b8d96294736b92e4c5e60bb2448e518e8848947ef6dce7a", "ordinal": 0, "addedIn": 1},
     {"fingerprint": "011345b5bc7b4165a374984fc881b0ec260556a8a53bf450f7d92dca6090869f", "rule": "max_parameters", "file": "lib/view_models/gametip_viewmodel.dart", "lineDigest": "992d8cb50e6fe851d7a32480b7d1f970954ad291a74585de0c4b027b135c6593", "ordinal": 0, "addedIn": 1},
