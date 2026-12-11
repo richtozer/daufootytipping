@@ -124,7 +124,7 @@ Future<int> _drain(
     store,
     nowMs: clock,
     sleep: wait,
-    maxWait: Duration(seconds: parsed.maxWaitSeconds),
+    options: DrainOptions(maxWait: Duration(seconds: parsed.maxWaitSeconds)),
     acknowledge: parsed.acknowledge,
   );
   for (final id in result.acknowledged) {

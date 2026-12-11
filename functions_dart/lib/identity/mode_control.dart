@@ -206,6 +206,19 @@ class DrainResult {
   final List<String> refusedAcknowledgements;
 }
 
+/// Timing options for [drainInflight].
+class DrainOptions {
+  const DrainOptions({
+    this.pollInterval = const Duration(seconds: 2),
+    this.maxWait = const Duration(minutes: 5),
+    this.staleAfter = staleMarkerAfter,
+  });
+
+  final Duration pollInterval;
+  final Duration maxWait;
+  final Duration staleAfter;
+}
+
 /// Waits for every admitted request to finish.
 ///
 /// It polls the in-flight markers. A marker is **never** removed on age alone,
@@ -218,12 +231,10 @@ Future<DrainResult> drainInflight(
   ModeStore store, {
   required int Function() nowMs,
   required Future<void> Function(Duration) sleep,
-  Duration pollInterval = const Duration(seconds: 2),
-  Duration maxWait = const Duration(minutes: 5),
-  Duration staleAfter = staleMarkerAfter,
+  DrainOptions options = const DrainOptions(),
   Set<String> acknowledge = const {},
 }) async {
-  final deadline = nowMs() + maxWait.inMilliseconds;
+  final deadline = nowMs() + options.maxWait.inMilliseconds;
   final acknowledged = <String>[];
   final refused = <String>[];
   final pending = <String>{...acknowledge};
@@ -236,7 +247,7 @@ Future<DrainResult> drainInflight(
       if (marker == null) {
         pending.remove(id);
         refused.add(id);
-      } else if (marker.isStale(nowMs(), staleAfter)) {
+      } else if (marker.isStale(nowMs(), options.staleAfter)) {
         await store.removeMarker(id);
         acknowledged.add(id);
         pending.remove(id);
@@ -251,11 +262,11 @@ Future<DrainResult> drainInflight(
 
     final stale = [
       for (final marker in markers)
-        if (marker.isStale(nowMs(), staleAfter)) marker,
+        if (marker.isStale(nowMs(), options.staleAfter)) marker,
     ];
     final running = [
       for (final marker in markers)
-        if (!marker.isStale(nowMs(), staleAfter)) marker,
+        if (!marker.isStale(nowMs(), options.staleAfter)) marker,
     ];
     if (markers.isEmpty || running.isEmpty || nowMs() >= deadline) {
       return DrainResult(
@@ -266,6 +277,6 @@ Future<DrainResult> drainInflight(
         refusedAcknowledgements: refused,
       );
     }
-    await sleep(pollInterval);
+    await sleep(options.pollInterval);
   }
 }

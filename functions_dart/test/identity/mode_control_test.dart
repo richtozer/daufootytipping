@@ -99,8 +99,10 @@ void main() {
           store,
           nowMs: clock.read,
           sleep: clock.sleep,
-          maxWait: const Duration(seconds: 10),
-          staleAfter: const Duration(minutes: 5),
+          options: const DrainOptions(
+            maxWait: Duration(seconds: 10),
+            staleAfter: Duration(minutes: 5),
+          ),
         );
         expect(result.quiet, false);
         expect(result.stillRunning.single.operationId, 'slow');
@@ -222,7 +224,7 @@ void main() {
         store,
         nowMs: clock.read,
         sleep: clock.sleep,
-        maxWait: const Duration(seconds: 4),
+        options: const DrainOptions(maxWait: Duration(seconds: 4)),
         acknowledge: {'fresh', 'unknown'},
       );
       expect(result.acknowledged, isEmpty);

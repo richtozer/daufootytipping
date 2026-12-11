@@ -276,7 +276,7 @@ void main() {
         final result = await drainInflight(
           store,
           nowMs: () => DateTime.now().millisecondsSinceEpoch,
-          pollInterval: const Duration(milliseconds: 20),
+          options: const DrainOptions(pollInterval: Duration(milliseconds: 20)),
           sleep: (d) async {
             polls += 1;
             if (polls == 3) {
@@ -410,8 +410,10 @@ void main() {
         final during = await drainInflight(
           store,
           nowMs: () => DateTime.now().millisecondsSinceEpoch,
-          pollInterval: const Duration(milliseconds: 20),
-          maxWait: const Duration(milliseconds: 150),
+          options: const DrainOptions(
+            pollInterval: Duration(milliseconds: 20),
+            maxWait: Duration(milliseconds: 150),
+          ),
           sleep: (d) => Future<void>.delayed(d),
         );
         expect(during.quiet, false);
