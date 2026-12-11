@@ -23,24 +23,27 @@ class AppBackdrop extends StatelessWidget {
   /// aspect the current crop was picked for, before a new crop is picked.
   static const double repickChange = 0.25;
 
-  /// Where randomness comes from. Tests replace it to get a known sequence.
-  @visibleForTesting
-  static math.Random random = math.Random();
-
-  static double? _pickedAspect;
-  static Alignment _viewport = _randomViewport(random);
+  static final _BackdropViewportState _state = _BackdropViewportState();
 
   /// Which part of the picture shows when it has to be cropped: -1 is the
   /// left or top edge and 1 the right or bottom.
-  static Alignment get viewport => _viewport;
+  static Alignment get viewport => _state.viewport;
 
   /// Fixes the crop, so a test draws the same picture every time.
   @visibleForTesting
-  static set viewport(Alignment value) => _viewport = value;
+  static set viewport(Alignment value) => _state.viewport = value;
+
+  /// Current randomness source. Tests read it to restore it after a run.
+  @visibleForTesting
+  static math.Random get randomForTest => _state.random;
+
+  /// Replaces the randomness source so tests get a known sequence.
+  @visibleForTesting
+  static void setRandomForTest(math.Random source) => _state.random = source;
 
   /// Forgets the screen shape the crop was picked for, as at a fresh launch.
   @visibleForTesting
-  static void reset() => _pickedAspect = null;
+  static void reset() => _state.pickedAspect = null;
 
   static Alignment _randomViewport(math.Random source) =>
       Alignment(source.nextDouble() * 2 - 1, source.nextDouble() * 2 - 1);
@@ -52,16 +55,16 @@ class AppBackdrop extends StatelessWidget {
   /// The crop for a screen of [size], picking a new one if its proportions have
   /// moved far enough from the ones the current crop was picked for.
   static Alignment viewportFor(Size size) {
-    if (size.isEmpty) return _viewport;
+    if (size.isEmpty) return _state.viewport;
     final aspect = size.width / size.height;
-    final picked = _pickedAspect;
+    final picked = _state.pickedAspect;
     if (picked == null) {
-      _pickedAspect = aspect;
+      _state.pickedAspect = aspect;
     } else if ((aspect / picked - 1).abs() > repickChange) {
-      _pickedAspect = aspect;
-      _viewport = _randomViewport(random);
+      _state.pickedAspect = aspect;
+      _state.viewport = _randomViewport(_state.random);
     }
-    return _viewport;
+    return _state.viewport;
   }
 
   @override
@@ -78,4 +81,20 @@ class AppBackdrop extends StatelessWidget {
       ),
     );
   }
+}
+
+class _BackdropViewportState {
+  _BackdropViewportState._(this.random, this.viewport);
+
+  factory _BackdropViewportState() {
+    final random = math.Random();
+    return _BackdropViewportState._(
+      random,
+      AppBackdrop._randomViewport(random),
+    );
+  }
+
+  math.Random random;
+  double? pickedAspect;
+  Alignment viewport;
 }
