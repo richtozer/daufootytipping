@@ -74,13 +74,17 @@ void main() {
     /// record (`tNew`) that a new sign-in method created; an administrator; and
     /// an unrelated tipper. Both tipped game g2 in c1.
     IdentitySeed baseline({
-      String? oldAuthuid = _uidOld,
-      bool indexOld = true,
-      String? newAuthuid = _uidNew,
-      bool indexNew = true,
+      ({String? authuid, bool index, String logon}) oldTipper = (
+        authuid: _uidOld,
+        index: true,
+        logon: 'pat.old@example.com',
+      ),
+      ({String? authuid, bool index, String logon}) newTipper = (
+        authuid: _uidNew,
+        index: true,
+        logon: 'pat.new@example.com',
+      ),
       String? newPlaceholder,
-      String oldLogon = 'pat.old@example.com',
-      String newLogon = 'pat.new@example.com',
     }) {
       final seed = IdentitySeed()
         ..tipper(
@@ -97,21 +101,21 @@ void main() {
           'tOld',
           name: 'Pat',
           identity: SeedIdentity(
-            authuid: oldAuthuid,
-            logon: oldLogon,
-            email: oldLogon,
+            authuid: oldTipper.authuid,
+            logon: oldTipper.logon,
+            email: oldTipper.logon,
           ),
-          flags: SeedFlags(indexAccount: indexOld),
+          flags: SeedFlags(indexAccount: oldTipper.index),
         )
         ..tipper(
           'tNew',
           name: 'Patricia',
           identity: SeedIdentity(
-            authuid: newAuthuid,
-            logon: newLogon,
-            email: newLogon,
+            authuid: newTipper.authuid,
+            logon: newTipper.logon,
+            email: newTipper.logon,
           ),
-          flags: SeedFlags(indexAccount: indexNew),
+          flags: SeedFlags(indexAccount: newTipper.index),
           extras: SeedExtras(placeholder: newPlaceholder),
         )
         ..tipper(
@@ -373,8 +377,11 @@ void main() {
           // record of it says it is not an account.
           await seed(
             baseline(
-              newAuthuid: 'legacyPlaceholder1',
-              indexNew: false,
+              newTipper: (
+                authuid: 'legacyPlaceholder1',
+                index: false,
+                logon: 'pat.new@example.com',
+              ),
               newPlaceholder: 'legacyPlaceholder1',
             ),
           );
@@ -393,7 +400,15 @@ void main() {
       );
 
       test('a target with no account takes the original\'s', () async {
-        await seed(baseline(oldAuthuid: null, indexOld: false));
+        await seed(
+          baseline(
+            oldTipper: (
+              authuid: null,
+              index: false,
+              logon: 'pat.old@example.com',
+            ),
+          ),
+        );
         final result = await merge(_everything);
         expect(result.accountMoved, true);
         final root = await readRoot(db);
@@ -461,8 +476,16 @@ void main() {
         () async {
           await seed(
             baseline(
-              oldLogon: 'same@example.com',
-              newLogon: 'same@example.com',
+              oldTipper: (
+                authuid: _uidOld,
+                index: true,
+                logon: 'same@example.com',
+              ),
+              newTipper: (
+                authuid: _uidNew,
+                index: true,
+                logon: 'same@example.com',
+              ),
             ),
           );
           await merge(_everything);
@@ -477,8 +500,16 @@ void main() {
         () async {
           await seed(
             baseline(
-              oldLogon: 'same@example.com',
-              newLogon: 'same@example.com',
+              oldTipper: (
+                authuid: _uidOld,
+                index: true,
+                logon: 'same@example.com',
+              ),
+              newTipper: (
+                authuid: _uidNew,
+                index: true,
+                logon: 'same@example.com',
+              ),
             ),
           );
           await db
@@ -504,8 +535,16 @@ void main() {
         () async {
           await seed(
             baseline(
-              oldLogon: 'same@example.com',
-              newLogon: 'same@example.com',
+              oldTipper: (
+                authuid: _uidOld,
+                index: true,
+                logon: 'same@example.com',
+              ),
+              newTipper: (
+                authuid: _uidNew,
+                index: true,
+                logon: 'same@example.com',
+              ),
             ),
           );
           await db
