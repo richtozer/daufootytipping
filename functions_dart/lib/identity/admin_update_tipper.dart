@@ -214,9 +214,11 @@ Future<bool> _setName(
     await performClaimMove(
       database,
       tipperId: target.id,
-      kind: ClaimKind.alias,
-      toKey: toKey,
-      toValue: name,
+      target: ClaimMoveTarget(
+        kind: ClaimKind.alias,
+        toKey: toKey,
+        toValue: name,
+      ),
       nowMs: clock(),
       checkpoint: checkpoint,
     );

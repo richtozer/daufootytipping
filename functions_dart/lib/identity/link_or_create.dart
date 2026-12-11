@@ -235,9 +235,11 @@ Future<void> _settleLogon(_Context context, TipperRecord record) async {
   await performClaimMove(
     context.database,
     tipperId: record.id,
-    kind: ClaimKind.logon,
-    toKey: wantedKey,
-    toValue: context.email,
+    target: ClaimMoveTarget(
+      kind: ClaimKind.logon,
+      toKey: wantedKey,
+      toValue: context.email,
+    ),
     nowMs: context.clock(),
     checkpoint: context.checkpoint,
   );

@@ -820,9 +820,11 @@ void main() {
           performClaimMove(
             db,
             tipperId: tipperId,
-            kind: ClaimKind.alias,
-            toKey: aliasIndexKey(name),
-            toValue: name,
+            target: ClaimMoveTarget(
+              kind: ClaimKind.alias,
+              toKey: aliasIndexKey(name),
+              toValue: name,
+            ),
             nowMs: _t0,
             checkpoint: crashAfter('move:claimed'),
           ),

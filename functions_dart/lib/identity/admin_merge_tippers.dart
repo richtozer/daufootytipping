@@ -206,9 +206,11 @@ Future<void> _moveLogon(
     await performClaimMove(
       database,
       tipperId: targetId,
-      kind: ClaimKind.logon,
-      toKey: key,
-      toValue: logon,
+      target: ClaimMoveTarget(
+        kind: ClaimKind.logon,
+        toKey: key,
+        toValue: logon,
+      ),
       nowMs: clock(),
       checkpoint: checkpoint,
     );

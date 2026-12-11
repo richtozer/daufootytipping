@@ -57,9 +57,11 @@ void main() {
       body: () => performClaimMove(
         db,
         tipperId: 't1',
-        kind: ClaimKind.alias,
-        toKey: aliasIndexKey(to),
-        toValue: to,
+        target: ClaimMoveTarget(
+          kind: ClaimKind.alias,
+          toKey: aliasIndexKey(to),
+          toValue: to,
+        ),
         nowMs: at,
         checkpoint: checkpoint,
       ),
@@ -195,9 +197,11 @@ void main() {
             await performClaimMove(
               db,
               tipperId: 't1',
-              kind: ClaimKind.alias,
-              toKey: aliasIndexKey('Trish'),
-              toValue: 'Trish',
+              target: ClaimMoveTarget(
+                kind: ClaimKind.alias,
+                toKey: aliasIndexKey('Trish'),
+                toValue: 'Trish',
+              ),
               nowMs: _t0 + tipperLeaseTtl.inMilliseconds + 1,
             );
           },
@@ -269,9 +273,11 @@ void main() {
           body: () => performClaimMove(
             db,
             tipperId: 't1',
-            kind: ClaimKind.logon,
-            toKey: logonIndexKey('new@example.com'),
-            toValue: 'new@example.com',
+            target: ClaimMoveTarget(
+              kind: ClaimKind.logon,
+              toKey: logonIndexKey('new@example.com'),
+              toValue: 'new@example.com',
+            ),
             nowMs: _t0,
           ),
         );
@@ -308,9 +314,11 @@ void main() {
         body: () => performClaimMove(
           db,
           tipperId: 't1',
-          kind: ClaimKind.logon,
-          toKey: logonIndexKey('pat@example.com'),
-          toValue: 'pat@example.com',
+          target: ClaimMoveTarget(
+            kind: ClaimKind.logon,
+            toKey: logonIndexKey('pat@example.com'),
+            toValue: 'pat@example.com',
+          ),
           nowMs: _t0,
         ),
       );
