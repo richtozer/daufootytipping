@@ -10,11 +10,10 @@ import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
 import 'package:daufootytipping/widgets/app_admin_page.dart';
 import 'package:daufootytipping/widgets/app_table/app_table.dart';
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 import 'package:watch_it/watch_it.dart';
 import 'package:intl/intl.dart';
 
-class TippersAdminPage extends StatefulWidget with WatchItStatefulWidgetMixin {
+class TippersAdminPage extends StatefulWidget {
   const TippersAdminPage({super.key});
 
   @override
@@ -48,6 +47,7 @@ class _TippersAdminPageState extends State<TippersAdminPage> {
   }
 
   late final TippersViewModel tipperViewModel;
+  late final SearchQueryProvider _searchQueryProvider;
 
   @override
   void initState() {
@@ -55,6 +55,7 @@ class _TippersAdminPageState extends State<TippersAdminPage> {
     _scrollController = ScrollController();
     _searchController = TextEditingController();
     tipperViewModel = di<TippersViewModel>();
+    _searchQueryProvider = di<SearchQueryProvider>();
   }
 
   void _showSearchHelpDialog(BuildContext context) {
@@ -146,42 +147,40 @@ class _TippersAdminPageState extends State<TippersAdminPage> {
 
   @override
   Widget build(BuildContext context) {
-    return ChangeNotifierProvider<TippersViewModel>.value(
-      value: di<TippersViewModel>(),
-      child: AppAdminPage(
-        title: 'Admin Tippers',
-        scrollsUnderControls: true,
-        body: Padding(
-          padding: appAdminBodyPadding(context),
-          child: Consumer2<TippersViewModel, SearchQueryProvider>(
-            builder: (context, tipperViewModel, searchQueryProvider, child) {
-              final searchQuery = searchQueryProvider.searchQuery;
-              final tippers = _matching(tipperViewModel, searchQuery);
-              if (_searchController.text != searchQuery) {
-                _searchController.text = searchQuery;
-              }
-              return Column(
-                children: [
-                  _FilterRow(
-                    controller: _searchController,
-                    onChanged: searchQueryProvider.updateSearchQuery,
-                    onHelp: () => _showSearchHelpDialog(context),
-                    shown: tippers.length,
-                    total: tipperViewModel.tippers.length,
+    return AppAdminPage(
+      title: 'Admin Tippers',
+      scrollsUnderControls: true,
+      body: Padding(
+        padding: appAdminBodyPadding(context),
+        child: ListenableBuilder(
+          listenable: Listenable.merge([tipperViewModel, _searchQueryProvider]),
+          builder: (context, child) {
+            final searchQuery = _searchQueryProvider.searchQuery;
+            final tippers = _matching(tipperViewModel, searchQuery);
+            if (_searchController.text != searchQuery) {
+              _searchController.text = searchQuery;
+            }
+            return Column(
+              children: [
+                _FilterRow(
+                  controller: _searchController,
+                  onChanged: _searchQueryProvider.updateSearchQuery,
+                  onHelp: () => _showSearchHelpDialog(context),
+                  shown: tippers.length,
+                  total: tipperViewModel.tippers.length,
+                ),
+                Expanded(
+                  child: AppTable(
+                    columns: _columns,
+                    rows: _rows(tippers, tipperViewModel),
+                    sort: AppSort(column: _sortColumn, ascending: _ascending),
+                    onSort: _onSort,
+                    empty: const Center(child: Text('No tippers')),
                   ),
-                  Expanded(
-                    child: AppTable(
-                      columns: _columns,
-                      rows: _rows(tippers, tipperViewModel),
-                      sort: AppSort(column: _sortColumn, ascending: _ascending),
-                      onSort: _onSort,
-                      empty: const Center(child: Text('No tippers')),
-                    ),
-                  ),
-                ],
-              );
-            },
-          ),
+                ),
+              ],
+            );
+          },
         ),
       ),
     );

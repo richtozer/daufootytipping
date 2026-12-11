@@ -6,10 +6,9 @@
 #
 # flutter_lints holds the Flutter recommended lints. assay
 # (https://assay-docs.vercel.app) adds its own rules through an analyzer plugin
-# and switches on more SDK lints. Findings that existed when assay was adopted
-# are grandfathered in assay_baseline.json, which only `assay gate` reads: the
-# editor and `flutter analyze` still show them. The project's analysis gate is
-# therefore scripts/assay-gate.sh, not `flutter analyze`.
+# and switches on more SDK lints. The project's analysis gate is
+# scripts/assay-gate.sh, not `flutter analyze`, because `flutter analyze` can
+# exit before assay's analyzer plugin finishes checking the root package.
 include:
   - package:flutter_lints/flutter.yaml
   - package:assay_lints/recommended.yaml

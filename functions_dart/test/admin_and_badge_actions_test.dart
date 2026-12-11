@@ -4,18 +4,10 @@ import 'package:dart_functions/admin_actions.dart';
 import 'package:dart_functions/app_badge_counts.dart';
 import 'package:dart_functions/errors.dart';
 import 'package:dart_functions/rtdb/rest_database.dart';
-import 'package:firebase_dart/database.dart';
 import 'package:firebase_functions/firebase_functions.dart' show Request;
 import 'package:http/http.dart' as http;
 import 'package:mocktail/mocktail.dart';
 import 'package:test/test.dart';
-
-class _FakeSnapshot extends Fake implements DataSnapshot {
-  _FakeSnapshot(this.value);
-
-  @override
-  final Object? value;
-}
 
 class _FakeReference extends Fake implements RestDatabaseReference {
   _FakeReference(this.path, this._values, this.removedPaths);
@@ -31,7 +23,8 @@ class _FakeReference extends Fake implements RestDatabaseReference {
   }
 
   @override
-  Future<DataSnapshot> once() async => _FakeSnapshot(_values[path]);
+  Future<RestDataSnapshot> once() async =>
+      RestDataSnapshot(null, _values[path]);
 
   @override
   Future<void> remove() async {

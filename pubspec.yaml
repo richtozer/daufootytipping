@@ -42,7 +42,6 @@ dependencies:
   # Asset-only: supplies the CupertinoIcons font family referenced by
   # cupertino_ui (via material_ui). Never imported directly - do not remove.
   cupertino_icons: ^2.0.0
-  dio: ^5.3.4
   email_validator: ^3.0.0
   firebase_analytics: ^12.6.1
   firebase_app_check: ^0.4.9
@@ -63,7 +62,6 @@ dependencies:
   json_diff: ^0.2.1
   package_info_plus: ^10.2.1
   pub_semver: ^2.2.1
-  provider: ^6.1.1
   shared_preferences: ^2.2.2
   sign_in_with_apple: ^8.0.0-spm.1
   synchronized: ^3.3.1

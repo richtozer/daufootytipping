@@ -73,7 +73,7 @@ here's the complete dependency structure between the view models:
   Config → DAUComps → Tippers → (Games, Tips, Stats dynamically)
   2. Communication Patterns:
     - Database-driven: Config, Teams, DAUComps from DB
-    - Provider pattern: ChangeNotifier with notifyListeners()
+    - State management: ChangeNotifier with ListenableBuilder
     - Dependency Injection: watch_it service locator
   3. Reactivity:
     - Stream subscriptions for real-time DB updates
@@ -86,7 +86,6 @@ The project relies on several dependencies, which are specified in the pubspec.y
 
 firebase_core: Core Firebase SDK for Flutter.
 firebase_database: Firebase Realtime Database plugin for Flutter.
-provider: State management library for Flutter.
 http: A composable, Future-based library for making HTTP requests.
 
 This is a useful video to get up to speed on how the Firebase Realtime Database is used in this project:

@@ -2,18 +2,10 @@ import 'package:dart_functions/errors.dart';
 import 'package:dart_functions/identity/backend_tippers.dart';
 import 'package:dart_functions/rtdb/rest_database.dart';
 import 'package:dau_shared/dau_shared.dart';
-import 'package:firebase_dart/database.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:test/test.dart';
 
 import '../support/tipper_view.dart';
-
-class _Snapshot extends Fake implements DataSnapshot {
-  _Snapshot(this.value);
-
-  @override
-  final Object? value;
-}
 
 class _Ref extends Fake implements RestDatabaseReference {
   _Ref(this._value);
@@ -21,7 +13,7 @@ class _Ref extends Fake implements RestDatabaseReference {
   final Object? _value;
 
   @override
-  Future<DataSnapshot> once() async => _Snapshot(_value);
+  Future<RestDataSnapshot> once() async => RestDataSnapshot(null, _value);
 }
 
 /// The two calls the backend loaders make on the database:

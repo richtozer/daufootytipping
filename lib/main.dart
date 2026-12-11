@@ -36,7 +36,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart'
     show GlobalMaterialLocalizations;
-import 'package:provider/provider.dart';
 import 'package:watch_it/watch_it.dart';
 
 import 'firebase_options.dart';
@@ -79,6 +78,8 @@ Future<void> main() async {
   configureFirestore(firebaseEmulatorHost);
 
   registerStartupServices();
+  di.registerSingleton<ConfigViewModel>(ConfigViewModel());
+  di.registerLazySingleton<SearchQueryProvider>(SearchQueryProvider.new);
 
   // The image cache's first use looks up the temp directory, which the
   // path_provider plugins now answer synchronously over FFI/JNI, loading their
@@ -88,17 +89,11 @@ Future<void> main() async {
   if (!kIsWeb) CachedNetworkImageProvider.defaultCacheManager;
 
   runApp(
-    MultiProvider(
-      providers: [
-        ChangeNotifierProvider(create: (_) => SearchQueryProvider()),
-        ChangeNotifierProvider(create: (context) => ConfigViewModel()),
-      ],
-      child: MyApp(
-        cloudFunctionsBaseURLOverride: cloudFunctionsBaseURLOverride,
-        identityEmulatorHost: kDebugMode && useFirebaseEmulators
-            ? firebaseEmulatorHost
-            : null,
-      ),
+    MyApp(
+      cloudFunctionsBaseURLOverride: cloudFunctionsBaseURLOverride,
+      identityEmulatorHost: kDebugMode && useFirebaseEmulators
+          ? firebaseEmulatorHost
+          : null,
     ),
   );
   StartupProfiling.instant('startup.run_app_called');
@@ -371,8 +366,10 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   /// The app's first screen: the config gate, then the startup screens or
   /// sign-in. [AppRootNavigator] shows it again after signing out.
   Widget _buildRootPage(BuildContext context) {
-    return Consumer<ConfigViewModel>(
-      builder: (context, configViewModel, child) {
+    final configViewModel = di<ConfigViewModel>();
+    return ListenableBuilder(
+      listenable: configViewModel,
+      builder: (context, child) {
         return FutureBuilder<void>(
           future: configViewModel.initialLoadComplete,
           builder: (context, snapshot) {

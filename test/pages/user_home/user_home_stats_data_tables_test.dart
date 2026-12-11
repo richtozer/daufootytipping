@@ -33,7 +33,6 @@ import 'package:flex_color_scheme/flex_color_scheme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
-import 'package:provider/provider.dart';
 import 'package:watch_it/watch_it.dart';
 
 import '../../support/load_tips_fonts.dart';
@@ -406,7 +405,6 @@ List<TeamGameHistoryItem> _populateHistory(_StatsTableTestEnv env) {
 
 Future<void> _pumpStatsTab(
   WidgetTester tester,
-  _StatsTableTestEnv env,
   Size size, {
   double scale = 1,
 }) async {
@@ -422,10 +420,7 @@ Future<void> _pumpStatsTab(
             .copyWith(textScaler: TextScaler.linear(scale)),
         child: child ?? fail('MaterialApp built no child'),
       ),
-      home: ChangeNotifierProvider<DAUCompsViewModel>.value(
-        value: env.dauCompsViewModel,
-        child: const Scaffold(body: StatsTab()),
-      ),
+      home: const Scaffold(body: StatsTab()),
     ),
   );
   await tester.pumpAndSettle();
@@ -1452,7 +1447,7 @@ void main() {
   });
 
   testWidgets('league ladders pair side by side on one line', (tester) async {
-    await _pumpStatsTab(tester, env, const Size(900, 1400));
+    await _pumpStatsTab(tester, const Size(900, 1400));
     final nrl = tester.getRect(find.text('NRL Ladder\nTeam rankings'));
     final afl = tester.getRect(find.text('AFL Ladder\nTeam rankings'));
     expect(nrl.top, afl.top);
@@ -1465,7 +1460,7 @@ void main() {
   testWidgets('paired ladders survive a narrow pane at large text', (
     tester,
   ) async {
-    await _pumpStatsTab(tester, env, const Size(360, 900), scale: 1.5);
+    await _pumpStatsTab(tester, const Size(360, 900), scale: 1.5);
     expect(tester.takeException(), isNull);
     final nrl = tester.getRect(find.text('NRL Ladder\nTeam rankings'));
     final afl = tester.getRect(find.text('AFL Ladder\nTeam rankings'));
@@ -1476,7 +1471,7 @@ void main() {
   testWidgets('stats menu scrolls on a short viewport instead of overflowing', (
     tester,
   ) async {
-    await _pumpStatsTab(tester, env, const Size(900, 420));
+    await _pumpStatsTab(tester, const Size(900, 420));
     expect(tester.takeException(), isNull);
     final last = find.text('AFL Ladder\nTeam rankings');
     await tester.scrollUntilVisible(
@@ -1491,7 +1486,7 @@ void main() {
   testWidgets('stats menu stays bottom aligned when the viewport is tall', (
     tester,
   ) async {
-    await _pumpStatsTab(tester, env, const Size(900, 1400));
+    await _pumpStatsTab(tester, const Size(900, 1400));
     expect(tester.takeException(), isNull);
     // Bottom-focused layout: the final row sits near the bottom edge rather
     // than floating to the top of a tall pane.

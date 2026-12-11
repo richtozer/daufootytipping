@@ -3,7 +3,7 @@
     "functions/src/backend_scoring.ts": 628
   },
   "counts": {
-    "Provider widgets in lib": 12,
+    "Provider widgets in lib": 0,
     "dynamic in lib": 33,
     "service locator in view models": 29
   }

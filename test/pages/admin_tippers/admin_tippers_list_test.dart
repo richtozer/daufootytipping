@@ -11,7 +11,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 import 'package:mocktail/mocktail.dart';
-import 'package:provider/provider.dart';
 import 'package:watch_it/watch_it.dart';
 
 import '../../support/app_controls_test_app.dart';
@@ -67,6 +66,7 @@ void main() {
     when(() => dauCompsViewModel.activeDAUComp).thenReturn(null);
     di.registerSingleton<TippersViewModel>(tippersViewModel);
     di.registerSingleton<DAUCompsViewModel>(dauCompsViewModel);
+    di.registerSingleton<SearchQueryProvider>(SearchQueryProvider());
   });
   tearDown(() async {
     await di.reset();
@@ -79,10 +79,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
-      ChangeNotifierProvider(
-        create: (_) => SearchQueryProvider(),
-        child: appWithControls(appControls, home: const SizedBox.shrink()),
-      ),
+      appWithControls(appControls, home: const SizedBox.shrink()),
     );
     tester
         .state<NavigatorState>(find.byType(Navigator))
@@ -263,10 +260,7 @@ void main() {
   testWidgets('a filter set elsewhere shows in the field', (tester) async {
     await openPage(tester);
 
-    tester
-        .element(find.byType(TippersAdminPage))
-        .read<SearchQueryProvider>()
-        .updateSearchQuery('zar');
+    di<SearchQueryProvider>().updateSearchQuery('zar');
     await tester.pumpAndSettle();
 
     expect(
@@ -285,13 +279,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(shown(tester), ['Zara']);
-    expect(
-      tester
-          .element(find.byType(TippersAdminPage))
-          .read<SearchQueryProvider>()
-          .searchQuery,
-      'zar',
-    );
+    expect(di<SearchQueryProvider>().searchQuery, 'zar');
   });
 
   testWidgets("each tipper's picture is 40pt and flies by their key", (

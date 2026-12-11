@@ -1,3 +1,4 @@
+import 'package:daufootytipping/models/daucomp.dart';
 import 'package:daufootytipping/pages/user_home/user_home_stats_compleaderboard.dart';
 import 'package:daufootytipping/pages/user_home/user_home_stats_percent_tipped.dart';
 import 'package:daufootytipping/pages/user_home/user_home_stats_roundmissingtipsstats.dart';
@@ -8,8 +9,8 @@ import 'package:daufootytipping/widgets/app_icon.dart';
 import 'package:daufootytipping/widgets/app_panel_card.dart';
 import 'package:daufootytipping/widgets/app_bottom_aligned_scroll.dart';
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 import 'package:flutter_svg/svg.dart';
+import 'package:watch_it/watch_it.dart';
 import 'package:daufootytipping/models/league.dart';
 import 'package:daufootytipping/pages/user_home/user_home_league_ladder_page.dart';
 
@@ -18,12 +19,30 @@ class StatsTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dauCompsVM = context.watch<DAUCompsViewModel>();
-    final selectedComp = dauCompsVM.selectedDAUComp;
-    if (selectedComp == null) {
-      return Center(child: CircularProgressIndicator(color: League.afl.colour));
-    }
+    final dauCompsVM = di<DAUCompsViewModel>();
+    return ListenableBuilder(
+      listenable: dauCompsVM,
+      builder: (context, child) {
+        final selectedComp = dauCompsVM.selectedDAUComp;
+        if (selectedComp == null) {
+          return Center(
+            child: CircularProgressIndicator(color: League.afl.colour),
+          );
+        }
 
+        return _StatsMenu(selectedComp);
+      },
+    );
+  }
+}
+
+class _StatsMenu extends StatelessWidget {
+  const _StatsMenu(this.selectedComp);
+
+  final DAUComp selectedComp;
+
+  @override
+  Widget build(BuildContext context) {
     // Bottom aligned so the rows stay within thumb reach, but a short
     // viewport -- a folded phone, landscape -- has to reach every row, so the
     // column scrolls and holds the viewport height instead of overflowing.

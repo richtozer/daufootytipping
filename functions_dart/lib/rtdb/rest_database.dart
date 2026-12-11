@@ -3,8 +3,15 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:dart_functions/errors.dart';
-import 'package:firebase_dart/database.dart';
 import 'package:http/http.dart' as http;
+
+/// A value read from a Realtime Database location.
+class RestDataSnapshot {
+  const RestDataSnapshot(this.key, this.value);
+
+  final String? key;
+  final Object? value;
+}
 
 /// Returned from an [RestDatabaseReference.atomicUpdate] decision to leave the
 /// location as it is. Nothing is written.
@@ -189,7 +196,7 @@ class RestDatabaseReference {
     requestTimeout: _requestTimeout,
   );
 
-  Future<DataSnapshot> once() async {
+  Future<RestDataSnapshot> once() async {
     final response = await runRtdbRestRequest(
       _client.get(_uri()),
       operation: 'read',
@@ -197,7 +204,7 @@ class RestDatabaseReference {
       timeout: _requestTimeout,
     );
     _throwForRestError(response, 'read', _path);
-    return _RestDataSnapshot(_key, _decodeRestBody(response.body));
+    return RestDataSnapshot(_key, _decodeRestBody(response.body));
   }
 
   Future<void> set(Object? value) async {
@@ -310,21 +317,6 @@ class RestDatabaseReference {
     );
   }
 
-  /// The firebase_dart style transaction the scoring locks use. The handler
-  /// returns the data to write, or null to leave the location unchanged.
-  Future<TransactionResult> runTransaction(
-    TransactionHandler transactionHandler,
-  ) async {
-    final result = await atomicUpdate((current) async {
-      final updatedData = await transactionHandler(MutableData(_key, current));
-      return updatedData == null ? keepCurrentValue : updatedData.value;
-    });
-    return _RestTransactionResult(
-      committed: result.applied,
-      dataSnapshot: _RestDataSnapshot(_key, result.value),
-    );
-  }
-
   Duration _retryDelay(int attempts) {
     final ceiling = min(_maxRetryDelayMillis, 10 * attempts);
     return Duration(milliseconds: 1 + _random.nextInt(ceiling));
@@ -380,29 +372,6 @@ Future<T> runRtdbRestRequest<T>(
       '${timeout.inMilliseconds}ms at $path',
     );
   }
-}
-
-class _RestDataSnapshot implements DataSnapshot {
-  _RestDataSnapshot(this.key, this.value);
-
-  @override
-  final String? key;
-
-  @override
-  final Object? value;
-}
-
-class _RestTransactionResult implements TransactionResult {
-  _RestTransactionResult({required this.committed, required this.dataSnapshot});
-
-  @override
-  final bool committed;
-
-  @override
-  final DataSnapshot? dataSnapshot;
-
-  @override
-  FirebaseDatabaseException? get error => null;
 }
 
 Object? _decodeRestBody(String body) {

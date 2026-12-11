@@ -54,7 +54,7 @@ This document defines how the human maintainer and the coding agent collaborate 
 - Formatting: See the Formatting rule under Workflow Conventions.
 - Analysis: Honor `analysis_options.yaml`. Avoid introducing new warnings.
 - UI tests: Avoid unless asked. Focus on unit and ViewModel logic tests.
-- State: ChangeNotifier view models located with `watch_it/get_it`. Older screens rebuild through Provider; new code follows Drift Guards.
+- State: ChangeNotifier view models located with `watch_it/get_it`, rebuilt with `ListenableBuilder`.
 - Architecture: Database-first with reactive listeners (Firebase streams as source of truth).
 
 ## Refactors

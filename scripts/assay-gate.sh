@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Runs assay's whole-project gate: assay's rules, the SDK lints and the
-# compiler, judged against assay_baseline.json. It replaces `flutter analyze`,
-# which does not read the baseline. See https://assay-docs.vercel.app.
+# compiler. It replaces `flutter analyze`, which can exit before assay's
+# analyzer plugin finishes checking the root package. See
+# https://assay-docs.vercel.app.
 #
 # The assay command is installed at the assay_lints version in pubspec.lock,
 # so the command and the analyzer plugin always match. Extra arguments go to

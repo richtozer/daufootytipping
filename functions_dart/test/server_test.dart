@@ -3,7 +3,6 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 import 'package:mocktail/mocktail.dart';
-import 'package:firebase_dart/database.dart';
 import 'package:dau_shared/dau_shared.dart';
 import 'package:dart_functions/admin_actions.dart';
 import 'package:dart_functions/app_badge_counts.dart';
@@ -22,9 +21,24 @@ class MockDatabase extends Mock implements RestDatabase {}
 
 class MockDatabaseReference extends Mock implements RestDatabaseReference {}
 
-class MockDataSnapshot extends Mock implements DataSnapshot {}
+class MockDataSnapshot extends Mock implements RestDataSnapshot {}
 
-class MockTransactionResult extends Mock implements TransactionResult {}
+Future<AtomicUpdateResult> _runAtomicUpdate(
+  Invocation invocation,
+  Object? currentValue, {
+  void Function(Map<String, dynamic> written)? onWrite,
+}) async {
+  final decide =
+      invocation.positionalArguments[0] as FutureOr<Object?> Function(Object?);
+  final next = await decide(currentValue);
+  if (identical(next, keepCurrentValue)) {
+    return AtomicUpdateResult(applied: false, value: currentValue);
+  }
+  if (onWrite != null && next is Map) {
+    onWrite(Map<String, dynamic>.from(next));
+  }
+  return AtomicUpdateResult(applied: true, value: next);
+}
 
 /// The scoring loaders also read `/TipperPrivate`. These tests run before any
 /// private records exist, so both nodes are empty.
@@ -59,10 +73,10 @@ class FakeReadReference extends Fake implements RestDatabaseReference {
   final Object? value;
 
   @override
-  Future<DataSnapshot> once() async => FakeSnapshot(value);
+  Future<RestDataSnapshot> once() async => FakeSnapshot(value);
 }
 
-class FakeSnapshot extends Fake implements DataSnapshot {
+class FakeSnapshot extends Fake implements RestDataSnapshot {
   FakeSnapshot(this.value);
 
   @override
@@ -973,7 +987,7 @@ void main() {
         () => mockDb.ref('/AllDAUComps/comp2026/downloadLock'),
       ).thenReturn(mockLockRef);
       when(
-        () => mockLockRef.runTransaction(any()),
+        () => mockLockRef.atomicUpdate(any()),
       ).thenThrow(StateError('connection lost'));
 
       await expectLater(
@@ -1014,25 +1028,11 @@ void main() {
       ).thenReturn(mockLockRef);
 
       final lockTime = DateTime.now().toUtc();
-      final mockTransactionResult = MockTransactionResult();
-      when(() => mockTransactionResult.committed).thenReturn(false);
 
-      when(() => mockLockRef.runTransaction(any())).thenAnswer((
-        invocation,
-      ) async {
-        final handler = invocation.positionalArguments[0] as TransactionHandler;
-        final mutableData = MutableData(
-          'downloadLock',
-          lockTime.toIso8601String(),
-        );
-        final result = await handler(mutableData);
-        if (result == null) {
-          return mockTransactionResult;
-        }
-        final successResult = MockTransactionResult();
-        when(() => successResult.committed).thenReturn(true);
-        return successResult;
-      });
+      when(() => mockLockRef.atomicUpdate(any())).thenAnswer(
+        (invocation) =>
+            _runAtomicUpdate(invocation, lockTime.toIso8601String()),
+      );
 
       expect(
         FixtureDownloader(
@@ -1063,26 +1063,11 @@ void main() {
       when(
         () => mockDb.ref('/AllDAUComps/comp2026/downloadLock'),
       ).thenReturn(mockLockRef);
-      final mockTransactionResult = MockTransactionResult();
-      when(() => mockTransactionResult.committed).thenReturn(true);
-
       final lockTime = DateTime.parse('2026-05-25T12:00:00Z');
-      when(() => mockLockRef.runTransaction(any())).thenAnswer((
-        invocation,
-      ) async {
-        final handler = invocation.positionalArguments[0] as TransactionHandler;
-        final mutableData = MutableData(
-          'downloadLock',
-          lockTime.toIso8601String(),
-        );
-        final result = await handler(mutableData);
-        if (result == null) {
-          final abortResult = MockTransactionResult();
-          when(() => abortResult.committed).thenReturn(false);
-          return abortResult;
-        }
-        return mockTransactionResult;
-      });
+      when(() => mockLockRef.atomicUpdate(any())).thenAnswer(
+        (invocation) =>
+            _runAtomicUpdate(invocation, lockTime.toIso8601String()),
+      );
       when(() => mockLockRef.set(any())).thenAnswer((_) async {});
 
       final mockStatusRef = MockDatabaseReference();
@@ -1143,21 +1128,9 @@ void main() {
       when(
         () => mockDb.ref('/AllDAUComps/comp2026/downloadLock'),
       ).thenReturn(mockLockRef);
-      final mockTransactionResult = MockTransactionResult();
-      when(() => mockTransactionResult.committed).thenReturn(true);
-      when(() => mockLockRef.runTransaction(any())).thenAnswer((
-        invocation,
-      ) async {
-        final handler = invocation.positionalArguments[0] as TransactionHandler;
-        final mutableData = MutableData('downloadLock', null);
-        final result = await handler(mutableData);
-        if (result == null) {
-          final abortResult = MockTransactionResult();
-          when(() => abortResult.committed).thenReturn(false);
-          return abortResult;
-        }
-        return mockTransactionResult;
-      });
+      when(
+        () => mockLockRef.atomicUpdate(any()),
+      ).thenAnswer((invocation) => _runAtomicUpdate(invocation, null));
       when(() => mockLockRef.set(any())).thenAnswer((_) async {});
 
       final mockStatusRef = MockDatabaseReference();
@@ -1254,7 +1227,7 @@ void main() {
       expect(afterSuccessfulDownloadCalls, 1);
 
       // Verify that lock was acquired and then released
-      verify(() => mockLockRef.runTransaction(any())).called(1);
+      verify(() => mockLockRef.atomicUpdate(any())).called(1);
       verify(() => mockLockRef.set(null)).called(1);
 
       // The status moves through both downloading steps to applied.
@@ -1468,22 +1441,9 @@ void main() {
         when(
           () => mockDb.ref('/AllDAUComps/comp2026/downloadLock'),
         ).thenReturn(mockLockRef);
-        final mockTransactionResult = MockTransactionResult();
-        when(() => mockTransactionResult.committed).thenReturn(true);
-        when(() => mockLockRef.runTransaction(any())).thenAnswer((
-          invocation,
-        ) async {
-          final handler =
-              invocation.positionalArguments[0] as TransactionHandler;
-          final mutableData = MutableData('downloadLock', null);
-          final result = await handler(mutableData);
-          if (result == null) {
-            final abortResult = MockTransactionResult();
-            when(() => abortResult.committed).thenReturn(false);
-            return abortResult;
-          }
-          return mockTransactionResult;
-        });
+        when(
+          () => mockLockRef.atomicUpdate(any()),
+        ).thenAnswer((invocation) => _runAtomicUpdate(invocation, null));
         when(() => mockLockRef.set(any())).thenAnswer((_) async {});
 
         final mockStatusRef = MockDatabaseReference();
@@ -1534,7 +1494,7 @@ void main() {
         expect(result.outcome.apiValue, 'applied');
         expect(result.message, contains('Found 1 NRL games and 0 AFL games'));
         expect(afterSuccessfulDownloadCalls, 1);
-        verify(() => mockLockRef.runTransaction(any())).called(1);
+        verify(() => mockLockRef.atomicUpdate(any())).called(1);
         verify(() => mockLockRef.set(null)).called(1);
         final statuses = verify(
           () => mockStatusRef.set(captureAny()),
@@ -1576,21 +1536,9 @@ void main() {
       when(
         () => mockDb.ref('/AllDAUComps/comp2026/downloadLock'),
       ).thenReturn(mockLockRef);
-      final mockTransactionResult = MockTransactionResult();
-      when(() => mockTransactionResult.committed).thenReturn(true);
-      when(() => mockLockRef.runTransaction(any())).thenAnswer((
-        invocation,
-      ) async {
-        final handler = invocation.positionalArguments[0] as TransactionHandler;
-        final mutableData = MutableData('downloadLock', null);
-        final result = await handler(mutableData);
-        if (result == null) {
-          final abortResult = MockTransactionResult();
-          when(() => abortResult.committed).thenReturn(false);
-          return abortResult;
-        }
-        return mockTransactionResult;
-      });
+      when(
+        () => mockLockRef.atomicUpdate(any()),
+      ).thenAnswer((invocation) => _runAtomicUpdate(invocation, null));
       when(() => mockLockRef.set(any())).thenAnswer((_) async {});
 
       final mockStatusRef = MockDatabaseReference();
@@ -1720,17 +1668,9 @@ void main() {
         when(
           () => mockDb.ref('/AllDAUComps/comp2026/downloadLock'),
         ).thenReturn(mockLockRef);
-        final mockTransactionResult = MockTransactionResult();
-        when(() => mockTransactionResult.committed).thenReturn(true);
-        when(() => mockLockRef.runTransaction(any())).thenAnswer((
-          invocation,
-        ) async {
-          final handler =
-              invocation.positionalArguments[0] as TransactionHandler;
-          final mutableData = MutableData('downloadLock', null);
-          await handler(mutableData);
-          return mockTransactionResult;
-        });
+        when(
+          () => mockLockRef.atomicUpdate(any()),
+        ).thenAnswer((invocation) => _runAtomicUpdate(invocation, null));
         when(() => mockLockRef.set(any())).thenAnswer((_) async {});
 
         final mockStatusRef = MockDatabaseReference();
@@ -1823,7 +1763,6 @@ void main() {
         final mockRoundOneStatsRootRef = MockDatabaseReference();
         final mockRoundTwoStatsRootRef = MockDatabaseReference();
         final mockGameStatsRootRef = MockDatabaseReference();
-        final mockTransactionResult = MockTransactionResult();
 
         final now = DateTime.parse('2026-06-02T11:00:00Z');
 
@@ -1873,16 +1812,9 @@ void main() {
         when(
           () => mockDb.ref('/AllDAUComps/comp2026/downloadLock'),
         ).thenReturn(mockLockRef);
-        when(() => mockTransactionResult.committed).thenReturn(true);
-        when(() => mockLockRef.runTransaction(any())).thenAnswer((
-          invocation,
-        ) async {
-          final handler =
-              invocation.positionalArguments[0] as TransactionHandler;
-          final mutableData = MutableData('downloadLock', null);
-          await handler(mutableData);
-          return mockTransactionResult;
-        });
+        when(
+          () => mockLockRef.atomicUpdate(any()),
+        ).thenAnswer((invocation) => _runAtomicUpdate(invocation, null));
         when(() => mockLockRef.set(any())).thenAnswer((_) async {});
 
         when(
@@ -1951,15 +1883,9 @@ void main() {
             '/Stats/comp2026/scoring_idempotency_backend_v1/admin-rescore-move',
           ),
         ).thenReturn(mockIdempotencyRef);
-        when(() => mockIdempotencyRef.runTransaction(any())).thenAnswer((
-          invocation,
-        ) async {
-          final handler =
-              invocation.positionalArguments[0] as TransactionHandler;
-          final mutableData = MutableData('admin-rescore-move', null);
-          await handler(mutableData);
-          return mockTransactionResult;
-        });
+        when(
+          () => mockIdempotencyRef.atomicUpdate(any()),
+        ).thenAnswer((invocation) => _runAtomicUpdate(invocation, null));
         when(() => mockIdempotencyRef.set(any())).thenAnswer((_) async {});
 
         // Live crowd-sourced score makes the started-unscored game carry points.
@@ -2616,7 +2542,6 @@ void main() {
       final mockDb = MockDatabase();
       final mockIdempotencyRef = MockDatabaseReference();
       final mockSnapshot = MockDataSnapshot();
-      final mockTransactionResult = MockTransactionResult();
       final command = BackendScoringCommand(
         commandType: BackendScoringCommandType.tipWritten,
         compKey: 'comp2026',
@@ -2634,13 +2559,9 @@ void main() {
           '/Stats/comp2026/scoring_idempotency_backend_v1/event-123',
         ),
       ).thenReturn(mockIdempotencyRef);
-      when(() => mockTransactionResult.committed).thenReturn(false);
-      when(() => mockIdempotencyRef.runTransaction(any())).thenAnswer((
-        invocation,
-      ) async {
-        final handler = invocation.positionalArguments[0] as TransactionHandler;
-        final mutableData = MutableData(
-          'event-123',
+      when(() => mockIdempotencyRef.atomicUpdate(any())).thenAnswer(
+        (invocation) => _runAtomicUpdate(
+          invocation,
           BackendScoringIdempotencyRecord(
             status: BackendScoringIdempotencyStatus.completed,
             commandId: 'event-123',
@@ -2653,15 +2574,8 @@ void main() {
             completedAt: '2026-06-03T12:00:01Z',
             expiresAt: '2026-06-04T12:00:00Z',
           ).toJson(),
-        );
-        final result = await handler(mutableData);
-        if (result == null) {
-          return mockTransactionResult;
-        }
-        final committedResult = MockTransactionResult();
-        when(() => committedResult.committed).thenReturn(true);
-        return committedResult;
-      });
+        ),
+      );
       when(
         () => mockIdempotencyRef.once(),
       ).thenAnswer((_) async => mockSnapshot);
@@ -2687,14 +2601,13 @@ void main() {
       expect(result.skipped, isTrue);
       expect(result.status, 'completed');
       verifyNever(() => mockIdempotencyRef.set(any()));
-      verify(() => mockIdempotencyRef.runTransaction(any())).called(1);
+      verify(() => mockIdempotencyRef.atomicUpdate(any())).called(1);
     });
 
     test('skips in-progress commands after a transaction retry', () async {
       final mockDb = MockDatabase();
       final mockIdempotencyRef = MockDatabaseReference();
       final mockSnapshot = MockDataSnapshot();
-      final mockTransactionResult = MockTransactionResult();
       final command = BackendScoringCommand(
         commandType: BackendScoringCommandType.tipWritten,
         compKey: 'comp2026',
@@ -2712,32 +2625,30 @@ void main() {
           '/Stats/comp2026/scoring_idempotency_backend_v1/event-124',
         ),
       ).thenReturn(mockIdempotencyRef);
-      when(() => mockTransactionResult.committed).thenReturn(false);
-      when(() => mockIdempotencyRef.runTransaction(any())).thenAnswer((
+      when(() => mockIdempotencyRef.atomicUpdate(any())).thenAnswer((
         invocation,
       ) async {
-        final handler = invocation.positionalArguments[0] as TransactionHandler;
-        final mutableData = MutableData('event-124', null);
-        final result = await handler(mutableData);
-        if (result == null) {
-          return mockTransactionResult;
-        }
-        final retryMutableData = MutableData(
-          'event-124',
-          BackendScoringIdempotencyRecord(
-            status: BackendScoringIdempotencyStatus.started,
-            commandId: 'event-124',
-            commandType: 'tipWritten',
-            compKey: 'comp2026',
-            sourceEventId: 'event-124',
-            sourcePath: '/AllTips/comp2026/tipper-1/nrl-01-001',
-            scopeKey: 'comp:comp2026/game:nrl-01-001/tipper:tipper-1',
-            startedAt: '2026-06-03T12:00:00Z',
-            expiresAt: '2026-06-04T12:00:00Z',
-          ).toJson(),
+        final decide =
+            invocation.positionalArguments[0]
+                as FutureOr<Object?> Function(Object?);
+        final first = await decide(null);
+        expect(identical(first, keepCurrentValue), isFalse);
+        final retryCurrent = BackendScoringIdempotencyRecord(
+          status: BackendScoringIdempotencyStatus.started,
+          commandId: 'event-124',
+          commandType: 'tipWritten',
+          compKey: 'comp2026',
+          sourceEventId: 'event-124',
+          sourcePath: '/AllTips/comp2026/tipper-1/nrl-01-001',
+          scopeKey: 'comp:comp2026/game:nrl-01-001/tipper:tipper-1',
+          startedAt: '2026-06-03T12:00:00Z',
+          expiresAt: '2026-06-04T12:00:00Z',
+        ).toJson();
+        final retried = await decide(retryCurrent);
+        return AtomicUpdateResult(
+          applied: !identical(retried, keepCurrentValue),
+          value: identical(retried, keepCurrentValue) ? retryCurrent : retried,
         );
-        await handler(retryMutableData);
-        return mockTransactionResult;
       });
       when(
         () => mockIdempotencyRef.once(),
@@ -2762,7 +2673,7 @@ void main() {
 
       expect(result.skipped, isTrue);
       expect(result.status, 'started');
-      verify(() => mockIdempotencyRef.runTransaction(any())).called(1);
+      verify(() => mockIdempotencyRef.atomicUpdate(any())).called(1);
       verify(() => mockIdempotencyRef.once()).called(1);
       verifyNever(
         () => mockDb.ref('/Stats/comp2026/round_stats_backend_v1/1/tipper-1'),
@@ -2797,7 +2708,6 @@ void main() {
           final mockRoundStatsRef = MockDatabaseReference();
           final mockOtherRoundStatsRef = MockDatabaseReference();
           final mockStatusRef = MockDatabaseReference();
-          final mockTransactionResult = MockTransactionResult();
           Map<String, dynamic>? capturedStartedIdempotencyRecord;
 
           final command = BackendScoringCommand(
@@ -2924,24 +2834,13 @@ void main() {
               '/Stats/comp2026/scoring_idempotency_backend_v1/event-456',
             ),
           ).thenReturn(mockIdempotencyRef);
-          when(() => mockTransactionResult.committed).thenReturn(true);
-          when(() => mockIdempotencyRef.runTransaction(any())).thenAnswer((
-            invocation,
-          ) async {
-            final handler =
-                invocation.positionalArguments[0] as TransactionHandler;
-            final mutableData = MutableData('event-456', null);
-            final result = await handler(mutableData);
-            if (result == null) {
-              final abortedResult = MockTransactionResult();
-              when(() => abortedResult.committed).thenReturn(false);
-              return abortedResult;
-            }
-            capturedStartedIdempotencyRecord = Map<String, dynamic>.from(
-              mutableData.value as Map,
-            );
-            return mockTransactionResult;
-          });
+          when(() => mockIdempotencyRef.atomicUpdate(any())).thenAnswer(
+            (invocation) => _runAtomicUpdate(
+              invocation,
+              null,
+              onWrite: (written) => capturedStartedIdempotencyRecord = written,
+            ),
+          );
           when(() => mockIdempotencyRef.set(any())).thenAnswer((_) async {});
 
           when(
@@ -2970,7 +2869,7 @@ void main() {
 
           expect(result.skipped, isFalse);
           expect(result.status, 'completed');
-          verify(() => mockIdempotencyRef.runTransaction(any())).called(1);
+          verify(() => mockIdempotencyRef.atomicUpdate(any())).called(1);
 
           final captured = verify(
             () => mockRoundStatsRef.set(captureAny()),
@@ -3022,7 +2921,6 @@ void main() {
         final mockFreeRoundStatsRef = MockDatabaseReference();
         final mockGameStatsRootRef = MockDatabaseReference();
         final mockStatusRef = MockDatabaseReference();
-        final mockTransactionResult = MockTransactionResult();
         Map<String, dynamic>? capturedStartedIdempotencyRecord;
 
         final command = BackendScoringCommand(
@@ -3161,24 +3059,13 @@ void main() {
             '/Stats/comp2026/scoring_idempotency_backend_v1/event-789',
           ),
         ).thenReturn(mockIdempotencyRef);
-        when(() => mockTransactionResult.committed).thenReturn(true);
-        when(() => mockIdempotencyRef.runTransaction(any())).thenAnswer((
-          invocation,
-        ) async {
-          final handler =
-              invocation.positionalArguments[0] as TransactionHandler;
-          final mutableData = MutableData('event-789', null);
-          final result = await handler(mutableData);
-          if (result == null) {
-            final abortedResult = MockTransactionResult();
-            when(() => abortedResult.committed).thenReturn(false);
-            return abortedResult;
-          }
-          capturedStartedIdempotencyRecord = Map<String, dynamic>.from(
-            mutableData.value as Map,
-          );
-          return mockTransactionResult;
-        });
+        when(() => mockIdempotencyRef.atomicUpdate(any())).thenAnswer(
+          (invocation) => _runAtomicUpdate(
+            invocation,
+            null,
+            onWrite: (written) => capturedStartedIdempotencyRecord = written,
+          ),
+        );
         when(() => mockIdempotencyRef.set(any())).thenAnswer((_) async {});
 
         when(
@@ -3295,7 +3182,6 @@ void main() {
         final mockRoundStatsRootRef = MockDatabaseReference();
         final mockGameStatsRootRef = MockDatabaseReference();
         final mockStatusRef = MockDatabaseReference();
-        final mockTransactionResult = MockTransactionResult();
 
         final command = BackendScoringCommand(
           commandType: BackendScoringCommandType.liveScoreWritten,
@@ -3315,21 +3201,9 @@ void main() {
             '/Stats/comp2026/scoring_idempotency_backend_v1/event-live-1',
           ),
         ).thenReturn(mockIdempotencyRef);
-        when(() => mockTransactionResult.committed).thenReturn(true);
-        when(() => mockIdempotencyRef.runTransaction(any())).thenAnswer((
-          invocation,
-        ) async {
-          final handler =
-              invocation.positionalArguments[0] as TransactionHandler;
-          final mutableData = MutableData('event-live-1', null);
-          final result = await handler(mutableData);
-          if (result == null) {
-            final abortedResult = MockTransactionResult();
-            when(() => abortedResult.committed).thenReturn(false);
-            return abortedResult;
-          }
-          return mockTransactionResult;
-        });
+        when(
+          () => mockIdempotencyRef.atomicUpdate(any()),
+        ).thenAnswer((invocation) => _runAtomicUpdate(invocation, null));
         when(() => mockIdempotencyRef.set(any())).thenAnswer((_) async {});
 
         when(() => mockDb.ref('/AllDAUComps/comp2026')).thenReturn(mockCompRef);
@@ -3522,7 +3396,6 @@ void main() {
         final mockRoundStatsRootRef = MockDatabaseReference();
         final mockGameStatsRootRef = MockDatabaseReference();
         final mockStatusRef = MockDatabaseReference();
-        final mockTransactionResult = MockTransactionResult();
 
         final command = BackendScoringCommand(
           commandType: BackendScoringCommandType.adminRescore,
@@ -3541,21 +3414,9 @@ void main() {
             '/Stats/comp2026/scoring_idempotency_backend_v1/admin-rescore-1',
           ),
         ).thenReturn(mockIdempotencyRef);
-        when(() => mockTransactionResult.committed).thenReturn(true);
-        when(() => mockIdempotencyRef.runTransaction(any())).thenAnswer((
-          invocation,
-        ) async {
-          final handler =
-              invocation.positionalArguments[0] as TransactionHandler;
-          final mutableData = MutableData('admin-rescore-1', null);
-          final result = await handler(mutableData);
-          if (result == null) {
-            final abortedResult = MockTransactionResult();
-            when(() => abortedResult.committed).thenReturn(false);
-            return abortedResult;
-          }
-          return mockTransactionResult;
-        });
+        when(
+          () => mockIdempotencyRef.atomicUpdate(any()),
+        ).thenAnswer((invocation) => _runAtomicUpdate(invocation, null));
         when(() => mockIdempotencyRef.set(any())).thenAnswer((_) async {});
 
         when(() => mockDb.ref('/AllDAUComps/comp2026')).thenReturn(mockCompRef);
@@ -3769,7 +3630,6 @@ void main() {
       final mockRoundThreeStatsRootRef = MockDatabaseReference();
       final mockGameStatsRootRef = MockDatabaseReference();
       final mockStatusRef = MockDatabaseReference();
-      final mockTransactionResult = MockTransactionResult();
 
       final command = BackendScoringCommand(
         commandType: BackendScoringCommandType.adminRescore,
@@ -3788,20 +3648,9 @@ void main() {
           '/Stats/comp2026/scoring_idempotency_backend_v1/admin-rescore-all',
         ),
       ).thenReturn(mockIdempotencyRef);
-      when(() => mockTransactionResult.committed).thenReturn(true);
-      when(() => mockIdempotencyRef.runTransaction(any())).thenAnswer((
-        invocation,
-      ) async {
-        final handler = invocation.positionalArguments[0] as TransactionHandler;
-        final mutableData = MutableData('admin-rescore-all', null);
-        final result = await handler(mutableData);
-        if (result == null) {
-          final abortedResult = MockTransactionResult();
-          when(() => abortedResult.committed).thenReturn(false);
-          return abortedResult;
-        }
-        return mockTransactionResult;
-      });
+      when(
+        () => mockIdempotencyRef.atomicUpdate(any()),
+      ).thenAnswer((invocation) => _runAtomicUpdate(invocation, null));
       when(() => mockIdempotencyRef.set(any())).thenAnswer((_) async {});
 
       when(() => mockDb.ref('/AllDAUComps/comp2026')).thenReturn(mockCompRef);

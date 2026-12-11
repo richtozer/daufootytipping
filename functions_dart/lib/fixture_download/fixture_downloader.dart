@@ -10,7 +10,6 @@ import 'package:dart_functions/identity/admin_gate.dart';
 import 'package:dart_functions/rtdb/rest_database.dart';
 import 'package:dau_shared/constants/paths.dart' as paths;
 import 'package:dau_shared/dau_shared.dart';
-import 'package:firebase_dart/database.dart' show TransactionResult;
 import 'package:intl/intl.dart';
 
 /// How long a download's lock holds off another run. A lock older than this
@@ -346,25 +345,23 @@ Future<void> _acquireFixtureDownloadLock(
   required DateTime now,
   required String compKey,
 }) async {
-  final TransactionResult transactionResult;
+  final AtomicUpdateResult lockResult;
   try {
-    transactionResult = await lockRef.runTransaction((mutableData) {
-      final currentValue = mutableData.value;
+    lockResult = await lockRef.atomicUpdate((currentValue) {
       final lockTimestamp = currentValue is String
           ? DateTime.tryParse(currentValue)
           : null;
       if (lockTimestamp != null &&
           now.difference(lockTimestamp) < _fixtureDownloadLockTtl) {
-        return null;
+        return keepCurrentValue;
       }
-      mutableData.value = now.toIso8601String();
-      return mutableData;
+      return now.toIso8601String();
     });
   } catch (e) {
     throw AbortedError('Fixture download failed to acquire lock: $e');
   }
 
-  if (!transactionResult.committed) {
+  if (!lockResult.applied) {
     _log('fixtureDownload: lock already held for compKey=$compKey');
     throw AbortedError('Fixture download is already in progress.');
   }

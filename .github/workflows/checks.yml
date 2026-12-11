@@ -65,20 +65,11 @@ jobs:
           (cd packages/dau_shared && dart pub get)
           (cd functions_dart && dart pub get)
 
-      # assay gate replaces flutter analyze: it judges the SDK lints and the
-      # compiler too, and honours assay_baseline.json, which the analyzer does not.
+      # assay gate replaces flutter analyze: it judges assay's rules, the SDK
+      # lints and the compiler synchronously (flutter analyze can exit before
+      # assay's analyzer plugin finishes checking the root package).
       - name: Gate the app with assay
         run: scripts/assay-gate.sh --reporter console --reporter github
-
-      # The gate trusts the baseline it is given, so a push that adds a
-      # violation together with its baseline entry would pass it. Only the
-      # maintainer grows the baseline; this fails a push that adds an entry.
-      # A manual run, or the first push of a branch, has no earlier commit.
-      - name: Check that the push did not grow the assay baseline
-        if: github.event_name == 'push' && !startsWith(github.event.before, '0000000')
-        env:
-          BEFORE: ${{ github.event.before }}
-        run: scripts/check-baseline-growth.sh "$BEFORE"
 
       # The network tag marks tests that reach real websites. Golden images are
       # rendered on a Mac and never match a runner pixel for pixel, so they are

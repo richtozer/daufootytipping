@@ -42,7 +42,7 @@ When a hook reports issues (exit code 2) — formatting, analysis, forbidden pat
 ### Technology Stack
 - **Frontend**: Flutter/Dart (SDK >=3.14.0)
 - **Backend**: Firebase (Realtime Database, Firestore, Cloud Functions, Auth, Analytics, Crashlytics)
-- **State Management**: ChangeNotifier view models. Older screens rebuild through Provider; new code follows Drift Guards below
+- **State Management**: ChangeNotifier view models rebuilt with `ListenableBuilder`, following Drift Guards below
 - **Dependency Injection**: watch_it/get_it service locator pattern
 
 ### Core Architecture Pattern
@@ -125,7 +125,6 @@ with the client version currently on `main`.
 - Some files still use `dynamic` and need concrete types
 - Some StatefulWidgets hold no state and should become StatelessWidgets
 - Widget const constructor cleanup is complete; keep new widgets const by default
-- Large complex widgets need decomposition (650+ lines)
 
 ## Flutter/Dart-Specific Rules
 
@@ -145,16 +144,9 @@ with the client version currently on `main`.
 > `scripts/assay-gate.sh` must pass; fix any violation of these rules that it or a hook reports before moving on.
 
 ### Static analysis
-The analysis gate is `scripts/assay-gate.sh`, which runs `assay gate` (https://assay-docs.vercel.app):
-assay's rules, the SDK lints and the compiler, judged against `assay_baseline.json`. CI runs it in place
-of `flutter analyze`.
-- The baseline grandfathers the findings that existed when assay was adopted. The editor and
-  `flutter analyze` do not read it, so they still show those findings; `flutter analyze` is not a gate
-  until the baseline is empty.
-- A grandfathered finding counts as new once its line is edited, so a line you touch must be clean.
-- Never grow the baseline (`assay baseline update --add`). Only the maintainer does that: stop and ask.
-  CI fails a push that adds an entry (`scripts/check-baseline-growth.sh`); the gate itself only reports growth.
-  Entries that no longer match drop out on their own; commit the smaller baseline.
+The analysis gate is `scripts/assay-gate.sh`, which runs `assay gate` (https://assay-docs.vercel.app) —
+assay's rules, the SDK lints and the compiler — in place of `flutter analyze` (which can exit
+before assay's analyzer plugin finishes checking the root Flutter package), with no baseline.
 - A suppression (`// ignore: <rule>`) needs a plain comment beside it giving the reason; assay's
   `suppression_requires_justification` rule fails one without.
 - The ratchet still applies: assay has no rule for service locator calls or Provider widgets, and its
@@ -251,7 +243,7 @@ lib/
 ├── models/               # Data models and entities
 ├── pages/                # UI screens/pages
 ├── services/             # Business logic and API calls
-├── view_models/          # State management (Provider + ChangeNotifier)
+├── view_models/          # State management (ChangeNotifier)
 ├── widgets/              # Reusable UI components
 ├── theme_data.dart       # App theming
 └── constants/            # App constants

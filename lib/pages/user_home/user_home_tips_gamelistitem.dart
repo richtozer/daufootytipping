@@ -23,7 +23,6 @@ import 'package:flutter/foundation.dart';
 import 'package:daufootytipping/widgets/app_content_width.dart';
 import 'package:flutter/material.dart';
 import 'package:daufootytipping/pages/user_home/user_home_league_ladder_page.dart'; // Added import
-import 'package:provider/provider.dart';
 import 'package:watch_it/watch_it.dart';
 
 class GameListItem extends StatefulWidget {
@@ -255,39 +254,37 @@ class _GameListItemState extends State<GameListItem> {
       percentStatsLoading: percentStatsLoading,
     );
 
-    return ChangeNotifierProvider<GameTipViewModel>.value(
-      value: gameTipsViewModel,
-      child: Consumer<GameTipViewModel>(
-        builder: (context, gameTipsViewModelConsumer, child) {
-          if (!widget.isPercentStatsPage) {
-            // The live game stats listener keeps the entry current, so the
-            // average only needs reading here, not requesting.
-            final statsViewModel = di<DAUCompsViewModel>().statsViewModel;
-            if (statsViewModel == null) {
-              return card(context, gameTipsViewModelConsumer);
-            }
-            return ListenableBuilder(
-              listenable: statsViewModel,
-              builder: (context, child) => card(
-                context,
-                gameTipsViewModelConsumer,
-                gameStatsEntry: statsViewModel.gameStatsEntryFor(
-                  gameTipsViewModelConsumer.game,
-                ),
-              ),
-            );
+    return ListenableBuilder(
+      listenable: gameTipsViewModel,
+      builder: (context, child) {
+        if (!widget.isPercentStatsPage) {
+          // The live game stats listener keeps the entry current, so the
+          // average only needs reading here, not requesting.
+          final statsViewModel = di<DAUCompsViewModel>().statsViewModel;
+          if (statsViewModel == null) {
+            return card(context, gameTipsViewModel);
           }
-          return _PercentStatsCard(
-            gameTipViewModel: gameTipsViewModelConsumer,
-            builder: (entry, loading) => card(
+          return ListenableBuilder(
+            listenable: statsViewModel,
+            builder: (context, child) => card(
               context,
-              gameTipsViewModelConsumer,
-              gameStatsEntry: entry,
-              percentStatsLoading: loading,
+              gameTipsViewModel,
+              gameStatsEntry: statsViewModel.gameStatsEntryFor(
+                gameTipsViewModel.game,
+              ),
             ),
           );
-        },
-      ),
+        }
+        return _PercentStatsCard(
+          gameTipViewModel: gameTipsViewModel,
+          builder: (entry, loading) => card(
+            context,
+            gameTipsViewModel,
+            gameStatsEntry: entry,
+            percentStatsLoading: loading,
+          ),
+        );
+      },
     );
   }
 

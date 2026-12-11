@@ -197,16 +197,14 @@ Future<ScoringCommandClaim> claimScoringCommand(
     expiresAt: now.add(_backendIdempotencyTtl).toIso8601String(),
   );
 
-  final transactionResult = await idempotencyRef.runTransaction((mutableData) {
-    final currentValue = mutableData.value;
+  final lockResult = await idempotencyRef.atomicUpdate((currentValue) {
     if (currentValue is Map &&
         _skipReason(_recordFrom(currentValue), now) != null) {
-      return null;
+      return keepCurrentValue;
     }
-    mutableData.value = startedRecord.toJson();
-    return mutableData;
+    return startedRecord.toJson();
   });
-  if (transactionResult.committed) {
+  if (lockResult.applied) {
     return ClaimedScoringCommand._(db, command, now, startedRecord);
   }
 

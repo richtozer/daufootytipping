@@ -40,8 +40,6 @@ void main() {
       daurounds: const [],
     );
     when(() => viewModel.isDownloading).thenReturn(false);
-    when(() => viewModel.lastFixtureDownloadRanViaCloudFunction)
-        .thenReturn(false);
     when(() => viewModel.getNetworkFixtureData(comp))
         .thenAnswer((_) async => 'Fixture download complete.');
     when(() => viewModel.rescoreWithBackend(comp))
@@ -166,7 +164,7 @@ void main() {
     expect(holds, [true, false]);
   });
 
-  testWidgets('both steps show the scoring result, not the download one', (
+  testWidgets('both steps skip UI rescore because backend download rescores', (
     tester,
   ) async {
     await openSteps(tester);
@@ -175,68 +173,29 @@ void main() {
     await run(tester);
 
     verify(() => viewModel.getNetworkFixtureData(comp)).called(1);
-    verify(() => viewModel.rescoreWithBackend(comp)).called(1);
-    expect(find.text('Backend rescore complete.'), findsOneWidget);
-    expect(find.text('Fixture download complete.'), findsNothing);
+    verifyNever(() => viewModel.rescoreWithBackend(any()));
+    expect(find.text('Fixture download complete.'), findsOneWidget);
+    expect(find.text('Backend rescore complete.'), findsNothing);
   });
 
-  testWidgets('scoring alone rescores even after a backend download', (
+  testWidgets('scoring alone runs backend rescore with progress', (
     tester,
   ) async {
-    // Left over from an earlier download: this run downloads nothing.
-    when(() => viewModel.lastFixtureDownloadRanViaCloudFunction)
-        .thenReturn(true);
-    await openSteps(tester);
-
-    await run(tester);
-
-    verifyNever(() => viewModel.getNetworkFixtureData(any()));
-    verify(() => viewModel.rescoreWithBackend(comp)).called(1);
-    expect(find.text('Backend rescore complete.'), findsOneWidget);
-  });
-
-  testWidgets('both steps run in order, with the progress following', (
-    tester,
-  ) async {
-    final download = Completer<String>();
     final rescore = Completer<String>();
-    when(() => viewModel.getNetworkFixtureData(comp))
-        .thenAnswer((_) => download.future);
     when(() => viewModel.rescoreWithBackend(comp))
         .thenAnswer((_) => rescore.future);
     await openSteps(tester);
-    await toggle(tester, 'Download fixtures');
     await tester.tap(find.text('Run'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 150));
 
-    expect(find.text('Downloading fixtures...'), findsOneWidget);
-    verifyNever(() => viewModel.rescoreWithBackend(any()));
-
-    download.complete('Fixture download complete.');
-    await tester.pump();
     expect(find.text('Updating scores...'), findsOneWidget);
+    verifyNever(() => viewModel.getNetworkFixtureData(any()));
 
     rescore.complete('Backend rescore complete.');
     await tester.pumpAndSettle();
+    verify(() => viewModel.rescoreWithBackend(comp)).called(1);
     expect(find.text('Backend rescore complete.'), findsOneWidget);
-  });
-
-  testWidgets('the backend download is judged once it has run', (tester) async {
-    var ranOnBackend = false;
-    when(() => viewModel.lastFixtureDownloadRanViaCloudFunction)
-        .thenAnswer((_) => ranOnBackend);
-    when(() => viewModel.getNetworkFixtureData(comp)).thenAnswer((_) async {
-      ranOnBackend = true;
-      return 'Fixture download complete.';
-    });
-    await openSteps(tester);
-    await toggle(tester, 'Download fixtures');
-
-    await run(tester);
-
-    verifyNever(() => viewModel.rescoreWithBackend(any()));
-    expect(find.text('Fixture download complete.'), findsOneWidget);
   });
 
   testWidgets('a failed download stops the rescore', (tester) async {

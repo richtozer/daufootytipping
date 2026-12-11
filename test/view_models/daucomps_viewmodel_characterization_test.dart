@@ -301,7 +301,6 @@ void main() {
       await expectLater(vm.getNetworkFixtureData(comp), throwsStateError);
 
       expect(vm.isDownloading, isFalse);
-      expect(vm.lastFixtureDownloadRanViaCloudFunction, isFalse);
     });
 
     test(

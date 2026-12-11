@@ -55,9 +55,6 @@ class DAUCompsViewModel extends ChangeNotifier {
 
   bool _isDownloading = false;
   bool get isDownloading => _isDownloading;
-  bool _lastFixtureDownloadRanViaCloudFunction = false;
-  bool get lastFixtureDownloadRanViaCloudFunction =>
-      _lastFixtureDownloadRanViaCloudFunction;
 
   GamesViewModel? gamesViewModel;
   StatsViewModel? statsViewModel;
@@ -85,14 +82,7 @@ class DAUCompsViewModel extends ChangeNotifier {
   );
   late final UrlHealthChecker _urlHealthChecker =
       _collaborators.urlHealthChecker ??
-      UrlHealthChecker(
-        remoteChecker: _adminFunctions.checkFixtureUrlActive,
-        // On web, a direct fallback would just recreate the browser CORS
-        // failure this backend proxy exists to avoid, and misreport a
-        // proxy/config outage as "URL not active". Non-web platforms can
-        // still fall back to a direct request.
-        allowDirectFallback: !kIsWeb,
-      );
+      UrlHealthChecker(remoteChecker: _adminFunctions.checkFixtureUrlActive);
   late final DauCompSaver _compSaver = DauCompSaver(
     DauCompSaveContext(
       urlHealthChecker: _urlHealthChecker,
@@ -338,7 +328,6 @@ class DAUCompsViewModel extends ChangeNotifier {
       _adminFunctions.rescore(daucompToUpdate.dbkey);
 
   Future<String> getNetworkFixtureData(DAUComp daucompToUpdate) async {
-    _lastFixtureDownloadRanViaCloudFunction = false;
     if (_isDownloading) {
       log('getNetworkFixtureData() is already downloading');
       return 'Fixture data is already downloading';
@@ -358,7 +347,6 @@ class DAUCompsViewModel extends ChangeNotifier {
           notifyListeners();
         },
       );
-      _lastFixtureDownloadRanViaCloudFunction = true;
       return message;
     } finally {
       if (_isDownloading) {

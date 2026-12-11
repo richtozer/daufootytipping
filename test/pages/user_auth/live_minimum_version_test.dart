@@ -10,7 +10,6 @@ import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
-import 'package:provider/provider.dart';
 
 class _Database extends Mock implements DatabaseReference {}
 
@@ -61,17 +60,15 @@ void main() {
     Future<String> Function()? readVersion,
   }) async {
     await tester.pumpWidget(
-      ChangeNotifierProvider.value(
-        value: config,
-        child: MaterialApp(
-          navigatorKey: navigator,
-          navigatorObservers: [AppControlsObserver(controls)],
-          builder: (_, child) => AppVersionGate(
-            readInstalledVersion: readVersion ?? () async => '1.4.1',
-            child: child ?? fail('MaterialApp built no child'),
-          ),
-          home: const Scaffold(body: Text('Tips')),
+      MaterialApp(
+        navigatorKey: navigator,
+        navigatorObservers: [AppControlsObserver(controls)],
+        builder: (_, child) => AppVersionGate(
+          configViewModel: config,
+          readInstalledVersion: readVersion ?? () async => '1.4.1',
+          child: child ?? fail('MaterialApp built no child'),
         ),
+        home: const Scaffold(body: Text('Tips')),
       ),
     );
   }

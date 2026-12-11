@@ -17,7 +17,6 @@ import 'package:daufootytipping/widgets/app_admin_page.dart';
 import 'package:daufootytipping/widgets/app_nav/app_glass_button.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:provider/provider.dart' show ReadContext;
 import 'package:watch_it/watch_it.dart';
 
 @visibleForTesting
@@ -90,7 +89,7 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
         widget.adminDauCompsViewModel ??
         createAdminDauCompsViewModel(
           compKey: widget.daucomp?.dbkey,
-          configViewModel: context.read<ConfigViewModel>(),
+          configViewModel: di<ConfigViewModel>(),
         );
     _shownRunUpdates = _runUpdatesState();
     _pageDauCompsViewModel.addListener(_refreshRunUpdatesAction);

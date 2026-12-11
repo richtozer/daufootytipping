@@ -192,21 +192,6 @@ void main() {
         expect((await database.ref('/Probe').once()).value, isNull);
       });
 
-      test('runTransaction keeps its firebase_dart style contract', () async {
-        final database = await openCleanEmulatorDatabase();
-        final slot = database.ref('/Probe/legacy');
-        final committed = await slot.runTransaction((data) async {
-          data.value = 'locked';
-          return data;
-        });
-        expect(committed.committed, isTrue);
-        expect(committed.dataSnapshot?.value, 'locked');
-
-        final aborted = await slot.runTransaction((data) async => null);
-        expect(aborted.committed, isFalse);
-        expect(aborted.dataSnapshot?.value, 'locked');
-      });
-
       test(
         'child builds nested paths and update writes several keys',
         () async {

@@ -174,8 +174,7 @@ Future<String?> _runSteps(
     return fixtureResult;
   }
   // A backend fixture download rescores as it goes.
-  if (selectedSteps.downloadFixtures &&
-      dauCompsViewModel.lastFixtureDownloadRanViaCloudFunction) {
+  if (selectedSteps.downloadFixtures) {
     log(
       'runAdminUpdates: skipping UI scoring step because backend fixture download already triggered scoring.',
     );

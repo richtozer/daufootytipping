@@ -18,7 +18,6 @@ import 'package:daufootytipping/widgets/app_backdrop.dart';
 import 'package:daufootytipping/widgets/app_banners.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:provider/provider.dart';
 import 'package:watch_it/watch_it.dart';
 
 class HomePage extends StatefulWidget {
@@ -346,54 +345,38 @@ class _HomePageState extends State<HomePage> with RestorationMixin {
     final isDarkMode =
         MediaQuery.platformBrightnessOf(context) == Brightness.dark;
 
-    return ChangeNotifierProvider<DAUCompsViewModel>.value(
-      value: di<DAUCompsViewModel>(),
-      child: ChangeNotifierProvider<TippersViewModel>.value(
-        value: di<TippersViewModel>(),
-        child: Consumer<DAUCompsViewModel>(
-          builder: (context, dauCompsViewModelConsumer, child) {
-            return Consumer<TippersViewModel>(
-              builder: (context, tippersViewModelConsumer, child) {
-                // The floating controls hold their own room clear of the
-                // content, so the body is simply the selected tab.
-                final Widget scaffold = AppNavTabsScope(
-                  tabs: AppNavTabs(
-                    destinations: _navDestinations(tippersViewModelConsumer),
-                    selectedIndex: _currentIndex.value,
-                    onSelected: onTabTapped,
-                  ),
-                  child: Stack(
-                    children: [
-                      const Positioned.fill(
-                        child: RepaintBoundary(child: AppBackdrop()),
-                      ),
-                      Scaffold(
-                        backgroundColor: !isDarkMode
-                            ? Colors.white54
-                            : Colors.black54,
-                        body: AppContentWidth(
-                          daurounds:
-                              dauCompsViewModelConsumer
-                                  .selectedDAUComp
-                                  ?.daurounds ??
-                              const [],
-                          child: Center(
-                            child: destinationContent[_currentIndex.value],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                );
+    return ListenableBuilder(
+      listenable: Listenable.merge([_dauCompsViewModel, _tippersViewModel]),
+      builder: (context, child) {
+        // The floating controls hold their own room clear of the
+        // content, so the body is simply the selected tab.
+        final Widget scaffold = AppNavTabsScope(
+          tabs: AppNavTabs(
+            destinations: _navDestinations(_tippersViewModel),
+            selectedIndex: _currentIndex.value,
+            onSelected: onTabTapped,
+          ),
+          child: Stack(
+            children: [
+              const Positioned.fill(
+                child: RepaintBoundary(child: AppBackdrop()),
+              ),
+              Scaffold(
+                backgroundColor: !isDarkMode ? Colors.white54 : Colors.black54,
+                body: AppContentWidth(
+                  daurounds:
+                      _dauCompsViewModel.selectedDAUComp?.daurounds ?? const [],
+                  child: Center(child: destinationContent[_currentIndex.value]),
+                ),
+              ),
+            ],
+          ),
+        );
 
-                // Around the full-width tabs, so the banners sit in the
-                // window's corners.
-                return AppBanners(child: scaffold);
-              },
-            );
-          },
-        ),
-      ),
+        // Around the full-width tabs, so the banners sit in the
+        // window's corners.
+        return AppBanners(child: scaffold);
+      },
     );
   }
 }

@@ -14,7 +14,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
-import 'package:provider/provider.dart';
 import 'package:watch_it/watch_it.dart';
 
 import '../../support/app_controls_test_app.dart';
@@ -32,13 +31,13 @@ void main() {
     when(() => viewModel.selectedDAUComp).thenReturn(comp);
     when(() => viewModel.addListener(any())).thenReturn(null);
     when(() => viewModel.removeListener(any())).thenReturn(null);
+    await di.reset();
+    di.registerSingleton<DAUCompsViewModel>(viewModel);
+    addTearDown(di.reset);
     await tester.pumpWidget(
       MediaQuery(
         data: MediaQueryData(platformBrightness: brightness),
-        child: ChangeNotifierProvider<DAUCompsViewModel>.value(
-          value: viewModel,
-          child: const MaterialApp(home: Scaffold(body: StatsTab())),
-        ),
+        child: const MaterialApp(home: Scaffold(body: StatsTab())),
       ),
     );
     final panel = find
@@ -123,10 +122,7 @@ void main() {
       di.registerSingleton<DAUCompsViewModel>(viewModel);
       addTearDown(di.reset);
       await tester.pumpWidget(
-        ChangeNotifierProvider<DAUCompsViewModel>.value(
-          value: viewModel,
-          child: const MaterialApp(home: Scaffold(body: StatsTab())),
-        ),
+        const MaterialApp(home: Scaffold(body: StatsTab())),
       );
 
       final row = find.ancestor(
@@ -192,13 +188,13 @@ void main() {
       when(() => viewModel.selectedDAUComp).thenReturn(comp);
       when(() => viewModel.addListener(any())).thenReturn(null);
       when(() => viewModel.removeListener(any())).thenReturn(null);
+      await di.reset();
+      di.registerSingleton<DAUCompsViewModel>(viewModel);
+      addTearDown(di.reset);
       await tester.pumpWidget(
-        ChangeNotifierProvider<DAUCompsViewModel>.value(
-          value: viewModel,
-          child: MaterialApp(
-            navigatorObservers: [_PushRecorder(pushed)],
-            home: const Scaffold(body: StatsTab()),
-          ),
+        MaterialApp(
+          navigatorObservers: [_PushRecorder(pushed)],
+          home: const Scaffold(body: StatsTab()),
         ),
       );
 
