@@ -4,7 +4,6 @@
     {"seq": 1, "at": "2026-12-07T17:30:14Z", "added": 1389}
   ],
   "entries": [
-    {"fingerprint": "ec25faaf6713f49050c6e32a8c139dea5358a5ac1cdbee40e1600ee8062b4dfc", "rule": "max_function_length", "file": "lib/widgets/app_nav/app_glass_pill.dart", "lineDigest": "f8cadcafe6008759d180ec0061cf8f62401c4f6474844918c53a4e85d547de4d", "ordinal": 0, "addedIn": 1},
     {"fingerprint": "7522e64acf6d318c68bdcbb4dd7a09090d9287d0c804d86075bb2d69c12f9083", "rule": "max_function_length", "file": "lib/widgets/tips/tips_team_name.dart", "lineDigest": "f8cadcafe6008759d180ec0061cf8f62401c4f6474844918c53a4e85d547de4d", "ordinal": 0, "addedIn": 1},
     {"fingerprint": "de9551e97c80d9fb3b212f8b548b536b20d5d929deeae875fb81a9baf8de4958", "rule": "max_cyclomatic_complexity", "file": "test/pages/user_home/user_home_stats_data_tables_test.dart", "lineDigest": "c8d8540c3a26168ded339cf2c20e1b79956c9ccc65f607d67ad9a1b4729c46a4", "ordinal": 0, "addedIn": 1},
     {"fingerprint": "24e4f1cec6796618c2df496024b4982b80fc2f0f9036f7cff54cb3f9a2a2cd70", "rule": "max_parameters", "file": "test/services/ladder_calculation_service_test.dart", "lineDigest": "04ce315806e078a24ad0236ad21d66ca568648f9ba55c97b0744c816a34e3296", "ordinal": 0, "addedIn": 1},
