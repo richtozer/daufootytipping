@@ -6,7 +6,6 @@ import 'package:daufootytipping/models/scoring_roundstats.dart';
 import 'package:daufootytipping/models/team.dart';
 import 'package:daufootytipping/models/tipper.dart';
 import 'package:daufootytipping/models/tipperrole.dart';
-import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
 import 'package:daufootytipping/view_models/games_viewmodel.dart';
 import 'package:daufootytipping/view_models/stats_viewmodel.dart';
 import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
@@ -23,14 +22,11 @@ class MockDataSnapshot extends Mock implements DataSnapshot {}
 
 class MockTippersViewModel extends Mock implements TippersViewModel {}
 
-class MockDAUCompsViewModel extends Mock implements DAUCompsViewModel {}
-
 class MockGamesViewModel extends Mock implements GamesViewModel {}
 
 void main() {
   late MockDatabaseReference database;
   late MockTippersViewModel tippersViewModel;
-  late MockDAUCompsViewModel dauCompsViewModel;
   late MockGamesViewModel gamesViewModel;
   late DAUComp comp;
   late DAURound round;
@@ -43,7 +39,6 @@ void main() {
 
     database = MockDatabaseReference();
     tippersViewModel = MockTippersViewModel();
-    dauCompsViewModel = MockDAUCompsViewModel();
     gamesViewModel = MockGamesViewModel();
 
     round = DAURound(
@@ -93,10 +88,7 @@ void main() {
       return alice;
     });
 
-    when(() => dauCompsViewModel.selectedDAUComp).thenReturn(comp);
-
     di.registerSingleton<TippersViewModel>(tippersViewModel);
-    di.registerSingleton<DAUCompsViewModel>(dauCompsViewModel);
   });
 
   tearDown(() async {

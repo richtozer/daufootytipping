@@ -275,16 +275,6 @@ void main() {
       },
     );
 
-    test('deployed callable URL remains a complete service URL', () {
-      const configuredUrl =
-          'https://admin-scoring-rescore-example.as.a.run.app';
-
-      expect(
-        DAUCompsViewModel.deployedAdminCallableURL(configuredUrl),
-        configuredUrl,
-      );
-    });
-
     test('fixture download throws when no backend URL is configured, instead of importing in the client', () async {
       final comp = DAUComp(
         dbkey: 'comp-2026',
@@ -379,25 +369,5 @@ void main() {
         expect(downloading, [true, false]);
       },
     );
-
-    test('cloudFunctionFixtureDownloadMessage handles response shapes', () {
-      expect(
-        DAUCompsViewModel.cloudFunctionFixtureDownloadMessage({
-          'success': true,
-          'message': 'Downloaded fixtures',
-        }),
-        'Downloaded fixtures',
-      );
-      expect(
-        DAUCompsViewModel.cloudFunctionFixtureDownloadMessage({
-          'success': true,
-        }),
-        'Successfully updated fixtures via Cloud Function',
-      );
-      expect(
-        DAUCompsViewModel.cloudFunctionFixtureDownloadMessage(null),
-        'Successfully updated fixtures via Cloud Function',
-      );
-    });
   });
 }

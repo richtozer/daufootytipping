@@ -3,7 +3,6 @@ import 'package:daufootytipping/models/dauround.dart';
 import 'package:daufootytipping/models/scoring_roundstats.dart';
 import 'package:daufootytipping/models/tipper.dart';
 import 'package:daufootytipping/models/tipperrole.dart';
-import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
 import 'package:daufootytipping/view_models/stats_viewmodel.dart';
 import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
 import 'package:firebase_database/firebase_database.dart';
@@ -19,11 +18,8 @@ class MockDatabaseReference extends Mock implements DatabaseReference {}
 
 class MockTippersViewModel extends Mock implements TippersViewModel {}
 
-class MockDAUCompsViewModel extends Mock implements DAUCompsViewModel {}
-
 void main() {
   late MockTippersViewModel tippersViewModel;
-  late MockDAUCompsViewModel dauCompsViewModel;
   late MockDatabaseReference database;
   late DAUComp comp;
   late Tipper alice;
@@ -34,7 +30,6 @@ void main() {
     di.allowReassignment = true;
 
     tippersViewModel = MockTippersViewModel();
-    dauCompsViewModel = MockDAUCompsViewModel();
     database = MockDatabaseReference();
 
     comp = DAUComp(
@@ -92,10 +87,7 @@ void main() {
           }
         });
 
-    when(() => dauCompsViewModel.selectedDAUComp).thenReturn(comp);
-
     di.registerSingleton<TippersViewModel>(tippersViewModel);
-    di.registerSingleton<DAUCompsViewModel>(dauCompsViewModel);
   });
 
   tearDown(() async {

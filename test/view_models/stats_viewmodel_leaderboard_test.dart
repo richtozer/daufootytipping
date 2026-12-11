@@ -3,7 +3,6 @@ import 'package:daufootytipping/models/dauround.dart';
 import 'package:daufootytipping/models/scoring_roundstats.dart';
 import 'package:daufootytipping/models/tipper.dart';
 import 'package:daufootytipping/models/tipperrole.dart';
-import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
 import 'package:daufootytipping/view_models/games_viewmodel.dart';
 import 'package:daufootytipping/view_models/stats_viewmodel.dart';
 import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
@@ -19,8 +18,6 @@ class _MockDatabaseEvent extends Mock implements DatabaseEvent {}
 class _MockDataSnapshot extends Mock implements DataSnapshot {}
 
 class _MockTippersViewModel extends Mock implements TippersViewModel {}
-
-class _MockDAUCompsViewModel extends Mock implements DAUCompsViewModel {}
 
 class _MockGamesViewModel extends Mock implements GamesViewModel {}
 
@@ -95,7 +92,6 @@ void main() {
     ];
     final database = _MockDatabaseReference();
     final tippersViewModel = _MockTippersViewModel();
-    final dauCompsViewModel = _MockDAUCompsViewModel();
     final gamesViewModel = _MockGamesViewModel();
     when(() => database.child(any())).thenReturn(database);
     when(() => database.onValue).thenAnswer((_) => const Stream.empty());
@@ -107,9 +103,7 @@ void main() {
     when(() => tippersViewModel.tippers).thenReturn(tippers);
     when(() => tippersViewModel.addListener(any())).thenReturn(null);
     when(() => tippersViewModel.removeListener(any())).thenReturn(null);
-    when(() => dauCompsViewModel.selectedDAUComp).thenReturn(comp);
     di.registerSingleton<TippersViewModel>(tippersViewModel);
-    di.registerSingleton<DAUCompsViewModel>(dauCompsViewModel);
 
     viewModel = StatsViewModel(
       comp,

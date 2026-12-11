@@ -26,9 +26,6 @@ import 'package:flutter/foundation.dart';
 import 'package:synchronized/synchronized.dart';
 import 'package:watch_it/watch_it.dart';
 
-export 'package:daufootytipping/services/game_stats_store.dart'
-    show GameStatsLoadState;
-
 // Use shared root; keep versioned leaves local to file for clarity
 const String statsPathRootLocal = p.statsPathRoot;
 
@@ -64,8 +61,10 @@ class StatsViewModel extends ChangeNotifier {
   String get _gameStatsReadRoot => p.gameStatsBackendRoot;
 
   /// The selected comp's database key, under which all its stats live.
-  String get _compDbKey =>
-      selectedDAUComp.dbkey ??
+  String get _compDbKey => _requireCompDbKey(selectedDAUComp);
+
+  static String _requireCompDbKey(DAUComp comp) =>
+      comp.dbkey ??
       (throw StateError('StatsViewModel needs a comp with a database key'));
 
   final Completer<void> _initialRoundPointsLoadCompleted = Completer();
@@ -116,20 +115,12 @@ class StatsViewModel extends ChangeNotifier {
        _signedIn = signedIn,
        _liveScores = LiveScoresController(
          database: database,
-         compDbKey: () =>
-             selectedDAUComp.dbkey ??
-             (throw StateError(
-               'StatsViewModel needs a comp with a database key',
-             )),
+         compDbKey: () => _requireCompDbKey(selectedDAUComp),
          gamesViewModel: gamesViewModel,
        ),
        _gameStatsStore = GameStatsStore(
          database: database,
-         compDbKey: () =>
-             selectedDAUComp.dbkey ??
-             (throw StateError(
-               'StatsViewModel needs a comp with a database key',
-             )),
+         compDbKey: () => _requireCompDbKey(selectedDAUComp),
          retry: gameStatsRetry,
        ) {
     _liveScores.onNotify = _notifyIfNotDisposed;

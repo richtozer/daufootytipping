@@ -63,12 +63,10 @@ This document defines how the human maintainer and the coding agent collaborate 
 - Minimalism: Keep changes minimal and localized. Extract helpers when it reduces complexity.
 - Documentation: Update inline docs or this file if workflows or expectations change.
 
-### DAUCompsViewModel Decomposition (in progress)
-- Current extractions in `lib/services/` with dedicated unit tests:
-  - `DauCompsSnapshotApplier`: pure merge of Firebase snapshot into in‑memory comps; returns keys needing relink; unit tested.
+### View model services
+- `DAUCompsViewModel` and `StatsViewModel` keep their state and listeners, and delegate the work to services in `lib/services/` (snapshot handling, round linking, saving, ladder cache, standings, live scores, game stats), each with its own unit tests.
 - DI pattern: New services are constructor‑injected with safe defaults. Tests can inject fakes/mocks without touching global DI.
-- Behavior gates: Public APIs on `DAUCompsViewModel` must remain stable. `notifyListeners` semantics and single‑flight guards are preserved.
-- Next extractions: Selection/init coordinator for `_initializeAndResetViewModels`; consider isolating stats aggregation if needed.
+- Behavior gates: Public APIs on the view models must remain stable. `notifyListeners` semantics and single‑flight guards are preserved.
 
 ## Safe Command Policy
 The agent may run read-only commands without approval to:

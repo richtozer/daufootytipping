@@ -52,7 +52,7 @@ here's the complete dependency structure between the view models:
   | GamesViewModel 🏈      | DAUCompsViewModel, TeamsViewModel                        | Depends on teams for game  construction  |
   | TippersViewModel 👤    | DAUCompsViewModel (in merge operations), ConfigViewModel | Used for user linking      |
   | TipsViewModel 💡       | GamesViewModel, DAUCompsViewModel                        | Core game/tip linkage        |
-  | StatsViewModel 📊      | GamesViewModel, TippersViewModel, DAUCompsViewModel      | Reads the scores the backend calculates  |
+  | StatsViewModel 📊      | GamesViewModel, TippersViewModel                         | Reads the scores the backend calculates  |
   | TeamsViewModel 📋      | None (data layer)                                        | Provides teams to GamesViewModel        |
   | GameTipViewModel 🎯    | TipsViewModel + all its dependencies                     | Higher-level tip management        |
   | SearchQueryProvider 🔍 | None (UI state only)                                     | Independent utility        |

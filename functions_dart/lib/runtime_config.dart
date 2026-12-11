@@ -4,8 +4,6 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:dart_functions/rtdb/rest_database.dart';
-
 const String _backendScoringCommandSecretEnvKey =
     'BACKEND_SCORING_COMMAND_SECRET';
 const String _backendScoringCommandUrlEnvKey = 'BACKEND_SCORING_COMMAND_URL';
@@ -149,11 +147,4 @@ String _normalizeOrigin(String value) {
   }
 
   return 'http://$trimmed';
-}
-
-/// Reads the raw JSON value stored at [path] in [db].
-Future<Object?> readDatabaseValue(RestDatabase db, String path) async {
-  final reference = db.ref(path);
-  final snapshot = await reference.once();
-  return snapshot.value;
 }

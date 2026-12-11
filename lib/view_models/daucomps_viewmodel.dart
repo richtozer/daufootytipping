@@ -32,9 +32,6 @@ import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/foundation.dart';
 import 'package:watch_it/watch_it.dart';
 
-export 'package:daufootytipping/services/league_ladder_cache.dart'
-    show LeagueLadderAvailability;
-
 class DAUCompsViewModel extends ChangeNotifier {
   List<DAUComp> _daucomps = [];
   List<DAUComp> get daucomps => _daucomps;
@@ -269,7 +266,7 @@ class DAUCompsViewModel extends ChangeNotifier {
   void _attachUserViewModels(SelectionInitResult res) {
     if (di.isRegistered<StatsViewModel>()) {
       // Not awaited: it unregisters at once, and re-registering must follow.
-      // ignore: unawaited_futures
+      // ignore: discarded_futures
       di.unregister<StatsViewModel>();
     }
     di.registerSingleton<StatsViewModel>(res.statsViewModel);
@@ -337,10 +334,6 @@ class DAUCompsViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  @visibleForTesting
-  static String deployedAdminCallableURL(String configuredURL) =>
-      AdminCompFunctions.deployedAdminCallableURL(configuredURL);
-
   Future<String> rescoreWithBackend(DAUComp daucompToUpdate) =>
       _adminFunctions.rescore(daucompToUpdate.dbkey);
 
@@ -374,10 +367,6 @@ class DAUCompsViewModel extends ChangeNotifier {
       }
     }
   }
-
-  @visibleForTesting
-  static String cloudFunctionFixtureDownloadMessage(Object? resultData) =>
-      AdminCompFunctions.cloudFunctionFixtureDownloadMessage(resultData);
 
   bool _isLinkingGames = false;
   bool get isLinkingGames => _isLinkingGames;

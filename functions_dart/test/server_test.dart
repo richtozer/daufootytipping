@@ -479,17 +479,6 @@ void main() {
       );
     });
 
-    test('readDatabaseValue returns the value at the path', () async {
-      final db = FakeReadDatabase(<String, Object?>{
-        '/AppConfig/currentDAUComp': 'comp2026',
-      });
-
-      expect(
-        await readDatabaseValue(db, '/AppConfig/currentDAUComp'),
-        'comp2026',
-      );
-    });
-
     test(
       'extractAdminFixtureDownloadCompKey accepts platform-channel maps',
       () {
