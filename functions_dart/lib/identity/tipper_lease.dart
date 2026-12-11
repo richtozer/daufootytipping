@@ -140,8 +140,6 @@ Future<T> withTipperLease<T>(
         operationId,
         nowMs: nowMs,
         settleGrace: settleGrace,
-        hold: unresolvedWriteHold,
-        write: write,
       );
     }
   }
@@ -155,8 +153,6 @@ Future<void> _finish(
   String operationId, {
   required int Function() nowMs,
   required Duration settleGrace,
-  required Duration hold,
-  required void Function(String line) write,
 }) async {
   final ledger = database.writes;
   final settled = await ledger.settled(timeout: settleGrace);
@@ -165,26 +161,31 @@ Future<void> _finish(
     return;
   }
   if (settled) {
-    write(
+    stdout.writeln(
       '[identity] lease kept op=$operationId: ${ledger.uncertainCount} '
       'write(s) ended without a confirmed outcome',
     );
     return;
   }
-  write(
+  stdout.writeln(
     '[identity] lease held op=$operationId: ${ledger.pendingCount} write(s) '
     'still unsettled',
   );
   try {
-    await acquireLease(ref, owner: operationId, nowMs: nowMs(), ttl: hold);
+    await acquireLease(
+      ref,
+      owner: operationId,
+      nowMs: nowMs(),
+      ttl: unresolvedWriteHold,
+    );
   } on Object catch (error) {
     // The lease keeps its own expiry.
     // Only the type: a database error carries the tipper's path and the reply.
-    write(
+    stdout.writeln(
       '[identity] lease extend failed op=$operationId: ${error.runtimeType}',
     );
   }
-  _releaseWhenConfirmed(database, ref, operationId, hold);
+  _releaseWhenConfirmed(database, ref, operationId, unresolvedWriteHold);
 }
 
 /// Releases the lease in the background once every write on [database] has
