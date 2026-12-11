@@ -50,8 +50,7 @@ void main() {
     required League league,
     required int fixtureRoundNumber,
     required int fixtureMatchNumber,
-    required int? homeScore,
-    required int? awayScore,
+    required ({int? home, int? away}) score,
     DateTime? kickoff,
   }) {
     return Game(
@@ -71,7 +70,7 @@ void main() {
       startTimeUTC: kickoff ?? DateTime.utc(2026, 3, 26, 9),
       fixtureRoundNumber: fixtureRoundNumber,
       fixtureMatchNumber: fixtureMatchNumber,
-      scoring: Scoring(homeTeamScore: homeScore, awayTeamScore: awayScore),
+      scoring: Scoring(homeTeamScore: score.home, awayTeamScore: score.away),
     );
   }
 
@@ -143,24 +142,21 @@ void main() {
       league: League.afl,
       fixtureRoundNumber: 3,
       fixtureMatchNumber: 22,
-      homeScore: 68,
-      awayScore: 60,
+      score: (home: 68, away: 60),
     );
     activeGame = buildGame(
       dbKey: 'nrl-04-025',
       league: League.nrl,
       fixtureRoundNumber: 4,
       fixtureMatchNumber: 25,
-      homeScore: null,
-      awayScore: null,
+      score: (home: null, away: null),
     );
     secondActiveGame = buildGame(
       dbKey: 'nrl-04-026',
       league: League.nrl,
       fixtureRoundNumber: 4,
       fixtureMatchNumber: 26,
-      homeScore: null,
-      awayScore: null,
+      score: (home: null, away: null),
     );
     comp.daurounds = <DAURound>[
       DAURound(
@@ -209,7 +205,8 @@ void main() {
     final viewModel = StatsViewModel(
       comp,
       gamesViewModel,
-      signedIn: () => Stream.value(true), database: rootDb,
+      signedIn: () => Stream.value(true),
+      database: rootDb,
       autoInitialize: false,
     );
 
@@ -247,7 +244,8 @@ void main() {
       final viewModel = StatsViewModel(
         comp,
         gamesViewModel,
-        signedIn: () => Stream.value(true), database: rootDb,
+        signedIn: () => Stream.value(true),
+        database: rootDb,
         autoInitialize: false,
       );
 
@@ -257,8 +255,7 @@ void main() {
           league: League.nrl,
           fixtureRoundNumber: 4,
           fixtureMatchNumber: 25,
-          homeScore: 16,
-          awayScore: 33,
+          score: (home: 16, away: 33),
         ),
       );
 
@@ -289,7 +286,8 @@ void main() {
       final viewModel = StatsViewModel(
         comp,
         gamesViewModel,
-        signedIn: () => Stream.value(true), database: rootDb,
+        signedIn: () => Stream.value(true),
+        database: rootDb,
         autoInitialize: false,
       );
 
@@ -317,7 +315,8 @@ void main() {
     final viewModel = StatsViewModel(
       comp,
       gamesViewModel,
-      signedIn: () => Stream.value(true), database: rootDb,
+      signedIn: () => Stream.value(true),
+      database: rootDb,
       autoInitialize: false,
     );
 
@@ -339,8 +338,7 @@ void main() {
       league: League.nrl,
       fixtureRoundNumber: 4,
       fixtureMatchNumber: 25,
-      homeScore: null,
-      awayScore: null,
+      score: (home: null, away: null),
     );
     await viewModel.reconcileLiveScoresWithCurrentGamesForTest();
 
@@ -352,78 +350,72 @@ void main() {
     viewModel.dispose();
   });
 
-  test(
-    'skips a live score for a game not held here, and clears the crowd '
-    'scores of a game whose live score is gone',
-    () async {
-      final viewModel = StatsViewModel(
-        comp,
-        gamesViewModel,
-        signedIn: () => Stream.value(true),
-        database: rootDb,
-        autoInitialize: false,
-      );
-      addTearDown(viewModel.dispose);
+  test('skips a live score for a game not held here, and clears the crowd '
+      'scores of a game whose live score is gone', () async {
+    final viewModel = StatsViewModel(
+      comp,
+      gamesViewModel,
+      signedIn: () => Stream.value(true),
+      database: rootDb,
+      autoInitialize: false,
+    );
+    addTearDown(viewModel.dispose);
 
-      await viewModel.handleLiveScoresEventForTest(
-        _databaseEvent(
-          _snapshot(
-            exists: true,
-            value: <String, Object?>{
-              'nrl-99-999': liveScoreJson(homeScore: 1, awayScore: 1),
-              'nrl-04-025': liveScoreJson(homeScore: 6, awayScore: 4),
-            },
-          ),
+    await viewModel.handleLiveScoresEventForTest(
+      _databaseEvent(
+        _snapshot(
+          exists: true,
+          value: <String, Object?>{
+            'nrl-99-999': liveScoreJson(homeScore: 1, awayScore: 1),
+            'nrl-04-025': liveScoreJson(homeScore: 6, awayScore: 4),
+          },
         ),
-      );
-      expect(viewModel.gamesWithLiveScores, [same(activeGame)]);
+      ),
+    );
+    expect(viewModel.gamesWithLiveScores, [same(activeGame)]);
 
-      await viewModel.handleLiveScoresEventForTest(
-        _databaseEvent(
-          _snapshot(
-            exists: true,
-            value: <String, Object?>{
-              'nrl-04-026': liveScoreJson(homeScore: 2, awayScore: 0),
-            },
-          ),
+    await viewModel.handleLiveScoresEventForTest(
+      _databaseEvent(
+        _snapshot(
+          exists: true,
+          value: <String, Object?>{
+            'nrl-04-026': liveScoreJson(homeScore: 2, awayScore: 0),
+          },
         ),
-      );
+      ),
+    );
 
-      expect(viewModel.gamesWithLiveScores, [same(secondActiveGame)]);
-      expect(activeGame.scoring?.crowdSourcedScores, isNull);
-      verify(() => gamesViewModel.liveScoresUpdated()).called(2);
-    },
-  );
+    expect(viewModel.gamesWithLiveScores, [same(secondActiveGame)]);
+    expect(activeGame.scoring?.crowdSourcedScores, isNull);
+    verify(() => gamesViewModel.liveScoresUpdated()).called(2);
+  });
 
-  test(
-    'a changed game still updates the games when a later game in the same '
-    'pass changes nothing',
-    () async {
-      final viewModel = StatsViewModel(
-        comp,
-        gamesViewModel,
-        signedIn: () => Stream.value(true),
-        database: rootDb,
-        autoInitialize: false,
-      );
-      addTearDown(viewModel.dispose);
+  test('a changed game still updates the games when a later game in the same '
+      'pass changes nothing', () async {
+    final viewModel = StatsViewModel(
+      comp,
+      gamesViewModel,
+      signedIn: () => Stream.value(true),
+      database: rootDb,
+      autoInitialize: false,
+    );
+    addTearDown(viewModel.dispose);
 
-      await viewModel.handleLiveScoresEventForTest(
-        _databaseEvent(
-          _snapshot(
-            exists: true,
-            value: <String, Object?>{
-              'nrl-04-025': liveScoreJson(homeScore: 6, awayScore: 4),
-              // Has an official score, so its live score changes nothing.
-              'afl-03-022': liveScoreJson(homeScore: 28, awayScore: 14),
-            },
-          ),
+    await viewModel.handleLiveScoresEventForTest(
+      _databaseEvent(
+        _snapshot(
+          exists: true,
+          value: <String, Object?>{
+            'nrl-04-025': liveScoreJson(homeScore: 6, awayScore: 4),
+            // Has an official score, so its live score changes nothing.
+            'afl-03-022': liveScoreJson(homeScore: 28, awayScore: 14),
+          },
         ),
-      );
+      ),
+    );
 
-      verify(() => gamesViewModel.liveScoresUpdated()).called(1);
-    },
-  );
+    verify(() => gamesViewModel.liveScoresUpdated()).called(1);
+  });
 
   test('gives a game with no scoring one that holds its live score', () async {
     secondActiveGame.scoring = null;
@@ -491,7 +483,12 @@ void main() {
       when(() => gamesViewModel.findGame('nrl-04-025'))
           .thenAnswer((_) async => canonicalGame);
 
-      final viewModel = StatsViewModel(comp, gamesViewModel, signedIn: () => Stream.value(true), database: rootDb);
+      final viewModel = StatsViewModel(
+        comp,
+        gamesViewModel,
+        signedIn: () => Stream.value(true),
+        database: rootDb,
+      );
       addTearDown(viewModel.dispose);
       await _settleAsyncWork();
 
@@ -512,8 +509,7 @@ void main() {
         league: League.nrl,
         fixtureRoundNumber: 4,
         fixtureMatchNumber: 25,
-        homeScore: null,
-        awayScore: null,
+        score: (home: null, away: null),
       );
       gamesListener();
       await _settleAsyncWork();
@@ -530,7 +526,8 @@ void main() {
       final viewModel = StatsViewModel(
         comp,
         gamesViewModel,
-        signedIn: () => Stream.value(true), database: rootDb,
+        signedIn: () => Stream.value(true),
+        database: rootDb,
         autoInitialize: false,
       );
       di.registerSingleton<StatsViewModel>(viewModel);
@@ -590,37 +587,56 @@ void main() {
   );
 
   for (final secondsSinceKickoff in [60, 121]) {
-    test('live-score entry at $secondsSinceKickoff seconds respects tipping grace', () async {
-      final game = buildGame(
-        dbKey: activeGame.dbkey, league: League.nrl,
-        fixtureRoundNumber: 4, fixtureMatchNumber: 25,
-        homeScore: null, awayScore: null,
-        kickoff: DateTime.now().toUtc().subtract(Duration(seconds: secondsSinceKickoff)),
-      );
-      final viewModel = StatsViewModel(
-        comp, gamesViewModel, database: rootDb, autoInitialize: false,
-      );
-      di.registerSingleton<StatsViewModel>(viewModel);
-      final write = viewModel.submitLiveScores(
-        tip: Tip(game: game, tipper: alice, tip: GameResult.a, submittedTimeUTC: DateTime.now().toUtc()),
-        homeScore: '8', awayScore: '0', originalHomeScore: '0', originalAwayScore: '0',
-      );
-      if (secondsSinceKickoff < 120) {
-        await expectLater(write, throwsStateError);
-        verifyNever(() => liveScoresRef.update(any()));
-      } else {
-        await write;
-        verify(() => liveScoresRef.update(any())).called(1);
-      }
-      viewModel.dispose();
-    });
+    test(
+      'live-score entry at $secondsSinceKickoff seconds respects tipping grace',
+      () async {
+        final game = buildGame(
+          dbKey: activeGame.dbkey,
+          league: League.nrl,
+          fixtureRoundNumber: 4,
+          fixtureMatchNumber: 25,
+          score: (home: null, away: null),
+          kickoff: DateTime.now().toUtc().subtract(
+            Duration(seconds: secondsSinceKickoff),
+          ),
+        );
+        final viewModel = StatsViewModel(
+          comp,
+          gamesViewModel,
+          database: rootDb,
+          autoInitialize: false,
+        );
+        di.registerSingleton<StatsViewModel>(viewModel);
+        final write = viewModel.submitLiveScores(
+          tip: Tip(
+            game: game,
+            tipper: alice,
+            tip: GameResult.a,
+            submittedTimeUTC: DateTime.now().toUtc(),
+          ),
+          homeScore: '8',
+          awayScore: '0',
+          originalHomeScore: '0',
+          originalAwayScore: '0',
+        );
+        if (secondsSinceKickoff < 120) {
+          await expectLater(write, throwsStateError);
+          verifyNever(() => liveScoresRef.update(any()));
+        } else {
+          await write;
+          verify(() => liveScoresRef.update(any())).called(1);
+        }
+        viewModel.dispose();
+      },
+    );
   }
 
   test('submitLiveScores writes an entry for an unchanged unknown score too, as zero', () async {
     final viewModel = StatsViewModel(
       comp,
       gamesViewModel,
-      signedIn: () => Stream.value(true), database: rootDb,
+      signedIn: () => Stream.value(true),
+      database: rootDb,
       autoInitialize: false,
     );
     di.registerSingleton<StatsViewModel>(viewModel);
@@ -657,7 +673,8 @@ void main() {
     final viewModel = StatsViewModel(
       comp,
       gamesViewModel,
-      signedIn: () => Stream.value(true), database: rootDb,
+      signedIn: () => Stream.value(true),
+      database: rootDb,
       autoInitialize: false,
     );
     di.registerSingleton<StatsViewModel>(viewModel);
@@ -796,7 +813,8 @@ void main() {
     final viewModel = StatsViewModel(
       comp,
       gamesViewModel,
-      signedIn: () => Stream.value(true), database: rootDb,
+      signedIn: () => Stream.value(true),
+      database: rootDb,
       autoInitialize: false,
     );
 
@@ -829,7 +847,8 @@ void main() {
     final viewModel = StatsViewModel(
       comp,
       gamesViewModel,
-      signedIn: () => Stream.value(true), database: rootDb,
+      signedIn: () => Stream.value(true),
+      database: rootDb,
       autoInitialize: false,
     );
 
