@@ -32,8 +32,9 @@ class TippersViewModel extends ChangeNotifier {
   Map<String, Map<String, dynamic>> _adminPrivateRecords = {};
   StreamSubscription<DatabaseEvent>? _adminPrivateStream;
 
-  late Tipper _selectedTipper;
-  Tipper get selectedTipper => _selectedTipper;
+  Tipper? _selectedTipper;
+  Tipper get selectedTipper =>
+      _selectedTipper ?? (throw StateError('No tipper is selected yet.'));
 
   Future<void> changeSelectedTipperAfterRefresh(
     Tipper tipper, {
@@ -59,8 +60,10 @@ class TippersViewModel extends ChangeNotifier {
 
   bool get inGodMode {
     final authenticatedTipper = _authenticatedTipper;
+    final selected = _selectedTipper;
     return authenticatedTipper != null &&
-        _selectedTipper.dbkey != authenticatedTipper.dbkey;
+        selected != null &&
+        selected.dbkey != authenticatedTipper.dbkey;
   }
 
   // Lazily access database reference to avoid Firebase initialization in pure unit tests.
@@ -246,8 +249,9 @@ class TippersViewModel extends ChangeNotifier {
   /// matching objects in the freshly rebuilt [_tippers] list, so that
   /// fields like [compsPaidFor] stay current after Firebase stream updates.
   void _refreshAuthenticatedTipperReference() {
-    if (_authenticatedTipper == null) return;
-    final String? authDbKey = _authenticatedTipper!.dbkey;
+    final Tipper? authTipper = _authenticatedTipper;
+    if (authTipper == null) return;
+    final String? authDbKey = authTipper.dbkey;
     if (authDbKey == null) return;
 
     final Tipper? freshTipper = _tippers.firstWhereOrNull(
@@ -255,11 +259,12 @@ class TippersViewModel extends ChangeNotifier {
     );
     if (freshTipper == null) return;
 
+    final Tipper? currentSelected = _selectedTipper;
     final bool isInGodMode =
-        _selectedTipper.dbkey != _authenticatedTipper!.dbkey;
+        currentSelected != null && currentSelected.dbkey != authTipper.dbkey;
     // The public list no longer carries the signed-in tipper's role, login or
     // account id: keep the ones the link established.
-    final Tipper refreshed = freshTipper.withIdentityOf(_authenticatedTipper!);
+    final Tipper refreshed = freshTipper.withIdentityOf(authTipper);
     _authenticatedTipper = refreshed;
     if (!isInGodMode) {
       _selectedTipper = refreshed;
@@ -277,7 +282,7 @@ class TippersViewModel extends ChangeNotifier {
     final Tipper? signedIn = _authenticatedTipper?.dbkey == tipperDbKey
         ? _authenticatedTipper
         : null;
-    final Tipper? selected = _selectedTipper.dbkey == tipperDbKey
+    final Tipper? selected = _selectedTipper?.dbkey == tipperDbKey
         ? _selectedTipper
         : null;
     for (final Tipper? tipper in <Tipper?>[listed, signedIn, selected]) {

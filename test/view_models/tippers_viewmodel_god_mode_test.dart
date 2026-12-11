@@ -103,4 +103,16 @@ void main() {
       expect(viewModel.inGodMode, isFalse);
     });
   });
+
+  group('TippersViewModel before selection', () {
+    test('selectedTipper throws and inGodMode is false when unset', () {
+      final unlinked = TippersViewModel(
+        skipInit: true,
+        signedIn: () => const Stream<bool>.empty(),
+      );
+
+      expect(unlinked.inGodMode, isFalse);
+      expect(() => unlinked.selectedTipper, throwsStateError);
+    });
+  });
 }

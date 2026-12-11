@@ -4,7 +4,6 @@
     {"seq": 1, "at": "2026-12-07T17:30:14Z", "added": 1389}
   ],
   "entries": [
-    {"fingerprint": "28aab65464c3d7bf9d3aa26ee596d901b7ffbe7ec025414f5042b18b793e737c", "rule": "avoid_late", "file": "lib/view_models/tippers_viewmodel.dart", "lineDigest": "3182d33aac3ca24ac8a229242f03245b9bb3698612775b9a20a32b57f3f5ce05", "ordinal": 0, "addedIn": 1},
     {"fingerprint": "24f9d685b116b31138de035bb6e62d016915254fbc9c95975f91e1f84784a468", "rule": "avoid_global_mutable_state", "file": "lib/widgets/app_backdrop.dart", "lineDigest": "9bddcfabf2d62d7396d01e0f369e00808863befbfdef0f5f974f8443993955ed", "ordinal": 0, "addedIn": 1},
     {"fingerprint": "ec25faaf6713f49050c6e32a8c139dea5358a5ac1cdbee40e1600ee8062b4dfc", "rule": "max_function_length", "file": "lib/widgets/app_nav/app_glass_pill.dart", "lineDigest": "f8cadcafe6008759d180ec0061cf8f62401c4f6474844918c53a4e85d547de4d", "ordinal": 0, "addedIn": 1},
     {"fingerprint": "7522e64acf6d318c68bdcbb4dd7a09090d9287d0c804d86075bb2d69c12f9083", "rule": "max_function_length", "file": "lib/widgets/tips/tips_team_name.dart", "lineDigest": "f8cadcafe6008759d180ec0061cf8f62401c4f6474844918c53a4e85d547de4d", "ordinal": 0, "addedIn": 1},
