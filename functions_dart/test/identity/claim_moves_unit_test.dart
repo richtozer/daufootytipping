@@ -12,8 +12,8 @@ Checkpoint _crashAfter(String step) =>
     (reached) async => reached == step ? throw SimulatedCrash(step) : null;
 
 void main() {
-  late InMemoryRtdbClient rtdb;
-  late RestDatabase db;
+  var rtdb = InMemoryRtdbClient();
+  var db = rtdb.openDatabase();
 
   setUp(() {
     rtdb = InMemoryRtdbClient(

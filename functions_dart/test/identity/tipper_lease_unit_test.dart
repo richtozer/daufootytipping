@@ -14,8 +14,8 @@ import 'in_memory_rtdb.dart';
 const int _t0 = 1700000000000;
 
 void main() {
-  late InMemoryRtdbClient rtdb;
-  late RestDatabase db;
+  var rtdb = InMemoryRtdbClient();
+  var db = rtdb.openDatabase();
 
   setUp(() {
     rtdb = InMemoryRtdbClient();
@@ -118,16 +118,17 @@ void _registerHoldAndFenceTests(
     test(
       'extends lease to unresolvedWriteHold while write is pending, then releases',
       () async {
-        late HoldRequests held;
+        HoldRequests? held;
         final gated = rtdb().openDatabase(
           requestTimeout: const Duration(milliseconds: 50),
           wrap: (inner) {
-            held = HoldRequests(
+            final interceptor = HoldRequests(
               inner,
               (req) =>
                   req.method == 'PUT' && req.url.path.contains('/Scratch/'),
             );
-            return held;
+            held = interceptor;
+            return interceptor;
           },
         );
         await expectLater(
@@ -150,7 +151,8 @@ void _registerHoldAndFenceTests(
           throwsA(isA<AbortedError>()),
         );
 
-        held.open();
+        expect(held, isNotNull);
+        held?.open();
         await eventually(() async => lockOf() == null);
         await holding('op-b', () async {});
       },

@@ -11,9 +11,9 @@ import '../support/http_faults.dart';
 import 'in_memory_rtdb.dart';
 
 void main() {
-  late InMemoryRtdbClient rtdb;
-  late RestDatabase database;
-  late List<String> log;
+  var rtdb = InMemoryRtdbClient();
+  var database = rtdb.openDatabase();
+  var log = <String>[];
 
   setUp(() {
     rtdb = InMemoryRtdbClient();
@@ -232,16 +232,17 @@ void _registerFailureAndSettleTests(
       'keeps marker while write is unsettled, clears after it lands',
       () async {
         setMode('final');
-        late HoldRequests held;
+        HoldRequests? held;
         final gated = rtdb().openDatabase(
           requestTimeout: const Duration(milliseconds: 50),
           wrap: (inner) {
-            held = HoldRequests(
+            final interceptor = HoldRequests(
               inner,
               (req) =>
                   req.method == 'PUT' && req.url.path.contains('/Scratch/'),
             );
-            return held;
+            held = interceptor;
+            return interceptor;
           },
         );
         await expectLater(
@@ -259,7 +260,8 @@ void _registerFailureAndSettleTests(
         expect(log().any((line) => line.contains('marker kept')), isTrue);
         expect(markers(), hasLength(1));
 
-        held.open();
+        expect(held, isNotNull);
+        held?.open();
         await eventually(() async => markers().isEmpty);
         expect(log().any((line) => line.contains('marker cleared')), isTrue);
       },
@@ -302,22 +304,24 @@ void _registerFailureAndSettleTests(
 
     test('tidies timed-out marker write in background once it lands', () async {
       setMode('final');
-      late HoldRequests held;
+      HoldRequests? held;
       final gated = rtdb().openDatabase(
         requestTimeout: const Duration(milliseconds: 50),
         wrap: (inner) {
-          held = HoldRequests(
+          final interceptor = HoldRequests(
             inner,
             (req) => req.method == 'PUT' && req.url.path.contains('/inflight/'),
           );
-          return held;
+          held = interceptor;
+          return interceptor;
         },
       );
       await expectLater(
         admitted((_) async {}, on: gated),
         throwsA(isA<UnavailableError>()),
       );
-      held.open();
+      expect(held, isNotNull);
+      held?.open();
       await eventually(
         () async => log().any((line) => line.contains('marker cleared')),
       );
