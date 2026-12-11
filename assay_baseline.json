@@ -4,7 +4,6 @@
     {"seq": 1, "at": "2026-12-07T17:30:14Z", "added": 1389}
   ],
   "entries": [
-    {"fingerprint": "24e4f1cec6796618c2df496024b4982b80fc2f0f9036f7cff54cb3f9a2a2cd70", "rule": "max_parameters", "file": "test/services/ladder_calculation_service_test.dart", "lineDigest": "04ce315806e078a24ad0236ad21d66ca568648f9ba55c97b0744c816a34e3296", "ordinal": 0, "addedIn": 1},
     {"fingerprint": "6f90f59ccb5e795ec1d6fe1ef02f54a49b97e88ea5ccfd86c73fc942d90525b9", "rule": "max_parameters", "file": "test/view_models/daucomps_viewmodel_ladder_cache_test.dart", "lineDigest": "d12de0d01234883d9d4ca1f6384ba881642a294151bd1335314f9ae14de43b2f", "ordinal": 0, "addedIn": 1},
     {"fingerprint": "cbb2bfbdfee1b4ba1bbfc41a52fd1c6ce80667a42ae99e3f0d8dc5834ad8dfbd", "rule": "max_parameters", "file": "test/view_models/stats_viewmodel_live_scores_test.dart", "lineDigest": "727da83bc27a480b66eb1c97693087e1cfa2e3c6c4ed74ce14856eb2b541338c", "ordinal": 0, "addedIn": 1},
     {"fingerprint": "c6f8435648f7a43d3b0a0217449fa649207f007816ee7fa67f02f51815c772e8", "rule": "max_parameters", "file": "test/widgets/app_table_test.dart", "lineDigest": "bc313aa0742cc3a4216de7905ed143bc00e2224d658ed1d18b66ad775ba01d6b", "ordinal": 0, "addedIn": 1}

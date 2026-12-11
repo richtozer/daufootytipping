@@ -15,28 +15,24 @@ Team _createTeam(String dbkey, String name, League league) {
 // Helper function to create a Game (makes test setup cleaner)
 Game _createGame({
   required String dbkey,
-  required League league,
   required Team homeTeam,
   required Team awayTeam,
   required DateTime startTime,
-  int? homeScore,
-  int? awayScore,
+  ({int home, int away})? score,
   int roundNumber = 1,
 }) {
-  Scoring? scoring;
-  if (homeScore != null && awayScore != null) {
-    scoring = Scoring(homeTeamScore: homeScore, awayTeamScore: awayScore);
-  }
   return Game(
     dbkey: dbkey,
-    league: league,
+    league: homeTeam.league,
     homeTeam: homeTeam,
     awayTeam: awayTeam,
     location: 'Test Location',
     startTimeUTC: startTime,
     fixtureRoundNumber: roundNumber,
     fixtureMatchNumber: 1,
-    scoring: scoring,
+    scoring: score == null
+        ? null
+        : Scoring(homeTeamScore: score.home, awayTeamScore: score.away),
   );
 }
 
@@ -69,10 +65,8 @@ void main() {
         dbkey: 'nrl-1-1',
         homeTeam: teamNrlA,
         awayTeam: teamNrlB,
-        league: League.nrl,
         startTime: DateTime.now().subtract(const Duration(days: 1)),
-        homeScore: 10,
-        awayScore: 0,
+        score: (home: 10, away: 0),
       );
       final ladder = service.calculateLadder(
         allGames: [game1],
@@ -88,10 +82,8 @@ void main() {
         dbkey: 'nrl-1-1',
         homeTeam: teamNrlA,
         awayTeam: teamNrlB,
-        league: League.nrl,
         startTime: DateTime.now().subtract(const Duration(days: 3)),
-        homeScore: 12,
-        awayScore: 6,
+        score: (home: 12, away: 6),
         roundNumber: 1,
       );
 
@@ -99,10 +91,8 @@ void main() {
         dbkey: 'nrl-2-1',
         homeTeam: teamNrlB,
         awayTeam: teamNrlA,
-        league: League.nrl,
         startTime: DateTime.now().subtract(const Duration(days: 2)),
-        homeScore: 8,
-        awayScore: 14,
+        score: (home: 8, away: 14),
         roundNumber: 2,
       );
 
@@ -110,10 +100,8 @@ void main() {
         dbkey: 'nrl-3-1',
         homeTeam: teamNrlA,
         awayTeam: teamNrlB,
-        league: League.nrl,
         startTime: DateTime.now().subtract(const Duration(days: 1)),
-        homeScore: 10,
-        awayScore: 10,
+        score: (home: 10, away: 10),
         roundNumber: 3,
       );
 
@@ -161,20 +149,16 @@ void main() {
         dbkey: 'afl-1-1',
         homeTeam: teamAflA,
         awayTeam: teamAflB,
-        league: League.afl,
         startTime: DateTime.now().subtract(const Duration(days: 4)),
-        homeScore: 60,
-        awayScore: 90,
+        score: (home: 60, away: 90),
         roundNumber: 1,
       );
       final game2 = _createGame(
         dbkey: 'afl-1-2',
         homeTeam: teamAflA,
         awayTeam: teamAflC,
-        league: League.afl,
         startTime: DateTime.now().subtract(const Duration(days: 3)),
-        homeScore: 70,
-        awayScore: 70,
+        score: (home: 70, away: 70),
         roundNumber: 1,
       );
 
@@ -183,10 +167,8 @@ void main() {
         dbkey: 'afl-2-1',
         homeTeam: teamAflB,
         awayTeam: teamAflC,
-        league: League.afl,
         startTime: DateTime.now().subtract(const Duration(days: 2)),
-        homeScore: 85,
-        awayScore: 75,
+        score: (home: 85, away: 75),
         roundNumber: 2,
       );
 
@@ -195,10 +177,8 @@ void main() {
         dbkey: 'afl-3-1',
         homeTeam: teamAflC,
         awayTeam: teamAflA,
-        league: League.afl,
         startTime: DateTime.now().subtract(const Duration(days: 1)),
-        homeScore: 80,
-        awayScore: 65,
+        score: (home: 80, away: 65),
         roundNumber: 3,
       );
 
@@ -254,10 +234,8 @@ void main() {
         dbkey: 'nrl-1-1',
         homeTeam: teamNrlA,
         awayTeam: teamNrlB,
-        league: League.nrl,
         startTime: DateTime.now().subtract(const Duration(days: 1)),
-        homeScore: 10,
-        awayScore: 0,
+        score: (home: 10, away: 0),
       );
       final aflLadder = service.calculateLadder(
         allGames: [nrlGame], // Game from NRL
@@ -273,10 +251,8 @@ void main() {
             dbkey: dbkey,
             homeTeam: teamNrlA,
             awayTeam: teamNrlB,
-            league: League.nrl,
             startTime: DateTime.now().subtract(Duration(days: days)),
-            homeScore: home,
-            awayScore: away,
+            score: (home: home, away: away),
             roundNumber: round,
           );
       final halfScored = Game(
@@ -317,7 +293,6 @@ void main() {
         dbkey: 'nrl-1-1',
         homeTeam: teamNrlA,
         awayTeam: teamNrlB,
-        league: League.nrl,
         startTime: DateTime.now().subtract(
           const Duration(days: 1),
         ), // No scores
@@ -339,34 +314,28 @@ void main() {
         // Round 1 (C has a bye)
         _createGame(
           dbkey: 'nrl-1-1',
-          league: League.nrl,
           homeTeam: teamNrlA,
           awayTeam: teamNrlB,
           startTime: DateTime.now().subtract(const Duration(days: 3)),
-          homeScore: 10,
-          awayScore: 0,
+          score: (home: 10, away: 0),
           roundNumber: 1,
         ),
         // Round 2 (B has a bye)
         _createGame(
           dbkey: 'nrl-2-1',
-          league: League.nrl,
           homeTeam: teamNrlA,
           awayTeam: teamNrlC,
           startTime: DateTime.now().subtract(const Duration(days: 2)),
-          homeScore: 10,
-          awayScore: 20,
+          score: (home: 10, away: 20),
           roundNumber: 2,
         ),
         // Round 3 (A has a bye)
         _createGame(
           dbkey: 'nrl-3-1',
-          league: League.nrl,
           homeTeam: teamNrlB,
           awayTeam: teamNrlC,
           startTime: DateTime.now().subtract(const Duration(days: 1)),
-          homeScore: 10,
-          awayScore: 0,
+          score: (home: 10, away: 0),
           roundNumber: 3,
         ),
       ];
@@ -405,38 +374,31 @@ void main() {
       final allGames = [
         _createGame(
           dbkey: 'nrl-1-1',
-          league: League.nrl,
           homeTeam: teamNrlA,
           awayTeam: teamNrlB,
           startTime: DateTime.now().subtract(const Duration(days: 10)),
-          homeScore: 10,
-          awayScore: 0,
+          score: (home: 10, away: 0),
           roundNumber: 1,
         ),
         _createGame(
           dbkey: 'nrl-2-1',
-          league: League.nrl,
           homeTeam: teamNrlA,
           awayTeam: teamNrlC,
           startTime: DateTime.now().subtract(const Duration(days: 9)),
-          homeScore: 10,
-          awayScore: 20,
+          score: (home: 10, away: 20),
           roundNumber: 2,
         ),
         _createGame(
           dbkey: 'nrl-3-1',
-          league: League.nrl,
           homeTeam: teamNrlB,
           awayTeam: teamNrlC,
           startTime: DateTime.now().subtract(const Duration(days: 8)),
-          homeScore: 10,
-          awayScore: 0,
+          score: (home: 10, away: 0),
           roundNumber: 3,
         ),
         // Round 4 is in the future, so C's bye should not be counted
         _createGame(
           dbkey: 'nrl-4-1',
-          league: League.nrl,
           homeTeam: teamNrlA,
           awayTeam: teamNrlB,
           startTime: DateTime.now().add(const Duration(days: 1)),
@@ -466,32 +428,26 @@ void main() {
       final allGames = [
         _createGame(
           dbkey: 'nrl-1-1',
-          league: League.nrl,
           homeTeam: teamNrlA,
           awayTeam: teamNrlB,
           startTime: DateTime.now().subtract(const Duration(days: 3)),
-          homeScore: 12,
-          awayScore: 0,
+          score: (home: 12, away: 0),
           roundNumber: 1,
         ),
         _createGame(
           dbkey: 'nrl-2-1',
-          league: League.nrl,
           homeTeam: teamNrlB,
           awayTeam: teamNrlA,
           startTime: DateTime.now().subtract(const Duration(days: 2)),
-          homeScore: 8,
-          awayScore: 20,
+          score: (home: 8, away: 20),
           roundNumber: 2,
         ),
         _createGame(
           dbkey: 'nrl-3-1',
-          league: League.nrl,
           homeTeam: teamNrlA,
           awayTeam: teamNrlB,
           startTime: DateTime.now().subtract(const Duration(days: 1)),
-          homeScore: 10,
-          awayScore: 4,
+          score: (home: 10, away: 4),
           roundNumber: 3,
         ),
       ];
@@ -512,32 +468,26 @@ void main() {
       final allGames = [
         _createGame(
           dbkey: 'nrl-1-1',
-          league: League.nrl,
           homeTeam: teamNrlA,
           awayTeam: teamNrlB,
           startTime: DateTime.now().subtract(const Duration(days: 3)),
-          homeScore: 10,
-          awayScore: 0,
+          score: (home: 10, away: 0),
           roundNumber: 1,
         ),
         _createGame(
           dbkey: 'nrl-2-1',
-          league: League.nrl,
           homeTeam: teamNrlA,
           awayTeam: teamNrlB,
           startTime: DateTime.now().subtract(const Duration(days: 2)),
-          homeScore: 10,
-          awayScore: 20,
+          score: (home: 10, away: 20),
           roundNumber: 2,
         ),
         _createGame(
           dbkey: 'nrl-3-1',
-          league: League.nrl,
           homeTeam: teamNrlA,
           awayTeam: teamNrlB,
           startTime: DateTime.now().subtract(const Duration(days: 1)),
-          homeScore: 10,
-          awayScore: 10,
+          score: (home: 10, away: 10),
           roundNumber: 3,
         ),
       ];
@@ -559,43 +509,35 @@ void main() {
         // 3 completed rounds before cutoff
         _createGame(
           dbkey: 'nrl-1-1',
-          league: League.nrl,
           homeTeam: teamNrlA,
           awayTeam: teamNrlB,
           startTime: DateTime.now().subtract(const Duration(days: 5)),
-          homeScore: 10,
-          awayScore: 0,
+          score: (home: 10, away: 0),
           roundNumber: 1,
         ),
         _createGame(
           dbkey: 'nrl-2-1',
-          league: League.nrl,
           homeTeam: teamNrlA,
           awayTeam: teamNrlB,
           startTime: DateTime.now().subtract(const Duration(days: 4)),
-          homeScore: 10,
-          awayScore: 0,
+          score: (home: 10, away: 0),
           roundNumber: 2,
         ),
         _createGame(
           dbkey: 'nrl-3-1',
-          league: League.nrl,
           homeTeam: teamNrlA,
           awayTeam: teamNrlB,
           startTime: DateTime.now().subtract(const Duration(days: 3)),
-          homeScore: 10,
-          awayScore: 0,
+          score: (home: 10, away: 0),
           roundNumber: 3,
         ),
         // This game is after cutoff, should be excluded
         _createGame(
           dbkey: 'nrl-4-1',
-          league: League.nrl,
           homeTeam: teamNrlA,
           awayTeam: teamNrlB,
           startTime: DateTime.now().subtract(const Duration(days: 1)),
-          homeScore: 10,
-          awayScore: 10,
+          score: (home: 10, away: 10),
           roundNumber: 4,
         ),
       ];
@@ -635,15 +577,12 @@ void main() {
       required DateTime start,
       (int, int)? score,
       int round = 1,
-      League league = League.nrl,
     }) => _createGame(
       dbkey: '${home.dbkey}-${away.dbkey}-$round',
-      league: league,
       homeTeam: home,
       awayTeam: away,
       startTime: start,
-      homeScore: score?.$1,
-      awayScore: score?.$2,
+      score: score == null ? null : (home: score.$1, away: score.$2),
       roundNumber: round,
     );
 
@@ -847,7 +786,6 @@ void main() {
             aflC,
             start: now.subtract(const Duration(days: 1)),
             score: (90, 10),
-            league: League.afl,
           ),
           aBeatB(),
           game(
@@ -856,7 +794,6 @@ void main() {
             start: now.subtract(const Duration(days: 2)),
             score: (50, 60),
             round: 2,
-            league: League.afl,
           ),
         ],
         [aflA, teamA, aflB, teamB, aflC, teamC],
@@ -914,15 +851,8 @@ void main() {
             aflB,
             start: now.subtract(const Duration(days: 1)),
             score: (80, 70),
-            league: League.afl,
           ),
-          game(
-            aflC,
-            aflA,
-            start: now.add(const Duration(days: 6)),
-            round: 2,
-            league: League.afl,
-          ),
+          game(aflC, aflA, start: now.add(const Duration(days: 6)), round: 2),
         ],
         leagueTeams: [aflA, aflB, aflC],
         league: League.afl,
