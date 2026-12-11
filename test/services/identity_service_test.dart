@@ -206,10 +206,37 @@ void main() {
       );
       expect(failure('unavailable').kind, IdentityFailureKind.transient);
       expect(failure('deadline-exceeded').kind, IdentityFailureKind.transient);
+      expect(failure('aborted').kind, IdentityFailureKind.transient);
+      expect(failure('resource-exhausted').kind, IdentityFailureKind.transient);
       expect(failure('invalid-argument').kind, IdentityFailureKind.refused);
+      expect(failure('failed-precondition').kind, IdentityFailureKind.refused);
       expect(failure('permission-denied').kind, IdentityFailureKind.refused);
+      expect(failure('already-exists').kind, IdentityFailureKind.refused);
+      expect(failure('not-found').kind, IdentityFailureKind.refused);
       expect(failure('internal').kind, IdentityFailureKind.unexpected);
       expect(failure('unknown').kind, IdentityFailureKind.unexpected);
+    });
+
+    test('classification precedence between reason and code', () {
+      expect(
+        failure('unauthenticated', details: _info(identityReasonBusy)).kind,
+        IdentityFailureKind.transient,
+      );
+      expect(
+        failure(
+          'unauthenticated',
+          details: _info(identityReasonUnavailable),
+        ).kind,
+        IdentityFailureKind.transient,
+      );
+      expect(
+        failure('unauthenticated', details: _info(identityReasonClaimed)).kind,
+        IdentityFailureKind.unauthenticated,
+      );
+      expect(
+        failure('internal', details: _info(identityReasonClaimed)).kind,
+        IdentityFailureKind.refused,
+      );
     });
 
     test(
