@@ -3,7 +3,5 @@
   "growth": [
     {"seq": 1, "at": "2026-12-07T17:30:14Z", "added": 1389}
   ],
-  "entries": [
-    {"fingerprint": "c6f8435648f7a43d3b0a0217449fa649207f007816ee7fa67f02f51815c772e8", "rule": "max_parameters", "file": "test/widgets/app_table_test.dart", "lineDigest": "bc313aa0742cc3a4216de7905ed143bc00e2224d658ed1d18b66ad775ba01d6b", "ordinal": 0, "addedIn": 1}
-  ]
+  "entries": []
 }
