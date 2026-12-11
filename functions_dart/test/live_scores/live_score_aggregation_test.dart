@@ -35,11 +35,12 @@ void main() {
   final skip = emulatorSkipReason;
 
   group('the live-score aggregator', () {
-    late RecordRequests recorder;
-    late final RestDatabase db = openEmulatorDatabase(
-      wrap: (inner) => recorder = RecordRequests(inner),
+    late final recording = openWrappedEmulatorDatabase(
+      wrap: RecordRequests.new,
     );
-    late List<String> log;
+    late final RestDatabase db = recording.$1;
+    late final RecordRequests recorder = recording.$2;
+    var log = <String>[];
 
     setUp(() async {
       await clearEmulatorDatabase(db);
@@ -90,7 +91,10 @@ void main() {
         final result = await run();
         expect(result, AggregationOutcome.written);
         final current = await currentNow();
-        expect(current!['homeInterimScore'], 12);
+        expect(
+          (current ?? fail('No current score aggregate'))['homeInterimScore'],
+          12,
+        );
         expect(current['awayInterimScore'], 4);
         expect(current['tipperID'], 'tipperC');
         expect(current['basedOnCount'], 3);
@@ -122,14 +126,14 @@ void main() {
         await putHistory(<CrowdSourcedScore>[_score(4, ScoringTeam.away, 10)]);
         final newer = await run();
         expect(newer, AggregationOutcome.written);
-        expect((await currentNow())!['basedOnCount'], 4);
+        expect((await currentNow())?['basedOnCount'], 4);
 
         release.complete();
         final late = await slow;
         expect(late, AggregationOutcome.unchanged);
         final current = await currentNow();
         expect(
-          current!['basedOnCount'],
+          (current ?? fail('No current score aggregate'))['basedOnCount'],
           4,
           reason: 'the newer snapshot stands',
         );
@@ -150,7 +154,10 @@ void main() {
             isNotEmpty,
           );
           final current = await currentNow();
-          expect(current!['homeInterimScore'], 12);
+          expect(
+            (current ?? fail('No current score aggregate'))['homeInterimScore'],
+            12,
+          );
           expect(current['basedOnCount'], 3);
           expect(await run(), AggregationOutcome.unchanged);
         },

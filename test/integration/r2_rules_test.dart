@@ -33,10 +33,7 @@ class _Account implements DeletableAccount {
 }
 
 void main() {
-  if (integrationSkipReason != null) {
-    test('client integration tests', () {}, skip: integrationSkipReason);
-    return;
-  }
+  if (!integrationTestsCanRun()) return;
 
   late EmulatorDatabase database;
   late Person admin;
@@ -105,7 +102,9 @@ void main() {
     adminTipper = await admin.signUp('Admin');
     annTipper = await ann.signUp('Ann');
     bobTipper = await bob.signUp('Bob');
-    await database.makeAdministrator(adminTipper.dbkey!);
+    await database.makeAdministrator(
+      adminTipper.dbkey ?? fail('The tipper has no database key'),
+    );
 
     final now = DateTime.now().toUtc().millisecondsSinceEpoch;
     await database.adminPatch('/', {
@@ -249,7 +248,7 @@ void main() {
     }) => CrowdSourcedScore(
       DateTime.now().toUtc(),
       team,
-      tipper.dbkey!,
+      tipper.dbkey ?? fail('The tipper has no database key'),
       12,
       false,
     );
@@ -360,7 +359,7 @@ void main() {
       () async {
         // Promoted through the callable, not written by hand.
         await admin.identity.adminUpdateTipper(
-          tipperId: bobTipper.dbkey!,
+          tipperId: bobTipper.dbkey ?? fail('The tipper has no database key'),
           role: TipperRole.admin,
         );
 

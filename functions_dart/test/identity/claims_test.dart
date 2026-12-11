@@ -111,15 +111,9 @@ Future<List<String>> _replaceIfViolations(
 
 void main() {
   group('identity claims against the emulator', skip: emulatorSkipReason, () {
-    late RestDatabase database;
-
-    setUp(() async {
-      database = openEmulatorDatabase();
-      await clearEmulatorDatabase(database);
-    });
-
     group('claim and release', () {
       test('of 25 racing owners exactly one claims the slot', () async {
+        final database = await openCleanEmulatorDatabase();
         final slot = database.ref('/AuthIndex/uid-1');
         final outcomes = await Future.wait(
           List.generate(25, (index) => claim(slot, 'tipper-$index')),
@@ -139,6 +133,7 @@ void main() {
       test(
         'the same owner can retry and a different owner is refused',
         () async {
+          final database = await openCleanEmulatorDatabase();
           final slot = database.ref('/AliasIndex/bigfan');
           expect(await claim(slot, 'tipper-1'), ClaimOutcome.claimed);
           expect(await claim(slot, 'tipper-1'), ClaimOutcome.alreadyOwned);
@@ -148,6 +143,7 @@ void main() {
       );
 
       test('a claim never overwrites a non-string value', () async {
+        final database = await openCleanEmulatorDatabase();
         final slot = database.ref('/AliasIndex/odd');
         await slot.set({'unexpected': true});
         expect(await claim(slot, 'tipper-1'), ClaimOutcome.heldByOther);
@@ -155,6 +151,7 @@ void main() {
       });
 
       test('only the owner can release', () async {
+        final database = await openCleanEmulatorDatabase();
         final slot = database.ref('/LogonIndex/hash');
         await claim(slot, 'tipper-1');
 
@@ -166,6 +163,7 @@ void main() {
       });
 
       test('an empty owner is a programming error, not a claim', () async {
+        final database = await openCleanEmulatorDatabase();
         final slot = database.ref('/AuthIndex/uid-2');
         await expectLater(claim(slot, ''), throwsArgumentError);
         await expectLater(release(slot, ''), throwsArgumentError);
@@ -175,10 +173,12 @@ void main() {
 
     group('replaceIf', () {
       test('keeps the whole placeholder contract', () async {
+        final database = await openCleanEmulatorDatabase();
         expect(await _replaceIfViolations(database, replaceIf), isEmpty);
       });
 
       test('the contract catches a replacer that replaces anything', () async {
+        final database = await openCleanEmulatorDatabase();
         final broken = await _replaceIfViolations(database, _replaceAnything);
         expect(broken, contains('replaced a real uid'));
         expect(
@@ -190,6 +190,7 @@ void main() {
       test(
         'the contract catches a replacer that trusts anything email-shaped',
         () async {
+          final database = await openCleanEmulatorDatabase();
           final broken = await _replaceIfViolations(database, _replaceAnyEmail);
           expect(
             broken,
@@ -201,6 +202,7 @@ void main() {
       test(
         'of 3 uids racing for one audited placeholder exactly one wins',
         () async {
+          final database = await openCleanEmulatorDatabase();
           const placeholder = 'old.sheet@example.com';
           final slot = database.ref('/AllTippers/t1/authuid');
           await slot.set(placeholder);
@@ -218,6 +220,7 @@ void main() {
       );
 
       test('previous lets a caller restore the placeholder', () async {
+        final database = await openCleanEmulatorDatabase();
         const placeholder = 'old.sheet@example.com';
         final slot = database.ref('/AllTippers/t1/authuid');
         await slot.set(placeholder);
@@ -234,6 +237,7 @@ void main() {
       });
 
       test('an empty placeholder or value is a programming error', () async {
+        final database = await openCleanEmulatorDatabase();
         final slot = database.ref('/AllTippers/t1/authuid');
         await expectLater(
           replaceIf(slot, value: 'uidA', auditedPlaceholder: ''),

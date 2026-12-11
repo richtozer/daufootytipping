@@ -64,9 +64,11 @@ Future<UpdateTipperAliasResult> updateTipperAlias({
         await performClaimMove(
           database,
           tipperId: tipperId,
-          kind: ClaimKind.alias,
-          toKey: toKey,
-          toValue: alias,
+          target: ClaimMoveTarget(
+            kind: ClaimKind.alias,
+            toKey: toKey,
+            toValue: alias,
+          ),
           nowMs: clock(),
           checkpoint: checkpoint,
         );

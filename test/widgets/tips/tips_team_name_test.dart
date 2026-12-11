@@ -1,3 +1,4 @@
+import 'package:daufootytipping/widgets/tips/adaptive_tips_card.dart';
 import 'package:daufootytipping/widgets/tips/tips_team_name.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -175,5 +176,94 @@ void main() {
       tester.getSize(find.byKey(const Key('logoLine'))).height,
       greaterThanOrEqualTo(30),
     );
+  });
+
+  group('TipsStackedTeams', () {
+    Widget stackedHost(Widget child) {
+      return MaterialApp(
+        home: Scaffold(
+          body: Center(child: SizedBox(width: 260, height: 120, child: child)),
+        ),
+      );
+    }
+
+    testWidgets(
+      'places the V mark after the home name when home is shorter than away',
+      (tester) async {
+        await tester.pumpWidget(
+          stackedHost(
+            TipsStackedTeams(
+              home: const TipsTeamDisplay('CATS', 'afl-cats'),
+              away: const TipsTeamDisplay('BRISBANE LIONS', 'afl-lions'),
+              editable: false,
+              logo: (team) => Text('LOGO:${team.teamDbKey}'),
+            ),
+          ),
+        );
+
+        expect(find.text('LOGO:afl-cats'), findsOneWidget);
+        expect(find.text('LOGO:afl-lions'), findsOneWidget);
+        expect(find.text('V'), findsOneWidget);
+
+        final catsPos = tester.getCenter(find.text('CATS'));
+        final vPos = tester.getCenter(find.text('V'));
+        final lionsPos = tester.getCenter(find.text('BRISBANE LIONS'));
+
+        expect((vPos.dy - catsPos.dy).abs(), lessThan(4));
+        expect(vPos.dx, greaterThan(catsPos.dx));
+        expect(vPos.dy, lessThan(lionsPos.dy));
+      },
+    );
+
+    testWidgets(
+      'places the V mark before the away name when away is shorter than home',
+      (tester) async {
+        await tester.pumpWidget(
+          stackedHost(
+            TipsStackedTeams(
+              home: const TipsTeamDisplay('BRISBANE LIONS', 'afl-lions'),
+              away: const TipsTeamDisplay('CATS', 'afl-cats'),
+              editable: false,
+              logo: (team) => Text('LOGO:${team.teamDbKey}'),
+            ),
+          ),
+        );
+
+        final catsLogoPos = tester.getCenter(find.text('LOGO:afl-cats'));
+        final catsPos = tester.getCenter(find.text('CATS'));
+        final vPos = tester.getCenter(find.text('V'));
+        final lionsPos = tester.getCenter(find.text('BRISBANE LIONS'));
+
+        expect((vPos.dy - catsPos.dy).abs(), lessThan(4));
+        expect(vPos.dx, lessThan(catsLogoPos.dx));
+        expect(vPos.dy, greaterThan(lionsPos.dy));
+      },
+    );
+
+    testWidgets('replaces logos and V with an edit icon when editable', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        stackedHost(
+          TipsStackedTeams(
+            home: const TipsTeamDisplay('CATS', 'afl-cats', score: 80),
+            away: const TipsTeamDisplay(
+              'BRISBANE LIONS',
+              'afl-lions',
+              score: 72,
+            ),
+            editable: true,
+            logo: (team) => Text('LOGO:${team.teamDbKey}'),
+          ),
+        ),
+      );
+
+      expect(find.byIcon(Icons.edit), findsOneWidget);
+      expect(find.text('V'), findsNothing);
+      expect(find.text('LOGO:afl-cats'), findsNothing);
+      expect(find.text('LOGO:afl-lions'), findsNothing);
+      expect(find.textContaining('CATS'), findsOneWidget);
+      expect(find.textContaining('BRISBANE LIONS'), findsOneWidget);
+    });
   });
 }

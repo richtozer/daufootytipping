@@ -10,18 +10,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// it is only returned for the account it was saved for, and it is thrown away
 /// the moment a different account turns up.
 class CachedTipperStore {
-  CachedTipperStore({Future<SharedPreferences> Function()? preferences})
-    : _preferences = preferences ?? SharedPreferences.getInstance;
-
   static const String cachedTipperKey = 'cached_tipper';
-
-  final Future<SharedPreferences> Function() _preferences;
 
   /// The cached tipper for [uid], or null. A copy saved for another account is
   /// cleared and not returned.
   Future<Tipper?> load(String uid) async {
     try {
-      final prefs = await _preferences();
+      final prefs = await SharedPreferences.getInstance();
       final text = prefs.getString(cachedTipperKey);
       if (text == null) {
         return null;
@@ -48,7 +43,7 @@ class CachedTipperStore {
       return;
     }
     try {
-      final prefs = await _preferences();
+      final prefs = await SharedPreferences.getInstance();
       await prefs.setString(cachedTipperKey, jsonEncode(tipper.toCacheJson()));
     } on Object catch (error) {
       log('CachedTipperStore: could not cache the tipper: $error');
@@ -57,7 +52,7 @@ class CachedTipperStore {
 
   Future<void> clear() async {
     try {
-      final prefs = await _preferences();
+      final prefs = await SharedPreferences.getInstance();
       await prefs.remove(cachedTipperKey);
     } on Object catch (error) {
       log('CachedTipperStore: could not clear the cached tipper: $error');

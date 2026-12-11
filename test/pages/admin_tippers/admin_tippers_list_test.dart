@@ -11,7 +11,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 import 'package:mocktail/mocktail.dart';
-import 'package:provider/provider.dart';
 import 'package:watch_it/watch_it.dart';
 
 import '../../support/app_controls_test_app.dart';
@@ -67,6 +66,7 @@ void main() {
     when(() => dauCompsViewModel.activeDAUComp).thenReturn(null);
     di.registerSingleton<TippersViewModel>(tippersViewModel);
     di.registerSingleton<DAUCompsViewModel>(dauCompsViewModel);
+    di.registerSingleton<SearchQueryProvider>(SearchQueryProvider());
   });
   tearDown(() async {
     await di.reset();
@@ -79,10 +79,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
-      ChangeNotifierProvider(
-        create: (_) => SearchQueryProvider(),
-        child: appWithControls(appControls, home: const SizedBox.shrink()),
-      ),
+      appWithControls(appControls, home: const SizedBox.shrink()),
     );
     tester
         .state<NavigatorState>(find.byType(Navigator))
@@ -258,5 +255,80 @@ void main() {
 
     expect(shown(tester), ['Zara']);
     expect(find.text('1 of 3'), findsOneWidget);
+  });
+
+  testWidgets('a filter set elsewhere shows in the field', (tester) async {
+    await openPage(tester);
+
+    di<SearchQueryProvider>().updateSearchQuery('zar');
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller?.text,
+      'zar',
+    );
+    expect(shown(tester), ['Zara']);
+  });
+
+  testWidgets('a filter typed in capitals matches as lower case', (
+    tester,
+  ) async {
+    await openPage(tester);
+
+    await tester.enterText(find.byType(TextField), 'ZAR');
+    await tester.pumpAndSettle();
+
+    expect(shown(tester), ['Zara']);
+    expect(di<SearchQueryProvider>().searchQuery, 'zar');
+  });
+
+  testWidgets("each tipper's picture is 40pt and flies by their key", (
+    tester,
+  ) async {
+    await openPage(tester);
+
+    final avatars = find.byType(CircleAvatar);
+    expect(avatars, findsNWidgets(3));
+    final tags = {
+      for (final avatar in avatars.evaluate())
+        tester
+            .widget<Hero>(
+              find.ancestor(
+                of: find.byWidget(avatar.widget),
+                matching: find.byType(Hero),
+              ),
+            )
+            .tag,
+    };
+    expect(tags, {'t1', 't2', 't3'});
+    // The table holds each picture in a 40pt box whatever its own size, so
+    // the size is read from the picture itself.
+    for (final avatar in tester.widgetList<CircleAvatar>(avatars)) {
+      expect(avatar.radius, 20);
+    }
+  });
+
+  testWidgets('a tipper with no key has a picture that does not fly', (
+    tester,
+  ) async {
+    when(() => tippersViewModel.tippers).thenReturn([
+      Tipper(
+        dbkey: null,
+        authuid: 'auth-new',
+        email: 'new@example.com',
+        name: 'Newcomer',
+        tipperRole: TipperRole.tipper,
+        compsPaidFor: const [],
+      ),
+    ]);
+    await openPage(tester);
+
+    final avatar = find.byType(CircleAvatar);
+    expect(avatar, findsOneWidget);
+    expect(
+      find.ancestor(of: avatar, matching: find.byType(Hero)),
+      findsNothing,
+    );
+    expect(tester.widget<CircleAvatar>(avatar).radius, 20);
   });
 }

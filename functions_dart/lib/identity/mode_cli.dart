@@ -124,7 +124,7 @@ Future<int> _drain(
     store,
     nowMs: clock,
     sleep: wait,
-    maxWait: Duration(seconds: parsed.maxWaitSeconds),
+    options: DrainOptions(maxWait: Duration(seconds: parsed.maxWaitSeconds)),
     acknowledge: parsed.acknowledge,
   );
   for (final id in result.acknowledged) {
@@ -235,9 +235,30 @@ class _Parsed {
       modeArgument = arguments[1];
       index = 2;
     }
+    final (:values, :flags) = _parseOptions(arguments, index);
+    final maxWait = int.tryParse(values['--max-wait-s'] ?? '300');
+    if (maxWait == null || maxWait < 0) {
+      throw const FormatException('--max-wait-s must be a number of seconds.');
+    }
+    return _Parsed(
+      command: command,
+      project: values['--project'] ?? defaultModeToolProject,
+      projectExplicit: values.containsKey('--project'),
+      modeArgument: modeArgument,
+      yes: flags.contains('--yes'),
+      noDrain: flags.contains('--no-drain'),
+      maxWaitSeconds: maxWait,
+      acknowledge: _parseAckList(values['--ack-stale']),
+    );
+  }
+
+  static ({Map<String, String> values, Set<String> flags}) _parseOptions(
+    List<String> arguments,
+    int startIndex,
+  ) {
     final values = <String, String>{};
     final flags = <String>{};
-    for (; index < arguments.length; index += 1) {
+    for (var index = startIndex; index < arguments.length; index += 1) {
       final argument = arguments[index];
       if ({'--max-wait-s', '--ack-stale', '--project'}.contains(argument)) {
         if (index + 1 >= arguments.length) {
@@ -250,23 +271,11 @@ class _Parsed {
         throw FormatException('Unknown argument: $argument');
       }
     }
-    final maxWait = int.tryParse(values['--max-wait-s'] ?? '300');
-    if (maxWait == null || maxWait < 0) {
-      throw const FormatException('--max-wait-s must be a number of seconds.');
-    }
-    Set<String> list(String? raw) => {
-      for (final part in (raw ?? '').split(','))
-        if (part.trim().isNotEmpty) part.trim(),
-    };
-    return _Parsed(
-      command: command,
-      project: values['--project'] ?? defaultModeToolProject,
-      projectExplicit: values.containsKey('--project'),
-      modeArgument: modeArgument,
-      yes: flags.contains('--yes'),
-      noDrain: flags.contains('--no-drain'),
-      maxWaitSeconds: maxWait,
-      acknowledge: list(values['--ack-stale']),
-    );
+    return (values: values, flags: flags);
   }
+
+  static Set<String> _parseAckList(String? raw) => {
+    for (final part in (raw ?? '').split(','))
+      if (part.trim().isNotEmpty) part.trim(),
+  };
 }

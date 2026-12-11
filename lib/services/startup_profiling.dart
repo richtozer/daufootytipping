@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:developer';
+
 import 'package:flutter/foundation.dart';
 
 /// Lightweight startup instrumentation that can be enabled with:
@@ -70,15 +71,11 @@ class StartupProfiling {
     }
   }
 
-  static T trackSync<T>(
-    String phase,
-    T Function() body, {
-    Map<String, Object?> arguments = const <String, Object?>{},
-  }) {
+  static T trackSync<T>(String phase, T Function() body) {
     if (!enabled) {
       return body();
     }
-    start(phase, arguments: arguments);
+    start(phase);
     try {
       return body();
     } finally {
@@ -106,7 +103,7 @@ class StartupProfiling {
   }
 
   /// Estimates payload size for JSON-like objects while profiling is enabled.
-  static int? estimatePayloadBytes(dynamic payload) {
+  static int? estimatePayloadBytes(Object? payload) {
     if (!enabled || payload == null) {
       return null;
     }
@@ -115,7 +112,8 @@ class StartupProfiling {
         return payload.length;
       }
       return utf8.encode(jsonEncode(payload)).length;
-    } catch (_) {
+    } on JsonUnsupportedObjectError {
+      // The payload holds something JSON cannot encode; leave it unsized.
       return null;
     }
   }

@@ -107,7 +107,7 @@ class SignInLinkController extends ChangeNotifier {
     }
     switch (resolution.status) {
       case LinkStatus.linked:
-        _adoptTipper(resolution.tipper!);
+        _adoptTipper(resolution.resolvedTipper);
         unawaited(_syncPhoto(account.photoUrl));
         _set(LinkPhase.ready);
         return true;
@@ -157,17 +157,20 @@ class SignInLinkController extends ChangeNotifier {
       unawaited(_confirm(account, generation));
       return;
     }
-    _apply(start.resolution!, account);
+    final resolution =
+        start.resolution ??
+        (throw StateError('A link start has no kept tipper and no answer'));
+    _apply(resolution, account);
   }
 
   void _apply(LinkResolution resolution, LinkAccount account) {
     switch (resolution.status) {
       case LinkStatus.linked:
-        _adoptTipper(resolution.tipper!);
+        _adoptTipper(resolution.resolvedTipper);
         unawaited(_syncPhoto(account.photoUrl));
         _set(LinkPhase.ready);
       case LinkStatus.guest:
-        _adoptTipper(resolution.tipper!);
+        _adoptTipper(resolution.resolvedTipper);
         _set(LinkPhase.ready);
       case LinkStatus.needsAlias:
         if (_canCreateTippers) {
@@ -200,7 +203,7 @@ class SignInLinkController extends ChangeNotifier {
     }
     switch (resolution.status) {
       case LinkStatus.linked:
-        _adoptTipper(resolution.tipper!);
+        _adoptTipper(resolution.resolvedTipper);
         unawaited(_syncPhoto(account.photoUrl));
       case LinkStatus.unavailable:
       case LinkStatus.guest:

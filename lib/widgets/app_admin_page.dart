@@ -41,10 +41,6 @@ class AppAdminPage extends StatelessWidget {
   /// lives in the controls and has to stay reachable.
   final bool scrollsUnderControls;
 
-  Widget _area({required Widget child}) => scrollsUnderControls
-      ? AppUnderControlsArea(child: child)
-      : SafeArea(child: child);
-
   @override
   Widget build(BuildContext context) {
     final keyboardUp = MediaQuery.viewInsetsOf(context).bottom > 0;
@@ -53,33 +49,31 @@ class AppAdminPage extends StatelessWidget {
     final controlsRoom = keyboardUp && actions.isNotEmpty
         ? kGlassHorizontalThickness + 2 * kControlsEdgeMargin
         : 0.0;
+    final page = Column(
+      children: [
+        Padding(
+          padding: appAdminIsShort(context)
+              ? const EdgeInsets.fromLTRB(16, 4, 16, 0)
+              : const EdgeInsets.fromLTRB(16, 12, 16, 8),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Text(title, style: Theme.of(context).textTheme.titleLarge),
+          ),
+        ),
+        Expanded(
+          child: Padding(
+            padding: EdgeInsets.only(bottom: controlsRoom),
+            child: body,
+          ),
+        ),
+      ],
+    );
     return AppPageActions(
       actions: actions,
       child: Scaffold(
-        body: _area(
-          child: Column(
-            children: [
-              Padding(
-                padding: appAdminIsShort(context)
-                    ? const EdgeInsets.fromLTRB(16, 4, 16, 0)
-                    : const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    title,
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                ),
-              ),
-              Expanded(
-                child: Padding(
-                  padding: EdgeInsets.only(bottom: controlsRoom),
-                  child: body,
-                ),
-              ),
-            ],
-          ),
-        ),
+        body: scrollsUnderControls
+            ? AppUnderControlsArea(child: page)
+            : SafeArea(child: page),
       ),
     );
   }

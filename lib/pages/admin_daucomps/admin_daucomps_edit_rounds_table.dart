@@ -83,29 +83,7 @@ class AdminDaucompsEditRoundsTableState
         3: FlexColumnWidth(0.5),
       },
       children: [
-        const TableRow(
-          children: [
-            TableCell(
-              verticalAlignment: TableCellVerticalAlignment.bottom,
-              child: Text('#'),
-            ),
-            TableCell(
-              verticalAlignment: TableCellVerticalAlignment.bottom,
-              child: Text(
-                'Round Start (UTC)',
-                style: TextStyle(fontWeight: FontWeight.bold),
-              ),
-            ),
-            TableCell(
-              verticalAlignment: TableCellVerticalAlignment.bottom,
-              child: Text('NRL', style: TextStyle(fontWeight: FontWeight.bold)),
-            ),
-            TableCell(
-              verticalAlignment: TableCellVerticalAlignment.bottom,
-              child: Text('AFL', style: TextStyle(fontWeight: FontWeight.bold)),
-            ),
-          ],
-        ),
+        _roundsHeaderRow,
         for (DAURound round in widget.rounds)
           TableRow(
             children: [
@@ -114,34 +92,14 @@ class AdminDaucompsEditRoundsTableState
                 child: Text(round.dAUroundNumber.toString()),
               ),
               TableCell(
-                child: Builder(
-                  builder: (context) {
-                    final controller =
-                        _startDateControllers[round.dAUroundNumber]!;
-                    final expectedText = formatRoundDateTime(
-                      round.getRoundStartDate(),
-                    );
-                    if (controller.text != expectedText) {
-                      controller.text = expectedText;
-                    }
-                    return DateTimePickerField(
-                      key: ValueKey('start-${round.dAUroundNumber}'),
-                      controller: controller,
-                      initialDate: round.getRoundStartDate(),
-                      firstDate: DateTime(2000),
-                      lastDate: DateTime(2100),
-                      isBold: round.adminOverrideRoundStartDate != null,
-                      onDateTimeChanged: (selectedDateTime) {
-                        // Re-picking the current start date is not an edit.
-                        if (selectedDateTime.isAtSameMomentAs(
-                          round.getRoundStartDate(),
-                        )) {
-                          return;
-                        }
-                        widget.onRoundDateChanged(round, selectedDateTime);
-                      },
-                    );
-                  },
+                child: _RoundStartCell(
+                  round: round,
+                  controller:
+                      _startDateControllers[round.dAUroundNumber] ??
+                      (throw StateError(
+                        'No start date field for round ${round.dAUroundNumber}',
+                      )),
+                  onRoundDateChanged: widget.onRoundDateChanged,
                 ),
               ),
               TableCell(
@@ -155,6 +113,65 @@ class AdminDaucompsEditRoundsTableState
             ],
           ),
       ],
+    );
+  }
+}
+
+const TableRow _roundsHeaderRow = TableRow(
+  children: [
+    TableCell(
+      verticalAlignment: TableCellVerticalAlignment.bottom,
+      child: Text('#'),
+    ),
+    TableCell(
+      verticalAlignment: TableCellVerticalAlignment.bottom,
+      child: Text(
+        'Round Start (UTC)',
+        style: TextStyle(fontWeight: FontWeight.bold),
+      ),
+    ),
+    TableCell(
+      verticalAlignment: TableCellVerticalAlignment.bottom,
+      child: Text('NRL', style: TextStyle(fontWeight: FontWeight.bold)),
+    ),
+    TableCell(
+      verticalAlignment: TableCellVerticalAlignment.bottom,
+      child: Text('AFL', style: TextStyle(fontWeight: FontWeight.bold)),
+    ),
+  ],
+);
+
+class _RoundStartCell extends StatelessWidget {
+  const _RoundStartCell({
+    required this.round,
+    required this.controller,
+    required this.onRoundDateChanged,
+  });
+
+  final DAURound round;
+  final TextEditingController controller;
+  final void Function(DAURound round, DateTime newDate) onRoundDateChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final expectedText = formatRoundDateTime(round.getRoundStartDate());
+    if (controller.text != expectedText) {
+      controller.text = expectedText;
+    }
+    return DateTimePickerField(
+      key: ValueKey('start-${round.dAUroundNumber}'),
+      controller: controller,
+      initialDate: round.getRoundStartDate(),
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+      isBold: round.adminOverrideRoundStartDate != null,
+      onDateTimeChanged: (selectedDateTime) {
+        // Re-picking the current start date is not an edit.
+        if (selectedDateTime.isAtSameMomentAs(round.getRoundStartDate())) {
+          return;
+        }
+        onRoundDateChanged(round, selectedDateTime);
+      },
     );
   }
 }

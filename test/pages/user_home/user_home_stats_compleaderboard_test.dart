@@ -20,6 +20,10 @@ import '../../support/app_controls_test_app.dart';
 import 'user_home_stats_data_tables_test.dart'
     show MockDAUCompsViewModel, MockStatsViewModel, MockTippersViewModel;
 
+/// The table's sort callback, which a sortable table must have.
+void Function(int column, bool ascending) sortOf(AppTable table) =>
+    table.onSort ?? fail('The table is not sortable');
+
 void main() {
   setUpAll(() => loadTipsFonts(includeFallbacks: true));
   late MockStatsViewModel stats;
@@ -112,7 +116,7 @@ void main() {
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context)
               .copyWith(textScaler: TextScaler.linear(scale)),
-          child: child!,
+          child: child ?? fail('MaterialApp built no child'),
         ),
         home: const RepaintBoundary(
           key: Key('comp-page'),
@@ -127,14 +131,17 @@ void main() {
       tester.widget<AppTable>(find.byType(AppTable));
   AppTableLayout layout(WidgetTester tester) {
     final context = tester.element(find.byType(AppTable));
-    final body = Theme.of(context).textTheme.bodyMedium!;
-    return AppTableLayout.measure(
-      columns: table(tester).columns,
-      rows: table(tester).rows,
+    final body =
+        Theme.of(context).textTheme.bodyMedium ?? fail('No bodyMedium style');
+    return AppTableLayout.resolve(
+      metrics: AppTableMetrics.extract(
+        columns: table(tester).columns,
+        rows: table(tester).rows,
+        textScaler: MediaQuery.textScalerOf(context),
+        cellStyle: body,
+        headingStyle: body.copyWith(fontWeight: FontWeight.w700),
+      ),
       width: tester.getSize(find.byType(AppTable)).width,
-      textScaler: MediaQuery.textScalerOf(context),
-      cellStyle: body,
-      headingStyle: body.copyWith(fontWeight: FontWeight.w700),
     );
   }
 
@@ -209,7 +216,7 @@ void main() {
     ];
     for (var column = 0; column < 9; column++) {
       for (final ascending in [true, false]) {
-        table(tester).onSort!(column, ascending);
+        sortOf(table(tester))(column, ascending);
         await tester.pump();
         notify();
         await tester.pump();
@@ -229,8 +236,8 @@ void main() {
                     .compareTo(keys[column - 1](ordered[i]));
           expect(ascending ? comparison <= 0 : comparison >= 0, isTrue);
         }
-        expect(table(tester).sort!.column, column);
-        expect(table(tester).sort!.ascending, ascending);
+        expect(table(tester).sort?.column, column);
+        expect(table(tester).sort?.ascending, ascending);
       }
     }
     await tester.tap(find.text('Change'));
@@ -304,9 +311,11 @@ void main() {
       final nameX = tester.getTopLeft(find.text('Name')).dx;
       final nameY = tester.getTopLeft(find.text('Name')).dy;
       final totalX = tester.getTopLeft(find.text('Total')).dx;
-      final horizontal = tester
-          .widget<SingleChildScrollView>(find.byType(SingleChildScrollView))
-          .controller!;
+      final horizontal =
+          tester
+              .widget<SingleChildScrollView>(find.byType(SingleChildScrollView))
+              .controller ??
+          fail('The list has no scroll controller');
       expect(horizontal.position.maxScrollExtent, greaterThan(0));
       horizontal.jumpTo(horizontal.position.maxScrollExtent);
       await tester.pumpAndSettle();
@@ -317,9 +326,9 @@ void main() {
         tester.getRect(find.text('UPS')).right,
         lessThanOrEqualTo(tableRight - AppTableLayout.scrollbarLane),
       );
-      final vertical = tester
-          .widget<ListView>(find.byType(ListView))
-          .controller!;
+      final vertical =
+          tester.widget<ListView>(find.byType(ListView)).controller ??
+          fail('The list has no scroll controller');
       vertical.jumpTo(300);
       await tester.pumpAndSettle();
       expect(tester.getTopLeft(find.text('Name')).dy, nameY);
@@ -331,13 +340,28 @@ void main() {
     tester,
   ) async {
     await pumpPage(tester, scale: 1.5);
-    table(tester).onSort!(2, true);
+    sortOf(table(tester))(2, true);
     await tester.pump();
     final rows = table(tester).rows;
     await pumpPage(tester, width: 800, height: 360, scale: 1.5);
     expect(identical(rows, table(tester).rows), isTrue);
-    expect(table(tester).sort!.column, 2);
+    expect(table(tester).sort?.column, 2);
     expect(tester.getSize(find.byType(ListView)).height, greaterThan(150));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('each tipper\'s picture is 30pt and tagged for their Hero', (
+    tester,
+  ) async {
+    await pumpPage(tester, width: 1280);
+
+    final first = entries.first.tipper;
+    final row = table(tester).rows
+        .firstWhere((row) => row.key == ValueKey(first.dbkey));
+    await tester.pumpWidget(
+      MaterialApp(home: Center(child: row.cells.first.leading)),
+    );
+    expect(tester.widget<Hero>(find.byType(Hero)).tag, first.dbkey);
+    expect(tester.getSize(find.byType(CircleAvatar)), const Size.square(30));
   });
 }

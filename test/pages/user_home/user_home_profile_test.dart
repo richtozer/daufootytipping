@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:daufootytipping/models/daucomp.dart';
 import 'package:daufootytipping/models/tipper.dart';
 import 'package:daufootytipping/models/tipperrole.dart';
+import 'package:daufootytipping/pages/user_auth/user_auth.dart';
 import 'package:daufootytipping/pages/user_home/user_home_profile.dart';
 import 'package:daufootytipping/pages/user_home/user_home_profile_adminfunctions.dart';
 import 'package:daufootytipping/services/connection_loss_monitor.dart';
@@ -26,6 +27,24 @@ class _MockPackageInfoService extends Mock implements PackageInfoService {}
 
 void main() {
   late Tipper tipper;
+  late _MockDAUCompsViewModel compsViewModel;
+  late _MockTippersViewModel tippersViewModel;
+
+  /// Whatever listens to each view model.
+  final listeners = <Listenable, List<VoidCallback>>{};
+  void notifyListeners(Listenable listenable) {
+    for (final listener in [...?listeners[listenable]]) {
+      listener();
+    }
+  }
+
+  final activeComp = DAUComp(
+    dbkey: 'comp-1',
+    name: 'DAU Footy Tipping 2026',
+    aflFixtureJsonURL: Uri.parse('https://example.com/afl'),
+    nrlFixtureJsonURL: Uri.parse('https://example.com/nrl'),
+    daurounds: const [],
+  );
   late StreamController<bool?> connection;
   late ConnectionLossMonitor monitor;
 
@@ -37,6 +56,8 @@ void main() {
     required double width,
     Tipper? signedIn,
     Tipper? publicListCopy,
+    bool activeCompExists = true,
+    NavigatorObserver? observer,
   }) async {
     await di.reset();
     tipper =
@@ -50,24 +71,28 @@ void main() {
           tipperRole: TipperRole.tipper,
           compsPaidFor: const [],
         );
-    final comp = DAUComp(
-      dbkey: 'comp-1',
-      name: 'DAU Footy Tipping 2026',
-      aflFixtureJsonURL: Uri.parse('https://example.com/afl'),
-      nrlFixtureJsonURL: Uri.parse('https://example.com/nrl'),
-      daurounds: const [],
-    );
-    final tippers = _MockTippersViewModel();
-    when(() => tippers.addListener(any())).thenReturn(null);
-    when(() => tippers.removeListener(any())).thenReturn(null);
+    listeners.clear();
+    void listen(Listenable listenable) {
+      final own = listeners[listenable] = [];
+      when(() => listenable.addListener(any())).thenAnswer(
+        (invocation) =>
+            own.add(invocation.positionalArguments.first as VoidCallback),
+      );
+      when(() => listenable.removeListener(any())).thenAnswer(
+        (invocation) => own.remove(invocation.positionalArguments.first),
+      );
+    }
+
+    final tippers = tippersViewModel = _MockTippersViewModel();
+    listen(tippers);
     when(() => tippers.authenticatedTipper).thenReturn(tipper);
     when(() => tippers.tippers).thenReturn([publicListCopy ?? tipper]);
     when(() => tippers.selectedTipper).thenReturn(tipper);
-    final comps = _MockDAUCompsViewModel();
-    when(() => comps.addListener(any())).thenReturn(null);
-    when(() => comps.removeListener(any())).thenReturn(null);
-    when(() => comps.activeDAUComp).thenReturn(comp);
-    when(() => comps.selectedDAUComp).thenReturn(comp);
+    final comps = compsViewModel = _MockDAUCompsViewModel();
+    listen(comps);
+    when(() => comps.activeDAUComp)
+        .thenReturn(activeCompExists ? activeComp : null);
+    when(() => comps.selectedDAUComp).thenReturn(activeComp);
     final packageInfo = _MockPackageInfoService();
     when(() => packageInfo.packageInfo).thenAnswer(
       (_) async => PackageInfo(
@@ -97,7 +122,12 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: Profile())));
+    await tester.pumpWidget(
+      MaterialApp(
+        navigatorObservers: [?observer],
+        home: const Scaffold(body: Profile()),
+      ),
+    );
     await tester.pump();
     await tester.pump();
   }
@@ -265,4 +295,200 @@ void main() {
       );
     });
   });
+
+  Tipper tipperWith({
+    String name = 'toaster',
+    List<DAUComp> paidFor = const [],
+  }) => Tipper(
+    dbkey: 'tipper-1',
+    authuid: 'auth-1',
+    email: 'comm@example.com',
+    logon: 'toaster@example.com',
+    name: name,
+    tipperRole: TipperRole.tipper,
+    compsPaidFor: paidFor,
+  );
+
+  testWidgets('a tipper with no name is asked for one', (tester) async {
+    await pumpProfile(tester, width: 1000, signedIn: tipperWith(name: ''));
+    await tester.pump();
+
+    expect(find.text('Create Tipper Alias'), findsOneWidget);
+  });
+
+  // Every rebuild while the name was empty asked again, stacking dialogs.
+  testWidgets('a tipper with no name is asked once, however often the page '
+      'redraws', (tester) async {
+    await pumpProfile(tester, width: 1000, signedIn: tipperWith(name: ''));
+    await tester.pump();
+    for (var change = 0; change < 3; change++) {
+      notifyListeners(tippersViewModel);
+      await tester.pump();
+      await tester.pump();
+    }
+
+    expect(find.text('Create Tipper Alias'), findsOneWidget);
+  });
+
+  testWidgets('another tipper record with no name is asked too', (
+    tester,
+  ) async {
+    await pumpProfile(tester, width: 1000, signedIn: tipperWith(name: ''));
+    await tester.pump();
+    // As a save does, close the first tipper's dialog.
+    Navigator.of(tester.element(find.text('Create Tipper Alias'))).pop();
+    await tester.pumpAndSettle();
+
+    final other = Tipper(
+      dbkey: 'tipper-2',
+      authuid: 'auth-1',
+      email: 'comm@example.com',
+      logon: 'toaster@example.com',
+      name: '',
+      tipperRole: TipperRole.tipper,
+      compsPaidFor: const [],
+    );
+    when(() => tippersViewModel.authenticatedTipper).thenReturn(other);
+    when(() => tippersViewModel.tippers).thenReturn([other]);
+    notifyListeners(tippersViewModel);
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('Create Tipper Alias'), findsOneWidget);
+  });
+
+  testWidgets('Edit opens the alias dialog', (tester) async {
+    await pumpProfile(tester, width: 1000);
+
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Edit'));
+    await tester.pump();
+
+    expect(find.text('Edit Tipper Alias'), findsOneWidget);
+  });
+
+  testWidgets('Sign Out replaces the page with signing out', (tester) async {
+    final observer = _ReplacementObserver();
+    await pumpProfile(tester, width: 1000, observer: observer);
+    final context = tester.element(find.byType(Profile));
+
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Sign Out'));
+    expect(
+      observer.replacement,
+      isA<PageRouteBuilder<Object?>>().having(
+        (route) => route.pageBuilder(
+          context,
+          kAlwaysCompleteAnimation,
+          kAlwaysCompleteAnimation,
+        ),
+        'page',
+        isA<UserAuthPage>()
+            .having((page) => page.isUserLoggingOut, 'signing out', isTrue)
+            .having((page) => page.createLinkedTipper, 'links', isFalse),
+      ),
+    );
+    // Leave before the sign-in page builds, as it would sign out for real.
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('says so when there is no active competition', (tester) async {
+    await pumpProfile(tester, width: 1000, activeCompExists: false);
+
+    expect(
+      find.textContaining('There are no active competitions'),
+      findsOneWidget,
+    );
+    expect(find.byType(DropdownButton<DAUComp>), findsNothing);
+  });
+
+  testWidgets('lists the comps paid for, newest first, and opens the one '
+      'chosen', (tester) async {
+    DAUComp comp(String year) => DAUComp(
+      dbkey: 'comp-$year',
+      name: 'DAU Footy Tipping $year',
+      aflFixtureJsonURL: Uri.parse('https://example.com/afl'),
+      nrlFixtureJsonURL: Uri.parse('https://example.com/nrl'),
+      daurounds: const [],
+    );
+    final older = comp('2024');
+    final old = comp('2025');
+    await pumpProfile(
+      tester,
+      width: 1000,
+      signedIn: tipperWith(paidFor: [older, old]),
+    );
+    when(() => compsViewModel.changeDisplayedDAUComp(old, false))
+        .thenAnswer((_) async {});
+
+    await tester.tap(find.byType(DropdownButton<DAUComp>));
+    await tester.pumpAndSettle();
+    final items = tester
+        .widget<DropdownButton<DAUComp>>(find.byType(DropdownButton<DAUComp>))
+        .items;
+    expect(items?.map((item) => item.value?.name), [
+      'DAU Footy Tipping 2026',
+      'DAU Footy Tipping 2025',
+      'DAU Footy Tipping 2024',
+    ]);
+    await tester.tap(find.text('DAU Footy Tipping 2025').last);
+    await tester.pumpAndSettle();
+
+    verify(() => compsViewModel.changeDisplayedDAUComp(old, false)).called(1);
+  });
+
+  testWidgets('Delete Account asks for confirmation', (tester) async {
+    await pumpProfile(tester, width: 1000);
+
+    await tester.tap(find.textContaining('Delete'));
+    await tester.pump();
+
+    expect(find.text('Confirm Account Deletion'), findsOneWidget);
+  });
+
+  testWidgets('shows a comp once it is chosen', (tester) async {
+    final old = DAUComp(
+      dbkey: 'comp-2025',
+      name: 'DAU Footy Tipping 2025',
+      aflFixtureJsonURL: Uri.parse('https://example.com/afl'),
+      nrlFixtureJsonURL: Uri.parse('https://example.com/nrl'),
+      daurounds: const [],
+    );
+    await pumpProfile(
+      tester,
+      width: 1000,
+      signedIn: tipperWith(paidFor: [old]),
+    );
+
+    when(() => compsViewModel.selectedDAUComp).thenReturn(old);
+    notifyListeners(compsViewModel);
+    await tester.pump();
+
+    expect(
+      tester
+          .widget<DropdownButton<DAUComp>>(find.byType(DropdownButton<DAUComp>))
+          .value,
+      old,
+    );
+  });
+
+  testWidgets('shows a new alias once it is saved', (tester) async {
+    await pumpProfile(tester, width: 1000);
+
+    final renamed = tipperWith(name: 'toasted');
+    when(() => tippersViewModel.authenticatedTipper).thenReturn(renamed);
+    when(() => tippersViewModel.tippers).thenReturn([renamed]);
+    notifyListeners(tippersViewModel);
+    await tester.pump();
+
+    expect(find.text('toasted'), findsOneWidget);
+  });
+}
+
+/// Keeps the route that replaced another.
+class _ReplacementObserver extends NavigatorObserver {
+  Route<Object?>? replacement;
+
+  @override
+  void didReplace({Route<Object?>? newRoute, Route<Object?>? oldRoute}) {
+    replacement = newRoute;
+  }
 }

@@ -1,3 +1,5 @@
+import 'dart:developer';
+
 import 'package:daufootytipping/pages/user_auth/auth_fade_route.dart';
 import 'package:daufootytipping/pages/user_auth/user_auth.dart';
 import 'package:daufootytipping/pages/user_auth/user_auth_background.dart';
@@ -15,7 +17,6 @@ Future<bool> openSupportSite(Uri url) =>
 class LoginIssueScreen extends StatelessWidget {
   final String message;
   final bool displaySignOutButton;
-  final String googleClientId;
   final Color msgColor;
   final VoidCallback? onRetry;
 
@@ -29,7 +30,6 @@ class LoginIssueScreen extends StatelessWidget {
     super.key,
     required this.message,
     this.displaySignOutButton = true,
-    this.googleClientId = '',
     this.msgColor = Colors.red,
     this.onRetry,
     this.openUrl = openSupportSite,
@@ -40,7 +40,8 @@ class LoginIssueScreen extends StatelessWidget {
     bool opened;
     try {
       opened = await openUrl(Uri.parse(p.supportUrl));
-    } on Object {
+    } on Object catch (error) {
+      log('Opening the support page failed: $error');
       opened = false;
     }
     if (!opened) {
@@ -54,8 +55,22 @@ class LoginIssueScreen extends StatelessWidget {
     }
   }
 
+  /// Replaces this screen with the sign-in page, which signs the user out.
+  void _signOut(BuildContext context) {
+    Navigator.of(context).pushReplacement(
+      authFadeRoute(
+        (context) => const UserAuthPage(
+          isUserLoggingOut: true,
+          createLinkedTipper: false,
+          googleClientId: '',
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final retry = onRetry;
     return Scaffold(
       body: UserAuthBackground(
         child: FormContentWidth(
@@ -69,83 +84,111 @@ class LoginIssueScreen extends StatelessWidget {
                   const SizedBox(height: 50),
                   const Padding(padding: EdgeInsets.all(20), child: AppIcon()),
                   const SizedBox(height: 20),
-                  SizedBox(
-                    width: 300,
-                    child: Center(
-                      child: Card(
-                        color: msgColor,
-                        child: Padding(
-                          padding: const EdgeInsets.all(8.0),
-                          child: Text(
-                            message,
-                            style: const TextStyle(color: Colors.white),
-                            textAlign: TextAlign.center,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
+                  _MessageCard(message: message, color: msgColor),
                   const SizedBox(height: 20),
-                  if (onRetry != null)
-                    SizedBox(
-                      width: 150,
-                      child: OutlinedButton(
-                        onPressed: onRetry,
-                        child: const Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [Icon(Icons.refresh), Text('Retry')],
-                        ),
-                      ),
+                  if (retry != null)
+                    _FixedWidthButton(
+                      icon: Icons.refresh,
+                      label: 'Retry',
+                      onPressed: retry,
                     ),
-                  if (onRetry != null && displaySignOutButton)
+                  if (retry != null && displaySignOutButton)
                     const SizedBox(height: 12),
                   if (displaySignOutButton)
-                    SizedBox(
-                      width: 150,
-                      child: displaySignOutButton
-                          ? OutlinedButton(
-                              child: const Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Icon(Icons.logout),
-                                  Text('Sign Out'),
-                                ],
-                              ),
-                              onPressed: () {
-                                Navigator.of(context).pushReplacement(
-                                  authFadeRoute(
-                                    (context) => const UserAuthPage(
-                                      isUserLoggingOut: true,
-                                      createLinkedTipper: false,
-                                      googleClientId: '',
-                                    ),
-                                  ),
-                                );
-                              },
-                            )
-                          : Container(),
+                    _FixedWidthButton(
+                      icon: Icons.logout,
+                      label: 'Sign Out',
+                      onPressed: () => _signOut(context),
                     ),
-                  if (onRetry != null || displaySignOutButton)
+                  if (retry != null || displaySignOutButton)
                     const SizedBox(height: 12),
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(minWidth: 150),
-                    child: OutlinedButton(
-                      onPressed: () => _openSupport(context),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(Icons.help_outline),
-                          SizedBox(width: 4),
-                          Text(getHelpLabel),
-                        ],
-                      ),
-                    ),
-                  ),
+                  _GetHelpButton(onPressed: () => _openSupport(context)),
                 ],
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The message, in white on a card of [color].
+class _MessageCard extends StatelessWidget {
+  const _MessageCard({required this.message, required this.color});
+
+  final String message;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 300,
+      child: Center(
+        child: Card(
+          color: color,
+          child: Padding(
+            padding: const EdgeInsets.all(8.0),
+            child: Text(
+              message,
+              style: const TextStyle(color: Colors.white),
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// An outlined button 150 wide, with an icon before its label.
+class _FixedWidthButton extends StatelessWidget {
+  const _FixedWidthButton({
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 150,
+      child: OutlinedButton(
+        onPressed: onPressed,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [Icon(icon), Text(label)],
+        ),
+      ),
+    );
+  }
+}
+
+/// The button that opens the support site: at least 150 wide, growing to fit
+/// its label.
+class _GetHelpButton extends StatelessWidget {
+  const _GetHelpButton({required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minWidth: 150),
+      child: OutlinedButton(
+        onPressed: onPressed,
+        child: const Row(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.help_outline),
+            SizedBox(width: 4),
+            Text(LoginIssueScreen.getHelpLabel),
+          ],
         ),
       ),
     );

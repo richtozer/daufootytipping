@@ -20,13 +20,15 @@ AppTableLayout measure(
   int frozen = 1,
   List<AppColumn> columns = tableColumns,
   List<AppRow>? rows,
-}) => AppTableLayout.measure(
-  columns: columns,
-  rows: rows ?? tableRows(),
+}) => AppTableLayout.resolve(
+  metrics: AppTableMetrics.extract(
+    columns: columns,
+    rows: rows ?? tableRows(),
+    textScaler: TextScaler.linear(scale),
+    headingStyle: _heading,
+    cellStyle: _body,
+  ),
   width: width,
-  textScaler: TextScaler.linear(scale),
-  headingStyle: _heading,
-  cellStyle: _body,
   frozenLeading: frozen,
 );
 
@@ -216,15 +218,59 @@ void main() {
     expect(() => measure(double.infinity), throwsArgumentError);
   });
 
+  test('a frozen count outside the columns is refused', () {
+    expect(() => measure(360, frozen: -1), throwsArgumentError);
+    expect(
+      () => measure(360, frozen: tableColumns.length + 1),
+      throwsArgumentError,
+    );
+    expect(measure(360, frozen: 0).frozenLeading, 0);
+  });
+
+  test('a custom cell must have a finite, non-negative size', () {
+    List<AppRow> rowsSized(Size size) => [
+      AppRow(
+        cells: [
+          for (final column in tableColumns)
+            column == tableColumns.last
+                ? AppCell.widget(
+                    const SizedBox(),
+                    intrinsicSize: size,
+                    semanticLabel: 'custom',
+                  )
+                : AppCell.text('1'),
+        ],
+      ),
+    ];
+    for (final size in const [
+      Size(double.infinity, 10),
+      Size(10, double.nan),
+      Size(-1, 10),
+      Size(10, -1),
+    ]) {
+      expect(
+        () => measure(360, rows: rowsSized(size)),
+        throwsArgumentError,
+        reason: '$size',
+      );
+    }
+    expect(
+      measure(360, rows: rowsSized(const Size(10, 10))).widths,
+      isNotEmpty,
+    );
+  });
+
   test('nonlinear text scaling is passed through to text measurement', () {
     final linear = measure(360, scale: 2);
-    final custom = AppTableLayout.measure(
-      columns: tableColumns,
-      rows: tableRows(),
+    final custom = AppTableLayout.resolve(
+      metrics: AppTableMetrics.extract(
+        columns: tableColumns,
+        rows: tableRows(),
+        textScaler: const _NonlinearScaler(),
+        headingStyle: _heading,
+        cellStyle: _body,
+      ),
       width: 360,
-      textScaler: const _NonlinearScaler(),
-      headingStyle: _heading,
-      cellStyle: _body,
     );
     expect(custom.widths, linear.widths);
     expect(custom.rowHeight, linear.rowHeight);

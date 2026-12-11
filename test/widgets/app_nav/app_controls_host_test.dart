@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:daufootytipping/view_models/app_controls_viewmodel.dart';
 import 'package:daufootytipping/widgets/app_nav/app_controls_host.dart';
 import 'package:daufootytipping/widgets/app_nav/app_controls_observer.dart';
@@ -53,7 +55,7 @@ void main() {
           viewModel: viewModel,
           observer: observer,
           notice: notice,
-          child: child!,
+          child: child ?? fail('MaterialApp built no child'),
         ),
       ),
       home: home,
@@ -224,9 +226,11 @@ void main() {
     await tester.pumpAndSettle();
 
     final context = tester.element(find.text('home'));
-    showDialog<void>(
-      context: context,
-      builder: (_) => const AlertDialog(content: Text('sure?')),
+    unawaited(
+      showDialog<void>(
+        context: context,
+        builder: (_) => const AlertDialog(content: Text('sure?')),
+      ),
     );
     await tester.pumpAndSettle();
 
@@ -248,9 +252,11 @@ void main() {
       tester.element(find.text('home')),
     );
 
-    showModalBottomSheet<void>(
-      context: tester.element(find.text('home')),
-      builder: (_) => const SizedBox(height: 200, child: Text('sheet')),
+    unawaited(
+      showModalBottomSheet<void>(
+        context: tester.element(find.text('home')),
+        builder: (_) => const SizedBox(height: 200, child: Text('sheet')),
+      ),
     );
     await tester.pumpAndSettle();
 
@@ -270,9 +276,11 @@ void main() {
     await push(tester, const Scaffold(body: Text('detail')));
     expect(find.byIcon(Icons.arrow_back), findsOneWidget);
 
-    showModalBottomSheet<void>(
-      context: tester.element(find.text('detail')),
-      builder: (_) => const SizedBox(height: 200, child: Text('sheet')),
+    unawaited(
+      showModalBottomSheet<void>(
+        context: tester.element(find.text('detail')),
+        builder: (_) => const SizedBox(height: 200, child: Text('sheet')),
+      ),
     );
     await tester.pumpAndSettle();
 
@@ -409,7 +417,7 @@ void main() {
           child: AppControlsHost(
             viewModel: viewModel,
             observer: observer,
-            child: child!,
+            child: child ?? fail('MaterialApp built no child'),
           ),
         ),
         home: homeWithTabs(),
@@ -434,7 +442,7 @@ void main() {
           child: AppControlsHost(
             viewModel: viewModel,
             observer: observer,
-            child: child!,
+            child: child ?? fail('MaterialApp built no child'),
           ),
         ),
         home: homeWithTabs(),
@@ -459,7 +467,7 @@ void main() {
             child: AppControlsHost(
               viewModel: viewModel,
               observer: observer,
-              child: child!,
+              child: child ?? fail('MaterialApp built no child'),
             ),
           ),
           home: homeWithTabs(),
@@ -524,7 +532,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      seen!.bottom,
+      seen?.bottom,
       kControlsEdgeMargin + kGlassHorizontalThickness + kControlsEdgeMargin,
     );
   });
@@ -610,7 +618,7 @@ void main() {
             child: AppControlsHost(
               viewModel: viewModel,
               observer: observer,
-              child: child!,
+              child: child ?? fail('MaterialApp built no child'),
             ),
           ),
           home: AppNavTabsScope(
@@ -634,9 +642,100 @@ void main() {
       final pill = tester.getRect(find.byType(AppGlassPill));
       expect(
         pill.left,
-        greaterThanOrEqualTo(844 - seen!.right),
+        greaterThanOrEqualTo(
+          844 - (seen ?? fail('The content padding was never seen')).right,
+        ),
         reason: 'the content ends where the pill begins, or before',
       );
     });
   }
+
+  Route<Object?> detailRoute(WidgetTester tester) =>
+      ModalRoute.of(tester.element(find.text('detail'))) ??
+      fail('No route for the detail page');
+
+  double controlsOpacity(WidgetTester tester) => tester
+      .widget<AnimatedOpacity>(
+        find.ancestor(
+          of: find.byIcon(Icons.arrow_back),
+          matching: find.byType(AnimatedOpacity),
+        ),
+      )
+      .opacity;
+
+  testWidgets('the pill and Back cross-fade as the page is pushed', (
+    tester,
+  ) async {
+    useView(tester, const Size(390, 844));
+    await tester.pumpWidget(app(homeWithTabs()));
+    await tester.pumpAndSettle();
+
+    tester
+        .state<NavigatorState>(find.byType(Navigator))
+        .push(
+          MaterialPageRoute<void>(
+            builder: (_) => const Scaffold(body: Text('detail')),
+          ),
+        );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byType(AppGlassPill), findsOneWidget, reason: 'fading out');
+    expect(find.byIcon(Icons.arrow_back), findsOneWidget, reason: 'fading in');
+
+    await tester.pumpAndSettle();
+    expect(find.byType(AppGlassPill), findsNothing);
+  });
+
+  testWidgets('along the bottom, a page can fade the controls away', (
+    tester,
+  ) async {
+    useView(tester, const Size(390, 844));
+    await tester.pumpWidget(app(homeWithTabs()));
+    await tester.pumpAndSettle();
+    await push(tester, const Scaffold(body: Text('detail')));
+
+    viewModel.setControlsFaded(detailRoute(tester), true);
+    await tester.pumpAndSettle();
+    expect(controlsOpacity(tester), 0);
+    final handle = tester.ensureSemantics();
+    expect(find.bySemanticsLabel(kBackActionLabel), findsNothing);
+    handle.dispose();
+    await tester.tap(find.byIcon(Icons.arrow_back), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(find.text('detail'), findsOneWidget, reason: 'Back ignored taps');
+
+    viewModel.setControlsFaded(detailRoute(tester), false);
+    await tester.pumpAndSettle();
+    expect(controlsOpacity(tester), 1);
+  });
+
+  testWidgets('down the side, the controls do not fade', (tester) async {
+    useView(tester, const Size(844, 390));
+    await tester.pumpWidget(app(homeWithTabs()));
+    await tester.pumpAndSettle();
+    await push(tester, const Scaffold(body: Text('detail')));
+
+    viewModel.setControlsFaded(detailRoute(tester), true);
+    await tester.pumpAndSettle();
+    expect(controlsOpacity(tester), 1);
+  });
+
+  testWidgets('a page holding Back shows it disabled', (tester) async {
+    useView(tester, const Size(390, 844));
+    await tester.pumpWidget(app(homeWithTabs()));
+    await tester.pumpAndSettle();
+    await push(tester, const Scaffold(body: Text('detail')));
+
+    viewModel.setBackHeld(detailRoute(tester), true);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.pumpAndSettle();
+    expect(find.text('detail'), findsOneWidget);
+
+    viewModel.setBackHeld(detailRoute(tester), false);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.pumpAndSettle();
+    expect(find.text('detail'), findsNothing);
+  });
 }

@@ -1,3 +1,36 @@
+/// Tipping distribution fractions across the five possible game outcomes.
+class TipPercentages {
+  final double? homeMargin;
+  final double? home;
+  final double? draw;
+  final double? away;
+  final double? awayMargin;
+
+  /// Creates a [TipPercentages] value object with optional outcome fractions.
+  const TipPercentages({
+    this.homeMargin,
+    this.home,
+    this.draw,
+    this.away,
+    this.awayMargin,
+  });
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+
+    return other is TipPercentages &&
+        other.homeMargin == homeMargin &&
+        other.home == home &&
+        other.draw == draw &&
+        other.away == away &&
+        other.awayMargin == awayMargin;
+  }
+
+  @override
+  int get hashCode => Object.hash(homeMargin, home, draw, away, awayMargin);
+}
+
 class GameStatsEntry {
   double? percentageTippedHomeMargin;
   double? percentageTippedHome;
@@ -9,24 +42,16 @@ class GameStatsEntry {
 
   // Constructor
   GameStatsEntry({
-    double? percentageTippedHomeMargin,
-    double? percentageTippedHome,
-    double? percentageTippedDraw,
-    double? percentageTippedAway,
-    double? percentageTippedAwayMargin,
+    TipPercentages percentages = const TipPercentages(),
     double? averagePoints,
     this.averagePointsTipCount,
   }) {
     // Reduce precision to 2 decimal places (technically 3 standard precision per original code reducePrecision)
-    this.percentageTippedHomeMargin = reducePrecision(
-      percentageTippedHomeMargin,
-    );
-    this.percentageTippedHome = reducePrecision(percentageTippedHome);
-    this.percentageTippedDraw = reducePrecision(percentageTippedDraw);
-    this.percentageTippedAway = reducePrecision(percentageTippedAway);
-    this.percentageTippedAwayMargin = reducePrecision(
-      percentageTippedAwayMargin,
-    );
+    percentageTippedHomeMargin = reducePrecision(percentages.homeMargin);
+    percentageTippedHome = reducePrecision(percentages.home);
+    percentageTippedDraw = reducePrecision(percentages.draw);
+    percentageTippedAway = reducePrecision(percentages.away);
+    percentageTippedAwayMargin = reducePrecision(percentages.awayMargin);
     this.averagePoints = reducePrecision(averagePoints);
   }
 
@@ -85,11 +110,13 @@ class GameStatsEntry {
   // Method to convert JSON into instance
   factory GameStatsEntry.fromJson(Map<String, dynamic> data) {
     return GameStatsEntry(
-      percentageTippedHomeMargin: (data['pctTipA'] as num?)?.toDouble(),
-      percentageTippedHome: (data['pctTipB'] as num?)?.toDouble(),
-      percentageTippedDraw: (data['pctTipC'] as num?)?.toDouble(),
-      percentageTippedAway: (data['pctTipD'] as num?)?.toDouble(),
-      percentageTippedAwayMargin: (data['pctTipE'] as num?)?.toDouble(),
+      percentages: TipPercentages(
+        homeMargin: (data['pctTipA'] as num?)?.toDouble(),
+        home: (data['pctTipB'] as num?)?.toDouble(),
+        draw: (data['pctTipC'] as num?)?.toDouble(),
+        away: (data['pctTipD'] as num?)?.toDouble(),
+        awayMargin: (data['pctTipE'] as num?)?.toDouble(),
+      ),
       averagePoints: (data['avgScore'] as num?)?.toDouble(),
       averagePointsTipCount: (data['avgScoreTipCount'] as num?)?.toInt(),
     );

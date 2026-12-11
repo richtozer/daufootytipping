@@ -23,7 +23,8 @@ class DAUComp implements Comparable<DAUComp> {
       if (matches.isEmpty) {
         return null;
       }
-      return int.tryParse(matches.last.group(1)!);
+      final year = matches.last.group(1);
+      return year == null ? null : int.tryParse(year);
     }
 
     final aflYear = yearFrom(aflFixtureJsonURL);
@@ -51,9 +52,9 @@ class DAUComp implements Comparable<DAUComp> {
   // it does not require gamesViewModel to fully load all games
   // tips page calls this method ahead of gamesViewModel loading all games
   // we will add an arbitrary 6 hours to the round end date to ensure the round is considered past
-  int latestsCompletedRoundNumber([DateTime? now]) {
+  int latestsCompletedRoundNumber() {
     int highestRoundNumber = 0;
-    final DateTime targetTime = now ?? DateTime.now().toUtc();
+    final DateTime targetTime = DateTime.now().toUtc();
 
     //find the highest round number where roundEndDate + 6 hours is the past UTC
     for (var dauround in daurounds) {
@@ -95,17 +96,15 @@ class DAUComp implements Comparable<DAUComp> {
     return roundNumber;
   }
 
-  // get lowest round number where RoundState is notStarted or started
+  /// Earliest nonempty round after the last completed round. Falls back to
+  /// the final round number when the season is over (zero for an empty season).
   int firstNotEndedRoundNumber() {
     int lowestRoundNumber = daurounds.length;
 
-    // work backwards from highestRoundNumber to find the lowest round number where roundState is notStarted or started
-    for (var i = lowestRoundNumber; i > 0; i--) {
-      if (daurounds[i - 1].roundState == RoundState.notStarted ||
-          daurounds[i - 1].roundState == RoundState.started) {
-        lowestRoundNumber = i;
-      } else {
-        break;
+    for (final round in daurounds.reversed) {
+      if (round.roundState == RoundState.allGamesEnded) break;
+      if (round.roundState != RoundState.noGames) {
+        lowestRoundNumber = round.dAUroundNumber;
       }
     }
 

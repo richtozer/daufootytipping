@@ -1,5 +1,3 @@
-import 'package:daufootytipping/dev/adaptive_tips_samples.dart';
-import 'package:daufootytipping/dev/adaptive_tips_prototype.dart';
 import 'package:daufootytipping/models/scoring.dart';
 import 'package:daufootytipping/widgets/tips/adaptive_tips_card.dart';
 import 'package:daufootytipping/widgets/tips/tips_choice_panel.dart';
@@ -9,6 +7,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../support/adaptive_tips_prototype.dart';
+import '../../support/adaptive_tips_samples.dart';
 import '../../support/load_tips_fonts.dart';
 
 final _theme = ThemeData.localize(

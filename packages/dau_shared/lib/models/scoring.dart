@@ -179,7 +179,7 @@ class Scoring {
       homeTeamScore: data['homeTeamScore'],
       awayTeamScore: data['awayTeamScore'],
       crowdSourcedScores: data['crowdSourcedScores'] != null
-          ? List<CrowdSourcedScore>.from(
+          ? List<CrowdSourcedScore>.of(
               (data['crowdSourcedScores'] as List)
                   .where((x) => x != null)
                   .map((x) => CrowdSourcedScore.fromJson(x as Map))
@@ -194,113 +194,25 @@ class Scoring {
     GameResult gameResult,
     GameResult tip,
   ) {
-    final nrlPointsLookupTable = {
-      GameResult.a: {
-        GameResult.a: 4,
-        GameResult.b: 2,
-        GameResult.c: 0,
-        GameResult.d: 0,
-        GameResult.e: -2,
-        GameResult.z: 0,
-      },
-      GameResult.b: {
-        GameResult.a: 1,
-        GameResult.b: 2,
-        GameResult.c: 0,
-        GameResult.d: 0,
-        GameResult.e: -2,
-        GameResult.z: 0,
-      },
-      GameResult.c: {
-        GameResult.a: 0,
-        GameResult.b: 1,
-        GameResult.c: 50,
-        GameResult.d: 1,
-        GameResult.e: 0,
-        GameResult.z: 0,
-      },
-      GameResult.d: {
-        GameResult.a: -2,
-        GameResult.b: 0,
-        GameResult.c: 0,
-        GameResult.d: 2,
-        GameResult.e: 1,
-        GameResult.z: 0,
-      },
-      GameResult.e: {
-        GameResult.a: -2,
-        GameResult.b: 0,
-        GameResult.c: 0,
-        GameResult.d: 2,
-        GameResult.e: 4,
-        GameResult.z: 0,
-      },
-      GameResult.z: {
-        GameResult.a: 0,
-        GameResult.b: 0,
-        GameResult.c: 0,
-        GameResult.d: 0,
-        GameResult.e: 0,
-        GameResult.z: 0,
-      },
+    final drawPoints = switch (gameLeague) {
+      League.nrl => 50,
+      League.afl => 20,
     };
-
-    final aflPointsLookupTable = {
-      GameResult.a: {
-        GameResult.a: 4,
-        GameResult.b: 2,
-        GameResult.c: 0,
-        GameResult.d: 0,
-        GameResult.e: -2,
-        GameResult.z: 0,
-      },
-      GameResult.b: {
-        GameResult.a: 1,
-        GameResult.b: 2,
-        GameResult.c: 0,
-        GameResult.d: 0,
-        GameResult.e: -2,
-        GameResult.z: 0,
-      },
-      GameResult.c: {
-        GameResult.a: 0,
-        GameResult.b: 1,
-        GameResult.c: 20,
-        GameResult.d: 1,
-        GameResult.e: 0,
-        GameResult.z: 0,
-      },
-      GameResult.d: {
-        GameResult.a: -2,
-        GameResult.b: 0,
-        GameResult.c: 0,
-        GameResult.d: 2,
-        GameResult.e: 1,
-        GameResult.z: 0,
-      },
-      GameResult.e: {
-        GameResult.a: -2,
-        GameResult.b: 0,
-        GameResult.c: 0,
-        GameResult.d: 2,
-        GameResult.e: 4,
-        GameResult.z: 0,
-      },
-      GameResult.z: {
-        GameResult.a: 0,
-        GameResult.b: 0,
-        GameResult.c: 0,
-        GameResult.d: 0,
-        GameResult.e: 0,
-        GameResult.z: 0,
-      },
+    final points = switch (gameResult) {
+      GameResult.a => (a: 4, b: 2, c: 0, d: 0, e: -2, z: 0),
+      GameResult.b => (a: 1, b: 2, c: 0, d: 0, e: -2, z: 0),
+      GameResult.c => (a: 0, b: 1, c: drawPoints, d: 1, e: 0, z: 0),
+      GameResult.d => (a: -2, b: 0, c: 0, d: 2, e: 1, z: 0),
+      GameResult.e => (a: -2, b: 0, c: 0, d: 2, e: 4, z: 0),
+      GameResult.z => (a: 0, b: 0, c: 0, d: 0, e: 0, z: 0),
     };
-
-    switch (gameLeague) {
-      case League.nrl:
-        return nrlPointsLookupTable[gameResult]![tip]!;
-      case League.afl:
-        return aflPointsLookupTable[gameResult]![tip]!;
-    }
+    return switch (tip) {
+      GameResult.a => points.a,
+      GameResult.b => points.b,
+      GameResult.c => points.c,
+      GameResult.d => points.d,
+      GameResult.e => points.e,
+      GameResult.z => points.z,
+    };
   }
 }

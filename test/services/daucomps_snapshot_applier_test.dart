@@ -91,6 +91,32 @@ void main() {
     expect(res.compKeysNeedingRelink.contains('a'), isTrue);
   });
 
+  test('a comp without a database key is dropped and the rest keep their order', () {
+    final applier = const DauCompsSnapshotApplier();
+    DAUComp comp(String? dbkey, String name) => DAUComp(
+          dbkey: dbkey,
+          name: name,
+          aflFixtureJsonURL: Uri.parse('https://afl-$name'),
+          nrlFixtureJsonURL: Uri.parse('https://nrl-$name'),
+          daurounds: const [],
+        );
+    final existing = <DAUComp>[
+      comp('x', 'X'),
+      comp(null, 'Unsaved'),
+      comp('y', 'Y'),
+    ];
+    final db = {
+      'y': compJson(name: 'Y', aflUrl: 'https://afl-Y', nrlUrl: 'https://nrl-Y', rounds: const []),
+      'x': compJson(name: 'X', aflUrl: 'https://afl-X', nrlUrl: 'https://nrl-X', rounds: const []),
+    };
+
+    final res = applier.apply(databaseValue: db, currentComps: existing);
+
+    expect(res.comps.map((c) => c.dbkey), ['x', 'y']);
+    expect(res.comps.map((c) => c.name), isNot(contains('Unsaved')));
+    expect(res.compKeysNeedingRelink, isEmpty);
+  });
+
   test('replacement on final field change triggers relink', () {
     final applier = const DauCompsSnapshotApplier();
     final existing = <DAUComp>[

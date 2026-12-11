@@ -25,21 +25,22 @@ const Duration handlerSoftDeadline = Duration(seconds: 50);
 /// checkpoint.
 class HandlerDeadline {
   HandlerDeadline({Duration limit = handlerSoftDeadline, int Function()? nowMs})
-    : _limit = limit,
-      _clock = nowMs ?? (() => DateTime.now().millisecondsSinceEpoch) {
-    _startedAtMs = _clock();
-  }
+    : this._(limit, nowMs ?? _wallClockMs);
+
+  HandlerDeadline._(this._limit, this._clock) : _startedAtMs = _clock();
+
+  static int _wallClockMs() => DateTime.now().millisecondsSinceEpoch;
 
   final Duration _limit;
   final int Function() _clock;
-  late final int _startedAtMs;
+  final int _startedAtMs;
 
   /// Whether the time is up.
   bool get expired => _clock() - _startedAtMs >= _limit.inMilliseconds;
 
-  /// Throws once the time is up. [step] is the name of the step just finished,
-  /// which is not needed here.
-  Future<void> check(String step) async {
+  /// Throws once the time is up. The argument, the name of the step just
+  /// finished, is not needed here.
+  Future<void> check(String _) async {
     if (expired) {
       throw UnavailableError(
         'That took too long. Please try again.',

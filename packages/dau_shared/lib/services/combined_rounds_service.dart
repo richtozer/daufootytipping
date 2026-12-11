@@ -2,50 +2,53 @@ import 'package:collection/collection.dart';
 import '../models/dauround.dart';
 
 class CombinedRoundsService {
-  Map<String, List<Map<dynamic, dynamic>>> groupGamesByLeagueAndRound(
-    List<Map<dynamic, dynamic>> games,
+  Map<String, List<Map<Object?, Object?>>> groupGamesByLeagueAndRound(
+    List<Map<Object?, Object?>> games,
   ) {
     return groupBy(
       games,
-      (Map<dynamic, dynamic> rawGame) =>
-          '${rawGame["league"]}-${rawGame["RoundNumber"]}',
+      (rawGame) => '${rawGame["league"]}-${rawGame["RoundNumber"]}',
     );
   }
 
   Map<String, DateTime> calculateStartEndTimes(
-    List<Map<dynamic, dynamic>> rawGames,
+    List<Map<Object?, Object?>> rawGames,
   ) {
     final minStartTime = rawGames
-        .map((rawGame) => DateTime.parse(rawGame["DateUtc"]))
+        .map((rawGame) => DateTime.parse(rawGame["DateUtc"] as String))
         .reduce((a, b) => a.isBefore(b) ? a : b);
     final maxStartTime = rawGames
-        .map((rawGame) => DateTime.parse(rawGame["DateUtc"]))
+        .map((rawGame) => DateTime.parse(rawGame["DateUtc"] as String))
         .reduce((a, b) => a.isAfter(b) ? a : b);
     return {'minStartTime': minStartTime, 'maxStartTime': maxStartTime};
   }
 
   List<Map<String, Object>?> sortGameGroupsByStartTimeThenMatchNumber(
-    Map<String, List<Map<dynamic, dynamic>>> groups,
+    Map<String, List<Map<Object?, Object?>>> groups,
   ) {
-    return groups.entries
-        .map((e) {
-          if (e.value.isEmpty) return null;
-          final times = calculateStartEndTimes(e.value);
-          return {'league-round': e.key, 'games': e.value, ...times};
-        })
-        .where((group) => group != null)
-        .toList()
-      ..sort((a, b) {
-        final startTimeCompare = (a!['minStartTime'] as DateTime).compareTo(
-          b!['minStartTime'] as DateTime,
-        );
-        if (startTimeCompare == 0) {
-          return (a['games'] as List<Map>).first['MatchNumber'].compareTo(
-            (b['games'] as List<Map>).first['MatchNumber'],
-          );
-        }
-        return startTimeCompare;
-      });
+    final sorted =
+        groups.entries
+            .map((e) {
+              if (e.value.isEmpty) return null;
+              final times = calculateStartEndTimes(e.value);
+              return {'league-round': e.key, 'games': e.value, ...times};
+            })
+            .whereType<Map<String, Object>>()
+            .toList()
+          ..sort((a, b) {
+            final startTimeCompare = (a['minStartTime'] as DateTime).compareTo(
+              b['minStartTime'] as DateTime,
+            );
+            if (startTimeCompare == 0) {
+              final aGames = a['games'] as List<Map<Object?, Object?>>;
+              final bGames = b['games'] as List<Map<Object?, Object?>>;
+              return (aGames.first['MatchNumber'] as Comparable).compareTo(
+                bGames.first['MatchNumber'],
+              );
+            }
+            return startTimeCompare;
+          });
+    return List<Map<String, Object>?>.of(sorted);
   }
 
   List<Map<String, dynamic>> fixOverlappingLeagueGameGroups(
@@ -145,9 +148,9 @@ class CombinedRoundsService {
     return DateTime.utc(utc.year, utc.month, utc.day);
   }
 
-  List<DAURound> buildCombinedRounds(List<dynamic> rawGames) {
+  List<DAURound> buildCombinedRounds(List<Object?> rawGames) {
     final groups = groupGamesByLeagueAndRound(
-      rawGames.cast<Map<dynamic, dynamic>>(),
+      rawGames.cast<Map<Object?, Object?>>(),
     );
     final sorted = sortGameGroupsByStartTimeThenMatchNumber(
       groups,

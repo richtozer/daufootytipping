@@ -32,8 +32,9 @@ class TippersViewModel extends ChangeNotifier {
   Map<String, Map<String, dynamic>> _adminPrivateRecords = {};
   StreamSubscription<DatabaseEvent>? _adminPrivateStream;
 
-  late Tipper _selectedTipper;
-  Tipper get selectedTipper => _selectedTipper;
+  Tipper? _selectedTipper;
+  Tipper get selectedTipper =>
+      _selectedTipper ?? (throw StateError('No tipper is selected yet.'));
 
   Future<void> changeSelectedTipperAfterRefresh(
     Tipper tipper, {
@@ -57,7 +58,13 @@ class TippersViewModel extends ChangeNotifier {
   Tipper? _authenticatedTipper;
   Tipper? get authenticatedTipper => _authenticatedTipper;
 
-  bool get inGodMode => _selectedTipper.dbkey != _authenticatedTipper!.dbkey;
+  bool get inGodMode {
+    final authenticatedTipper = _authenticatedTipper;
+    final selected = _selectedTipper;
+    return authenticatedTipper != null &&
+        selected != null &&
+        selected.dbkey != authenticatedTipper.dbkey;
+  }
 
   // Lazily access database reference to avoid Firebase initialization in pure unit tests.
   DatabaseReference get _db => _database ?? configuredDatabaseRef();
@@ -96,7 +103,7 @@ class TippersViewModel extends ChangeNotifier {
           signedIn: _signedIn,
           open: () => _db.child(p.tippersPath).onValue,
         ).listen((event) {
-          _handleEvent(event);
+          unawaited(_handleEvent(event));
         });
   }
 
@@ -107,7 +114,7 @@ class TippersViewModel extends ChangeNotifier {
   Future<void> _applyTippersSnapshot(DataSnapshot snapshot) async {
     final bool isFirstLoad = !_initialLoadCompleter.isCompleted;
     final Stopwatch processingStopwatch = Stopwatch()..start();
-    final dynamic rawValue = snapshot.value;
+    final Object? rawValue = snapshot.value;
     final int entryCount = rawValue is Map ? rawValue.length : 0;
     final int? payloadBytes = StartupProfiling.estimatePayloadBytes(rawValue);
     StartupProfiling.instant(
@@ -242,8 +249,9 @@ class TippersViewModel extends ChangeNotifier {
   /// matching objects in the freshly rebuilt [_tippers] list, so that
   /// fields like [compsPaidFor] stay current after Firebase stream updates.
   void _refreshAuthenticatedTipperReference() {
-    if (_authenticatedTipper == null) return;
-    final String? authDbKey = _authenticatedTipper!.dbkey;
+    final Tipper? authTipper = _authenticatedTipper;
+    if (authTipper == null) return;
+    final String? authDbKey = authTipper.dbkey;
     if (authDbKey == null) return;
 
     final Tipper? freshTipper = _tippers.firstWhereOrNull(
@@ -251,11 +259,12 @@ class TippersViewModel extends ChangeNotifier {
     );
     if (freshTipper == null) return;
 
+    final Tipper? currentSelected = _selectedTipper;
     final bool isInGodMode =
-        _selectedTipper.dbkey != _authenticatedTipper!.dbkey;
+        currentSelected != null && currentSelected.dbkey != authTipper.dbkey;
     // The public list no longer carries the signed-in tipper's role, login or
     // account id: keep the ones the link established.
-    final Tipper refreshed = freshTipper.withIdentityOf(_authenticatedTipper!);
+    final Tipper refreshed = freshTipper.withIdentityOf(authTipper);
     _authenticatedTipper = refreshed;
     if (!isInGodMode) {
       _selectedTipper = refreshed;
@@ -273,7 +282,7 @@ class TippersViewModel extends ChangeNotifier {
     final Tipper? signedIn = _authenticatedTipper?.dbkey == tipperDbKey
         ? _authenticatedTipper
         : null;
-    final Tipper? selected = _selectedTipper.dbkey == tipperDbKey
+    final Tipper? selected = _selectedTipper?.dbkey == tipperDbKey
         ? _selectedTipper
         : null;
     for (final Tipper? tipper in <Tipper?>[listed, signedIn, selected]) {
@@ -437,7 +446,7 @@ class TippersViewModel extends ChangeNotifier {
 
   @visibleForTesting
   void applyTippersSnapshotForTest(List<Tipper> tippers) {
-    _publicTippers = List<Tipper>.from(tippers);
+    _publicTippers = List<Tipper>.of(tippers);
     _rebuildTippers();
     _refreshAuthenticatedTipperReference();
     if (!_initialLoadCompleter.isCompleted) {
@@ -518,8 +527,10 @@ class TippersViewModel extends ChangeNotifier {
 
     await firebaseService.registerCurrentToken();
 
+    final token = firebaseService.fbmToken;
+    final tokenEnd = token?.substring(token.length - 5);
     log(
-      'TippersViewModel().registerLinkedTipperForMessaging() Tipper ${_authenticatedTipper!.name} registered for messaging with token ending in: ${firebaseService.fbmToken?.substring(firebaseService.fbmToken!.length - 5)}',
+      'TippersViewModel().registerLinkedTipperForMessaging() Tipper ${_authenticatedTipper?.name} registered for messaging with token ending in: $tokenEnd',
     );
   }
 

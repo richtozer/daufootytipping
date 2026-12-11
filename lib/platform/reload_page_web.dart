@@ -2,8 +2,7 @@ import 'dart:developer';
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 
-@JS('globalThis')
-external JSObject get _globalThis;
+import 'package:web/web.dart' as web;
 
 /// Reloads the page, after unregistering the service workers, so that the
 /// reload cannot be answered from an old copy of the app that a worker cached.
@@ -14,25 +13,18 @@ Future<void> reloadPage() async {
   } on Object catch (error) {
     log('reloadPage: could not clear the service workers: $error');
   }
-  final JSObject? location = _globalThis['location'] as JSObject?;
-  location?.callMethod<JSAny?>('reload'.toJS);
+  web.window.location.reload();
 }
 
 Future<void> _unregisterServiceWorkers() async {
-  final JSObject? navigator = _globalThis['navigator'] as JSObject?;
-  final JSObject? workers = navigator?['serviceWorker'] as JSObject?;
-  if (workers == null) {
+  final web.Navigator navigator = web.window.navigator;
+  // Browsers leave service workers out of pages they do not trust, such as
+  // one served over plain http.
+  if (!navigator.has('serviceWorker')) {
     return;
   }
-  final JSAny? registrations = await workers
-      .callMethod<JSPromise<JSAny?>>('getRegistrations'.toJS)
-      .toDart;
-  if (registrations == null) {
-    return;
-  }
-  for (final JSAny? registration in (registrations as JSArray<JSAny?>).toDart) {
-    await (registration as JSObject)
-        .callMethod<JSPromise<JSAny?>>('unregister'.toJS)
-        .toDart;
+  final registrations = await navigator.serviceWorker.getRegistrations().toDart;
+  for (final registration in registrations.toDart) {
+    await registration.unregister().toDart;
   }
 }

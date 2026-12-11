@@ -1,10 +1,11 @@
+import 'dart:async';
 import 'dart:developer';
 
 import 'package:daufootytipping/models/daucomp.dart';
-import 'package:daufootytipping/models/league.dart';
 import 'package:daufootytipping/models/tipper.dart';
 import 'package:daufootytipping/models/tipperrole.dart';
 import 'package:daufootytipping/pages/admin_tippers/admin_failure_message.dart';
+import 'package:daufootytipping/pages/admin_tippers/admin_tipper_edit_fields.dart';
 import 'package:daufootytipping/pages/admin_tippers/admin_tipper_merge.dart';
 import 'package:daufootytipping/services/identity_service.dart';
 import 'package:daufootytipping/services/write_acknowledgement.dart';
@@ -14,7 +15,6 @@ import 'package:daufootytipping/widgets/app_admin_page.dart';
 import 'package:daufootytipping/widgets/app_nav/app_glass_button.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:email_validator/email_validator.dart';
 import 'package:intl/intl.dart';
 import 'package:watch_it/watch_it.dart';
 
@@ -44,7 +44,6 @@ class TipperAdminEditPage extends StatefulWidget {
   final TippersViewModel tippersViewModel;
   final Tipper tipper;
 
-  //constructor
   const TipperAdminEditPage(this.tippersViewModel, this.tipper, {super.key});
 
   @override
@@ -92,21 +91,9 @@ class _FormEditTipperState extends State<TipperAdminEditPage> {
     return DateFormat('dd MMM yy HH:mm').format(dateTime.toLocal());
   }
 
-  /// ", having joined on" and the date, or nothing when the join date is not
-  /// known.
-  String _joinedClause(Tipper tipper) {
-    final DateTime? joined = tipper.acctCreatedUTC;
-    if (joined == null) {
-      return '';
-    }
-    return ', having joined on '
-        '${DateFormat('dd MMM yy').format(joined.toLocal())}';
-  }
-
-  bool _sameEmail(String? firstEmail, String? secondEmail) {
-    final String normalizedFirstEmail = firstEmail?.trim().toLowerCase() ?? '';
-    final String normalizedSecondEmail =
-        secondEmail?.trim().toLowerCase() ?? '';
+  bool _sameEmail(String firstEmail, String secondEmail) {
+    final String normalizedFirstEmail = firstEmail.trim().toLowerCase();
+    final String normalizedSecondEmail = secondEmail.trim().toLowerCase();
     return normalizedFirstEmail.isNotEmpty &&
         normalizedFirstEmail == normalizedSecondEmail;
   }
@@ -183,6 +170,11 @@ class _FormEditTipperState extends State<TipperAdminEditPage> {
     return discard ?? false;
   }
 
+  void _setAdmin(bool isAdmin) {
+    admin = isAdmin;
+    _refreshDraftState(forceRebuild: true);
+  }
+
   void _setCompPaid(DAUComp comp, bool isPaid) {
     final String? compKey = comp.dbkey;
     if (compKey == null) return;
@@ -198,46 +190,16 @@ class _FormEditTipperState extends State<TipperAdminEditPage> {
       '$change is queued on this device. The server has not confirmed it yet; '
       'it will apply when the connection recovers.';
 
+  /// Writes the edits and says how that ended, telling the admin when it did
+  /// not end in a confirmed save.
   Future<_SaveOutcome> _saveTipper(BuildContext context) async {
+    final tipperId = tipper.dbkey;
+    if (tipperId == null) return _SaveOutcome.notSaved;
     try {
-      if (tipper.dbkey == null) {
-        return _SaveOutcome.notSaved;
-      }
-
-      // Name, email and role belong to the server, which checks them (a name
-      // another tipper has, an invalid email, the last administrator) and
-      // changes them together. Only what was edited is sent.
-      final String newName = _tipperNameController.text;
-      final String newEmail = _tipperEmailController.text;
-      final bool nameChanged = newName != _originalName;
-      final bool emailChanged = newEmail != _originalEmail;
-      final bool roleChanged = admin != _originalAdmin;
-      if (nameChanged || emailChanged || roleChanged) {
-        await di<IdentityService>().adminUpdateTipper(
-          tipperId: tipper.dbkey!,
-          name: nameChanged ? newName : null,
-          email: emailChanged ? newEmail : null,
-          role: roleChanged
-              ? (admin ? TipperRole.admin : TipperRole.tipper)
-              : null,
-        );
-      }
-
-      // Paid competitions are the one thing an administrator still writes
-      // directly.
-      if (!setEquals(_paidCompKeys, _originalPaidCompKeys)) {
-        await tippersViewModel.updatePaidComps(
-          tipper.dbkey!,
-          _paidCompKeys.toList(),
-        );
-        await tippersViewModel.saveBatchOfTipperChangesToDb(
-          acknowledgementLimit: defaultWriteAcknowledgementLimit,
-        );
-      }
-
+      await _writeTipperChanges(tipperId);
       return _SaveOutcome.saved;
     } on WriteNotConfirmedException catch (e) {
-      log('Tipper ${tipper.dbkey} update is queued: $e');
+      log('Tipper $tipperId update is queued: $e');
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -249,44 +211,62 @@ class _FormEditTipperState extends State<TipperAdminEditPage> {
       }
       return _SaveOutcome.queued;
     } on IdentityFailure catch (e) {
-      log('The server refused the change to tipper ${tipper.dbkey}: $e');
+      log('The server refused the change to tipper $tipperId: $e');
       if (context.mounted) {
-        await showDialog<void>(
-          context: context,
-          builder: (_) => AlertDialog(
-            content: Text(adminFailureMessage(e)),
-            actions: <Widget>[
-              TextButton(
-                onPressed: () {
-                  Navigator.of(context).pop();
-                },
-                child: const Text('OK'),
-              ),
-            ],
-          ),
-        );
+        await _showMessage(context, adminFailureMessage(e));
       }
       return _SaveOutcome.notSaved;
     } on Exception catch (e) {
-      log('Failed to update tipper ${tipper.dbkey}: $e');
+      log('Failed to update tipper $tipperId: $e');
       if (context.mounted) {
-        await showDialog<void>(
-          context: context,
-          builder: (_) => AlertDialog(
-            content: const Text('Failed to update Tipper record'),
-            actions: <Widget>[
-              TextButton(
-                onPressed: () {
-                  Navigator.of(context).pop();
-                },
-                child: const Text('OK'),
-              ),
-            ],
-          ),
-        );
+        await _showMessage(context, 'Failed to update Tipper record');
       }
       return _SaveOutcome.notSaved;
     }
+  }
+
+  /// Sends what was edited: name, email and role to the server, which checks
+  /// them (a name another tipper has, an invalid email, the last
+  /// administrator) and changes them together; then the paid competitions,
+  /// which administrators still write directly.
+  Future<void> _writeTipperChanges(String tipperId) async {
+    final String newName = _tipperNameController.text;
+    final String newEmail = _tipperEmailController.text;
+    final bool nameChanged = newName != _originalName;
+    final bool emailChanged = newEmail != _originalEmail;
+    final bool roleChanged = admin != _originalAdmin;
+    if (nameChanged || emailChanged || roleChanged) {
+      final TipperRole role = admin ? TipperRole.admin : TipperRole.tipper;
+      await di<IdentityService>().adminUpdateTipper(
+        tipperId: tipperId,
+        name: nameChanged ? newName : null,
+        email: emailChanged ? newEmail : null,
+        role: roleChanged ? role : null,
+      );
+    }
+
+    if (!setEquals(_paidCompKeys, _originalPaidCompKeys)) {
+      await tippersViewModel.updatePaidComps(tipperId, _paidCompKeys.toList());
+      await tippersViewModel.saveBatchOfTipperChangesToDb(
+        acknowledgementLimit: defaultWriteAcknowledgementLimit,
+      );
+    }
+  }
+
+  /// Shows [message] until the admin closes it.
+  Future<void> _showMessage(BuildContext context, String message) async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => AlertDialog(
+        content: Text(message),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _onSavePressed(BuildContext context) async {
@@ -361,12 +341,42 @@ class _FormEditTipperState extends State<TipperAdminEditPage> {
       _godModeChangeInProgress = true;
     });
 
+    if (!await _changeGodModeTipper(
+      viewModel,
+      isGodModeTipper ? authenticatedTipper : tipper,
+      messenger,
+    )) {
+      return;
+    }
+
+    if (!mounted) return;
+    if (previousGodModeTipperName != null) {
+      messenger.showSnackBar(
+        SnackBar(
+          backgroundColor: Colors.red,
+          content: Text(
+            'God mode changed from $previousGodModeTipperName to ${tipper.name}',
+          ),
+        ),
+      );
+    }
+    navigator.pop();
+  }
+
+  /// Makes [godModeTipper] the selected tipper once their tips are loaded.
+  /// Says so and stays on the page if that fails.
+  Future<bool> _changeGodModeTipper(
+    TippersViewModel viewModel,
+    Tipper godModeTipper,
+    ScaffoldMessengerState messenger,
+  ) async {
     try {
       await viewModel.changeSelectedTipperAfterRefresh(
-        isGodModeTipper ? authenticatedTipper : tipper,
+        godModeTipper,
         refreshSelectedTipperViewModels: () =>
             di<DAUCompsViewModel>().selectedTipperChanged(),
       );
+      return true;
     } catch (error, stackTrace) {
       log(
         'TipperAdminEditPage: failed to change god mode tipper: $error',
@@ -386,319 +396,96 @@ class _FormEditTipperState extends State<TipperAdminEditPage> {
           ),
         ),
       );
-      return;
+      return false;
     }
-
-    if (!mounted) return;
-    if (previousGodModeTipperName != null) {
-      messenger.showSnackBar(
-        SnackBar(
-          backgroundColor: Colors.red,
-          content: Text(
-            'God mode changed from $previousGodModeTipperName to ${tipper.name}',
-          ),
-        ),
-      );
-    }
-    navigator.pop();
   }
+
+  /// Asks before discarding a draft when Back is pressed, then goes back.
+  Future<void> _onPopInvoked(bool didPop, Object? result) async {
+    if (didPop || !mounted || _isBusy) return;
+    final navigator = Navigator.of(context);
+    final bool shouldPop = await _confirmDiscardDraftChanges(context);
+    if (!shouldPop || !mounted) return;
+    setState(() {
+      _allowPop = true;
+    });
+    navigator.pop(result);
+  }
+
+  /// Merge, god mode and Save, in the floating controls.
+  List<AppGlassAction> _actions(BuildContext context) => [
+    AppGlassAction.text(
+      label: 'Merge',
+      onPressed: _isBusy
+          ? null
+          : () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) =>
+                    AdminTipperMergeEditPage(widget.tippersViewModel, tipper),
+              ),
+            ),
+    ),
+    ?_godModeAction(context),
+    AppGlassAction(
+      icon: _manualSaveInProgress ? Icons.hourglass_bottom : Icons.save,
+      label: 'Save',
+      onPressed: _canSave ? () => _onSavePressed(context) : null,
+    ),
+  ];
 
   @override
   Widget build(BuildContext context) {
     return PopScope(
       canPop: !_isBusy && (_allowPop || !_hasDraftChanges),
-      onPopInvokedWithResult: (didPop, result) async {
-        if (didPop || !mounted || _isBusy) return;
-        final navigator = Navigator.of(context);
-        final bool shouldPop = await _confirmDiscardDraftChanges(context);
-        if (!shouldPop || !mounted) return;
-        setState(() {
-          _allowPop = true;
-        });
-        navigator.pop(result);
-      },
+      onPopInvokedWithResult: _onPopInvoked,
       // Back is the floating control's maybePop, which the PopScope above holds
       // while a save runs and answers with the discard prompt.
       child: AppAdminPage(
         title: 'Edit Tipper',
-        actions: [
-          AppGlassAction.text(
-            label: 'Merge',
-            onPressed: _isBusy
-                ? null
-                : () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => AdminTipperMergeEditPage(
-                        widget.tippersViewModel,
-                        tipper,
-                      ),
-                    ),
-                  ),
-          ),
-          ?_godModeAction(context),
-          AppGlassAction(
-            icon: _manualSaveInProgress ? Icons.hourglass_bottom : Icons.save,
-            label: 'Save',
-            onPressed: _canSave ? () => _onSavePressed(context) : null,
-          ),
-        ],
+        actions: _actions(context),
         // Scrolls to fit a short landscape screen; Save and Back float apart.
         body: SingleChildScrollView(
           padding: const EdgeInsets.all(16),
           child: Column(
             children: [
-              if (tipper.accountDeletedUTC != null)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: Text(
-                    'This person deleted their account on '
-                    '${DateFormat('dd MMM yy').format(tipper.accountDeletedUTC!.toLocal())}'
-                    '${_joinedClause(tipper)}. '
-                    'Their name, email address and photo were removed; their '
-                    'tips and scores are kept.',
-                    key: const ValueKey('account-deleted-note'),
-                    style: const TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                ),
+              TipperDeletedNote(tipper: tipper),
               Form(
                 key: _formKey,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    Row(
-                      children: [
-                        const Text(
-                          'Name:',
-                          style: TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: TextFormField(
-                            key: TipperAdminEditPage.nameFieldKey,
-                            enabled: !_isBusy,
-                            controller: _tipperNameController,
-                            decoration: const InputDecoration(
-                              hintText: 'Tipper name',
-                            ),
-                            onFieldSubmitted: (_) {
-                              // move focus to next field
-                              _emailFocusNode.requestFocus();
-                            },
-                            validator: (String? value) {
-                              if (value == null || value.isEmpty) {
-                                return 'Please enter a tipper name';
-                              }
-                              return null;
-                            },
-                            onChanged: (_) => _refreshDraftState(),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        const Text(
-                          'DAU\nAdmin:',
-                          style: TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                        Switch(
-                          value: admin,
-                          thumbColor: WidgetStateProperty.resolveWith(
-                            (states) => states.contains(WidgetState.selected)
-                                ? Colors.orange
-                                : null,
-                          ),
-                          onChanged: (value) {
-                            admin = value;
-                            _refreshDraftState(forceRebuild: true);
-                          },
-                        ),
-                      ],
+                    TipperNameRow(
+                      fieldKey: TipperAdminEditPage.nameFieldKey,
+                      controller: _tipperNameController,
+                      enabled: !_isBusy,
+                      onSubmitted: _emailFocusNode.requestFocus,
+                      onChanged: _refreshDraftState,
+                      admin: admin,
+                      onAdminChanged: _setAdmin,
                     ),
-
-                    Row(
-                      children: [
-                        const Text(
-                          'Email:',
-                          style: TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: TextFormField(
-                            key: TipperAdminEditPage.emailFieldKey,
-                            enabled: !_isBusy,
-                            controller: _tipperEmailController,
-                            decoration: InputDecoration(
-                              hintText: 'Email for communications',
-                              suffixIcon: _shouldCollapseLogon
-                                  ? IconButton(
-                                      key: TipperAdminEditPage
-                                          .emailInfoButtonKey,
-                                      icon: const Icon(
-                                        Icons.info_outline,
-                                        size: 18,
-                                      ),
-                                      tooltip: 'Email info',
-                                      onPressed: () {
-                                        showDialog<void>(
-                                          context: context,
-                                          builder: (BuildContext context) {
-                                            return AlertDialog(
-                                              content: const Text(
-                                                'Login and communications emails are the same',
-                                              ),
-                                              actions: [
-                                                TextButton(
-                                                  onPressed: () {
-                                                    Navigator.of(context).pop();
-                                                  },
-                                                  child: const Text('OK'),
-                                                ),
-                                              ],
-                                            );
-                                          },
-                                        );
-                                      },
-                                    )
-                                  : null,
-                            ),
-                            validator: (String? value) {
-                              if (value == null ||
-                                  !EmailValidator.validate(value)) {
-                                return 'Please enter a valid email';
-                              }
-                              return null;
-                            },
-                            onChanged: (_) =>
-                                _refreshDraftState(forceRebuild: true),
-                          ),
-                        ),
-                      ],
+                    TipperEmailRow(
+                      fieldKey: TipperAdminEditPage.emailFieldKey,
+                      infoButtonKey: TipperAdminEditPage.emailInfoButtonKey,
+                      controller: _tipperEmailController,
+                      focusNode: _emailFocusNode,
+                      enabled: !_isBusy,
+                      sameAsLogon: _shouldCollapseLogon,
+                      onChanged: () => _refreshDraftState(forceRebuild: true),
                     ),
-                    if (!_shouldCollapseLogon)
-                      Row(
-                        children: [
-                          const Text(
-                            'Logon:',
-                            style: TextStyle(fontWeight: FontWeight.bold),
-                          ),
-                          Expanded(
-                            child: TextFormField(
-                              key: TipperAdminEditPage.logonFieldKey,
-                              enabled: !_isBusy,
-                              readOnly: true,
-                              controller: _tipperLogonController,
-                              decoration: const InputDecoration(
-                                hintText: 'Email for logon',
-                                border: InputBorder.none,
-                                enabledBorder: InputBorder.none,
-                                focusedBorder: InputBorder.none,
-                                disabledBorder: InputBorder.none,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    Row(
-                      children: [
-                        const Text(
-                          'Last\nLogin:',
-                          style: TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: TextFormField(
-                            key: TipperAdminEditPage.lastLoginFieldKey,
-                            enabled: !_isBusy,
-                            readOnly: true,
-                            controller: _tipperLastLoginController,
-                            decoration: const InputDecoration(
-                              hintText: 'Last login time',
-                              border: InputBorder.none,
-                              enabledBorder: InputBorder.none,
-                              focusedBorder: InputBorder.none,
-                              disabledBorder: InputBorder.none,
-                            ),
-                          ),
-                        ),
-                      ],
+                    TipperLoginRows(
+                      logonFieldKey: TipperAdminEditPage.logonFieldKey,
+                      lastLoginFieldKey: TipperAdminEditPage.lastLoginFieldKey,
+                      logon: _tipperLogonController,
+                      lastLogin: _tipperLastLoginController,
+                      showLogon: !_shouldCollapseLogon,
+                      enabled: !_isBusy,
                     ),
-                    // add a row for 'Paid Comps', display a list of all DAUComps
-                    // if the tipper is a paid up member, then show a tick
-                    // allow the admin to edit which comps this tipper has paid for
-                    FutureBuilder<List<DAUComp>>(
-                      future: _compsFuture,
-                      builder:
-                          (
-                            BuildContext context,
-                            AsyncSnapshot<List<DAUComp>> snapshot,
-                          ) {
-                            if (snapshot.connectionState ==
-                                ConnectionState.waiting) {
-                              return Center(
-                                child: CircularProgressIndicator(
-                                  color: League.nrl.colour,
-                                ),
-                              );
-                            }
-                            if (!snapshot.hasData || snapshot.data!.isEmpty) {
-                              return const Text('No Records');
-                            } else {
-                              final List<DAUComp> comps = snapshot.data!;
-                              // sort the comps by name descending
-                              comps.sort(
-                                (a, b) => b.name.toLowerCase().compareTo(
-                                  a.name.toLowerCase(),
-                                ),
-                              );
-                              // Centred across the page, as the form is.
-                              return Center(
-                                child: Column(
-                                  children: [
-                                    const Text(
-                                      'Select the competitions this tipper has paid for:',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                    DataTable(
-                                      sortColumnIndex: 1,
-                                      sortAscending: true,
-                                      columns: const [
-                                        DataColumn(label: Text('Paid')),
-                                        DataColumn(
-                                          label: Text('Competition Name'),
-                                        ),
-                                      ],
-                                      rows: comps
-                                          .map(
-                                            (comp) => DataRow(
-                                              cells: [
-                                                DataCell(
-                                                  Checkbox(
-                                                    value:
-                                                        tipper.isAnonymous ||
-                                                        _paidCompKeys.contains(
-                                                          comp.dbkey,
-                                                        ),
-                                                    onChanged: _isBusy
-                                                        ? null
-                                                        : (bool? value) =>
-                                                              _setCompPaid(
-                                                                comp,
-                                                                value ?? false,
-                                                              ),
-                                                  ),
-                                                ),
-                                                DataCell(Text(comp.name)),
-                                              ],
-                                            ),
-                                          )
-                                          .toList(),
-                                    ),
-                                  ],
-                                ),
-                              );
-                            }
-                          },
+                    TipperPaidCompsTable(
+                      comps: _compsFuture,
+                      paidCompKeys: _paidCompKeys,
+                      allPaid: tipper.isAnonymous,
+                      onPaidChanged: _isBusy ? null : _setCompPaid,
                     ),
                   ],
                 ),

@@ -3,7 +3,6 @@ import 'package:daufootytipping/models/dauround.dart';
 import 'package:daufootytipping/models/scoring_roundstats.dart';
 import 'package:daufootytipping/models/tipper.dart';
 import 'package:daufootytipping/models/tipperrole.dart';
-import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
 import 'package:daufootytipping/view_models/stats_viewmodel.dart';
 import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
 import 'package:firebase_database/firebase_database.dart';
@@ -19,11 +18,8 @@ class MockDatabaseReference extends Mock implements DatabaseReference {}
 
 class MockTippersViewModel extends Mock implements TippersViewModel {}
 
-class MockDAUCompsViewModel extends Mock implements DAUCompsViewModel {}
-
 void main() {
   late MockTippersViewModel tippersViewModel;
-  late MockDAUCompsViewModel dauCompsViewModel;
   late MockDatabaseReference database;
   late DAUComp comp;
   late Tipper alice;
@@ -34,7 +30,6 @@ void main() {
     di.allowReassignment = true;
 
     tippersViewModel = MockTippersViewModel();
-    dauCompsViewModel = MockDAUCompsViewModel();
     database = MockDatabaseReference();
 
     comp = DAUComp(
@@ -92,10 +87,7 @@ void main() {
           }
         });
 
-    when(() => dauCompsViewModel.selectedDAUComp).thenReturn(comp);
-
     di.registerSingleton<TippersViewModel>(tippersViewModel);
-    di.registerSingleton<DAUCompsViewModel>(dauCompsViewModel);
   });
 
   tearDown(() async {
@@ -496,6 +488,46 @@ void main() {
     expect(viewModel.getRoundLeaderBoard(2).keys, [alice]);
     viewModel.dispose();
   });
+
+  test('ranks each round by its own points, and a tipper missing from the '
+      'previous round gets no rank change', () async {
+    final viewModel = StatsViewModel(
+      comp,
+      null,
+      database: database,
+      autoInitialize: false,
+    );
+
+    await viewModel.handleRoundPointsEventForTest(
+      _databaseEvent(
+        _snapshot(
+          exists: true,
+          value: <Object?>[
+            null,
+            <String, Map<String, int>>{
+              'tipper-2': _roundStatsJson(roundNumber: 1, total: 3),
+            },
+            <String, Map<String, int>>{
+              'tipper-1': _roundStatsJson(roundNumber: 2, total: 10),
+              'tipper-2': _roundStatsJson(roundNumber: 2, total: 6),
+            },
+          ],
+        ),
+      ),
+    );
+    await _settleBackgroundStats();
+
+    final roundOne = viewModel.allTipperRoundStats[0];
+    final roundTwo = viewModel.allTipperRoundStats[1];
+    expect(roundOne?.containsKey(alice), isFalse);
+    expect(roundOne?[bob]?.rank, 1);
+    expect(roundTwo?[alice]?.rank, 1);
+    expect(roundTwo?[bob]?.rank, 2);
+    expect(roundTwo?[bob]?.rankChange, -1);
+    expect(roundTwo?[alice]?.rankChange, 0);
+
+    viewModel.dispose();
+  });
 }
 
 Future<void> _settleBackgroundStats() async {
@@ -508,7 +540,7 @@ MockDatabaseEvent _databaseEvent(DataSnapshot snapshot) {
   return event;
 }
 
-MockDataSnapshot _snapshot({required bool exists, required Object? value}) {
+MockDataSnapshot _snapshot({required bool exists, required Object value}) {
   final snapshot = MockDataSnapshot();
   when(() => snapshot.exists).thenReturn(exists);
   when(() => snapshot.value).thenReturn(value);

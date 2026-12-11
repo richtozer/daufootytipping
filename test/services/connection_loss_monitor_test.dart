@@ -564,4 +564,18 @@ void main() {
     expect(own.hasListener, isFalse, reason: 'it unsubscribed');
     await own.close();
   });
+
+  test(
+    'stream error counts as disconnected and shows notice after threshold',
+    () async {
+      connection.add(true);
+      await pause(Duration.zero);
+
+      connection.addError(StateError('stream error'));
+      await pause(afterThreshold);
+
+      expect(monitor.noticeVisible, isTrue);
+      expect(monitor.connectionLost, isTrue);
+    },
+  );
 }

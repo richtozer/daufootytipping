@@ -28,10 +28,10 @@ void main() {
     vm.applyOwnAlias('tipper-1', 'New Alias');
 
     expect(vm.tippers.single.name, 'New Alias');
-    expect(vm.authenticatedTipper!.name, 'New Alias');
+    expect(vm.authenticatedTipper?.name, 'New Alias');
     expect(vm.selectedTipper.name, 'New Alias');
     expect(identical(vm.authenticatedTipper, signedIn), isTrue);
-    expect(vm.authenticatedTipper!.tipperRole, TipperRole.admin);
+    expect(vm.authenticatedTipper?.tipperRole, TipperRole.admin);
     expect(notifications, greaterThan(0));
   });
 

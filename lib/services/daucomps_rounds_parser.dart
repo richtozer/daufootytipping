@@ -5,10 +5,13 @@ import 'package:daufootytipping/constants/paths.dart' as p;
 class DaucompsRoundsParser {
   const DaucompsRoundsParser();
 
-  List<DAURound> parseRounds(dynamic daucompAsJSON, {String combinedRoundsPath = p.combinedRoundsPath}) {
+  List<DAURound> parseRounds(
+    Map<Object?, Object?> daucompAsJSON, {
+    String combinedRoundsPath = p.combinedRoundsPath,
+  }) {
     final daurounds = <DAURound>[];
-    if (daucompAsJSON[combinedRoundsPath] != null) {
-      final combinedRounds = daucompAsJSON[combinedRoundsPath] as List<dynamic>;
+    final combinedRounds = daucompAsJSON[combinedRoundsPath] as List<Object?>?;
+    if (combinedRounds != null) {
       for (var i = 0; i < combinedRounds.length; i++) {
         daurounds.add(
           DAURound.fromJson(

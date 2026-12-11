@@ -28,7 +28,9 @@ Widget buildRoundLeagueSection({
   required bool isPercentStatsPage,
   TipsPinning? pinnedIn,
 }) {
-  final selectedComp = dauCompsViewModel.selectedDAUComp!;
+  final selectedComp =
+      dauCompsViewModel.selectedDAUComp ??
+      (throw StateError('No comp is selected'));
   final dauRound = selectedComp.daurounds[section.roundIndex];
   final league = section.league;
   final leagueGames = gamesForTipsLeagueSection(
@@ -37,46 +39,21 @@ Widget buildRoundLeagueSection({
     officialFixtureScoresOnly: isPercentStatsPage,
   );
   final tipsViewModel = dauCompsViewModel.selectedTipperTipsViewModel;
-  final header = RoundLeagueHeaderListTile(
-    inlineRoundLabel: layout.inlineRoundLabel,
-    league: league,
-    logoWidth: 50,
-    logoHeight: 50,
-    dauRound: dauRound,
-    dauCompsViewModel: dauCompsViewModel,
-    selectedTipper: currentTipper,
-    margin: EdgeInsets.zero,
-  );
 
   return SliverMainAxisGroup(
     slivers: [
-      if (pinnedIn != null)
-        SliverPersistentHeader(
-          pinned: true,
-          delegate: _PinnedHeaderDelegate(
-            section: section,
-            pinnedIn: pinnedIn,
-            header: header,
-          ),
-        )
-      else
-        SliverToBoxAdapter(
-          child: SizedBox(
-            height: section.headerExtent,
-            child: Padding(padding: const EdgeInsets.all(4), child: header),
-          ),
-        ),
+      _SectionHeader(
+        section: section,
+        pinnedIn: pinnedIn,
+        layout: layout,
+        dauRound: dauRound,
+        dauCompsViewModel: dauCompsViewModel,
+        currentTipper: currentTipper,
+      ),
       if (dauCompsViewModel.gamesViewModel == null ||
           dauCompsViewModel.isLinkingGames ||
           tipsViewModel == null)
-        SliverToBoxAdapter(
-          child: SizedBox(
-            height: section.bodyExtent,
-            child: Center(
-              child: CircularProgressIndicator(color: league.colour),
-            ),
-          ),
-        )
+        _SectionLoading(height: section.bodyExtent, league: league)
       else if (leagueGames.isEmpty)
         SliverToBoxAdapter(
           child: _NoGamesCard(
@@ -105,6 +82,76 @@ Widget buildRoundLeagueSection({
         ),
     ],
   );
+}
+
+/// A section's games while they load: a spinner in the league's colour, as
+/// tall as the games will be.
+class _SectionLoading extends StatelessWidget {
+  const _SectionLoading({required this.height, required this.league});
+
+  final double height;
+  final League league;
+
+  @override
+  Widget build(BuildContext context) {
+    return SliverToBoxAdapter(
+      child: SizedBox(
+        height: height,
+        child: Center(child: CircularProgressIndicator(color: league.colour)),
+      ),
+    );
+  }
+}
+
+/// A section's header: pinned when the section says where, otherwise
+/// scrolling with its games.
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader({
+    required this.section,
+    required this.pinnedIn,
+    required this.layout,
+    required this.dauRound,
+    required this.dauCompsViewModel,
+    required this.currentTipper,
+  });
+
+  final TipsLeagueSection section;
+  final TipsPinning? pinnedIn;
+  final TipsCardLayout layout;
+  final DAURound dauRound;
+  final DAUCompsViewModel dauCompsViewModel;
+  final Tipper currentTipper;
+
+  @override
+  Widget build(BuildContext context) {
+    final header = RoundLeagueHeaderListTile(
+      inlineRoundLabel: layout.inlineRoundLabel,
+      league: section.league,
+      logoWidth: 50,
+      logoHeight: 50,
+      dauRound: dauRound,
+      dauCompsViewModel: dauCompsViewModel,
+      selectedTipper: currentTipper,
+      margin: EdgeInsets.zero,
+    );
+    final pinnedIn = this.pinnedIn;
+    if (pinnedIn != null) {
+      return SliverPersistentHeader(
+        pinned: true,
+        delegate: _PinnedHeaderDelegate(
+          section: section,
+          pinnedIn: pinnedIn,
+          header: header,
+        ),
+      );
+    }
+    return SliverToBoxAdapter(
+      child: SizedBox(
+        height: section.headerExtent,
+        child: Padding(padding: const EdgeInsets.all(4), child: header),
+      ),
+    );
+  }
 }
 
 /// A section's header, pinned. While it covers cards it blurs them, in the

@@ -41,14 +41,11 @@ class ServerClock {
 }
 
 /// The server's clock offset from this device, each time the database reports it.
-Stream<Duration> serverTimeOffsets([FirebaseDatabase? database]) {
-  return (database ?? configuredRealtimeDatabase)
-      .ref('.info/serverTimeOffset')
-      .onValue
-      .map((DatabaseEvent event) {
-        final Object? value = event.snapshot.value;
-        return value is num
-            ? Duration(milliseconds: value.round())
-            : Duration.zero;
-      });
+Stream<Duration> serverTimeOffsets() {
+  return configuredRealtimeDatabase.ref('.info/serverTimeOffset').onValue.map((
+    DatabaseEvent event,
+  ) {
+    final Object? value = event.snapshot.value;
+    return value is num ? Duration(milliseconds: value.round()) : Duration.zero;
+  });
 }

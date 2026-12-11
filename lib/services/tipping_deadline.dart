@@ -17,8 +17,8 @@ int get configuredTipGracePeriodSeconds => di.isRegistered<ConfigViewModel>()
 DateTime tippingNow() =>
     di.isRegistered<ServerClock>() ? di<ServerClock>().now() : DateTime.now();
 
-DateTime tippingDeadline(DateTime kickoff, {int? graceSeconds}) =>
-    tipDeadlineFor(kickoff, graceSeconds ?? configuredTipGracePeriodSeconds);
+DateTime tippingDeadline(DateTime kickoff) =>
+    tipDeadlineFor(kickoff, configuredTipGracePeriodSeconds);
 
 bool tippingIsOpen(DateTime kickoff, {DateTime? now, int? graceSeconds}) =>
     !tippingHasClosed(

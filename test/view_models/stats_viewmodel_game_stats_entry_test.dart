@@ -8,6 +8,8 @@ import 'package:daufootytipping/models/scoring_gamestats.dart';
 import 'package:daufootytipping/models/team.dart';
 import 'package:daufootytipping/models/tipper.dart';
 import 'package:daufootytipping/models/tipperrole.dart';
+import 'package:daufootytipping/services/game_stats_read_retry.dart';
+import 'package:daufootytipping/services/game_stats_store.dart';
 import 'package:daufootytipping/view_models/games_viewmodel.dart';
 import 'package:daufootytipping/view_models/stats_viewmodel.dart';
 import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
@@ -136,7 +138,7 @@ void main() {
       null,
       database: database,
       autoInitialize: false,
-      gameStatsRetryDelays: const [],
+      gameStatsRetry: const GameStatsReadRetry(delays: []),
     );
 
     when(() => database.once()).thenAnswer((_) async {
@@ -163,12 +165,18 @@ void main() {
 
   test('getGamesStatsEntry retries a transient startup disconnect', () async {
     final listenersNotified = Completer<void>();
+    var protectedResourceRefreshes = 0;
     final viewModel = StatsViewModel(
       comp,
       null,
       database: database,
       autoInitialize: false,
-      gameStatsRetryDelays: const [Duration.zero],
+      gameStatsRetry: GameStatsReadRetry(
+        delays: const [Duration.zero],
+        refreshProtectedResourceAccess: () async {
+          protectedResourceRefreshes += 1;
+        },
+      ),
     );
     viewModel.addListener(() {
       if (!listenersNotified.isCompleted) {
@@ -205,6 +213,7 @@ void main() {
     await listenersNotified.future;
 
     expect(viewModel.gameStatsEntryFor(game)?.percentageTippedHome, 0.772);
+    expect(protectedResourceRefreshes, 0);
     verify(() => database.once()).called(2);
 
     viewModel.dispose();
@@ -220,10 +229,12 @@ void main() {
         null,
         database: database,
         autoInitialize: false,
-        gameStatsRetryDelays: const [Duration.zero],
-        refreshProtectedResourceAccess: () async {
-          protectedResourceRefreshes += 1;
-        },
+        gameStatsRetry: GameStatsReadRetry(
+          delays: const [Duration.zero],
+          refreshProtectedResourceAccess: () async {
+            protectedResourceRefreshes += 1;
+          },
+        ),
       );
       viewModel.addListener(() {
         if (!listenersNotified.isCompleted) {
@@ -261,6 +272,112 @@ void main() {
       expect(protectedResourceRefreshes, 1);
       expect(viewModel.gameStatsEntryFor(game)?.percentageTippedHome, 0.772);
       verify(() => database.once()).called(2);
+
+      viewModel.dispose();
+    },
+  );
+
+  test('getGamesStatsEntry retries permission denial when the App Check refresh fails', () async {
+    final listenersNotified = Completer<void>();
+    var protectedResourceRefreshes = 0;
+    final viewModel = StatsViewModel(
+      comp,
+      null,
+      database: database,
+      autoInitialize: false,
+      gameStatsRetry: GameStatsReadRetry(
+        delays: const [Duration.zero],
+        refreshProtectedResourceAccess: () async {
+          protectedResourceRefreshes += 1;
+          throw StateError('App Check unavailable');
+        },
+      ),
+    );
+    viewModel.addListener(() {
+      if (!listenersNotified.isCompleted) {
+        listenersNotified.complete();
+      }
+    });
+    var readCount = 0;
+
+    when(() => database.once()).thenAnswer((_) async {
+      readCount += 1;
+      if (readCount == 1) {
+        throw FirebaseException(
+          plugin: 'firebase_database',
+          code: 'permission-denied',
+          message: 'App Check token rejected.',
+        );
+      }
+      return _event(
+        exists: true,
+        value: <String, Object?>{
+          'pctTipA': 0.035,
+          'pctTipB': 0.772,
+          'pctTipC': 0.0,
+          'pctTipD': 0.193,
+          'pctTipE': 0.0,
+          'avgScore': 0.0,
+          'avgScoreTipCount': 1,
+        },
+      );
+    });
+
+    viewModel.getGamesStatsEntry(game, false);
+    await listenersNotified.future;
+
+    expect(protectedResourceRefreshes, 1);
+    expect(viewModel.gameStatsEntryFor(game)?.percentageTippedHome, 0.772);
+    verify(() => database.once()).called(2);
+
+    viewModel.dispose();
+  });
+
+  test(
+    'getGamesStatsEntry waits each retry delay in turn, then gives up',
+    () async {
+      const expectedGaps = <Duration>[
+        Duration(milliseconds: 50),
+        Duration(milliseconds: 150),
+      ];
+      // Timers count whole milliseconds, so one can fire a little before the
+      // stopwatch reaches the delay.
+      const timerSlack = Duration(milliseconds: 5);
+      final listenersNotified = Completer<void>();
+      final viewModel = StatsViewModel(
+        comp,
+        null,
+        database: database,
+        autoInitialize: false,
+        gameStatsRetry: const GameStatsReadRetry(delays: expectedGaps),
+      );
+      viewModel.addListener(() {
+        if (!listenersNotified.isCompleted) {
+          listenersNotified.complete();
+        }
+      });
+      final clock = Stopwatch()..start();
+      final readTimes = <Duration>[];
+
+      when(() => database.once()).thenAnswer((_) async {
+        readTimes.add(clock.elapsed);
+        throw FirebaseException(
+          plugin: 'firebase_database',
+          code: 'disconnected',
+          message:
+              'The operation had to be aborted due to a network disconnect.',
+        );
+      });
+
+      viewModel.getGamesStatsEntry(game, false);
+      await listenersNotified.future;
+
+      expect(readTimes, hasLength(expectedGaps.length + 1));
+      for (var retry = 0; retry < expectedGaps.length; retry++) {
+        final gap = readTimes[retry + 1] - readTimes[retry];
+        expect(gap, greaterThanOrEqualTo(expectedGaps[retry] - timerSlack));
+      }
+      expect(viewModel.gameStatsEntryFor(game), isNull);
 
       viewModel.dispose();
     },
@@ -412,11 +529,13 @@ void main() {
 
     await readStarted.future;
     viewModel.gamesStatsEntry[completedGame.dbkey] = GameStatsEntry(
-      percentageTippedHomeMargin: 0,
-      percentageTippedHome: 1,
-      percentageTippedDraw: 0,
-      percentageTippedAway: 0,
-      percentageTippedAwayMargin: 0,
+      percentages: const TipPercentages(
+        homeMargin: 0,
+        home: 1,
+        draw: 0,
+        away: 0,
+        awayMargin: 0,
+      ),
       averagePoints: 1.25,
       averagePointsTipCount: 1,
     );
@@ -441,11 +560,13 @@ void main() {
         autoInitialize: false,
       );
       viewModel.gamesStatsEntry[game.dbkey] = GameStatsEntry(
-        percentageTippedHomeMargin: 0,
-        percentageTippedHome: 1,
-        percentageTippedDraw: 0,
-        percentageTippedAway: 0,
-        percentageTippedAwayMargin: 0,
+        percentages: const TipPercentages(
+          homeMargin: 0,
+          home: 1,
+          draw: 0,
+          away: 0,
+          awayMargin: 0,
+        ),
         averagePoints: 1.0,
         averagePointsTipCount: 1,
       );

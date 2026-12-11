@@ -19,7 +19,7 @@ void main() {
     registerFallbackValue(FakeTipper());
   });
 
-  setUp(() {
+  setUp(() async {
     messagingService = MockFirebaseMessagingService();
     when(() => messagingService.initialLoadComplete).thenAnswer((_) async {});
     when(() => messagingService.fbmToken).thenReturn('token12345');
@@ -27,14 +27,14 @@ void main() {
         .thenAnswer((_) async {});
 
     if (di.isRegistered<FirebaseMessagingService>()) {
-      di.unregister<FirebaseMessagingService>();
+      await di.unregister<FirebaseMessagingService>();
     }
     di.registerSingleton<FirebaseMessagingService>(messagingService);
   });
 
-  tearDown(() {
+  tearDown(() async {
     if (di.isRegistered<FirebaseMessagingService>()) {
-      di.unregister<FirebaseMessagingService>();
+      await di.unregister<FirebaseMessagingService>();
     }
   });
 
@@ -84,6 +84,6 @@ void main() {
 
     expect(vm.isUserLinkedCompletedForTest, isTrue);
     expect(vm.selectedTipper.paidForComp(comp), isTrue);
-    expect(vm.authenticatedTipper!.paidForComp(comp), isTrue);
+    expect(vm.authenticatedTipper?.paidForComp(comp), isTrue);
   });
 }

@@ -47,6 +47,28 @@ Future<AdminUpdateTipperResult> adminUpdateTipper({
   await requireAdmin(database, caller);
 
   final clock = nowMs ?? () => DateTime.now().millisecondsSinceEpoch;
+  final edits = _validatedEdits(request);
+  return withTipperLease(
+    database,
+    tipperId: edits.tipperId,
+    operationId: admission.operationId,
+    nowMs: clock,
+    body: () =>
+        _applyEdits(database, edits, clock: clock, checkpoint: checkpoint),
+  );
+}
+
+/// What a request asks for, trimmed and checked.
+typedef _Edits = ({
+  String tipperId,
+  String? name,
+  String? email,
+  TipperRole? role,
+});
+
+/// The request's edits, or a refusal if the tipper key, name or email cannot
+/// be used.
+_Edits _validatedEdits(AdminUpdateTipperRequest request) {
   final tipperId = request.tipperId;
   if (!isValidRtdbKey(tipperId)) {
     throw InvalidArgumentError('That tipper cannot be used.');
@@ -65,113 +87,148 @@ Future<AdminUpdateTipperResult> adminUpdateTipper({
       reason: identityReasonInvalidEmail,
     );
   }
-  final role = request.role;
+  return (tipperId: tipperId, name: name, email: email, role: request.role);
+}
 
-  return withTipperLease(
-    database,
-    tipperId: tipperId,
-    operationId: admission.operationId,
-    nowMs: clock,
-    body: () async {
-      await finishPendingClaimMove(database, tipperId, checkpoint);
+/// Runs under the tipper's lease: every check that can refuse, then the name,
+/// then the email and role together.
+Future<AdminUpdateTipperResult> _applyEdits(
+  RestDatabase database,
+  _Edits edits, {
+  required int Function() clock,
+  required Checkpoint? checkpoint,
+}) async {
+  final tipperId = edits.tipperId;
+  await finishPendingClaimMove(database, tipperId, checkpoint);
 
-      final records = await loadTipperRecords(database);
-      final target = records[tipperId];
-      if (target == null) {
-        throw NotFoundError('There is no such tipper.');
-      }
-      if (target.needsAudit) {
-        throw FailedPreconditionError(
-          'This tipper needs an administrator to repair it first.',
-          reason: identityReasonNeedsAudit,
-        );
-      }
+  final records = await loadTipperRecords(database);
+  final target = records[tipperId];
+  if (target == null) {
+    throw NotFoundError('There is no such tipper.');
+  }
+  if (target.needsAudit) {
+    throw FailedPreconditionError(
+      'This tipper needs an administrator to repair it first.',
+      reason: identityReasonNeedsAudit,
+    );
+  }
+  final email = edits.email;
+  final emailChanges = email != null && target.email != email;
+  if (emailChanges) {
+    _requireEmailFree(records, tipperId, email);
+  }
+  final currentRole = target.fields['tipperRole'];
+  if (edits.role == TipperRole.tipper && currentRole == TipperRole.admin.name) {
+    await _requireAnotherAdmin(database, records, tipperId);
+  }
 
-      // Sign-in links an account to every record holding its address as login
-      // or contact email, so a second holder would lock that person out. Only a
-      // changed email is checked: duplicates made before this check must not
-      // stop an unrelated change.
-      if (email != null && target.email != email) {
-        final wanted = normaliseEmail(email);
-        final taken = records.values.any(
-          (record) => record.id != tipperId && record.matchesEmail(wanted),
-        );
-        if (taken) {
-          throw FailedPreconditionError(
-            'Another tipper already has that email address.',
-            reason: identityReasonEmailTaken,
-          );
-        }
-      }
+  final changed = <String>[];
 
-      final currentRole = target.fields['tipperRole'];
-      final demoting =
-          role == TipperRole.tipper && currentRole == TipperRole.admin.name;
-      if (demoting) {
-        var othersAdmin = false;
-        for (final record in records.values) {
-          if (record.id != tipperId &&
-              record.fields['tipperRole'] == TipperRole.admin.name &&
-              await _hasUsableAccount(database, record.id)) {
-            othersAdmin = true;
-            break;
-          }
-        }
-        if (!othersAdmin) {
-          throw FailedPreconditionError(
-            'That would leave no administrator.',
-            reason: identityReasonLastAdmin,
-          );
-        }
-      }
+  // 1. The name: the one step another tipper's claim can refuse.
+  final name = edits.name;
+  if (name != null) {
+    if (await _setName(database, target, name, clock, checkpoint)) {
+      changed.add('name');
+    }
+    await checkpoint?.call('admin:name');
+  }
 
-      final changed = <String>[];
+  // 2. The email and the role, together.
+  final privateBase = '${_root(paths.tipperPrivatePath)}/$tipperId';
+  final writes = <Object?, Object?>{};
+  if (emailChanges) {
+    writes['$privateBase/email'] = email;
+    changed.add('email');
+  }
+  final role = edits.role;
+  if (role != null && currentRole != role.name) {
+    writes['$privateBase/tipperRole'] = role.name;
+    changed.add('role');
+  }
+  if (writes.isNotEmpty) {
+    await database.ref('/').update(writes);
+  }
 
-      // 1. The name: the one step another tipper's claim can refuse.
-      if (name != null) {
-        final toKey = aliasIndexKey(name);
-        if (target.name == name) {
-          await claim(database.ref('${paths.aliasIndexPath}/$toKey'), tipperId);
-        } else {
-          try {
-            await performClaimMove(
-              database,
-              tipperId: tipperId,
-              kind: ClaimKind.alias,
-              toKey: toKey,
-              toValue: name,
-              nowMs: clock(),
-              checkpoint: checkpoint,
-            );
-          } on ClaimMoveConflict {
-            throw FailedPreconditionError(
-              'That name is already taken.',
-              reason: identityReasonAliasTaken,
-            );
-          }
-          changed.add('name');
-        }
-        await checkpoint?.call('admin:name');
-      }
+  return AdminUpdateTipperResult(tipperId: tipperId, changed: changed);
+}
 
-      // 2. The email and the role, together.
-      final privateBase = '${_root(paths.tipperPrivatePath)}/$tipperId';
-      final writes = <Object?, Object?>{};
-      if (email != null && target.email != email) {
-        writes['$privateBase/email'] = email;
-        changed.add('email');
-      }
-      if (role != null && currentRole != role.name) {
-        writes['$privateBase/tipperRole'] = role.name;
-        changed.add('role');
-      }
-      if (writes.isNotEmpty) {
-        await database.ref('/').update(writes);
-      }
-
-      return AdminUpdateTipperResult(tipperId: tipperId, changed: changed);
-    },
+/// Refuses [email] if a tipper other than [tipperId] holds it as login or
+/// contact email.
+///
+/// Sign-in links an account to every record holding its address as login or
+/// contact email, so a second holder would lock that person out. Only a
+/// changed email is checked: duplicates made before this check must not stop
+/// an unrelated change.
+void _requireEmailFree(
+  Map<String, TipperRecord> records,
+  String tipperId,
+  String email,
+) {
+  final wanted = normaliseEmail(email);
+  final taken = records.values.any(
+    (record) => record.id != tipperId && record.matchesEmail(wanted),
   );
+  if (taken) {
+    throw FailedPreconditionError(
+      'Another tipper already has that email address.',
+      reason: identityReasonEmailTaken,
+    );
+  }
+}
+
+/// Refuses to demote [tipperId] unless another administrator with a working
+/// sign-in account remains.
+Future<void> _requireAnotherAdmin(
+  RestDatabase database,
+  Map<String, TipperRecord> records,
+  String tipperId,
+) async {
+  for (final record in records.values) {
+    if (record.id != tipperId &&
+        record.fields['tipperRole'] == TipperRole.admin.name &&
+        await _hasUsableAccount(database, record.id)) {
+      return;
+    }
+  }
+  throw FailedPreconditionError(
+    'That would leave no administrator.',
+    reason: identityReasonLastAdmin,
+  );
+}
+
+/// Gives [target] the name [name]. Returns whether the name changed; one it
+/// already has is only claimed again, in case a crash left it unclaimed.
+Future<bool> _setName(
+  RestDatabase database,
+  TipperRecord target,
+  String name,
+  int Function() clock,
+  Checkpoint? checkpoint,
+) async {
+  final toKey = aliasIndexKey(name);
+  if (target.name == name) {
+    await claim(database.ref('${paths.aliasIndexPath}/$toKey'), target.id);
+    return false;
+  }
+  try {
+    await performClaimMove(
+      database,
+      tipperId: target.id,
+      target: ClaimMoveTarget(
+        kind: ClaimKind.alias,
+        toKey: toKey,
+        toValue: name,
+      ),
+      nowMs: clock(),
+      checkpoint: checkpoint,
+    );
+  } on ClaimMoveConflict {
+    throw FailedPreconditionError(
+      'That name is already taken.',
+      reason: identityReasonAliasTaken,
+    );
+  }
+  return true;
 }
 
 /// Whether the record has a sign-in account that works: its private `authuid`

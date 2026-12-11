@@ -11,13 +11,11 @@ import 'package:daufootytipping/models/tipper.dart';
 import 'package:daufootytipping/pages/user_home/user_home_tips_gamelistitem.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
 import 'package:daufootytipping/view_models/gametip_viewmodel.dart';
-import 'package:daufootytipping/view_models/stats_viewmodel.dart';
 import 'package:daufootytipping/view_models/tips_viewmodel.dart';
 import 'package:flex_color_scheme/flex_color_scheme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
-import 'package:provider/provider.dart';
 import 'package:watch_it/watch_it.dart';
 
 import '../../support/load_tips_fonts.dart';
@@ -80,24 +78,21 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: FlexThemeData.light(scheme: FlexScheme.green),
-        home: Provider<StatsViewModel?>.value(
-          value: null,
-          child: Scaffold(
-            body: Center(
-              child: RepaintBoundary(
-                key: const Key('baseline'),
-                child: SizedBox(
-                  width: 390,
-                  height: 128,
-                  child: GameListItem(
-                    layout: layout,
-                    game: game,
-                    currentTipper: _Tipper(),
-                    currentDAUComp: _Comp(),
-                    allTipsViewModel: _Tips(),
-                    isPercentStatsPage: false,
-                    gameTipViewModel: model,
-                  ),
+        home: Scaffold(
+          body: Center(
+            child: RepaintBoundary(
+              key: const Key('baseline'),
+              child: SizedBox(
+                width: 390,
+                height: 128,
+                child: GameListItem(
+                  layout: layout,
+                  game: game,
+                  currentTipper: _Tipper(),
+                  currentDAUComp: _Comp(),
+                  allTipsViewModel: _Tips(),
+                  isPercentStatsPage: false,
+                  gameTipViewModel: model,
                 ),
               ),
             ),

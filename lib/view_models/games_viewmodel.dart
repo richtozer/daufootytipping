@@ -29,14 +29,17 @@ class GamesViewModel extends ChangeNotifier {
   List<Game> _games = [];
   final DatabaseReference _db;
   final Stream<bool> Function() _signedIn;
-  late StreamSubscription<DatabaseEvent> _gamesStream;
+  StreamSubscription<DatabaseEvent>? _gamesStream;
   Future<void> _gamesSnapshotProcessing = Future<void>.value();
 
   final Completer<void> _initialLoadCompleter = Completer<void>();
   Future<void> get initialLoadComplete => _initialLoadCompleter.future;
 
   DAUComp selectedDAUComp;
-  late TeamsViewModel _teamsViewModel;
+  final TeamsViewModel _teamsViewModel;
+
+  /// Set by [dispose], so a start-up still waiting does not open a listener.
+  bool _disposed = false;
   final bool _ownsTeamsViewModel;
   TeamsViewModel get teamsViewModel => _teamsViewModel;
 
@@ -53,12 +56,12 @@ class GamesViewModel extends ChangeNotifier {
   }) : _ownsTeamsViewModel =
            teamsViewModel == null && !di.isRegistered<TeamsViewModel>(),
        _db = database ?? configuredDatabaseRef(),
-       _signedIn = signedIn ?? firebaseSignedInStream {
-    _teamsViewModel =
-        teamsViewModel ??
-        (di.isRegistered<TeamsViewModel>()
-            ? di<TeamsViewModel>()
-            : TeamsViewModel());
+       _signedIn = signedIn ?? firebaseSignedInStream,
+       _teamsViewModel =
+           teamsViewModel ??
+           (di.isRegistered<TeamsViewModel>()
+               ? di<TeamsViewModel>()
+               : TeamsViewModel()) {
     if (autoInitialize) {
       _initialize();
     }
@@ -70,6 +73,9 @@ class GamesViewModel extends ChangeNotifier {
     await _teamsViewModel.initialLoadComplete;
     // await dauComps load to complete
     await _dauCompsViewModel.initialDAUCompLoadComplete;
+    if (_disposed) {
+      return;
+    }
     // Listen to the games in the selected DAUComp
     _listenToGames();
   }
@@ -130,7 +136,7 @@ class GamesViewModel extends ChangeNotifier {
   Future<void> _applyGamesSnapshot(DataSnapshot snapshot) async {
     try {
       final bool isFirstLoad = !_initialLoadCompleter.isCompleted;
-      final dynamic rawValue = snapshot.value;
+      final Object? rawValue = snapshot.value;
       final int entryCount = rawValue is Map ? rawValue.length : 0;
       final int? payloadBytes = StartupProfiling.estimatePayloadBytes(rawValue);
       StartupProfiling.instant(
@@ -144,62 +150,25 @@ class GamesViewModel extends ChangeNotifier {
         },
       );
       if (snapshot.exists) {
-        final allGames = Map<String, dynamic>.from(snapshot.value as dynamic);
-
-        // Deserialize the games
-        List<Game> gamesList = allGames.entries.map((entry) {
-          String dbKey = entry.key; // Retrieve the Firebase key
-          String league = dbKey.split('-').first;
-          dynamic gameAsJSON = entry.value;
-
-          // Find and deserialize the home and away teams
-          Team? homeTeam = _teamsViewModel.findTeam(
-            '$league-${gameAsJSON['HomeTeam']}',
-          );
-          Team? awayTeam = _teamsViewModel.findTeam(
-            '$league-${gameAsJSON['AwayTeam']}',
-          );
-
-          if (homeTeam == null || awayTeam == null) {
-            throw Exception(
-              'Error in GamesViewModel_handleEvent: homeTeam or awayTeam is null',
-            );
-          }
-
-          Scoring? scoring = Scoring(
-            homeTeamScore: gameAsJSON['HomeTeamScore'],
-            awayTeamScore: gameAsJSON['AwayTeamScore'],
-          );
-
-          Game game = Game.fromJson(
-            dbKey,
-            Map<String, dynamic>.from(gameAsJSON),
-            homeTeam,
-            awayTeam,
-          );
-          game.scoring = scoring;
-
-          return game;
-        }).toList();
-
-        final configuredSeasonYear = selectedDAUComp.configuredSeasonYear();
-        if (configuredSeasonYear != null) {
-          final filteredGames = gamesList
-              .where((game) => game.startTimeUTC.year == configuredSeasonYear)
-              .toList();
-          final droppedGamesCount = gamesList.length - filteredGames.length;
-          if (droppedGamesCount > 0) {
-            log(
-              'GamesViewModel_handleEvent: ignored $droppedGamesCount out-of-season game(s) for ${selectedDAUComp.name} (${selectedDAUComp.dbkey}) while loading configured season $configuredSeasonYear.',
-            );
-          }
-          gamesList = filteredGames;
-        }
+        final allGames = snapshot.value as Map<Object?, Object?>;
+        final gamesList = [
+          for (final MapEntry(key: dbKey, value: rawGame) in allGames.entries)
+            _gameFromJson(dbKey as String, rawGame) ??
+                (throw Exception(
+                  'Error in GamesViewModel_handleEvent: homeTeam or awayTeam is null',
+                )),
+        ];
 
         gamesList.sort();
         _games = gamesList;
+        final droppedGamesCount = gamesList.length - _seasonGames.length;
+        if (droppedGamesCount > 0) {
+          log(
+            'GamesViewModel: ignored $droppedGamesCount out-of-season games for ${selectedDAUComp.name}.',
+          );
+        }
         log(
-          'GamesViewModel_handleEvent: ${_games.length} games found for DAUComp ${selectedDAUComp.name}',
+          'GamesViewModel_handleEvent: received ${_games.length} fixture rows for ${selectedDAUComp.name}',
         );
       } else {
         log('No games found for DAUComp ${selectedDAUComp.name}');
@@ -210,7 +179,7 @@ class GamesViewModel extends ChangeNotifier {
         StartupProfiling.instant(
           'startup.games_initial_load_complete',
           arguments: <String, Object?>{
-            'gameCount': _games.length,
+            'gameCount': _seasonGames.length,
             'compDbKey': selectedDAUComp.dbkey ?? 'unknown',
           },
         );
@@ -230,7 +199,7 @@ class GamesViewModel extends ChangeNotifier {
 
   Future<List<Game>> getGames() async {
     await initialLoadComplete;
-    return _games;
+    return _seasonGames.toList();
   }
 
   Future<void> refreshFromServer() async {
@@ -246,13 +215,13 @@ class GamesViewModel extends ChangeNotifier {
 
   Future<Game?> findGame(String gameDbKey) async {
     await initialLoadComplete;
-    return _games.firstWhereOrNull((game) => game.dbkey == gameDbKey);
+    return _seasonGames.firstWhereOrNull((game) => game.dbkey == gameDbKey);
   }
 
   Future<List<Game>> getGamesForRound(DAURound dauRound) async {
     await initialLoadComplete;
 
-    List<Game> gamesForRound = _games
+    List<Game> gamesForRound = _seasonGames
         .where(
           (game) =>
               game.getDAURound(selectedDAUComp)?.dAUroundNumber ==
@@ -263,21 +232,69 @@ class GamesViewModel extends ChangeNotifier {
     return gamesForRound;
   }
 
-  // Helper method to calculate ladder points for a game
-  int _calculateLadderPoints(Game game, Team targetTeam, League league) {
-    bool isHomeTeam = game.homeTeam.dbkey == targetTeam.dbkey;
-    // Ensure scores are not null before accessing them
-    int targetScore = isHomeTeam
-        ? game.scoring!.homeTeamScore!
-        : game.scoring!.awayTeamScore!;
-    int opponentScore = isHomeTeam
-        ? game.scoring!.awayTeamScore!
-        : game.scoring!.homeTeamScore!;
+  // Round dates can change independently of the games snapshot. Historical
+  // competitions retain the year filter used to exclude other seasons' data.
+  Iterable<Game> get _seasonGames {
+    final year = selectedDAUComp.configuredSeasonYear();
+    if (year == null) return _games;
+    final activeKey = _dauCompsViewModel.activeDAUComp?.dbkey;
+    final active = activeKey != null && selectedDAUComp.dbkey == activeKey;
+    return _games.where(
+      (game) =>
+          game.startTimeUTC.year == year ||
+          (active && _fallsWithinScheduledRounds(game)),
+    );
+  }
 
-    if (targetScore > opponentScore) {
+  // The active schedule can cross New Year. Keep its published final kickoff
+  // as the upper bound so a stray game from a later season is still excluded.
+  bool _fallsWithinScheduledRounds(Game game) =>
+      Game.roundForKickoff(
+        kickoffUTC: game.startTimeUTC,
+        league: game.league,
+        rounds: selectedDAUComp.daurounds,
+        aflCutoffUTC: selectedDAUComp.aflRegularCompEndDateUTC,
+        nrlCutoffUTC: selectedDAUComp.nrlRegularCompEndDateUTC,
+        boundFinalRoundByEndDate: true,
+      ) !=
+      null;
+
+  /// Builds a game from its database JSON, or null when either team is unknown.
+  Game? _gameFromJson(String gameDbKey, Object? rawGame) {
+    final gameAsJSON = Map<String, Object?>.from(rawGame as Map);
+    final league = gameDbKey.split('-').first;
+    final homeTeam = _teamsViewModel.findTeam(
+      '$league-${gameAsJSON['HomeTeam']}',
+    );
+    final awayTeam = _teamsViewModel.findTeam(
+      '$league-${gameAsJSON['AwayTeam']}',
+    );
+    if (homeTeam == null || awayTeam == null) return null;
+
+    return Game.fromJson(gameDbKey, gameAsJSON, homeTeam, awayTeam)
+      ..scoring = Scoring(
+        homeTeamScore: gameAsJSON['HomeTeamScore'] as int?,
+        awayTeamScore: gameAsJSON['AwayTeamScore'] as int?,
+      );
+  }
+
+  /// [targetTeam]'s and its opponent's scores in [game], or null until both
+  /// teams have a score.
+  ({int team, int opponent})? _scoresFor(Game game, Team targetTeam) {
+    final homeScore = game.scoring?.homeTeamScore;
+    final awayScore = game.scoring?.awayTeamScore;
+    if (homeScore == null || awayScore == null) return null;
+    return game.homeTeam.dbkey == targetTeam.dbkey
+        ? (team: homeScore, opponent: awayScore)
+        : (team: awayScore, opponent: homeScore);
+  }
+
+  // Helper method to calculate ladder points for a game
+  int _calculateLadderPoints(({int team, int opponent}) scores, League league) {
+    if (scores.team > scores.opponent) {
       // Target team won
       return league == League.afl ? 4 : 2;
-    } else if (targetScore < opponentScore) {
+    } else if (scores.team < scores.opponent) {
       // Target team lost
       return 0;
     } else {
@@ -287,85 +304,10 @@ class GamesViewModel extends ChangeNotifier {
   }
 
   // Helper method to determine the result string (W, L, D)
-  String _determineResult(Game game, Team targetTeam) {
-    bool isHomeTeam = game.homeTeam.dbkey == targetTeam.dbkey;
-    // Ensure scores are not null
-    int targetScore = isHomeTeam
-        ? game.scoring!.homeTeamScore!
-        : game.scoring!.awayTeamScore!;
-    int opponentScore = isHomeTeam
-        ? game.scoring!.awayTeamScore!
-        : game.scoring!.homeTeamScore!;
-
-    if (targetScore > opponentScore) return "Won";
-    if (targetScore < opponentScore) return "Lost";
+  String _determineResult(({int team, int opponent}) scores) {
+    if (scores.team > scores.opponent) return "Won";
+    if (scores.team < scores.opponent) return "Lost";
     return "Draw";
-  }
-
-  Future<List<TeamGameHistoryItem>> getTeamGameHistory(
-    Team targetTeam,
-    League league,
-  ) async {
-    await initialLoadComplete;
-
-    List<TeamGameHistoryItem> historyItems = [];
-
-    // Filter games
-    List<Game> relevantGames = _games.where((game) {
-      bool isTargetTeamInvolved =
-          game.homeTeam.dbkey == targetTeam.dbkey ||
-          game.awayTeam.dbkey == targetTeam.dbkey;
-      bool isCorrectLeague = game.league == league;
-      bool hasScores =
-          game.scoring != null &&
-          game.scoring!.homeTeamScore != null &&
-          game.scoring!.awayTeamScore != null;
-      return isTargetTeamInvolved && isCorrectLeague && hasScores;
-    }).toList();
-
-    // Process filtered games
-    for (Game game in relevantGames) {
-      Team opponentTeam;
-      int teamScore;
-      int opponentScore;
-      bool isHomeGame;
-
-      if (game.homeTeam.dbkey == targetTeam.dbkey) {
-        opponentTeam = game.awayTeam;
-        teamScore = game.scoring!.homeTeamScore!;
-        opponentScore = game.scoring!.awayTeamScore!;
-        isHomeGame = true;
-      } else {
-        opponentTeam = game.homeTeam;
-        teamScore = game.scoring!.awayTeamScore!;
-        opponentScore = game.scoring!.homeTeamScore!;
-        isHomeGame = false;
-      }
-
-      String result = _determineResult(game, targetTeam);
-      int ladderPoints = _calculateLadderPoints(game, targetTeam, league);
-
-      historyItems.add(
-        TeamGameHistoryItem(
-          opponentName: opponentTeam.name,
-          opponentDbKey: opponentTeam.dbkey,
-          teamScore: teamScore,
-          opponentScore: opponentScore,
-          result: result,
-          ladderPoints: ladderPoints,
-          gameDate: game.startTimeUTC,
-          roundNumber: game.fixtureRoundNumber,
-          competitionName:
-              null, // Current year method doesn't have competition name
-          isHomeGame: isHomeGame,
-        ),
-      );
-    }
-
-    // Sort results by gameDate in descending order
-    historyItems.sort((a, b) => b.gameDate.compareTo(a.gameDate));
-
-    return historyItems;
   }
 
   Future<List<TeamGameHistoryItem>> getCompleteTeamGameHistory(
@@ -379,55 +321,28 @@ class GamesViewModel extends ChangeNotifier {
     List<DAUComp> allDAUComps = _dauCompsViewModel.daucomps;
 
     for (DAUComp dauComp in allDAUComps) {
-      if (dauComp.dbkey == null) continue;
+      final compDbKey = dauComp.dbkey;
+      if (compDbKey == null) continue;
 
-      List<Game> gamesFromThisDAUComp = await _fetchGamesForDAUCompKey(
-        dauComp.dbkey!,
-      );
-
-      // Filter games for the target team
-      List<Game> relevantGames = gamesFromThisDAUComp.where((game) {
-        bool isTargetTeamInvolved =
+      for (final game in await _fetchGamesForDAUCompKey(compDbKey)) {
+        final isTargetTeamInvolved =
             game.homeTeam.dbkey == targetTeam.dbkey ||
             game.awayTeam.dbkey == targetTeam.dbkey;
-        bool isCorrectLeague = game.league == league;
-        bool hasScores =
-            game.scoring != null &&
-            game.scoring!.homeTeamScore != null &&
-            game.scoring!.awayTeamScore != null;
-        return isTargetTeamInvolved && isCorrectLeague && hasScores;
-      }).toList();
+        if (!isTargetTeamInvolved || game.league != league) continue;
+        final scores = _scoresFor(game, targetTeam);
+        if (scores == null) continue;
 
-      // Process filtered games
-      for (Game game in relevantGames) {
-        Team opponentTeam;
-        int teamScore;
-        int opponentScore;
-        bool isHomeGame;
-
-        if (game.homeTeam.dbkey == targetTeam.dbkey) {
-          opponentTeam = game.awayTeam;
-          teamScore = game.scoring!.homeTeamScore!;
-          opponentScore = game.scoring!.awayTeamScore!;
-          isHomeGame = true;
-        } else {
-          opponentTeam = game.homeTeam;
-          teamScore = game.scoring!.awayTeamScore!;
-          opponentScore = game.scoring!.homeTeamScore!;
-          isHomeGame = false;
-        }
-
-        String result = _determineResult(game, targetTeam);
-        int ladderPoints = _calculateLadderPoints(game, targetTeam, league);
+        final isHomeGame = game.homeTeam.dbkey == targetTeam.dbkey;
+        final opponentTeam = isHomeGame ? game.awayTeam : game.homeTeam;
 
         historyItems.add(
           TeamGameHistoryItem(
             opponentName: opponentTeam.name,
             opponentDbKey: opponentTeam.dbkey,
-            teamScore: teamScore,
-            opponentScore: opponentScore,
-            result: result,
-            ladderPoints: ladderPoints,
+            teamScore: scores.team,
+            opponentScore: scores.opponent,
+            result: _determineResult(scores),
+            ladderPoints: _calculateLadderPoints(scores, league),
             gameDate: game.startTimeUTC,
             roundNumber: game.fixtureRoundNumber,
             competitionName:
@@ -453,9 +368,8 @@ class GamesViewModel extends ChangeNotifier {
     return games.where((game) {
       bool isCorrectLeague = game.league == league;
       bool hasScores =
-          game.scoring != null &&
-          game.scoring!.homeTeamScore != null &&
-          game.scoring!.awayTeamScore != null;
+          game.scoring?.homeTeamScore != null &&
+          game.scoring?.awayTeamScore != null;
       bool teamsInvolved =
           (game.homeTeam.dbkey == teamA.dbkey &&
               game.awayTeam.dbkey == teamB.dbkey) ||
@@ -476,7 +390,7 @@ class GamesViewModel extends ChangeNotifier {
     if (cachedGames != null) return cachedGames;
     // A copy of the games a test supplies for this comp, if any.
     final testGames = testGamesByCompKey?[dauCompDbKey];
-    if (testGames != null) return List<Game>.from(testGames);
+    if (testGames != null) return List<Game>.of(testGames);
 
     List<Game> fetchedGames = [];
     try {
@@ -484,46 +398,20 @@ class GamesViewModel extends ChangeNotifier {
 
       final event = await _db.child('${p.gamesPathRoot}/$dauCompDbKey').once();
       if (event.snapshot.exists) {
-        final allGamesData = Map<String, dynamic>.from(
-          event.snapshot.value as dynamic,
-        );
-
-        fetchedGames = allGamesData.entries
-            .map((entry) {
-              String gameDbKey = entry.key;
-              String leagueName = gameDbKey.split('-').first;
-              dynamic gameAsJSON = entry.value;
-
-              Team? homeTeam = _teamsViewModel.findTeam(
-                '$leagueName-${gameAsJSON['HomeTeam']}',
-              );
-              Team? awayTeam = _teamsViewModel.findTeam(
-                '$leagueName-${gameAsJSON['AwayTeam']}',
-              );
-
-              if (homeTeam == null || awayTeam == null) {
-                log(
-                  'GamesViewModel_fetchGamesForDAUCompKey: Warning - homeTeam or awayTeam is null for game $gameDbKey in DAUComp $dauCompDbKey. Skipping game.',
-                );
-                return null;
-              }
-
-              Scoring? scoring = Scoring(
-                homeTeamScore: gameAsJSON['HomeTeamScore'],
-                awayTeamScore: gameAsJSON['AwayTeamScore'],
-              );
-
-              Game game = Game.fromJson(
-                gameDbKey,
-                Map<String, dynamic>.from(gameAsJSON),
-                homeTeam,
-                awayTeam,
-              );
-              game.scoring = scoring;
-              return game;
-            })
-            .whereType<Game>()
-            .toList();
+        final allGamesData = event.snapshot.value as Map<Object?, Object?>;
+        final games = <Game>[];
+        for (final MapEntry(key: gameDbKey, value: rawGame)
+            in allGamesData.entries) {
+          final game = _gameFromJson(gameDbKey as String, rawGame);
+          if (game == null) {
+            log(
+              'GamesViewModel_fetchGamesForDAUCompKey: Warning - homeTeam or awayTeam is null for game $gameDbKey in DAUComp $dauCompDbKey. Skipping game.',
+            );
+            continue;
+          }
+          games.add(game);
+        }
+        fetchedGames = games;
       }
       log(
         'GamesViewModel_fetchGamesForDAUCompKey: Found ${fetchedGames.length} games for DAUComp $dauCompDbKey from Firebase',
@@ -563,7 +451,6 @@ class GamesViewModel extends ChangeNotifier {
 
     List<Game> allMatchupGames = [];
 
-    //await _dauCompsViewModel.initialDAUCompLoadComplete;
     List<DAUComp> allDAUComps = _dauCompsViewModel.daucomps;
 
     log(
@@ -571,17 +458,18 @@ class GamesViewModel extends ChangeNotifier {
     );
 
     for (DAUComp dauComp in allDAUComps) {
-      if (dauComp.dbkey == null) {
+      final compDbKey = dauComp.dbkey;
+      if (compDbKey == null) {
         log(
           'GamesViewModel_getCompleteMatchupHistory: Skipping a DAUComp with null dbkey.',
         );
         continue;
       }
       log(
-        'GamesViewModel_getCompleteMatchupHistory: Fetching games for DAUComp ${dauComp.name} (${dauComp.dbkey!})',
+        'GamesViewModel_getCompleteMatchupHistory: Fetching games for DAUComp ${dauComp.name} ($compDbKey)',
       );
       List<Game> gamesFromThisDAUComp = await _fetchGamesForDAUCompKey(
-        dauComp.dbkey!,
+        compDbKey,
       );
       List<Game> filteredGames = _filterGamesForMatchup(
         gamesFromThisDAUComp,
@@ -602,28 +490,10 @@ class GamesViewModel extends ChangeNotifier {
     return allMatchupGames;
   }
 
-  Future<List<Game>> getMatchupHistory(
-    Team teamA,
-    Team teamB,
-    League league,
-  ) async {
-    await initialLoadComplete;
-
-    List<Game> relevantGames = _filterGamesForMatchup(
-      _games,
-      teamA,
-      teamB,
-      league,
-    );
-
-    relevantGames.sort((a, b) => b.startTimeUTC.compareTo(a.startTimeUTC));
-
-    return relevantGames;
-  }
-
   @override
   void dispose() {
-    unawaited(_gamesStream.cancel());
+    _disposed = true;
+    unawaited(_gamesStream?.cancel());
     if (_ownsTeamsViewModel) {
       _teamsViewModel.dispose();
     }
@@ -631,12 +501,6 @@ class GamesViewModel extends ChangeNotifier {
   }
 
   // --- Testability additions ---
-  @visibleForTesting
-  set testGames(List<Game> games) {
-    _games = games;
-    _games.sort();
-  }
-
   @visibleForTesting
   void completeInitialLoadForTest() {
     if (!_initialLoadCompleter.isCompleted) {

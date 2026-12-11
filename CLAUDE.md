@@ -29,7 +29,7 @@ When a task has independent parts, such as exploring separate areas of the codeb
 > Why: You can lose track of what's actually working. These checkpoints prevent cascading failures.
 
 ### Hook failures block the task
-When a hook reports issues (exit code 2) — formatting, `flutter analyze`, forbidden patterns or any other check — treat every one as a requirement, not a warning: fix them all, re-run the failed command to confirm, then continue the original task.
+When a hook reports issues (exit code 2) — formatting, analysis, forbidden patterns or any other check — treat every one as a requirement, not a warning: fix them all, re-run the failed command to confirm, then continue the original task.
 
 ## Working Memory Management
 
@@ -42,7 +42,7 @@ When a hook reports issues (exit code 2) — formatting, `flutter analyze`, forb
 ### Technology Stack
 - **Frontend**: Flutter/Dart (SDK >=3.14.0)
 - **Backend**: Firebase (Realtime Database, Firestore, Cloud Functions, Auth, Analytics, Crashlytics)
-- **State Management**: ChangeNotifier view models. Older screens rebuild through Provider; new code follows Drift Guards below
+- **State Management**: ChangeNotifier view models rebuilt with `ListenableBuilder`, following Drift Guards below
 - **Dependency Injection**: watch_it/get_it service locator pattern
 
 ### Core Architecture Pattern
@@ -55,8 +55,7 @@ ConfigViewModel (root)
     ├── GamesViewModel
     │   └── TeamsViewModel
     ├── TipsViewModel
-    │   ├── GamesViewModel (shared)
-    │   └── TippersViewModel
+    │   └── GamesViewModel (shared)
     └── StatsViewModel
         ├── GamesViewModel (shared)
         ├── TippersViewModel (shared)
@@ -78,7 +77,7 @@ firebase emulators:start
 # Standard Flutter commands
 flutter pub get
 flutter clean
-flutter analyze                          # MANDATORY - must pass
+scripts/assay-gate.sh                    # MANDATORY - must pass (see Static analysis)
 flutter test                             # MANDATORY - must pass
 flutter test test/path/to/test_file.dart # Run a single test file
 dart format <changed files>              # MANDATORY - the files you changed, never a directory
@@ -126,7 +125,6 @@ with the client version currently on `main`.
 - Some files still use `dynamic` and need concrete types
 - Some StatefulWidgets hold no state and should become StatelessWidgets
 - Widget const constructor cleanup is complete; keep new widgets const by default
-- Large complex widgets need decomposition (650+ lines)
 
 ## Flutter/Dart-Specific Rules
 
@@ -143,7 +141,16 @@ with the client version currently on `main`.
 - **NO** using ! operator without strong justification
 - **NO** TODOs in final code
 
-> `flutter analyze` must pass with zero issues; fix any violation of these rules that it or a hook reports before moving on.
+> `scripts/assay-gate.sh` must pass; fix any violation of these rules that it or a hook reports before moving on.
+
+### Static analysis
+The analysis gate is `scripts/assay-gate.sh`, which runs `assay gate` (https://assay-docs.vercel.app) —
+assay's rules, the SDK lints and the compiler — in place of `flutter analyze` (which can exit
+before assay's analyzer plugin finishes checking the root Flutter package), with no baseline.
+- A suppression (`// ignore: <rule>`) needs a plain comment beside it giving the reason; assay's
+  `suppression_requires_justification` rule fails one without.
+- The ratchet still applies: assay has no rule for service locator calls or Provider widgets, and its
+  file length rule does not fail the gate.
 
 ### Required Standards:
 - **Delete** old code when replacing it
@@ -198,7 +205,7 @@ that: stop and ask.**
 Use the "Database-First with Reactive Listeners" pattern for all state changes that need to persist in the database
 
 ### Our code is complete when:
-- ✅ All linters pass with zero issues (`flutter analyze`)
+- ✅ The analysis gate passes (`scripts/assay-gate.sh`)
 - ✅ All tests pass (`flutter test`)
 - ✅ The ratchet passes (`node scripts/ratchet.mjs`)
 - ✅ Feature works end-to-end on multiple platforms
@@ -236,7 +243,7 @@ lib/
 ├── models/               # Data models and entities
 ├── pages/                # UI screens/pages
 ├── services/             # Business logic and API calls
-├── view_models/          # State management (Provider + ChangeNotifier)
+├── view_models/          # State management (ChangeNotifier)
 ├── widgets/              # Reusable UI components
 ├── theme_data.dart       # App theming
 └── constants/            # App constants

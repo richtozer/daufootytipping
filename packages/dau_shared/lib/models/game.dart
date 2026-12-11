@@ -5,7 +5,6 @@ import 'dauround.dart';
 import 'scoring.dart';
 import 'league.dart';
 import '../services/kickoff_time.dart';
-import 'scoring_gamestats.dart';
 import 'team.dart';
 
 enum GameState {
@@ -25,10 +24,8 @@ class Game implements Comparable<Game> {
   final int fixtureRoundNumber;
   final int fixtureMatchNumber;
   Scoring? scoring; // this should be null until game kickoff
-  GameStatsEntry? gameStats;
   static final double gameCardHeight = 128;
-  static final double teamVersusTeamWidth = 135;
-  
+
   //constructor
   Game({
     required this.dbkey,
@@ -64,6 +61,12 @@ class Game implements Comparable<Game> {
 
   bool get hasOfficialScore =>
       scoring?.homeTeamScore != null && scoring?.awayTeamScore != null;
+
+  /// The result so far, [GameResult.z] until both teams have a score. A game
+  /// with no scoring at all has no result to give, so this throws for it.
+  GameResult get calculatedResult =>
+      (scoring ?? (throw StateError('Game $dbkey has no scoring')))
+          .getGameResultCalculated(league);
 
   /// Assigns a kickoff time to the round with the latest effective start at or
   /// before [kickoffUTC], subject to per-league cutoffs. When
@@ -123,26 +126,6 @@ class Game implements Comparable<Game> {
       );
     }
     return matched;
-  }
-
-  double getGameResultPercentage(GameResult gameResult) {
-    if (scoring == null) {
-      return 0.0;
-    }
-    switch (gameResult) {
-      case GameResult.a:
-        return gameStats!.percentageTippedAwayMargin ?? 0.0;
-      case GameResult.b:
-        return gameStats!.percentageTippedHome ?? 0.0;
-      case GameResult.c:
-        return gameStats!.percentageTippedDraw ?? 0.0;
-      case GameResult.d:
-        return gameStats!.percentageTippedAway ?? 0.0;
-      case GameResult.e:
-        return gameStats!.percentageTippedAwayMargin ?? 0.0;
-      default:
-        return 0.0;
-    }
   }
 
   Map<String, dynamic> toJson() => {

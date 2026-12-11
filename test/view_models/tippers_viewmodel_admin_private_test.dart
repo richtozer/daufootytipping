@@ -95,7 +95,7 @@ void main() {
     );
     addTearDown(() {
       viewModel.dispose();
-      database.privateRecords.close();
+      unawaited(database.privateRecords.close());
     });
   });
 

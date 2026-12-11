@@ -13,13 +13,13 @@ class AppControlsObserver extends NavigatorObserver {
   final AppControlsViewModel _viewModel;
 
   /// Every route on the stack, bottom first, pages and overlays alike.
-  final List<Route<dynamic>> _routes = [];
+  final List<Route<Object?>> _routes = [];
 
   /// Pops the page on top, as the floating Back does.
   Future<bool> goBack() async => await navigator?.maybePop() ?? false;
 
   @override
-  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+  void didPush(Route<Object?> route, Route<Object?>? previousRoute) {
     // A new Navigator starts here after the app version gate reopens.
     if (previousRoute == null) _routes.clear();
     _routes.add(route);
@@ -27,21 +27,21 @@ class AppControlsObserver extends NavigatorObserver {
   }
 
   @override
-  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+  void didPop(Route<Object?> route, Route<Object?>? previousRoute) {
     if (_routes.remove(route)) {
       _publish();
     }
   }
 
   @override
-  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
+  void didRemove(Route<Object?> route, Route<Object?>? previousRoute) {
     if (_routes.remove(route)) {
       _publish();
     }
   }
 
   @override
-  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+  void didReplace({Route<Object?>? newRoute, Route<Object?>? oldRoute}) {
     final index = oldRoute == null ? -1 : _routes.indexOf(oldRoute);
     if (index >= 0) {
       _routes.removeAt(index);
@@ -52,7 +52,7 @@ class AppControlsObserver extends NavigatorObserver {
     _publish();
   }
 
-  bool _isPage(Route<dynamic> route) => route is PageRoute && route.opaque;
+  bool _isPage(Route<Object?> route) => route is PageRoute && route.opaque;
 
   void _publish() {
     _viewModel.setPageRoutes(_routes.where(_isPage).toList());

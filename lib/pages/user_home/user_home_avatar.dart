@@ -1,15 +1,60 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
+/// A tipper's picture, or their initials, which flies to the same picture on
+/// the next page.
+class TipperAvatar extends StatelessWidget {
+  /// The picture of [tipperKey]'s tipper, [radius] across.
+  const TipperAvatar({
+    super.key,
+    required this.tipperKey,
+    required this.name,
+    required this.photoUrl,
+    required this.radius,
+    this.round,
+  });
+
+  /// The tipper's database key, which tags the picture's flight. A tipper
+  /// without one flies as the anonymous avatar.
+  final String? tipperKey;
+
+  /// The round the picture stands for, on pages that show a tipper once per
+  /// round. It joins the tag, so each round's picture flies on its own.
+  final int? round;
+
+  /// The tipper's name, whose initials stand in for a missing picture.
+  final String name;
+
+  /// Where the tipper's picture is, if they have one.
+  final String? photoUrl;
+
+  /// The picture's radius.
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final shownRound = round;
+    return Hero(
+      tag: shownRound == null
+          ? tipperKey ?? 'anonymous-avatar'
+          : '$shownRound-$tipperKey',
+      child: circleAvatarWithFallback(
+        imageUrl: photoUrl,
+        text: name,
+        radius: radius,
+      ),
+    );
+  }
+}
+
 Widget circleAvatarWithFallback({
   String? imageUrl,
-  String? text,
+  required String text,
   double radius = 35,
-  Color? backgroundColor,
 }) {
   String initials = '';
-  text = text != null ? sanitizeString(text) : null;
-  if (text != null && text.isNotEmpty) {
+  text = sanitizeString(text);
+  if (text.isNotEmpty) {
     List<String> nameParts = text.split(' ');
 
     if (nameParts.length > 1) {
@@ -39,7 +84,6 @@ Widget circleAvatarWithFallback({
     onForegroundImageError: foregroundImage == null
         ? null
         : (error, stackTrace) {},
-    backgroundColor: backgroundColor,
     child: Center(
       child: Text(
         initials,
@@ -50,10 +94,5 @@ Widget circleAvatarWithFallback({
 }
 
 String sanitizeString(String input) {
-  try {
-    return String.fromCharCodes(input.codeUnits);
-  } catch (e) {
-    debugPrint('Invalid string detected: $input');
-    return '??'; // Fallback initials
-  }
+  return String.fromCharCodes(input.codeUnits);
 }

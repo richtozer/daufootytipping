@@ -16,7 +16,11 @@ Future<void> showEditAliasDialog(BuildContext context, Tipper tipper) {
   return showDialog<void>(
     context: context,
     barrierDismissible: false,
-    builder: (context) => EditAliasDialog(tipper: tipper),
+    // Nor by the system Back, which a barrier that ignores taps still allows.
+    builder: (context) => PopScope(
+      canPop: tipper.name.isNotEmpty,
+      child: EditAliasDialog(tipper: tipper),
+    ),
   );
 }
 
@@ -113,32 +117,9 @@ class _EditAliasDialogState extends State<EditAliasDialog> {
         short ? 8 : 24,
       ),
       title: Text(_isNewTipper ? 'Create Tipper Alias' : 'Edit Tipper Alias'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Text(
-            'This is the name other tippers will see you as in the '
-            'competition. It must be unique.',
-          ),
-          const SizedBox(height: 8),
-          TextField(
-            controller: _nameController,
-            autofocus: true,
-            textCapitalization: TextCapitalization.words,
-            decoration: const InputDecoration(
-              labelText: 'Tipper Alias',
-              hintText: 'e.g. The Oracle',
-            ),
-          ),
-          if (_errorMessage != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(
-                _errorMessage!,
-                style: const TextStyle(color: Colors.red),
-              ),
-            ),
-        ],
+      content: _AliasDialogContent(
+        nameController: _nameController,
+        errorMessage: _errorMessage,
       ),
       // The same two buttons as everywhere a choice is asked for: the quiet one
       // to back out, the green one to go ahead.
@@ -158,6 +139,44 @@ class _EditAliasDialogState extends State<EditAliasDialog> {
                 )
               : const Text('Save'),
         ),
+      ],
+    );
+  }
+}
+
+class _AliasDialogContent extends StatelessWidget {
+  const _AliasDialogContent({
+    required this.nameController,
+    required this.errorMessage,
+  });
+
+  final TextEditingController nameController;
+  final String? errorMessage;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Text(
+          'This is the name other tippers will see you as in the '
+          'competition. It must be unique.',
+        ),
+        const SizedBox(height: 8),
+        TextField(
+          controller: nameController,
+          autofocus: true,
+          textCapitalization: TextCapitalization.words,
+          decoration: const InputDecoration(
+            labelText: 'Tipper Alias',
+            hintText: 'e.g. The Oracle',
+          ),
+        ),
+        if (errorMessage case final message?)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(message, style: const TextStyle(color: Colors.red)),
+          ),
       ],
     );
   }

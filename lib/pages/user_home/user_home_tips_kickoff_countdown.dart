@@ -12,7 +12,7 @@ class KickoffCountdown extends StatefulWidget {
 }
 
 class KickoffCountdownState extends State<KickoffCountdown> {
-  late Timer _timer;
+  Timer? _timer;
   String countdownText = '';
 
   @override
@@ -32,7 +32,7 @@ class KickoffCountdownState extends State<KickoffCountdown> {
 
   @override
   void dispose() {
-    _timer.cancel();
+    _timer?.cancel();
     super.dispose();
   }
 

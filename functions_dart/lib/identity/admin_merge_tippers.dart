@@ -70,7 +70,7 @@ Future<AdminMergeTippersResult> adminMergeTippers({
       targetId: targetId,
       tipsMoved: request.mergeTips ? tips.moved : 0,
       tipsReplaced: request.mergeTips ? tips.replaced : 0,
-      loginMoved: request.mergeLogon && _hasLogon(pair.original),
+      loginMoved: request.mergeLogon && _logonOf(pair.original) != null,
       accountMoved: await _accountOf(database, pair.original) != null,
       dryRun: true,
     );
@@ -78,7 +78,7 @@ Future<AdminMergeTippersResult> adminMergeTippers({
 
   final ids = <String>[originalId, targetId]..sort();
   Future<AdminMergeTippersResult> merge() =>
-      _merge(database, request, admission, clock, checkpoint);
+      _merge(database, request, clock, checkpoint);
   return withTipperLease(
     database,
     tipperId: ids.first,
@@ -97,7 +97,6 @@ Future<AdminMergeTippersResult> adminMergeTippers({
 Future<AdminMergeTippersResult> _merge(
   RestDatabase database,
   AdminMergeTippersRequest request,
-  Admission admission,
   int Function() clock,
   Checkpoint? checkpoint,
 ) async {
@@ -110,123 +109,193 @@ Future<AdminMergeTippersResult> _merge(
 
   final pair = await _loadPair(database, originalId, targetId);
   final original = pair.original;
-  final target = pair.target;
 
   // A clash that can be seen now is refused now, before any tip has moved.
   await _refuseKnownConflicts(database, request, original);
 
   // 1. Tips.
-  var tipsMoved = 0;
-  var tipsReplaced = 0;
-  if (request.mergeTips) {
-    final tips = await _tipsToMove(database, originalId, targetId);
-    for (final entry in tips.byComp.entries) {
-      for (final update in tipMoveUpdates(
-        entry.key,
-        entry.value,
-        originalId,
-        targetId,
-      )) {
-        await database.ref('/').update(update);
-      }
-    }
-    tipsMoved = tips.moved;
-    tipsReplaced = tips.replaced;
-    await checkpoint?.call('merge:tips');
-  }
+  final tips = request.mergeTips
+      ? await _moveTips(database, originalId, targetId, checkpoint)
+      : (moved: 0, replaced: 0);
 
   // 2. Push tokens, and who owns them.
   await _moveTokens(database, originalId, targetId);
   await checkpoint?.call('merge:tokens');
 
   // 3. The login address.
-  final originalLogon = original.logon;
-  var loginMoved = false;
-  if (request.mergeLogon && _hasLogon(original)) {
-    final key = logonIndexKey(originalLogon!);
-    await release(database.ref('${paths.logonIndexPath}/$key'), originalId);
-    try {
-      await performClaimMove(
-        database,
-        tipperId: targetId,
-        kind: ClaimKind.logon,
-        toKey: key,
-        toValue: originalLogon,
-        nowMs: clock(),
-        checkpoint: checkpoint,
-      );
-    } on ClaimMoveConflict {
-      throw _claimed();
-    }
-    loginMoved = true;
-    await checkpoint?.call('merge:logon');
+  final originalLogon = _logonOf(original);
+  final loginMoved = request.mergeLogon && originalLogon != null;
+  if (loginMoved) {
+    await _moveLogon(
+      database,
+      originalLogon,
+      originalId: originalId,
+      targetId: targetId,
+      clock: clock,
+      checkpoint: checkpoint,
+    );
   }
 
   // 4. The sign-in account.
   final originalUid = await _accountOf(database, original);
-  var accountMoved = false;
   if (originalUid != null) {
-    final targetUid = await _accountOf(database, target);
-    // The target's own account stops having access first.
-    if (targetUid != null && targetUid != originalUid) {
-      await release(
-        database.ref('${paths.authIndexPath}/$targetUid'),
-        targetId,
-      );
-    }
-    await checkpoint?.call('merge:old-account');
-
-    final targetAuthuid = database.ref(
-      '${paths.tipperPrivatePath}/$targetId/authuid',
-    );
-    final expected = (await targetAuthuid.once()).value;
-    final taken = await targetAuthuid.atomicUpdate(
-      (current) => current == originalUid
-          ? keepCurrentValue
-          : current == expected
-          ? originalUid
-          : keepCurrentValue,
-    );
-    if (!taken.applied && taken.value != originalUid) {
-      throw _claimed();
-    }
-    await checkpoint?.call('merge:authuid');
-
-    final index = database.ref('${paths.authIndexPath}/$originalUid');
-    final committed = await index.atomicUpdate(
-      (current) => current == null || current == originalId
-          ? targetId
-          : keepCurrentValue,
-    );
-    if (!committed.applied && committed.value != targetId) {
-      throw _claimed();
-    }
-    accountMoved = true;
-    await checkpoint?.call('merge:index');
+    await _moveAccount(database, originalUid, pair, checkpoint);
   }
 
   // 5. Claims and leftovers.
-  final originalName = original.name;
+  await _tidyClaims(
+    database,
+    pair,
+    targetLogon: loginMoved ? originalLogon : pair.target.logon,
+    originalUid: originalUid,
+  );
+  await checkpoint?.call('merge:claims');
+
+  // 6. The commit: the original's two records go together.
+  await database.ref('/').update(<Object?, Object?>{
+    '${_root(paths.tippersPath)}/$originalId': null,
+    '${_root(paths.tipperPrivatePath)}/$originalId': null,
+  });
+
+  return AdminMergeTippersResult(
+    targetId: targetId,
+    tipsMoved: tips.moved,
+    tipsReplaced: tips.replaced,
+    loginMoved: loginMoved,
+    accountMoved: originalUid != null,
+    dryRun: false,
+  );
+}
+
+/// Step 1: moves the original's tips to the target, one competition at a
+/// time, and returns how many moved and how many of those replaced a tip.
+Future<({int moved, int replaced})> _moveTips(
+  RestDatabase database,
+  String originalId,
+  String targetId,
+  Checkpoint? checkpoint,
+) async {
+  final tips = await _tipsToMove(database, originalId, targetId);
+  for (final entry in tips.byComp.entries) {
+    for (final update in tipMoveUpdates(
+      entry.key,
+      entry.value,
+      originalId,
+      targetId,
+    )) {
+      await database.ref('/').update(update);
+    }
+  }
+  await checkpoint?.call('merge:tips');
+  return (moved: tips.moved, replaced: tips.replaced);
+}
+
+/// Step 3: the original lets go of its login address [logon] and the target
+/// claims it through the usual claim move.
+Future<void> _moveLogon(
+  RestDatabase database,
+  String logon, {
+  required String originalId,
+  required String targetId,
+  required int Function() clock,
+  required Checkpoint? checkpoint,
+}) async {
+  final key = logonIndexKey(logon);
+  await release(database.ref('${paths.logonIndexPath}/$key'), originalId);
+  try {
+    await performClaimMove(
+      database,
+      tipperId: targetId,
+      target: ClaimMoveTarget(
+        kind: ClaimKind.logon,
+        toKey: key,
+        toValue: logon,
+      ),
+      nowMs: clock(),
+      checkpoint: checkpoint,
+    );
+  } on ClaimMoveConflict {
+    throw _claimed();
+  }
+  await checkpoint?.call('merge:logon');
+}
+
+/// Step 4: the original's sign-in account [originalUid] moves to the target.
+/// The target's own account stops having access first, then the target's
+/// `authuid` takes the original's, then `/AuthIndex` points at the target.
+Future<void> _moveAccount(
+  RestDatabase database,
+  String originalUid,
+  _Pair pair,
+  Checkpoint? checkpoint,
+) async {
+  final originalId = pair.original.id;
+  final targetId = pair.target.id;
+  final targetUid = await _accountOf(database, pair.target);
+  if (targetUid != null && targetUid != originalUid) {
+    await release(database.ref('${paths.authIndexPath}/$targetUid'), targetId);
+  }
+  await checkpoint?.call('merge:old-account');
+
+  final targetAuthuid = database.ref(
+    '${paths.tipperPrivatePath}/$targetId/authuid',
+  );
+  final expected = (await targetAuthuid.once()).value;
+  final taken = await targetAuthuid.atomicUpdate(
+    (current) => current == originalUid
+        ? keepCurrentValue
+        : current == expected
+        ? originalUid
+        : keepCurrentValue,
+  );
+  if (!taken.applied && taken.value != originalUid) {
+    throw _claimed();
+  }
+  await checkpoint?.call('merge:authuid');
+
+  final index = database.ref('${paths.authIndexPath}/$originalUid');
+  final committed = await index.atomicUpdate(
+    (current) =>
+        current == null || current == originalId ? targetId : keepCurrentValue,
+  );
+  if (!committed.applied && committed.value != targetId) {
+    throw _claimed();
+  }
+  await checkpoint?.call('merge:index');
+}
+
+/// Step 5: releases the original's alias and login claims, makes sure of the
+/// target's own (with [targetLogon], its login address after the merge), and
+/// drops the original's placeholder, journal and create intent.
+Future<void> _tidyClaims(
+  RestDatabase database,
+  _Pair pair, {
+  required String? targetLogon,
+  required String? originalUid,
+}) async {
+  final originalId = pair.original.id;
+  final targetId = pair.target.id;
+  final originalName = pair.original.name;
   if (originalName != null && isValidAlias(originalName)) {
     await release(
       database.ref('${paths.aliasIndexPath}/${aliasIndexKey(originalName)}'),
       originalId,
     );
   }
-  final targetName = target.name;
+  final targetName = pair.target.name;
   if (targetName != null && isValidAlias(targetName)) {
     await claim(
       database.ref('${paths.aliasIndexPath}/${aliasIndexKey(targetName)}'),
       targetId,
     );
   }
-  if (_hasLogon(original)) {
+  final originalLogon = _logonOf(pair.original);
+  if (originalLogon != null) {
     await release(
-      database.ref('${paths.logonIndexPath}/${logonIndexKey(originalLogon!)}'),
+      database.ref('${paths.logonIndexPath}/${logonIndexKey(originalLogon)}'),
       originalId,
     );
   }
-  final targetLogon = loginMoved ? originalLogon : target.logon;
   if (targetLogon != null && normaliseEmail(targetLogon).isNotEmpty) {
     await claim(
       database.ref('${paths.logonIndexPath}/${logonIndexKey(targetLogon)}'),
@@ -243,22 +312,6 @@ Future<AdminMergeTippersResult> _merge(
           : keepCurrentValue,
     );
   }
-  await checkpoint?.call('merge:claims');
-
-  // 6. The commit: the original's two records go together.
-  await database.ref('/').update(<Object?, Object?>{
-    '${_root(paths.tippersPath)}/$originalId': null,
-    '${_root(paths.tipperPrivatePath)}/$originalId': null,
-  });
-
-  return AdminMergeTippersResult(
-    targetId: targetId,
-    tipsMoved: tipsMoved,
-    tipsReplaced: tipsReplaced,
-    loginMoved: loginMoved,
-    accountMoved: accountMoved,
-    dryRun: false,
-  );
 }
 
 /// Refuses, before anything has moved, a merge that would clash with a third
@@ -277,8 +330,9 @@ Future<void> _refuseKnownConflicts(
       holder != request.originalId &&
       holder != request.targetId;
 
-  if (request.mergeLogon && _hasLogon(original)) {
-    final key = logonIndexKey(original.logon!);
+  final originalLogon = _logonOf(original);
+  if (request.mergeLogon && originalLogon != null) {
+    final key = logonIndexKey(originalLogon);
     final holder =
         (await database.ref('${paths.logonIndexPath}/$key').once()).value;
     if (heldByThird(holder)) {
@@ -334,9 +388,10 @@ Future<_Pair> _loadPair(
   return _Pair(original, target);
 }
 
-bool _hasLogon(TipperRecord record) {
+/// The record's login address, or null when it has none worth keeping.
+String? _logonOf(TipperRecord record) {
   final logon = record.logon;
-  return logon != null && normaliseEmail(logon).isNotEmpty;
+  return logon != null && normaliseEmail(logon).isNotEmpty ? logon : null;
 }
 
 /// The sign-in account the record is linked to, or null if it has none: no

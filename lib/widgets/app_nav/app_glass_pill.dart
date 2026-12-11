@@ -88,60 +88,81 @@ class _PillTab extends StatelessWidget {
               shape: shape,
             ),
             child: ExcludeSemantics(
-              child: Opacity(
-                opacity: destination.enabled ? 1 : 0.4,
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    // Every icon gets the same slot, so a destination whose icon
-                    // carries a badge does not push its label out of line.
-                    SizedBox.square(
-                      dimension: kGlassIconSlot,
-                      child: Center(
-                        child: IconTheme(
-                          data: IconThemeData(
-                            color: foreground,
-                            size: kGlassIconSize,
-                          ),
-                          child: destination.icon,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: kGlassIconLabelGap),
-                    // Grows with the system text size, up to a limit the tab
-                    // can hold, and on a tight line height. The tab's height
-                    // is fixed to keep the footprint small.
-                    MediaQuery.withClampedTextScaling(
-                      maxScaleFactor: kGlassMaxLabelTextScale,
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Padding(
-                          // Letter spacing also trails the last letter, so the
-                          // label is nudged by the same amount to stay centred.
-                          padding: EdgeInsetsDirectional.only(start: spacing),
-                          child: Text(
-                            destination.shortLabel,
-                            maxLines: 1,
-                            softWrap: false,
-                            style: TextStyle(
-                              color: foreground,
-                              fontSize: horizontal
-                                  ? kGlassHorizontalLabelSize
-                                  : kGlassSideLabelSize,
-                              fontWeight: FontWeight.w600,
-                              letterSpacing: spacing,
-                              height: kGlassLabelLineHeight,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+              child: _PillTabContent(
+                destination: destination,
+                foreground: foreground,
+                horizontal: horizontal,
+                spacing: spacing,
               ),
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _PillTabContent extends StatelessWidget {
+  const _PillTabContent({
+    required this.destination,
+    required this.foreground,
+    required this.horizontal,
+    required this.spacing,
+  });
+
+  final AppNavDestination destination;
+  final Color foreground;
+  final bool horizontal;
+  final double spacing;
+
+  @override
+  Widget build(BuildContext context) {
+    return Opacity(
+      opacity: destination.enabled ? 1 : 0.4,
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          // Every icon gets the same slot, so a destination whose icon
+          // carries a badge does not push its label out of line.
+          SizedBox.square(
+            dimension: kGlassIconSlot,
+            child: Center(
+              child: IconTheme(
+                data: IconThemeData(color: foreground, size: kGlassIconSize),
+                child: destination.icon,
+              ),
+            ),
+          ),
+          const SizedBox(height: kGlassIconLabelGap),
+          // Grows with the system text size, up to a limit the tab
+          // can hold, and on a tight line height. The tab's height
+          // is fixed to keep the footprint small.
+          MediaQuery.withClampedTextScaling(
+            maxScaleFactor: kGlassMaxLabelTextScale,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Padding(
+                // Letter spacing also trails the last letter, so the
+                // label is nudged by the same amount to stay centred.
+                padding: EdgeInsetsDirectional.only(start: spacing),
+                child: Text(
+                  destination.shortLabel,
+                  maxLines: 1,
+                  softWrap: false,
+                  style: TextStyle(
+                    color: foreground,
+                    fontSize: horizontal
+                        ? kGlassHorizontalLabelSize
+                        : kGlassSideLabelSize,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: spacing,
+                    height: kGlassLabelLineHeight,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

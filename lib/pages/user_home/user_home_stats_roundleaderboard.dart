@@ -13,6 +13,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:watch_it/watch_it.dart';
 
+typedef _Entry = MapEntry<Tipper, RoundStats>;
+
 class StatRoundLeaderboard extends StatefulWidget {
   //constructor
   const StatRoundLeaderboard(this.roundNumberToDisplay, {super.key});
@@ -52,18 +54,7 @@ class _StatRoundLeaderboardState extends State<StatRoundLeaderboard> {
     // Snapshot primitives: StatsViewModel may update existing model objects.
     final values = <Object?>[
       widget.roundNumberToDisplay,
-      for (final entry in roundLeaderboard.entries) ...[
-        entry.key,
-        entry.key.name,
-        entry.key.photoURL,
-        entry.value.rank,
-        entry.value.aflPoints,
-        entry.value.nrlPoints,
-        entry.value.aflMarginTips,
-        entry.value.nrlMarginTips,
-        entry.value.aflMarginUPS,
-        entry.value.nrlMarginUPS,
-      ],
+      for (final entry in roundLeaderboard.entries) ..._shownValues(entry),
     ];
     if (listEquals(_renderedValues, values) &&
         _renderedTipper == selectedTipper &&
@@ -75,42 +66,66 @@ class _StatRoundLeaderboardState extends State<StatRoundLeaderboard> {
     _renderedHighlight = highlight;
     _rows = [
       for (final entry in roundLeaderboard.entries)
-        AppRow(
-          key: ValueKey(entry.key.dbkey),
-          colour: entry.key == selectedTipper ? highlight : Colors.transparent,
-          onTap: () => Navigator.push(
-            context,
-            appPageRoute(
-              (context) => StatRoundGameScoresForTipper(
-                entry.key,
-                widget.roundNumberToDisplay,
-              ),
-            ),
-          ),
-          cells: [
-            AppCell.text(
-              entry.key.name,
-              leadingSize: const Size(30, 30),
-              leading: avatarPic(entry.key, widget.roundNumberToDisplay),
-            ),
-            AppCell.text(entry.value.rank.toString()),
-            AppCell.total(
-              (entry.value.aflPoints + entry.value.nrlPoints).toString(),
-            ),
-            AppCell.text(entry.value.nrlPoints.toString()),
-            AppCell.text(entry.value.aflPoints.toString()),
-            AppCell.text(
-              (entry.value.aflMarginTips + entry.value.nrlMarginTips)
-                  .toString(),
-            ),
-            AppCell.text(
-              (entry.value.aflMarginUPS + entry.value.nrlMarginUPS).toString(),
-            ),
-            AppCell.navigation(),
-          ],
+        _tableRow(
+          context,
+          entry,
+          entry.key == selectedTipper ? highlight : Colors.transparent,
         ),
     ];
     return _rows;
+  }
+
+  /// What a row shows of [entry], to tell when it needs drawing again.
+  static List<Object?> _shownValues(_Entry entry) => [
+    entry.key,
+    entry.key.name,
+    entry.key.photoURL,
+    entry.value.rank,
+    entry.value.aflPoints,
+    entry.value.nrlPoints,
+    entry.value.aflMarginTips,
+    entry.value.nrlMarginTips,
+    entry.value.aflMarginUPS,
+    entry.value.nrlMarginUPS,
+  ];
+
+  AppRow _tableRow(BuildContext context, _Entry entry, Color colour) {
+    final round = widget.roundNumberToDisplay;
+    final stats = entry.value;
+    return AppRow(
+      key: ValueKey(entry.key.dbkey),
+      colour: colour,
+      onTap: () => Navigator.push(
+        context,
+        appPageRoute(
+          // Read the round when the page opens, as the page may have moved on.
+          (context) => StatRoundGameScoresForTipper(
+            entry.key,
+            widget.roundNumberToDisplay,
+          ),
+        ),
+      ),
+      cells: [
+        AppCell.text(
+          entry.key.name,
+          leadingSize: const Size(30, 30),
+          leading: TipperAvatar(
+            tipperKey: entry.key.dbkey,
+            name: entry.key.name,
+            photoUrl: entry.key.photoURL,
+            radius: 15,
+            round: round,
+          ),
+        ),
+        AppCell.text(stats.rank.toString()),
+        AppCell.total((stats.aflPoints + stats.nrlPoints).toString()),
+        AppCell.text(stats.nrlPoints.toString()),
+        AppCell.text(stats.aflPoints.toString()),
+        AppCell.text((stats.aflMarginTips + stats.nrlMarginTips).toString()),
+        AppCell.text((stats.aflMarginUPS + stats.nrlMarginUPS).toString()),
+        AppCell.navigation(),
+      ],
+    );
   }
 
   @override
@@ -150,19 +165,12 @@ class _StatRoundLeaderboardState extends State<StatRoundLeaderboard> {
 
   @override
   Widget build(BuildContext context) {
-    return buildScaffold(
-      context,
-      'Round ${widget.roundNumberToDisplay} Leaderboard',
-      Colors.blue,
-    );
-  }
-
-  Widget buildScaffold(BuildContext context, String name, Color color) {
+    final rows = _tableRows(context);
     return Scaffold(
       body: AppUnderControlsArea(
         child: AppTableFrame(
           columns: columns,
-          rows: _tableRows(context),
+          rows: rows,
           frozenLeading: 1,
           banner: LiveScoresWarningCard(),
           heading: AppTableHeading(
@@ -177,7 +185,7 @@ class _StatRoundLeaderboardState extends State<StatRoundLeaderboard> {
             padding: const EdgeInsets.all(5.0),
             child: AppTable(
               columns: columns,
-              rows: _tableRows(context),
+              rows: rows,
               frozenLeading: 1,
               sort: AppSort(
                 column: sortColumnIndex ?? 1,
@@ -191,145 +199,53 @@ class _StatRoundLeaderboardState extends State<StatRoundLeaderboard> {
     );
   }
 
+  static int _byName(_Entry a, _Entry b) =>
+      a.key.name.toLowerCase().compareTo(b.key.name.toLowerCase());
+
+  /// How [columnIndex] orders the rows, or null for a column that does not
+  /// sort. Only rank, and NRL, break ties: rank by name in its own
+  /// direction, NRL by name from A to Z either way.
+  static Comparator<_Entry>? _comparator(int columnIndex, bool ascending) {
+    int directed(int order) => ascending ? order : -order;
+    Comparator<_Entry> by(int Function(RoundStats) key) =>
+        (a, b) => directed(key(a.value).compareTo(key(b.value)));
+    switch (columnIndex) {
+      case 0:
+        return (a, b) => directed(_byName(a, b));
+      case 1 || 2:
+        // Rank and Total are one ordering read from opposite ends: the
+        // highest total is rank 1. Both columns sort on rank, so Total has to
+        // ask for it the other way round or "most points first" lands on
+        // last place.
+        final byRank = columnIndex == 2 ? !ascending : ascending;
+        return (a, b) {
+          final byRankThenName = a.value.rank != b.value.rank
+              ? a.value.rank.compareTo(b.value.rank)
+              : _byName(a, b);
+          return byRank ? byRankThenName : -byRankThenName;
+        };
+      case 3:
+        final byNrl = by((stats) => stats.nrlPoints);
+        return (a, b) {
+          final order = byNrl(a, b);
+          return order != 0 ? order : _byName(a, b);
+        };
+      case 4:
+        return by((stats) => stats.aflPoints);
+      case 5:
+        return by((stats) => stats.aflMarginTips + stats.nrlMarginTips);
+      case 6:
+        return by((stats) => stats.aflMarginUPS + stats.nrlMarginUPS);
+    }
+    return null;
+  }
+
   void _sortLeaderboard(int columnIndex, bool ascending) {
-    if (columnIndex == 0) {
-      // Sort by tipper.name
-      var sortedEntries = roundLeaderboard.entries.toList()
-        ..sort(
-          (a, b) => ascending
-              ? a.key.name.toLowerCase().compareTo(b.key.name.toLowerCase())
-              : b.key.name.toLowerCase().compareTo(a.key.name.toLowerCase()),
-        );
-
-      roundLeaderboard = Map.fromEntries(sortedEntries);
-    }
-    if (columnIndex == 1 || columnIndex == 2) {
-      // Rank and Total are one ordering read from opposite ends: the highest
-      // total is rank 1. Both columns sort on rank, so Total has to ask for
-      // it the other way round or "most points first" lands on last place.
-      final bool byRank = columnIndex == 2 ? !ascending : ascending;
-      if (byRank) {
-        // Sort by RoundPoints.rank and then by name
-        var sortedEntries = roundLeaderboard.entries.toList()
-          ..sort((a, b) {
-            if (a.value.rank == b.value.rank) {
-              return a.key.name.toLowerCase().compareTo(
-                b.key.name.toLowerCase(),
-              );
-            } else {
-              return a.value.rank.compareTo(b.value.rank);
-            }
-          });
-
-        roundLeaderboard = Map.fromEntries(sortedEntries);
-      } else {
-        // Sort by RoundPoints.rank and then by name
-        var sortedEntries = roundLeaderboard.entries.toList()
-          ..sort((a, b) {
-            if (a.value.rank == b.value.rank) {
-              return b.key.name.toLowerCase().compareTo(
-                a.key.name.toLowerCase(),
-              );
-            } else {
-              return b.value.rank.compareTo(a.value.rank);
-            }
-          });
-
-        roundLeaderboard = Map.fromEntries(sortedEntries);
-      }
-    }
-    if (columnIndex == 3) {
-      if (ascending) {
-        // Sort by RoundPoints.nrlPoints and then name
-        var sortedEntries = roundLeaderboard.entries.toList()
-          ..sort((a, b) {
-            if (a.value.nrlPoints == b.value.nrlPoints) {
-              return a.key.name.toLowerCase().compareTo(
-                b.key.name.toLowerCase(),
-              );
-            } else {
-              return a.value.nrlPoints.compareTo(b.value.nrlPoints);
-            }
-          });
-
-        roundLeaderboard = Map.fromEntries(sortedEntries);
-      } else {
-        // Sort by RoundPoints.nrlPoints and then name
-        var sortedEntries = roundLeaderboard.entries.toList()
-          ..sort((a, b) {
-            if (a.value.nrlPoints == b.value.nrlPoints) {
-              return (a.key.name.toLowerCase()).compareTo(
-                b.key.name.toLowerCase(),
-              );
-            } else {
-              return b.value.nrlPoints.compareTo(a.value.nrlPoints);
-            }
-          });
-
-        roundLeaderboard = Map.fromEntries(sortedEntries);
-      }
-    }
-    if (columnIndex == 4) {
-      if (ascending) {
-        // Sort by RoundPoints.aflPoints
-        var sortedEntries = roundLeaderboard.entries.toList()
-          ..sort((a, b) => a.value.aflPoints.compareTo(b.value.aflPoints));
-
-        roundLeaderboard = Map.fromEntries(sortedEntries);
-      } else {
-        // Sort by RoundPoints.aflPoints
-        var sortedEntries = roundLeaderboard.entries.toList()
-          ..sort((a, b) => b.value.aflPoints.compareTo(a.value.aflPoints));
-
-        roundLeaderboard = Map.fromEntries(sortedEntries);
-      }
-    }
-    if (columnIndex == 5) {
-      if (ascending) {
-        // Sort by RoundPoints.aflMarginTips + RoundPoints.nrlMarginTips
-        var sortedEntries = roundLeaderboard.entries.toList()
-          ..sort(
-            (a, b) => (a.value.aflMarginTips + a.value.nrlMarginTips).compareTo(
-              b.value.aflMarginTips + b.value.nrlMarginTips,
-            ),
-          );
-
-        roundLeaderboard = Map.fromEntries(sortedEntries);
-      } else {
-        // Sort by RoundPoints.aflMarginTips + RoundPoints.nrlMarginTips
-        var sortedEntries = roundLeaderboard.entries.toList()
-          ..sort(
-            (a, b) => (b.value.aflMarginTips + b.value.nrlMarginTips).compareTo(
-              a.value.aflMarginTips + a.value.nrlMarginTips,
-            ),
-          );
-
-        roundLeaderboard = Map.fromEntries(sortedEntries);
-      }
-    }
-    if (columnIndex == 6) {
-      if (ascending) {
-        // Sort by RoundPoints.aflMarginUPS + RoundPoints.nrlMarginUPS
-        var sortedEntries = roundLeaderboard.entries.toList()
-          ..sort(
-            (a, b) => (a.value.aflMarginUPS + a.value.nrlMarginUPS).compareTo(
-              b.value.aflMarginUPS + b.value.nrlMarginUPS,
-            ),
-          );
-
-        roundLeaderboard = Map.fromEntries(sortedEntries);
-      } else {
-        // Sort by RoundPoints.aflMarginUPS + RoundPoints.nrlMarginUPS
-        var sortedEntries = roundLeaderboard.entries.toList()
-          ..sort(
-            (a, b) => (b.value.aflMarginUPS + b.value.nrlMarginUPS).compareTo(
-              a.value.aflMarginUPS + a.value.nrlMarginUPS,
-            ),
-          );
-
-        roundLeaderboard = Map.fromEntries(sortedEntries);
-      }
-    }
+    final comparator = _comparator(columnIndex, ascending);
+    if (comparator == null) return;
+    roundLeaderboard = Map.fromEntries(
+      roundLeaderboard.entries.toList()..sort(comparator),
+    );
   }
 
   void onSort(int columnIndex, bool ascending) {
@@ -338,16 +254,5 @@ class _StatRoundLeaderboardState extends State<StatRoundLeaderboard> {
       sortColumnIndex = columnIndex;
       isAscending = ascending;
     });
-  }
-
-  Widget avatarPic(Tipper tipper, int round) {
-    return Hero(
-      tag: '$round-${tipper.dbkey!}', // disambiguate the tag when tipper has won multiple rounds
-      child: circleAvatarWithFallback(
-        imageUrl: tipper.photoURL,
-        text: tipper.name,
-        radius: 15,
-      ),
-    );
   }
 }

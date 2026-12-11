@@ -3,23 +3,42 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 import 'package:mocktail/mocktail.dart';
-import 'package:firebase_dart/database.dart';
-import 'package:firebase_dart/standalone_database.dart';
 import 'package:dau_shared/dau_shared.dart';
+import 'package:dart_functions/admin_actions.dart';
+import 'package:dart_functions/app_badge_counts.dart';
+import 'package:dart_functions/comp_records.dart';
 import 'package:dart_functions/errors.dart';
+import 'package:dart_functions/fixture_download/fixture_downloader.dart';
+import 'package:dart_functions/fixture_url_guard.dart';
 import 'package:dart_functions/rtdb/rest_database.dart';
-import '../bin/server.dart';
+import 'package:dart_functions/runtime_config.dart';
+import 'package:dart_functions/scoring/round_rebuild.dart';
+import 'package:dart_functions/scoring/scoring_command_claim.dart';
+import 'package:dart_functions/scoring/scoring_commands.dart';
+import 'package:firebase_functions/firebase_functions.dart' show Request;
 
-class MockDatabase extends Mock {
-  DatabaseReference ref([String? path]) =>
-      noSuchMethod(Invocation.method(#ref, [path])) as DatabaseReference;
+class MockDatabase extends Mock implements RestDatabase {}
+
+class MockDatabaseReference extends Mock implements RestDatabaseReference {}
+
+class MockDataSnapshot extends Mock implements RestDataSnapshot {}
+
+Future<AtomicUpdateResult> _runAtomicUpdate(
+  Invocation invocation,
+  Object? currentValue, {
+  void Function(Map<String, dynamic> written)? onWrite,
+}) async {
+  final decide =
+      invocation.positionalArguments[0] as FutureOr<Object?> Function(Object?);
+  final next = await decide(currentValue);
+  if (identical(next, keepCurrentValue)) {
+    return AtomicUpdateResult(applied: false, value: currentValue);
+  }
+  if (onWrite != null && next is Map) {
+    onWrite(Map<String, dynamic>.from(next));
+  }
+  return AtomicUpdateResult(applied: true, value: next);
 }
-
-class MockDatabaseReference extends Mock implements DatabaseReference {}
-
-class MockDataSnapshot extends Mock implements DataSnapshot {}
-
-class MockTransactionResult extends Mock implements TransactionResult {}
 
 /// The scoring loaders also read `/TipperPrivate`. These tests run before any
 /// private records exist, so both nodes are empty.
@@ -38,56 +57,62 @@ void _stubNoPrivateTippers(MockDatabase mockDb, {String? tipperId}) {
   }
 }
 
-class DuckTypedDatabase {
-  DuckTypedDatabase(this.values);
+/// A database holding [values] by exact path, for code that only reads.
+class FakeReadDatabase extends Fake implements RestDatabase {
+  FakeReadDatabase(this.values);
 
   final Map<String, Object?> values;
 
-  DuckTypedReference ref(String path) => DuckTypedReference(values[path]);
+  @override
+  RestDatabaseReference ref(String path) => FakeReadReference(values[path]);
 }
 
-class DuckTypedReference {
-  DuckTypedReference(this.value);
+class FakeReadReference extends Fake implements RestDatabaseReference {
+  FakeReadReference(this.value);
 
   final Object? value;
 
-  Future<DuckTypedSnapshot> once() async => DuckTypedSnapshot(value);
+  @override
+  Future<RestDataSnapshot> once() async => FakeSnapshot(value);
 }
 
-class DuckTypedSnapshot {
-  DuckTypedSnapshot(this.value);
+class FakeSnapshot extends Fake implements RestDataSnapshot {
+  FakeSnapshot(this.value);
 
+  @override
   final Object? value;
 }
 
-class _RecordingDatabase {
+class _RecordingDatabase extends Fake implements RestDatabase {
   _RecordingDatabase(this.paths);
 
   final List<String> paths;
 
-  DuckTypedReference ref(String path) {
+  @override
+  RestDatabaseReference ref(String path) {
     paths.add(path);
-    return DuckTypedReference(null);
+    return FakeReadReference(null);
   }
 }
 
-class _ThrowingDatabase {
+class _ThrowingDatabase extends Fake implements RestDatabase {
   _ThrowingDatabase(this.onRead);
 
   final void Function() onRead;
 
-  Never ref(String path) {
+  @override
+  Never ref(String _) {
     onRead();
     throw StateError('The database could not be read');
   }
 }
 
 /// A database in which [uid] is linked to a tipper whose private record has [role].
-DuckTypedDatabase administratorsDb({
+FakeReadDatabase administratorsDb({
   String uid = 'admin-uid',
   String role = 'admin',
   String recordedUid = 'admin-uid',
-}) => DuckTypedDatabase({
+}) => FakeReadDatabase({
   '/AuthIndex/$uid': 'tipper-admin',
   '/TipperPrivate/tipper-admin': {'authuid': recordedUid, 'tipperRole': role},
 });
@@ -144,11 +169,8 @@ Tipper _badgeTestTipper(String key, {DAUComp? comp, bool isAnonymous = false}) {
 }
 
 void main() {
-  late MockDatabase mockDb;
-
-  setUp(() {
-    mockDb = MockDatabase();
-  });
+  var mockDb = MockDatabase();
+  setUp(() => mockDb = MockDatabase());
 
   group('configuration resolution', () {
     test(
@@ -187,6 +209,13 @@ void main() {
           },
         ),
         'https://example.firebaseio.com',
+      );
+    });
+
+    test('resolveDatabaseUrl ignores a FIREBASE_CONFIG that is not JSON', () {
+      expect(
+        resolveDatabaseUrl(environment: {'FIREBASE_CONFIG': 'not json'}),
+        'https://dau-footy-tipping-f8a42-default-rtdb.asia-southeast1.firebasedatabase.app',
       );
     });
 
@@ -285,32 +314,104 @@ void main() {
       );
     });
 
-    test('isBackendScoringCommandAuthorized matches the shared secret', () {
+    test('resolveProjectId checks standard env keys before falling back', () {
       expect(
-        isBackendScoringCommandAuthorized({
-          'X-Backend-Scoring-Secret': 'secret-123',
-        }, expectedSecret: 'secret-123'),
+        resolveProjectId(environment: {'GCLOUD_PROJECT': 'gcloud-proj'}),
+        'gcloud-proj',
+      );
+      expect(
+        resolveProjectId(environment: {'GOOGLE_CLOUD_PROJECT': 'google-proj'}),
+        'google-proj',
+      );
+      expect(
+        resolveProjectId(environment: {'GCP_PROJECT': 'gcp-proj'}),
+        'gcp-proj',
+      );
+      expect(
+        resolveProjectId(environment: {'FIREBASE_PROJECT': 'fb-proj'}),
+        'fb-proj',
+      );
+      expect(resolveProjectId(environment: {}), 'dau-footy-tipping-f8a42');
+    });
+
+    test('isRunningInFirebaseFunctionsEmulator recognizes truthy flags', () {
+      expect(isRunningInFirebaseFunctionsEmulator(environment: {}), isFalse);
+      expect(
+        isRunningInFirebaseFunctionsEmulator(
+          environment: {'FUNCTIONS_EMULATOR': ''},
+        ),
+        isFalse,
+      );
+      expect(
+        isRunningInFirebaseFunctionsEmulator(
+          environment: {'FUNCTIONS_EMULATOR': 'false'},
+        ),
+        isFalse,
+      );
+      expect(
+        isRunningInFirebaseFunctionsEmulator(
+          environment: {'FUNCTIONS_EMULATOR': '0'},
+        ),
+        isFalse,
+      );
+      expect(
+        isRunningInFirebaseFunctionsEmulator(
+          environment: {'FUNCTIONS_EMULATOR': 'true'},
+        ),
         isTrue,
       );
+    });
+
+    test('resolveLocalDartFunctionUrl returns null outside emulator', () {
       expect(
-        isBackendScoringCommandAuthorized({
-          'x-backend-scoring-secret': 'wrong',
-        }, expectedSecret: 'secret-123'),
-        isFalse,
+        resolveLocalDartFunctionUrl(
+          'backend-scoring-command',
+          environment: {'FUNCTIONS_EMULATOR': 'false'},
+        ),
+        isNull,
       );
       expect(
-        isBackendScoringCommandAuthorized({
-          'x-backend-scoring-secret': 'secret-124',
-        }, expectedSecret: 'secret-123'),
-        isFalse,
-      );
-      expect(
-        isBackendScoringCommandAuthorized({
-          'x-backend-scoring-secret': 'secret-123-extra',
-        }, expectedSecret: 'secret-123'),
-        isFalse,
+        resolveLocalDartFunctionUrl(
+          'app-badge-count',
+          environment: {
+            'FUNCTIONS_EMULATOR': 'true',
+            'FUNCTIONS_EMULATOR_ORIGIN': 'https://127.0.0.1:9999///',
+            'FUNCTIONS_REGION': 'australia-southeast1',
+          },
+        ),
+        'https://127.0.0.1:9999/dau-footy-tipping-f8a42/australia-southeast1/app-badge-count',
       );
     });
+
+    test(
+      'backendScoringCommandRequests.isAuthorized matches the shared secret',
+      () {
+        expect(
+          backendScoringCommandRequests.isAuthorized({
+            'X-Backend-Scoring-Secret': 'secret-123',
+          }, expectedSecret: 'secret-123'),
+          isTrue,
+        );
+        expect(
+          backendScoringCommandRequests.isAuthorized({
+            'x-backend-scoring-secret': 'wrong',
+          }, expectedSecret: 'secret-123'),
+          isFalse,
+        );
+        expect(
+          backendScoringCommandRequests.isAuthorized({
+            'x-backend-scoring-secret': 'secret-124',
+          }, expectedSecret: 'secret-123'),
+          isFalse,
+        );
+        expect(
+          backendScoringCommandRequests.isAuthorized({
+            'x-backend-scoring-secret': 'secret-123-extra',
+          }, expectedSecret: 'secret-123'),
+          isFalse,
+        );
+      },
+    );
 
     test(
       'app badge command secret is read and matched in any header casing',
@@ -323,44 +424,72 @@ void main() {
         );
         expect(resolveAppBadgeCommandSecret(environment: {}), isNull);
         expect(
-          isAppBadgeCommandAuthorized({
+          appBadgeCountRequests.isAuthorized({
             'X-App-Badge-Secret': 'badge-secret',
           }, expectedSecret: 'badge-secret'),
           isTrue,
         );
         expect(
-          isAppBadgeCommandAuthorized({
+          appBadgeCountRequests.isAuthorized({
             'x-app-badge-secret': 'wrong',
           }, expectedSecret: 'badge-secret'),
           isFalse,
         );
         expect(
-          isAppBadgeCommandAuthorized({}, expectedSecret: 'badge-secret'),
+          appBadgeCountRequests.isAuthorized(
+            {},
+            expectedSecret: 'badge-secret',
+          ),
           isFalse,
         );
       },
     );
 
-    test('normalizeHttpHeaders accepts string and multi-value headers', () {
+    test('the handlers check the secret on the request headers as given', () {
+      // The handlers pass shelf's headers straight to the check.
+      Request requestWith(Map<String, Object> headers) =>
+          Request('POST', Uri.parse('http://localhost/'), headers: headers);
+
       expect(
-        normalizeHttpHeaders(<Object?, Object?>{
-          'single': 'value',
-          'multiple': <String>['one', 'two'],
-          1: 'ignored',
-        }),
-        <String, String>{'single': 'value', 'multiple': 'one,two'},
+        backendScoringCommandRequests.isAuthorized(
+          requestWith({'X-Backend-Scoring-Secret': 'scoring-secret'}).headers,
+          expectedSecret: 'scoring-secret',
+        ),
+        isTrue,
       );
-      expect(normalizeHttpHeaders(null), isEmpty);
-    });
-
-    test('readDatabaseValue accepts a non-legacy database reference', () async {
-      final db = DuckTypedDatabase(<String, Object?>{
-        '/AppConfig/currentDAUComp': 'comp2026',
-      });
-
       expect(
-        await readDatabaseValue(db, '/AppConfig/currentDAUComp'),
-        'comp2026',
+        appBadgeCountRequests.isAuthorized(
+          requestWith({'X-App-Badge-Secret': 'badge-secret'}).headers,
+          expectedSecret: 'badge-secret',
+        ),
+        isTrue,
+      );
+      expect(
+        appBadgeCountRequests.isAuthorized(
+          requestWith({'x-app-badge-secret': 'wrong'}).headers,
+          expectedSecret: 'badge-secret',
+        ),
+        isFalse,
+      );
+      // A header sent twice arrives joined with a comma, so a right value
+      // beside a wrong one does not pass.
+      expect(
+        backendScoringCommandRequests.isAuthorized(
+          requestWith({
+            'x-backend-scoring-secret': ['scoring-secret', 'wrong'],
+          }).headers,
+          expectedSecret: 'scoring-secret',
+        ),
+        isFalse,
+      );
+      expect(
+        appBadgeCountRequests.isAuthorized(
+          requestWith({
+            'x-app-badge-secret': ['badge-secret', 'wrong'],
+          }).headers,
+          expectedSecret: 'badge-secret',
+        ),
+        isFalse,
       );
     });
 
@@ -412,25 +541,23 @@ void main() {
 
   group('outstanding app badge counts', () {
     final now = DateTime.parse('2026-08-04T12:00:00Z');
-    late DAUComp comp;
-    late List<Game> games;
-    late List<Tipper> tippers;
-
-    setUp(() {
-      comp = _badgeTestComp(now);
-      games = [
+    (DAUComp, List<Game>, List<Tipper>) badgeFixture() {
+      final comp = _badgeTestComp(now);
+      final games = [
         _badgeTestGame('started', now.subtract(const Duration(minutes: 1))),
         _badgeTestGame('soon', now.add(const Duration(hours: 1))),
         _badgeTestGame('future', now.add(const Duration(days: 1))),
       ];
-      tippers = [
+      final tippers = [
         _badgeTestTipper('paid', comp: comp),
         _badgeTestTipper('unpaid'),
         _badgeTestTipper('anonymous', comp: comp, isAnonymous: true),
       ];
-    });
+      return (comp, games, tippers);
+    }
 
     test('counts every upcoming game for a paid tipper with no tips', () {
+      final (comp, games, tippers) = badgeFixture();
       expect(
         calculateOutstandingTipCounts(
           comp: comp,
@@ -445,6 +572,7 @@ void main() {
     });
 
     test('excludes submitted and started games', () {
+      final (comp, games, tippers) = badgeFixture();
       expect(
         calculateOutstandingTipCounts(
           comp: comp,
@@ -461,6 +589,7 @@ void main() {
     });
 
     test('bulk omits unpaid and anonymous tippers', () {
+      final (comp, games, tippers) = badgeFixture();
       expect(
         calculateOutstandingTipCounts(
           comp: comp,
@@ -476,6 +605,7 @@ void main() {
     test(
       'targeted requests return zero for ineligible and missing tippers',
       () {
+        final (comp, games, tippers) = badgeFixture();
         expect(
           calculateOutstandingTipCounts(
             comp: comp,
@@ -618,7 +748,7 @@ void main() {
     });
   });
 
-  group('executeFixtureDownload tests', () {
+  group('FixtureDownloader', () {
     // The administrator check is the validated private role, by the same test as
     // the identity callables and the R2 rules (admin_gate_test.dart covers the
     // gate itself); these prove each older endpoint goes through it.
@@ -627,18 +757,19 @@ void main() {
       () async {
         // The old authorization trusted authuid + tipperRole in publicly
         // writable data. A forged public record must grant nothing.
-        final db = DuckTypedDatabase({
+        final db = FakeReadDatabase({
           '/AllTippers': {
             'forged': {'authuid': 'attacker-uid', 'tipperRole': 'admin'},
           },
         });
 
         await expectLater(
-          executeFixtureDownload(
-            authUid: 'attacker-uid',
-            compKey: 'comp2026',
+          FixtureDownloader(
             db: db,
             fetchFixtureJson: (_) async => [],
+          ).downloadForAdministrator(
+            authUid: 'attacker-uid',
+            compKey: 'comp2026',
             now: DateTime.now().toUtc(),
           ),
           throwsA(isA<PermissionDeniedError>()),
@@ -670,7 +801,7 @@ void main() {
         for (final db in [
           administratorsDb(role: 'tipper'),
           administratorsDb(recordedUid: 'someone-else'),
-          DuckTypedDatabase({'/AuthIndex/admin-uid': 'tipper-admin'}),
+          FakeReadDatabase({'/AuthIndex/admin-uid': 'tipper-admin'}),
         ]) {
           await expectLater(
             executeAdminScoringRescore(
@@ -798,21 +929,22 @@ void main() {
       expect(prunedCount, 1);
       final capturedUpdates =
           verify(() => mockIdempotencyRef.update(captureAny())).captured.single
-              as Map<dynamic, dynamic>;
+              as Map<Object?, Object?>;
       expect(capturedUpdates, {'expired-command': null});
     });
 
     test('non-admin role throws PermissionDeniedError', () async {
       expect(
-        executeFixtureDownload(
-          authUid: 'user123',
-          compKey: 'comp2026',
+        FixtureDownloader(
           db: administratorsDb(
             uid: 'user123',
             role: 'tipper',
             recordedUid: 'user123',
           ),
           fetchFixtureJson: (_) async => [],
+        ).downloadForAdministrator(
+          authUid: 'user123',
+          compKey: 'comp2026',
           now: DateTime.now().toUtc(),
         ),
         throwsA(isA<PermissionDeniedError>()),
@@ -827,16 +959,56 @@ void main() {
       when(() => mockCompSnapshot.value).thenReturn(null); // Missing comp
 
       expect(
-        executeFixtureDownload(
-          authUid: 'user123',
-          requireAdministrator: _allowAnyone,
-          compKey: 'comp2026',
+        FixtureDownloader(
           db: mockDb,
           fetchFixtureJson: (_) async => [],
+        ).downloadForAdministrator(
+          authUid: 'user123',
+          compKey: 'comp2026',
           now: DateTime.now().toUtc(),
+          requireAdministrator: _allowAnyone,
         ),
         throwsA(isA<NotFoundError>()),
       );
+    });
+
+    test('a lock transaction that fails throws AbortedError', () async {
+      final mockCompRef = MockDatabaseReference();
+      final mockCompSnapshot = MockDataSnapshot();
+      when(() => mockDb.ref('/AllDAUComps/comp2026')).thenReturn(mockCompRef);
+      when(() => mockCompRef.once()).thenAnswer((_) async => mockCompSnapshot);
+      when(() => mockCompSnapshot.value).thenReturn({
+        'name': 'Comp 2026',
+        'aflFixtureJsonURL': 'https://afl.example.com',
+        'nrlFixtureJsonURL': 'https://nrl.example.com',
+      });
+      final mockLockRef = MockDatabaseReference();
+      when(
+        () => mockDb.ref('/AllDAUComps/comp2026/downloadLock'),
+      ).thenReturn(mockLockRef);
+      when(
+        () => mockLockRef.atomicUpdate(any()),
+      ).thenThrow(StateError('connection lost'));
+
+      await expectLater(
+        FixtureDownloader(
+          db: mockDb,
+          fetchFixtureJson: (_) async => [],
+        ).downloadForAdministrator(
+          authUid: 'user123',
+          compKey: 'comp2026',
+          now: DateTime.now().toUtc(),
+          requireAdministrator: _allowAnyone,
+        ),
+        throwsA(
+          isA<AbortedError>().having(
+            (error) => error.toString(),
+            'message',
+            contains('failed to acquire lock'),
+          ),
+        ),
+      );
+      verifyNever(() => mockLockRef.set(any()));
     });
 
     test('active lock throws AbortedError', () async {
@@ -856,34 +1028,21 @@ void main() {
       ).thenReturn(mockLockRef);
 
       final lockTime = DateTime.now().toUtc();
-      final mockTransactionResult = MockTransactionResult();
-      when(() => mockTransactionResult.committed).thenReturn(false);
 
-      when(() => mockLockRef.runTransaction(any())).thenAnswer((
-        invocation,
-      ) async {
-        final handler = invocation.positionalArguments[0] as TransactionHandler;
-        final mutableData = MutableData(
-          'downloadLock',
-          lockTime.toIso8601String(),
-        );
-        final result = await handler(mutableData);
-        if (result == null) {
-          return mockTransactionResult;
-        }
-        final successResult = MockTransactionResult();
-        when(() => successResult.committed).thenReturn(true);
-        return successResult;
-      });
+      when(() => mockLockRef.atomicUpdate(any())).thenAnswer(
+        (invocation) =>
+            _runAtomicUpdate(invocation, lockTime.toIso8601String()),
+      );
 
       expect(
-        executeFixtureDownload(
-          authUid: 'user123',
-          requireAdministrator: _allowAnyone,
-          compKey: 'comp2026',
+        FixtureDownloader(
           db: mockDb,
           fetchFixtureJson: (_) async => [],
+        ).downloadForAdministrator(
+          authUid: 'user123',
+          compKey: 'comp2026',
           now: lockTime.add(const Duration(minutes: 5)),
+          requireAdministrator: _allowAnyone,
         ),
         throwsA(isA<AbortedError>()),
       );
@@ -904,37 +1063,18 @@ void main() {
       when(
         () => mockDb.ref('/AllDAUComps/comp2026/downloadLock'),
       ).thenReturn(mockLockRef);
-      final mockTransactionResult = MockTransactionResult();
-      when(() => mockTransactionResult.committed).thenReturn(true);
-
       final lockTime = DateTime.parse('2026-05-25T12:00:00Z');
-      when(() => mockLockRef.runTransaction(any())).thenAnswer((
-        invocation,
-      ) async {
-        final handler = invocation.positionalArguments[0] as TransactionHandler;
-        final mutableData = MutableData(
-          'downloadLock',
-          lockTime.toIso8601String(),
-        );
-        final result = await handler(mutableData);
-        if (result == null) {
-          final abortResult = MockTransactionResult();
-          when(() => abortResult.committed).thenReturn(false);
-          return abortResult;
-        }
-        return mockTransactionResult;
-      });
-      when(
-        () => mockLockRef.set(any(), priority: any(named: 'priority')),
-      ).thenAnswer((_) async {});
+      when(() => mockLockRef.atomicUpdate(any())).thenAnswer(
+        (invocation) =>
+            _runAtomicUpdate(invocation, lockTime.toIso8601String()),
+      );
+      when(() => mockLockRef.set(any())).thenAnswer((_) async {});
 
       final mockStatusRef = MockDatabaseReference();
       when(
         () => mockDb.ref('/Stats/comp2026/scoring_status'),
       ).thenReturn(mockStatusRef);
-      when(
-        () => mockStatusRef.set(any(), priority: any(named: 'priority')),
-      ).thenAnswer((_) async {});
+      when(() => mockStatusRef.set(any())).thenAnswer((_) async {});
 
       final mockRootRef = MockDatabaseReference();
       when(() => mockDb.ref('/')).thenReturn(mockRootRef);
@@ -958,14 +1098,16 @@ void main() {
       ).thenAnswer((_) async => mockGamesSnapshot);
       when(() => mockGamesSnapshot.value).thenReturn(null);
 
-      final result = await executeFixtureDownload(
-        authUid: 'user123',
-        requireAdministrator: _allowAnyone,
-        compKey: 'comp2026',
-        db: mockDb,
-        fetchFixtureJson: (_) async => [],
-        now: lockTime.add(const Duration(minutes: 11)),
-      );
+      final result =
+          await FixtureDownloader(
+            db: mockDb,
+            fetchFixtureJson: (_) async => [],
+          ).downloadForAdministrator(
+            authUid: 'user123',
+            compKey: 'comp2026',
+            now: lockTime.add(const Duration(minutes: 11)),
+            requireAdministrator: _allowAnyone,
+          );
 
       expect(result, contains('Found 0 NRL games and 0 AFL games'));
       verify(() => mockRootRef.update(any())).called(1);
@@ -986,32 +1128,16 @@ void main() {
       when(
         () => mockDb.ref('/AllDAUComps/comp2026/downloadLock'),
       ).thenReturn(mockLockRef);
-      final mockTransactionResult = MockTransactionResult();
-      when(() => mockTransactionResult.committed).thenReturn(true);
-      when(() => mockLockRef.runTransaction(any())).thenAnswer((
-        invocation,
-      ) async {
-        final handler = invocation.positionalArguments[0] as TransactionHandler;
-        final mutableData = MutableData('downloadLock', null);
-        final result = await handler(mutableData);
-        if (result == null) {
-          final abortResult = MockTransactionResult();
-          when(() => abortResult.committed).thenReturn(false);
-          return abortResult;
-        }
-        return mockTransactionResult;
-      });
       when(
-        () => mockLockRef.set(any(), priority: any(named: 'priority')),
-      ).thenAnswer((_) async {});
+        () => mockLockRef.atomicUpdate(any()),
+      ).thenAnswer((invocation) => _runAtomicUpdate(invocation, null));
+      when(() => mockLockRef.set(any())).thenAnswer((_) async {});
 
       final mockStatusRef = MockDatabaseReference();
       when(
         () => mockDb.ref('/Stats/comp2026/scoring_status'),
       ).thenReturn(mockStatusRef);
-      when(
-        () => mockStatusRef.set(any(), priority: any(named: 'priority')),
-      ).thenAnswer((_) async {});
+      when(() => mockStatusRef.set(any())).thenAnswer((_) async {});
 
       final mockRootRef = MockDatabaseReference();
       when(() => mockDb.ref('/')).thenReturn(mockRootRef);
@@ -1080,37 +1206,58 @@ void main() {
         },
       ];
 
-      final resultMsg = await executeFixtureDownload(
-        authUid: 'user123',
-        requireAdministrator: _allowAnyone,
-        compKey: 'comp2026',
-        db: mockDb,
-        fetchFixtureJson: (url) async {
-          if (url.toString().contains('afl')) return mockAflGames;
-          return mockNrlGames;
-        },
-        now: DateTime.parse('2026-05-25T12:00:00Z'),
-        afterSuccessfulDownload: (_, _) async {
-          afterSuccessfulDownloadCalls += 1;
-        },
-      );
+      final resultMsg =
+          await FixtureDownloader(
+            db: mockDb,
+            fetchFixtureJson: (url) async {
+              if (url.toString().contains('afl')) return mockAflGames;
+              return mockNrlGames;
+            },
+            afterSuccessfulDownload: (_, _) async {
+              afterSuccessfulDownloadCalls += 1;
+            },
+          ).downloadForAdministrator(
+            authUid: 'user123',
+            compKey: 'comp2026',
+            now: DateTime.parse('2026-05-25T12:00:00Z'),
+            requireAdministrator: _allowAnyone,
+          );
 
       expect(resultMsg, contains('Found 1 NRL games and 3 AFL games'));
       expect(afterSuccessfulDownloadCalls, 1);
 
       // Verify that lock was acquired and then released
-      verify(() => mockLockRef.runTransaction(any())).called(1);
-      verify(
-        () => mockLockRef.set(null, priority: any(named: 'priority')),
-      ).called(1);
+      verify(() => mockLockRef.atomicUpdate(any())).called(1);
+      verify(() => mockLockRef.set(null)).called(1);
 
-      // Verify status transitions
-      verify(
-        () => mockStatusRef.set(
-          any(that: isA<Map>()),
-          priority: any(named: 'priority'),
-        ),
-      ).called(3);
+      // The status moves through both downloading steps to applied.
+      final statuses = verify(
+        () => mockStatusRef.set(captureAny()),
+      ).captured.cast<Map<String, Object?>>();
+      expect(statuses.map((status) => status['state']), [
+        'downloading',
+        'downloading',
+        'applied',
+      ]);
+      expect(statuses.map((status) => status['message']), [
+        'Downloading fixtures...',
+        'Applying fixture updates...',
+        resultMsg,
+      ]);
+      expect(statuses.map((status) => status['inProgress']), [
+        true,
+        true,
+        false,
+      ]);
+      expect(statuses.map((status) => status['triggeredBy']).toSet(), {
+        'admin',
+      });
+      expect(statuses.map((status) => status.containsKey('lastAppliedAt')), [
+        false,
+        false,
+        true,
+      ]);
+      expect(statuses.any((status) => status.containsKey('error')), isFalse);
 
       // Verify updates were written to root database reference
       final capturedUpdates =
@@ -1229,30 +1376,22 @@ void main() {
         when(
           () => mockDb.ref('/Stats/comp2026/scoring_status'),
         ).thenReturn(mockStatusRef);
-        when(
-          () => mockStatusRef.set(any(), priority: any(named: 'priority')),
-        ).thenAnswer((_) async {});
+        when(() => mockStatusRef.set(any())).thenAnswer((_) async {});
 
-        final result = await executeScheduledFixtureDownload(
+        final result = await FixtureDownloader(
           db: mockDb,
           fetchFixtureJson: (_) async =>
               throw StateError('fetch should not run'),
-          now: DateTime.parse('2026-07-01T12:00:00Z'),
-        );
+        ).downloadScheduled(now: DateTime.parse('2026-07-01T12:00:00Z'));
 
         expect(result.outcome, FixtureDownloadOutcome.nothingToDo);
         expect(result.message, contains('Nothing to do'));
         final capturedStatus =
-            verify(
-                  () => mockStatusRef.set(
-                    captureAny(),
-                    priority: any(named: 'priority'),
-                  ),
-                ).captured.single
+            verify(() => mockStatusRef.set(captureAny())).captured.single
                 as Map<String, dynamic>;
         expect(capturedStatus['state'], 'nothing_to_do');
         expect(capturedStatus['triggeredBy'], 'scheduler');
-        expect(capturedStatus['lastAppliedAt'], isNull);
+        expect(capturedStatus.containsKey('lastAppliedAt'), isFalse);
       },
     );
 
@@ -1302,33 +1441,16 @@ void main() {
         when(
           () => mockDb.ref('/AllDAUComps/comp2026/downloadLock'),
         ).thenReturn(mockLockRef);
-        final mockTransactionResult = MockTransactionResult();
-        when(() => mockTransactionResult.committed).thenReturn(true);
-        when(() => mockLockRef.runTransaction(any())).thenAnswer((
-          invocation,
-        ) async {
-          final handler =
-              invocation.positionalArguments[0] as TransactionHandler;
-          final mutableData = MutableData('downloadLock', null);
-          final result = await handler(mutableData);
-          if (result == null) {
-            final abortResult = MockTransactionResult();
-            when(() => abortResult.committed).thenReturn(false);
-            return abortResult;
-          }
-          return mockTransactionResult;
-        });
         when(
-          () => mockLockRef.set(any(), priority: any(named: 'priority')),
-        ).thenAnswer((_) async {});
+          () => mockLockRef.atomicUpdate(any()),
+        ).thenAnswer((invocation) => _runAtomicUpdate(invocation, null));
+        when(() => mockLockRef.set(any())).thenAnswer((_) async {});
 
         final mockStatusRef = MockDatabaseReference();
         when(
           () => mockDb.ref('/Stats/comp2026/scoring_status'),
         ).thenReturn(mockStatusRef);
-        when(
-          () => mockStatusRef.set(any(), priority: any(named: 'priority')),
-        ).thenAnswer((_) async {});
+        when(() => mockStatusRef.set(any())).thenAnswer((_) async {});
 
         final mockRootRef = MockDatabaseReference();
         when(() => mockDb.ref('/')).thenReturn(mockRootRef);
@@ -1357,32 +1479,34 @@ void main() {
           },
         ];
 
-        final result = await executeScheduledFixtureDownload(
+        final result = await FixtureDownloader(
           db: mockDb,
           fetchFixtureJson: (url) async {
             if (url.toString().contains('afl')) return [];
             return mockNrlGames;
           },
-          now: DateTime.parse('2026-07-01T12:00:00Z'),
           afterSuccessfulDownload: (_, _) async {
             afterSuccessfulDownloadCalls += 1;
           },
-        );
+        ).downloadScheduled(now: DateTime.parse('2026-07-01T12:00:00Z'));
 
         expect(result.outcome, FixtureDownloadOutcome.applied);
         expect(result.outcome.apiValue, 'applied');
         expect(result.message, contains('Found 1 NRL games and 0 AFL games'));
         expect(afterSuccessfulDownloadCalls, 1);
-        verify(() => mockLockRef.runTransaction(any())).called(1);
-        verify(
-          () => mockLockRef.set(null, priority: any(named: 'priority')),
-        ).called(1);
-        verify(
-          () => mockStatusRef.set(
-            any(that: isA<Map>()),
-            priority: any(named: 'priority'),
-          ),
-        ).called(3);
+        verify(() => mockLockRef.atomicUpdate(any())).called(1);
+        verify(() => mockLockRef.set(null)).called(1);
+        final statuses = verify(
+          () => mockStatusRef.set(captureAny()),
+        ).captured.cast<Map<String, Object?>>();
+        expect(statuses.map((status) => status['state']), [
+          'downloading',
+          'downloading',
+          'applied',
+        ]);
+        expect(statuses.map((status) => status['triggeredBy']).toSet(), {
+          'scheduler',
+        });
         final capturedUpdates =
             verify(() => mockRootRef.update(captureAny())).captured.single
                 as Map<String, dynamic>;
@@ -1412,32 +1536,16 @@ void main() {
       when(
         () => mockDb.ref('/AllDAUComps/comp2026/downloadLock'),
       ).thenReturn(mockLockRef);
-      final mockTransactionResult = MockTransactionResult();
-      when(() => mockTransactionResult.committed).thenReturn(true);
-      when(() => mockLockRef.runTransaction(any())).thenAnswer((
-        invocation,
-      ) async {
-        final handler = invocation.positionalArguments[0] as TransactionHandler;
-        final mutableData = MutableData('downloadLock', null);
-        final result = await handler(mutableData);
-        if (result == null) {
-          final abortResult = MockTransactionResult();
-          when(() => abortResult.committed).thenReturn(false);
-          return abortResult;
-        }
-        return mockTransactionResult;
-      });
       when(
-        () => mockLockRef.set(any(), priority: any(named: 'priority')),
-      ).thenAnswer((_) async {});
+        () => mockLockRef.atomicUpdate(any()),
+      ).thenAnswer((invocation) => _runAtomicUpdate(invocation, null));
+      when(() => mockLockRef.set(any())).thenAnswer((_) async {});
 
       final mockStatusRef = MockDatabaseReference();
       when(
         () => mockDb.ref('/Stats/comp2026/scoring_status'),
       ).thenReturn(mockStatusRef);
-      when(
-        () => mockStatusRef.set(any(), priority: any(named: 'priority')),
-      ).thenAnswer((_) async {});
+      when(() => mockStatusRef.set(any())).thenAnswer((_) async {});
 
       final mockRootRef = MockDatabaseReference();
       when(() => mockDb.ref('/')).thenReturn(mockRootRef);
@@ -1480,16 +1588,17 @@ void main() {
         },
       ];
 
-      await executeFixtureDownload(
-        authUid: 'user123',
-        requireAdministrator: _allowAnyone,
-        compKey: 'comp2026',
+      await FixtureDownloader(
         db: mockDb,
         fetchFixtureJson: (url) async {
           if (url.toString().contains('afl')) return [];
           return mockNrlGames;
         },
+      ).downloadForAdministrator(
+        authUid: 'user123',
+        compKey: 'comp2026',
         now: DateTime.parse('2026-05-25T12:00:00Z'),
+        requireAdministrator: _allowAnyone,
       );
 
       final capturedUpdates =
@@ -1559,28 +1668,16 @@ void main() {
         when(
           () => mockDb.ref('/AllDAUComps/comp2026/downloadLock'),
         ).thenReturn(mockLockRef);
-        final mockTransactionResult = MockTransactionResult();
-        when(() => mockTransactionResult.committed).thenReturn(true);
-        when(() => mockLockRef.runTransaction(any())).thenAnswer((
-          invocation,
-        ) async {
-          final handler =
-              invocation.positionalArguments[0] as TransactionHandler;
-          final mutableData = MutableData('downloadLock', null);
-          await handler(mutableData);
-          return mockTransactionResult;
-        });
         when(
-          () => mockLockRef.set(any(), priority: any(named: 'priority')),
-        ).thenAnswer((_) async {});
+          () => mockLockRef.atomicUpdate(any()),
+        ).thenAnswer((invocation) => _runAtomicUpdate(invocation, null));
+        when(() => mockLockRef.set(any())).thenAnswer((_) async {});
 
         final mockStatusRef = MockDatabaseReference();
         when(
           () => mockDb.ref('/Stats/comp2026/scoring_status'),
         ).thenReturn(mockStatusRef);
-        when(
-          () => mockStatusRef.set(any(), priority: any(named: 'priority')),
-        ).thenAnswer((_) async {});
+        when(() => mockStatusRef.set(any())).thenAnswer((_) async {});
 
         final mockRootRef = MockDatabaseReference();
         when(() => mockDb.ref('/')).thenReturn(mockRootRef);
@@ -1597,10 +1694,7 @@ void main() {
           'nrl-roosters': {'name': 'Roosters', 'league': 'nrl'},
         });
 
-        await executeFixtureDownload(
-          authUid: 'user123',
-          requireAdministrator: _allowAnyone,
-          compKey: 'comp2026',
+        await FixtureDownloader(
           db: mockDb,
           fetchFixtureJson: (url) async {
             if (url.toString().contains('afl')) return [];
@@ -1614,7 +1708,11 @@ void main() {
               },
             ];
           },
+        ).downloadForAdministrator(
+          authUid: 'user123',
+          compKey: 'comp2026',
           now: now,
+          requireAdministrator: _allowAnyone,
         );
 
         final capturedUpdates =
@@ -1665,7 +1763,6 @@ void main() {
         final mockRoundOneStatsRootRef = MockDatabaseReference();
         final mockRoundTwoStatsRootRef = MockDatabaseReference();
         final mockGameStatsRootRef = MockDatabaseReference();
-        final mockTransactionResult = MockTransactionResult();
 
         final now = DateTime.parse('2026-06-02T11:00:00Z');
 
@@ -1715,26 +1812,14 @@ void main() {
         when(
           () => mockDb.ref('/AllDAUComps/comp2026/downloadLock'),
         ).thenReturn(mockLockRef);
-        when(() => mockTransactionResult.committed).thenReturn(true);
-        when(() => mockLockRef.runTransaction(any())).thenAnswer((
-          invocation,
-        ) async {
-          final handler =
-              invocation.positionalArguments[0] as TransactionHandler;
-          final mutableData = MutableData('downloadLock', null);
-          await handler(mutableData);
-          return mockTransactionResult;
-        });
         when(
-          () => mockLockRef.set(any(), priority: any(named: 'priority')),
-        ).thenAnswer((_) async {});
+          () => mockLockRef.atomicUpdate(any()),
+        ).thenAnswer((invocation) => _runAtomicUpdate(invocation, null));
+        when(() => mockLockRef.set(any())).thenAnswer((_) async {});
 
         when(
           () => mockDb.ref('/Stats/comp2026/scoring_status'),
         ).thenReturn(mockStatusRef);
-        when(
-          () => mockStatusRef.set(any(), priority: any(named: 'priority')),
-        ).thenAnswer((_) async {});
         when(() => mockStatusRef.set(any())).thenAnswer((_) async {});
 
         when(() => mockDb.ref('/')).thenReturn(mockRootRef);
@@ -1749,10 +1834,7 @@ void main() {
           'nrl-roosters': {'name': 'Roosters', 'league': 'nrl'},
         });
 
-        await executeFixtureDownload(
-          authUid: 'admin-uid',
-          requireAdministrator: _allowAnyone,
-          compKey: 'comp2026',
+        await FixtureDownloader(
           db: mockDb,
           fetchFixtureJson: (url) async {
             if (url.toString().contains('afl')) return [];
@@ -1767,7 +1849,11 @@ void main() {
               },
             ];
           },
+        ).downloadForAdministrator(
+          authUid: 'admin-uid',
+          compKey: 'comp2026',
           now: now,
+          requireAdministrator: _allowAnyone,
         );
 
         final capturedUpdates =
@@ -1786,7 +1872,7 @@ void main() {
         );
 
         // Apply recalculated end dates before running full backend rescore.
-        final rounds = compJson['combinedRounds2'] as List<dynamic>;
+        final rounds = compJson['combinedRounds2'] as List<Object?>;
         (rounds[0] as Map<String, dynamic>)['roundEndDate'] =
             capturedUpdates['/AllDAUComps/comp2026/combinedRounds2/0/roundEndDate'];
         (rounds[1] as Map<String, dynamic>)['roundEndDate'] =
@@ -1797,15 +1883,9 @@ void main() {
             '/Stats/comp2026/scoring_idempotency_backend_v1/admin-rescore-move',
           ),
         ).thenReturn(mockIdempotencyRef);
-        when(() => mockIdempotencyRef.runTransaction(any())).thenAnswer((
-          invocation,
-        ) async {
-          final handler =
-              invocation.positionalArguments[0] as TransactionHandler;
-          final mutableData = MutableData('admin-rescore-move', null);
-          await handler(mutableData);
-          return mockTransactionResult;
-        });
+        when(
+          () => mockIdempotencyRef.atomicUpdate(any()),
+        ).thenAnswer((invocation) => _runAtomicUpdate(invocation, null));
         when(() => mockIdempotencyRef.set(any())).thenAnswer((_) async {});
 
         // Live crowd-sourced score makes the started-unscored game carry points.
@@ -1916,7 +1996,7 @@ void main() {
 
   group('executeAdminScoringRescore tests', () {
     test('rejects non-admin callers before scoring', () async {
-      final db = DuckTypedDatabase(const {});
+      final db = FakeReadDatabase(const {});
 
       await expectLater(
         executeAdminScoringRescore(
@@ -1930,9 +2010,9 @@ void main() {
     });
 
     test('admin caller executes a full-comp backend rescore command', () async {
-      final db = DuckTypedDatabase(const {});
+      final db = FakeReadDatabase(const {});
       BackendScoringCommand? capturedCommand;
-      dynamic capturedDb;
+      Object? capturedDb;
       final now = DateTime.parse('2026-07-19T12:00:00Z');
 
       final result = await executeAdminScoringRescore(
@@ -1971,11 +2051,16 @@ void main() {
   });
 
   group('checkFixtureUrlActive tests', () {
+    // With the administrator check stubbed out, checking a url reads nothing.
+    final reads = <String>[];
+    setUp(reads.clear);
+    tearDown(() => expect(reads, isEmpty, reason: 'read the database'));
+
     test('rejects non-admin callers before checking the url', () async {
       await expectLater(
         checkFixtureUrlActive(
           authUid: 'user123',
-          db: DuckTypedDatabase(const {}),
+          db: FakeReadDatabase(const {}),
           url: 'https://example.com/fixture.json',
           checkUrl: (_) async => true,
         ),
@@ -1987,7 +2072,7 @@ void main() {
       await expectLater(
         checkFixtureUrlActive(
           authUid: 'admin123',
-          db: null,
+          db: _RecordingDatabase(reads),
           requireAdministrator: _allowAnyone,
           url: 'not a url',
           checkUrl: (_) async => true,
@@ -2003,7 +2088,7 @@ void main() {
 
         final active = await checkFixtureUrlActive(
           authUid: 'admin123',
-          db: null,
+          db: _RecordingDatabase(reads),
           requireAdministrator: _allowAnyone,
           url: 'https://example.com/fixture.json',
           checkUrl: (uri) async {
@@ -2022,7 +2107,7 @@ void main() {
       await expectLater(
         checkFixtureUrlActive(
           authUid: 'admin123',
-          db: null,
+          db: _RecordingDatabase(reads),
           requireAdministrator: _allowAnyone,
           url: 'file:///etc/passwd',
           checkUrl: (_) async => true,
@@ -2037,7 +2122,7 @@ void main() {
         await expectLater(
           checkFixtureUrlActive(
             authUid: 'admin123',
-            db: null,
+            db: _RecordingDatabase(reads),
             requireAdministrator: _allowAnyone,
             url: 'http://169.254.169.254/latest/meta-data/',
             checkUrl: (_) async => true,
@@ -2053,7 +2138,7 @@ void main() {
         await expectLater(
           checkFixtureUrlActive(
             authUid: 'admin123',
-            db: null,
+            db: _RecordingDatabase(reads),
             requireAdministrator: _allowAnyone,
             url: 'https://internal.example.com/fixture.json',
             checkUrl: (_) async => true,
@@ -2201,6 +2286,22 @@ void main() {
       );
 
       expect(active, isTrue);
+      expect(requestedUris, [Uri.parse('https://example.com/fixture.json')]);
+    });
+
+    test('returns false when the request fails', () async {
+      final requestedUris = <Uri>[];
+
+      final active = await fetchFixtureUrlActive(
+        Uri.parse('https://example.com/fixture.json'),
+        resolveHost: (_) async => [InternetAddress('93.184.216.34')],
+        fetchHop: (uri) async {
+          requestedUris.add(uri);
+          throw const SocketException('unreachable');
+        },
+      );
+
+      expect(active, isFalse);
       expect(requestedUris, [Uri.parse('https://example.com/fixture.json')]);
     });
 
@@ -2441,7 +2542,6 @@ void main() {
       final mockDb = MockDatabase();
       final mockIdempotencyRef = MockDatabaseReference();
       final mockSnapshot = MockDataSnapshot();
-      final mockTransactionResult = MockTransactionResult();
       final command = BackendScoringCommand(
         commandType: BackendScoringCommandType.tipWritten,
         compKey: 'comp2026',
@@ -2459,13 +2559,9 @@ void main() {
           '/Stats/comp2026/scoring_idempotency_backend_v1/event-123',
         ),
       ).thenReturn(mockIdempotencyRef);
-      when(() => mockTransactionResult.committed).thenReturn(false);
-      when(() => mockIdempotencyRef.runTransaction(any())).thenAnswer((
-        invocation,
-      ) async {
-        final handler = invocation.positionalArguments[0] as TransactionHandler;
-        final mutableData = MutableData(
-          'event-123',
+      when(() => mockIdempotencyRef.atomicUpdate(any())).thenAnswer(
+        (invocation) => _runAtomicUpdate(
+          invocation,
           BackendScoringIdempotencyRecord(
             status: BackendScoringIdempotencyStatus.completed,
             commandId: 'event-123',
@@ -2478,15 +2574,8 @@ void main() {
             completedAt: '2026-06-03T12:00:01Z',
             expiresAt: '2026-06-04T12:00:00Z',
           ).toJson(),
-        );
-        final result = await handler(mutableData);
-        if (result == null) {
-          return mockTransactionResult;
-        }
-        final committedResult = MockTransactionResult();
-        when(() => committedResult.committed).thenReturn(true);
-        return committedResult;
-      });
+        ),
+      );
       when(
         () => mockIdempotencyRef.once(),
       ).thenAnswer((_) async => mockSnapshot);
@@ -2512,14 +2601,13 @@ void main() {
       expect(result.skipped, isTrue);
       expect(result.status, 'completed');
       verifyNever(() => mockIdempotencyRef.set(any()));
-      verify(() => mockIdempotencyRef.runTransaction(any())).called(1);
+      verify(() => mockIdempotencyRef.atomicUpdate(any())).called(1);
     });
 
     test('skips in-progress commands after a transaction retry', () async {
       final mockDb = MockDatabase();
       final mockIdempotencyRef = MockDatabaseReference();
       final mockSnapshot = MockDataSnapshot();
-      final mockTransactionResult = MockTransactionResult();
       final command = BackendScoringCommand(
         commandType: BackendScoringCommandType.tipWritten,
         compKey: 'comp2026',
@@ -2537,32 +2625,30 @@ void main() {
           '/Stats/comp2026/scoring_idempotency_backend_v1/event-124',
         ),
       ).thenReturn(mockIdempotencyRef);
-      when(() => mockTransactionResult.committed).thenReturn(false);
-      when(() => mockIdempotencyRef.runTransaction(any())).thenAnswer((
+      when(() => mockIdempotencyRef.atomicUpdate(any())).thenAnswer((
         invocation,
       ) async {
-        final handler = invocation.positionalArguments[0] as TransactionHandler;
-        final mutableData = MutableData('event-124', null);
-        final result = await handler(mutableData);
-        if (result == null) {
-          return mockTransactionResult;
-        }
-        final retryMutableData = MutableData(
-          'event-124',
-          BackendScoringIdempotencyRecord(
-            status: BackendScoringIdempotencyStatus.started,
-            commandId: 'event-124',
-            commandType: 'tipWritten',
-            compKey: 'comp2026',
-            sourceEventId: 'event-124',
-            sourcePath: '/AllTips/comp2026/tipper-1/nrl-01-001',
-            scopeKey: 'comp:comp2026/game:nrl-01-001/tipper:tipper-1',
-            startedAt: '2026-06-03T12:00:00Z',
-            expiresAt: '2026-06-04T12:00:00Z',
-          ).toJson(),
+        final decide =
+            invocation.positionalArguments[0]
+                as FutureOr<Object?> Function(Object?);
+        final first = await decide(null);
+        expect(identical(first, keepCurrentValue), isFalse);
+        final retryCurrent = BackendScoringIdempotencyRecord(
+          status: BackendScoringIdempotencyStatus.started,
+          commandId: 'event-124',
+          commandType: 'tipWritten',
+          compKey: 'comp2026',
+          sourceEventId: 'event-124',
+          sourcePath: '/AllTips/comp2026/tipper-1/nrl-01-001',
+          scopeKey: 'comp:comp2026/game:nrl-01-001/tipper:tipper-1',
+          startedAt: '2026-06-03T12:00:00Z',
+          expiresAt: '2026-06-04T12:00:00Z',
+        ).toJson();
+        final retried = await decide(retryCurrent);
+        return AtomicUpdateResult(
+          applied: !identical(retried, keepCurrentValue),
+          value: identical(retried, keepCurrentValue) ? retryCurrent : retried,
         );
-        await handler(retryMutableData);
-        return mockTransactionResult;
       });
       when(
         () => mockIdempotencyRef.once(),
@@ -2587,7 +2673,7 @@ void main() {
 
       expect(result.skipped, isTrue);
       expect(result.status, 'started');
-      verify(() => mockIdempotencyRef.runTransaction(any())).called(1);
+      verify(() => mockIdempotencyRef.atomicUpdate(any())).called(1);
       verify(() => mockIdempotencyRef.once()).called(1);
       verifyNever(
         () => mockDb.ref('/Stats/comp2026/round_stats_backend_v1/1/tipper-1'),
@@ -2622,7 +2708,6 @@ void main() {
           final mockRoundStatsRef = MockDatabaseReference();
           final mockOtherRoundStatsRef = MockDatabaseReference();
           final mockStatusRef = MockDatabaseReference();
-          final mockTransactionResult = MockTransactionResult();
           Map<String, dynamic>? capturedStartedIdempotencyRecord;
 
           final command = BackendScoringCommand(
@@ -2749,24 +2834,13 @@ void main() {
               '/Stats/comp2026/scoring_idempotency_backend_v1/event-456',
             ),
           ).thenReturn(mockIdempotencyRef);
-          when(() => mockTransactionResult.committed).thenReturn(true);
-          when(() => mockIdempotencyRef.runTransaction(any())).thenAnswer((
-            invocation,
-          ) async {
-            final handler =
-                invocation.positionalArguments[0] as TransactionHandler;
-            final mutableData = MutableData('event-456', null);
-            final result = await handler(mutableData);
-            if (result == null) {
-              final abortedResult = MockTransactionResult();
-              when(() => abortedResult.committed).thenReturn(false);
-              return abortedResult;
-            }
-            capturedStartedIdempotencyRecord = Map<String, dynamic>.from(
-              mutableData.value as Map,
-            );
-            return mockTransactionResult;
-          });
+          when(() => mockIdempotencyRef.atomicUpdate(any())).thenAnswer(
+            (invocation) => _runAtomicUpdate(
+              invocation,
+              null,
+              onWrite: (written) => capturedStartedIdempotencyRecord = written,
+            ),
+          );
           when(() => mockIdempotencyRef.set(any())).thenAnswer((_) async {});
 
           when(
@@ -2795,7 +2869,7 @@ void main() {
 
           expect(result.skipped, isFalse);
           expect(result.status, 'completed');
-          verify(() => mockIdempotencyRef.runTransaction(any())).called(1);
+          verify(() => mockIdempotencyRef.atomicUpdate(any())).called(1);
 
           final captured = verify(
             () => mockRoundStatsRef.set(captureAny()),
@@ -2806,10 +2880,12 @@ void main() {
           expect(captured, containsPair('aTo', 0));
           expect(captured, containsPair('nTo', 0));
           expect(capturedStartedIdempotencyRecord, isNotNull);
-          expect(capturedStartedIdempotencyRecord!['status'], 'started');
+          expect(capturedStartedIdempotencyRecord?['status'], 'started');
           expect(
             DateTime.parse(
-              capturedStartedIdempotencyRecord!['expiresAt'] as String,
+              (capturedStartedIdempotencyRecord ??
+                      fail('No started idempotency record'))['expiresAt']
+                  as String,
             ).toUtc(),
             DateTime.parse('2026-01-04T12:00:00Z'),
           );
@@ -2845,7 +2921,6 @@ void main() {
         final mockFreeRoundStatsRef = MockDatabaseReference();
         final mockGameStatsRootRef = MockDatabaseReference();
         final mockStatusRef = MockDatabaseReference();
-        final mockTransactionResult = MockTransactionResult();
         Map<String, dynamic>? capturedStartedIdempotencyRecord;
 
         final command = BackendScoringCommand(
@@ -2984,24 +3059,13 @@ void main() {
             '/Stats/comp2026/scoring_idempotency_backend_v1/event-789',
           ),
         ).thenReturn(mockIdempotencyRef);
-        when(() => mockTransactionResult.committed).thenReturn(true);
-        when(() => mockIdempotencyRef.runTransaction(any())).thenAnswer((
-          invocation,
-        ) async {
-          final handler =
-              invocation.positionalArguments[0] as TransactionHandler;
-          final mutableData = MutableData('event-789', null);
-          final result = await handler(mutableData);
-          if (result == null) {
-            final abortedResult = MockTransactionResult();
-            when(() => abortedResult.committed).thenReturn(false);
-            return abortedResult;
-          }
-          capturedStartedIdempotencyRecord = Map<String, dynamic>.from(
-            mutableData.value as Map,
-          );
-          return mockTransactionResult;
-        });
+        when(() => mockIdempotencyRef.atomicUpdate(any())).thenAnswer(
+          (invocation) => _runAtomicUpdate(
+            invocation,
+            null,
+            onWrite: (written) => capturedStartedIdempotencyRecord = written,
+          ),
+        );
         when(() => mockIdempotencyRef.set(any())).thenAnswer((_) async {});
 
         when(
@@ -3092,7 +3156,7 @@ void main() {
           0,
         );
         expect(capturedStartedIdempotencyRecord, isNotNull);
-        expect(capturedStartedIdempotencyRecord!['status'], 'started');
+        expect(capturedStartedIdempotencyRecord?['status'], 'started');
         verify(() => mockIdempotencyRef.set(any())).called(1);
         verify(() => mockStatusRef.set(any())).called(1);
       },
@@ -3118,7 +3182,6 @@ void main() {
         final mockRoundStatsRootRef = MockDatabaseReference();
         final mockGameStatsRootRef = MockDatabaseReference();
         final mockStatusRef = MockDatabaseReference();
-        final mockTransactionResult = MockTransactionResult();
 
         final command = BackendScoringCommand(
           commandType: BackendScoringCommandType.liveScoreWritten,
@@ -3138,21 +3201,9 @@ void main() {
             '/Stats/comp2026/scoring_idempotency_backend_v1/event-live-1',
           ),
         ).thenReturn(mockIdempotencyRef);
-        when(() => mockTransactionResult.committed).thenReturn(true);
-        when(() => mockIdempotencyRef.runTransaction(any())).thenAnswer((
-          invocation,
-        ) async {
-          final handler =
-              invocation.positionalArguments[0] as TransactionHandler;
-          final mutableData = MutableData('event-live-1', null);
-          final result = await handler(mutableData);
-          if (result == null) {
-            final abortedResult = MockTransactionResult();
-            when(() => abortedResult.committed).thenReturn(false);
-            return abortedResult;
-          }
-          return mockTransactionResult;
-        });
+        when(
+          () => mockIdempotencyRef.atomicUpdate(any()),
+        ).thenAnswer((invocation) => _runAtomicUpdate(invocation, null));
         when(() => mockIdempotencyRef.set(any())).thenAnswer((_) async {});
 
         when(() => mockDb.ref('/AllDAUComps/comp2026')).thenReturn(mockCompRef);
@@ -3345,7 +3396,6 @@ void main() {
         final mockRoundStatsRootRef = MockDatabaseReference();
         final mockGameStatsRootRef = MockDatabaseReference();
         final mockStatusRef = MockDatabaseReference();
-        final mockTransactionResult = MockTransactionResult();
 
         final command = BackendScoringCommand(
           commandType: BackendScoringCommandType.adminRescore,
@@ -3364,21 +3414,9 @@ void main() {
             '/Stats/comp2026/scoring_idempotency_backend_v1/admin-rescore-1',
           ),
         ).thenReturn(mockIdempotencyRef);
-        when(() => mockTransactionResult.committed).thenReturn(true);
-        when(() => mockIdempotencyRef.runTransaction(any())).thenAnswer((
-          invocation,
-        ) async {
-          final handler =
-              invocation.positionalArguments[0] as TransactionHandler;
-          final mutableData = MutableData('admin-rescore-1', null);
-          final result = await handler(mutableData);
-          if (result == null) {
-            final abortedResult = MockTransactionResult();
-            when(() => abortedResult.committed).thenReturn(false);
-            return abortedResult;
-          }
-          return mockTransactionResult;
-        });
+        when(
+          () => mockIdempotencyRef.atomicUpdate(any()),
+        ).thenAnswer((invocation) => _runAtomicUpdate(invocation, null));
         when(() => mockIdempotencyRef.set(any())).thenAnswer((_) async {});
 
         when(() => mockDb.ref('/AllDAUComps/comp2026')).thenReturn(mockCompRef);
@@ -3592,7 +3630,6 @@ void main() {
       final mockRoundThreeStatsRootRef = MockDatabaseReference();
       final mockGameStatsRootRef = MockDatabaseReference();
       final mockStatusRef = MockDatabaseReference();
-      final mockTransactionResult = MockTransactionResult();
 
       final command = BackendScoringCommand(
         commandType: BackendScoringCommandType.adminRescore,
@@ -3611,20 +3648,9 @@ void main() {
           '/Stats/comp2026/scoring_idempotency_backend_v1/admin-rescore-all',
         ),
       ).thenReturn(mockIdempotencyRef);
-      when(() => mockTransactionResult.committed).thenReturn(true);
-      when(() => mockIdempotencyRef.runTransaction(any())).thenAnswer((
-        invocation,
-      ) async {
-        final handler = invocation.positionalArguments[0] as TransactionHandler;
-        final mutableData = MutableData('admin-rescore-all', null);
-        final result = await handler(mutableData);
-        if (result == null) {
-          final abortedResult = MockTransactionResult();
-          when(() => abortedResult.committed).thenReturn(false);
-          return abortedResult;
-        }
-        return mockTransactionResult;
-      });
+      when(
+        () => mockIdempotencyRef.atomicUpdate(any()),
+      ).thenAnswer((invocation) => _runAtomicUpdate(invocation, null));
       when(() => mockIdempotencyRef.set(any())).thenAnswer((_) async {});
 
       when(() => mockDb.ref('/AllDAUComps/comp2026')).thenReturn(mockCompRef);
@@ -3828,8 +3854,7 @@ void main() {
       final game = _badgeTestGame('nrl-01-001', kickoff)
         ..scoring = Scoring(homeTeamScore: null, awayTeamScore: null);
       final tipper = _badgeTestTipper('paid', comp: comp);
-      final updates = <String, dynamic>{};
-      await rebuildBackendGameStatsForRound(
+      return backendGameStatsForRound(
         db: mockDb,
         comp: comp,
         roundGames: [game],
@@ -3845,9 +3870,7 @@ void main() {
           },
         },
         now: now,
-        updatesSink: updates,
       );
-      return updates;
     }
 
     test(
@@ -3928,6 +3951,58 @@ void main() {
           contains('paid/nrl-01-001'),
         );
       },
+    );
+  });
+
+  group('loadComp', () {
+    Map<String, Object?> round(String start, String end) => {
+      'roundStartDate': start,
+      'roundEndDate': end,
+    };
+
+    test('numbers rounds stored as a map by their keys', () async {
+      // The database returns an array as a map when its keys are sparse.
+      final comp = await loadComp(
+        FakeReadDatabase({
+          '/AllDAUComps/comp2026': {
+            'name': 'Comp 2026',
+            'aflFixtureJsonURL': 'https://afl.example.com',
+            'nrlFixtureJsonURL': 'https://nrl.example.com',
+            'combinedRounds2': {
+              '2': round('2026-03-20T00:00:00Z', '2026-03-22T00:00:00Z'),
+              '0': round('2026-03-06T00:00:00Z', '2026-03-08T00:00:00Z'),
+              '1': 'not a round',
+            },
+          },
+        }),
+        'comp2026',
+      );
+
+      expect(comp.dbkey, 'comp2026');
+      expect(comp.daurounds.map((round) => round.dAUroundNumber), [1, 3]);
+    });
+
+    test('throws NotFoundError for a missing comp', () async {
+      await expectLater(
+        loadComp(FakeReadDatabase({}), 'missing'),
+        throwsA(isA<NotFoundError>()),
+      );
+    });
+  });
+
+  test('a scheduled download needs a current comp', () async {
+    await expectLater(
+      FixtureDownloader(
+        db: FakeReadDatabase({}),
+        fetchFixtureJson: (_) async => throw StateError('fetch should not run'),
+      ).downloadScheduled(now: DateTime.utc(2026, 7)),
+      throwsA(
+        isA<NotFoundError>().having(
+          (error) => error.toString(),
+          'message',
+          contains('Current DAU comp is not configured'),
+        ),
+      ),
     );
   });
 }

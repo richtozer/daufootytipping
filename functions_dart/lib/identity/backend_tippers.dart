@@ -1,4 +1,5 @@
 import 'package:dart_functions/errors.dart';
+import 'package:dart_functions/rtdb/rest_database.dart';
 import 'package:dau_shared/constants/paths.dart' as paths;
 import 'package:dau_shared/dau_shared.dart';
 
@@ -15,7 +16,7 @@ Map<String, Object?> mergeTipperRecords(
   for (final entry in publicRecord.entries)
     if (!tipperPrivateFieldNames.contains(entry.key.toString()))
       entry.key.toString(): entry.value,
-  if (privateRecord is Map)
+  if (privateRecord is Map<Object?, Object?>)
     for (final field in tipperPrivateFieldNames)
       if (privateRecord.containsKey(field)) field: privateRecord[field],
 };
@@ -44,23 +45,25 @@ Tipper backendTipperFromRecord(String tipperId, Map<String, Object?> record) {
   );
 }
 
+Future<Object?> _readValue(RestDatabase db, String path) async =>
+    (await db.ref(path).once()).value;
+
 /// Every tipper, public record joined with private record where one exists.
 ///
-/// [db] is whichever handle the scoring command opened (the REST client, the
-/// Admin SDK or the standalone emulator client). They share only
-/// `ref(path).once()` returning a snapshot with `value`, hence `dynamic`.
-Future<List<Tipper>> loadBackendTippers(dynamic db) async {
-  final publicValue = (await db.ref(paths.tippersPath).once()).value;
-  if (publicValue is! Map) {
+Future<List<Tipper>> loadBackendTippers(RestDatabase db) async {
+  final publicValue = await _readValue(db, paths.tippersPath);
+  if (publicValue is! Map<Object?, Object?>) {
     return <Tipper>[];
   }
-  final privateValue = (await db.ref(paths.tipperPrivatePath).once()).value;
-  final privateRecords = privateValue is Map ? privateValue : const {};
+  final privateValue = await _readValue(db, paths.tipperPrivatePath);
+  final privateRecords = privateValue is Map<Object?, Object?>
+      ? privateValue
+      : const <Object?, Object?>{};
 
   final tippers = <Tipper>[];
   for (final entry in publicValue.entries) {
     final publicRecord = entry.value;
-    if (publicRecord is! Map) {
+    if (publicRecord is! Map<Object?, Object?>) {
       continue;
     }
     final tipperId = entry.key.toString();
@@ -75,14 +78,15 @@ Future<List<Tipper>> loadBackendTippers(dynamic db) async {
 }
 
 /// One tipper, or [NotFoundError] when there is no public record for the id.
-Future<Tipper> loadBackendTipper(dynamic db, String tipperId) async {
-  final publicValue =
-      (await db.ref('${paths.tippersPath}/$tipperId').once()).value;
-  if (publicValue is! Map) {
+Future<Tipper> loadBackendTipper(RestDatabase db, String tipperId) async {
+  final publicValue = await _readValue(db, '${paths.tippersPath}/$tipperId');
+  if (publicValue is! Map<Object?, Object?>) {
     throw NotFoundError('Tipper not found for key: $tipperId');
   }
-  final privateValue =
-      (await db.ref('${paths.tipperPrivatePath}/$tipperId').once()).value;
+  final privateValue = await _readValue(
+    db,
+    '${paths.tipperPrivatePath}/$tipperId',
+  );
   return backendTipperFromRecord(
     tipperId,
     mergeTipperRecords(publicValue, privateValue),
@@ -93,9 +97,9 @@ Future<Tipper> loadBackendTipper(dynamic db, String tipperId) async {
 /// a bare [DAUComp] carrying just its key.
 List<DAUComp> _paidComps(Object? compsParticipatedIn) {
   final Iterable<Object?> rawCompKeys;
-  if (compsParticipatedIn is List) {
+  if (compsParticipatedIn is List<Object?>) {
     rawCompKeys = compsParticipatedIn;
-  } else if (compsParticipatedIn is Map) {
+  } else if (compsParticipatedIn is Map<Object?, Object?>) {
     rawCompKeys = compsParticipatedIn.values;
   } else {
     return const <DAUComp>[];

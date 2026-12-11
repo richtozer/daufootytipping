@@ -6,11 +6,13 @@ void main() {
   group('GameStatsEntry', () {
     test('reducePrecision rounds to 3 decimals and preserves nulls', () {
       final e = GameStatsEntry(
-        percentageTippedHomeMargin: 0.123456,
-        percentageTippedHome: 1.23456,
-        percentageTippedDraw: null,
-        percentageTippedAway: 3.1415926,
-        percentageTippedAwayMargin: 2.7182818,
+        percentages: const TipPercentages(
+          homeMargin: 0.123456,
+          home: 1.23456,
+          draw: null,
+          away: 3.1415926,
+          awayMargin: 2.7182818,
+        ),
         averagePoints: 10.98765,
         averagePointsTipCount: 12,
       );
@@ -26,11 +28,13 @@ void main() {
 
     test('toJson/fromJson maps all fields', () {
       final e = GameStatsEntry(
-        percentageTippedHomeMargin: 0.1,
-        percentageTippedHome: 0.2,
-        percentageTippedDraw: 0.3,
-        percentageTippedAway: 0.4,
-        percentageTippedAwayMargin: 0.5,
+        percentages: const TipPercentages(
+          homeMargin: 0.1,
+          home: 0.2,
+          draw: 0.3,
+          away: 0.4,
+          awayMargin: 0.5,
+        ),
         averagePoints: 1.0,
         averagePointsTipCount: 42,
       );
@@ -44,11 +48,13 @@ void main() {
       expect(GameStatsEntry().hasCompleteStats, isFalse);
       expect(
         GameStatsEntry(
-          percentageTippedHomeMargin: 0,
-          percentageTippedHome: 0,
-          percentageTippedDraw: 0,
-          percentageTippedAway: 0,
-          percentageTippedAwayMargin: 0,
+          percentages: const TipPercentages(
+            homeMargin: 0,
+            home: 0,
+            draw: 0,
+            away: 0,
+            awayMargin: 0,
+          ),
           averagePoints: 0,
           averagePointsTipCount: 0,
         ).hasCompleteStats,
@@ -57,8 +63,8 @@ void main() {
     });
 
     test('equality holds when fields match', () {
-      final a = GameStatsEntry(percentageTippedHome: 1.0);
-      final b = GameStatsEntry(percentageTippedHome: 1.0);
+      final a = GameStatsEntry(percentages: const TipPercentages(home: 1.0));
+      final b = GameStatsEntry(percentages: const TipPercentages(home: 1.0));
       expect(a, equals(b));
       expect(a.hashCode, equals(b.hashCode));
     });

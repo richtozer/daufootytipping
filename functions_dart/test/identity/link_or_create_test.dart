@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math';
 
 import 'package:dart_functions/errors.dart';
 import 'package:dart_functions/identity/caller.dart';
@@ -21,7 +20,6 @@ import '../support/identity_helpers.dart';
 import '../support/identity_invariants.dart';
 
 const int _t0 = 1700000000000;
-int _seed = 1;
 const String _uidA = 'uidA00000000000000000000001';
 const String _uidB = 'uidB00000000000000000000002';
 
@@ -49,7 +47,6 @@ void main() {
       admission: admissionFor(),
       nowMs: () => at,
       checkpoint: checkpoint,
-      random: Random(_seed++),
     );
 
     /// Runs [action] and proves it changed nothing in the database.
@@ -105,10 +102,12 @@ void main() {
           ..tipper(
             't1',
             name: 'Pat',
-            authuid: _uidA,
-            logon: 'pat@example.com',
-            email: email,
-            indexAccount: true,
+            identity: SeedIdentity(
+              authuid: _uidA,
+              logon: 'pat@example.com',
+              email: email,
+            ),
+            flags: const SeedFlags(indexAccount: true),
           );
         await seed(s);
       }
@@ -200,8 +199,10 @@ void main() {
             ..tipper(
               't1',
               name: 'Pat',
-              authuid: 'someone-else',
-              logon: 'pat@example.com',
+              identity: const SeedIdentity(
+                authuid: 'someone-else',
+                logon: 'pat@example.com',
+              ),
             );
           s.data['AuthIndex'] = {_uidA: 't1'};
           await seed(s);
@@ -238,16 +239,20 @@ void main() {
             ..tipper(
               't1',
               name: 'Pat',
-              authuid: _uidA,
-              logon: 'pat@example.com',
-              indexAccount: true,
+              identity: const SeedIdentity(
+                authuid: _uidA,
+                logon: 'pat@example.com',
+              ),
+              flags: const SeedFlags(indexAccount: true),
             )
             ..tipper(
               't2',
               name: 'Sam',
-              authuid: _uidB,
-              logon: 'taken@example.com',
-              indexAccount: true,
+              identity: const SeedIdentity(
+                authuid: _uidB,
+                logon: 'taken@example.com',
+              ),
+              flags: const SeedFlags(indexAccount: true),
             );
           await seed(s);
           await expectLater(
@@ -282,8 +287,10 @@ void main() {
             IdentitySeed()..tipper(
               't1',
               name: 'Pat',
-              logon: 'pat@example.com',
-              email: 'pat.contact@example.com',
+              identity: const SeedIdentity(
+                logon: 'pat@example.com',
+                email: 'pat.contact@example.com',
+              ),
             ),
           );
           final result = await call(
@@ -313,8 +320,10 @@ void main() {
             IdentitySeed()..tipper(
               't1',
               name: 'Pat',
-              logon: 'old.login@example.com',
-              email: 'pat@example.com',
+              identity: const SeedIdentity(
+                logon: 'old.login@example.com',
+                email: 'pat@example.com',
+              ),
             ),
           );
           final result = await call(callerToken(_uidA, 'pat@example.com'));
@@ -334,7 +343,11 @@ void main() {
 
       test('matches regardless of case and surrounding spaces', () async {
         await seed(
-          IdentitySeed()..tipper('t1', name: 'Pat', logon: ' Pat@Example.COM '),
+          IdentitySeed()..tipper(
+            't1',
+            name: 'Pat',
+            identity: const SeedIdentity(logon: ' Pat@Example.COM '),
+          ),
         );
         final result = await call(callerToken(_uidA, 'pat@example.com'));
         expect(result.tipperId, 't1');
@@ -348,9 +361,11 @@ void main() {
             IdentitySeed()..tipper(
               't1',
               name: 'Pat',
-              authuid: 'old.player@example.com',
-              logon: 'pat@example.com',
-              placeholder: 'old.player@example.com',
+              identity: const SeedIdentity(
+                authuid: 'old.player@example.com',
+                logon: 'pat@example.com',
+              ),
+              extras: const SeedExtras(placeholder: 'old.player@example.com'),
             ),
           );
           final result = await call(callerToken(_uidA, 'pat@example.com'));
@@ -370,9 +385,11 @@ void main() {
             IdentitySeed()..tipper(
               't1',
               name: 'Pat',
-              authuid: 'a-different-value',
-              logon: 'pat@example.com',
-              placeholder: 'old.player@example.com',
+              identity: const SeedIdentity(
+                authuid: 'a-different-value',
+                logon: 'pat@example.com',
+              ),
+              extras: const SeedExtras(placeholder: 'old.player@example.com'),
             ),
           );
           await refusedWithoutWriting(
@@ -391,8 +408,10 @@ void main() {
               IdentitySeed()..tipper(
                 't1',
                 name: 'Pat',
-                authuid: looksLike,
-                logon: 'pat@example.com',
+                identity: SeedIdentity(
+                  authuid: looksLike,
+                  logon: 'pat@example.com',
+                ),
               ),
             );
             await refusedWithoutWriting(
@@ -411,9 +430,11 @@ void main() {
             IdentitySeed()..tipper(
               't1',
               name: 'Pat',
-              authuid: _uidB,
-              logon: 'pat@example.com',
-              indexAccount: true,
+              identity: const SeedIdentity(
+                authuid: _uidB,
+                logon: 'pat@example.com',
+              ),
+              flags: const SeedFlags(indexAccount: true),
             ),
           );
           await refusedWithoutWriting(
@@ -431,8 +452,10 @@ void main() {
             IdentitySeed()..tipper(
               't1',
               name: 'Pat',
-              authuid: _uidA,
-              logon: 'pat@example.com',
+              identity: const SeedIdentity(
+                authuid: _uidA,
+                logon: 'pat@example.com',
+              ),
             ),
           );
           final result = await call(callerToken(_uidA, 'pat@example.com'));
@@ -452,14 +475,14 @@ void main() {
               ..tipper(
                 't1',
                 name: 'Pat',
-                logon: 'same@example.com',
-                claimLogon: false,
+                identity: const SeedIdentity(logon: 'same@example.com'),
+                flags: const SeedFlags(claimLogon: false),
               )
               ..tipper(
                 't2',
                 name: 'Sam',
-                logon: 'same@example.com',
-                claimLogon: false,
+                identity: const SeedIdentity(logon: 'same@example.com'),
+                flags: const SeedFlags(claimLogon: false),
               ),
           );
           await refusedWithoutWriting(
@@ -478,14 +501,18 @@ void main() {
               ..tipper(
                 't1',
                 name: 'Pat',
-                logon: 'x@example.com',
-                email: 'other@example.com',
+                identity: const SeedIdentity(
+                  logon: 'x@example.com',
+                  email: 'other@example.com',
+                ),
               )
               ..tipper(
                 't2',
                 name: 'Sam',
-                logon: 'sam@example.com',
-                email: 'x@example.com',
+                identity: const SeedIdentity(
+                  logon: 'sam@example.com',
+                  email: 'x@example.com',
+                ),
               ),
           );
           await refusedWithoutWriting(
@@ -503,8 +530,8 @@ void main() {
             IdentitySeed()..tipper(
               't1',
               name: 'Pat',
-              logon: 'pat@example.com',
-              hasPublic: false,
+              identity: const SeedIdentity(logon: 'pat@example.com'),
+              flags: const SeedFlags(hasPublic: false),
             ),
           );
           await refusedWithoutWriting(
@@ -524,9 +551,11 @@ void main() {
             IdentitySeed()..tipper(
               't1',
               name: 'Pat',
-              authuid: 'old@example.com',
-              logon: 'pat@example.com',
-              placeholder: 'old@example.com',
+              identity: const SeedIdentity(
+                authuid: 'old@example.com',
+                logon: 'pat@example.com',
+              ),
+              extras: const SeedExtras(placeholder: 'old@example.com'),
             ),
           );
           final outcomes = await Future.wait([
@@ -560,9 +589,11 @@ void main() {
           IdentitySeed()..tipper(
             't1',
             name: 'Pat',
-            authuid: 'old@example.com',
-            logon: 'pat@example.com',
-            placeholder: 'old@example.com',
+            identity: const SeedIdentity(
+              authuid: 'old@example.com',
+              logon: 'pat@example.com',
+            ),
+            extras: const SeedExtras(placeholder: 'old@example.com'),
           ),
         );
         final outcomes = await Future.wait([
@@ -598,9 +629,11 @@ void main() {
             IdentitySeed()..tipper(
               't1',
               name: 'Pat',
-              authuid: 'old@example.com',
-              logon: 'pat@example.com',
-              placeholder: 'old@example.com',
+              identity: const SeedIdentity(
+                authuid: 'old@example.com',
+                logon: 'pat@example.com',
+              ),
+              extras: const SeedExtras(placeholder: 'old@example.com'),
             ),
           );
           final caller = callerToken(_uidA, 'pat@example.com');
@@ -753,9 +786,11 @@ void main() {
             IdentitySeed()..tipper(
               't9',
               name: 'Reisy',
-              authuid: _uidB,
-              logon: 'r@example.com',
-              indexAccount: true,
+              identity: const SeedIdentity(
+                authuid: _uidB,
+                logon: 'r@example.com',
+              ),
+              flags: const SeedFlags(indexAccount: true),
             ),
           );
           for (final alias in ['Reisy', 'R e i s y 🏈', 'reisy']) {
@@ -862,6 +897,235 @@ void main() {
       );
     });
 
+    group('creating: losing a claim, and what the intent keeps', () {
+      /// An account's twin record, tied to [_uidA] but not yet indexed: the
+      /// record a double tap's other call would have linked.
+      IdentitySeed withTwin() => IdentitySeed()
+        ..tipper(
+          'tTwin',
+          name: 'Twin',
+          identity: const SeedIdentity(
+            authuid: _uidA,
+            logon: 'other@example.com',
+            email: 'other@example.com',
+          ),
+        );
+
+      /// A checkpoint that, on reaching [step], makes the twin the account's
+      /// link and gives it the [claims] as well.
+      Checkpoint twinLinksAt(String step, Map<String, Object?> claims) =>
+          (reached) async {
+            if (reached == step) {
+              await db.ref('/').update({
+                'AuthIndex/$_uidA': 'tTwin',
+                ...claims,
+              });
+            }
+          };
+
+      test('the twin that took the alias first is the answer', () async {
+        await seed(withTwin());
+        final result = await call(
+          callerToken(_uidA, 'new@example.com'),
+          alias: 'Pat',
+          checkpoint: twinLinksAt('create:intent', {
+            'AliasIndex/${aliasIndexKey('Pat')}': 'tTwin',
+          }),
+        );
+        expect(
+          (result.outcome, result.tipperId),
+          (LinkOutcome.existing, 'tTwin'),
+        );
+        final root = await readRoot(db);
+        expect(root['CreateIntents'], isNull);
+        expect((root['AliasIndex'] as Map)[aliasIndexKey('Pat')], 'tTwin');
+        expect(
+          (root['LogonIndex'] as Map).keys,
+          isNot(contains(logonIndexKey('new@example.com'))),
+        );
+      }, skip: skip);
+
+      test(
+        'the twin that took the login address first is the answer',
+        () async {
+          await seed(withTwin());
+          final result = await call(
+            callerToken(_uidA, 'new@example.com'),
+            alias: 'Pat',
+            checkpoint: twinLinksAt('create:alias', {
+              'LogonIndex/${logonIndexKey('new@example.com')}': 'tTwin',
+            }),
+          );
+          expect(
+            (result.outcome, result.tipperId),
+            (LinkOutcome.existing, 'tTwin'),
+          );
+          final root = await readRoot(db);
+          expect(
+            (root['AliasIndex'] as Map).keys,
+            isNot(contains(aliasIndexKey('Pat'))),
+            reason: 'the alias claimed for the abandoned create is let go',
+          );
+          expect(root['CreateIntents'], isNull);
+          expect(
+            (root['LogonIndex'] as Map)[logonIndexKey('new@example.com')],
+            'tTwin',
+          );
+        },
+        skip: skip,
+      );
+
+      test('losing the commit removes the records it wrote', () async {
+        await seed(withTwin());
+        await expectLater(
+          call(
+            callerToken(_uidA, 'new@example.com'),
+            alias: 'Pat',
+            checkpoint: twinLinksAt('create:records', const {}),
+          ),
+          refusedAs(identityReasonClaimed),
+        );
+        final root = await readRoot(db);
+        expect((root['AllTippers'] as Map).keys, ['tTwin']);
+        expect((root['TipperPrivate'] as Map).keys, ['tTwin']);
+        expect(root['CreateIntents'], isNull);
+        expect(root['AliasIndex'], {aliasIndexKey('Twin'): 'tTwin'});
+        expect(root['LogonIndex'], {
+          logonIndexKey('other@example.com'): 'tTwin',
+        });
+      }, skip: skip);
+
+      test('the alias is trimmed', () async {
+        await seed(IdentitySeed());
+        final result = await call(
+          callerToken(_uidA, 'new@example.com'),
+          alias: '  Pat  ',
+        );
+        final id = result.tipperId ?? fail('a created record has an id');
+        expect(rowAt(await readRoot(db), 'AllTippers', id)['name'], 'Pat');
+      }, skip: skip);
+
+      test(
+        'a retry under a new alias leaves only that alias named in the intent',
+        () async {
+          await seed(IdentitySeed());
+          final caller = callerToken(_uidA, 'new@example.com');
+          await expectLater(
+            call(
+              caller,
+              alias: 'First',
+              checkpoint: crashAfter('create:alias'),
+            ),
+            throwsA(isA<SimulatedCrash>()),
+          );
+          await expectLater(
+            call(
+              caller,
+              alias: 'Second',
+              at: _t0 + tipperLeaseTtl.inMilliseconds + 1,
+              checkpoint: crashAfter('create:alias'),
+            ),
+            throwsA(isA<SimulatedCrash>()),
+          );
+          final intent =
+              (await db.ref('/CreateIntents/$_uidA').once()).value as Map;
+          expect(intent['aliasKeys'], [aliasIndexKey('Second')]);
+        },
+        skip: skip,
+      );
+
+      test(
+        'a retry under a new login address leaves only that address named in '
+        'the intent',
+        () async {
+          await seed(IdentitySeed());
+          await expectLater(
+            call(
+              callerToken(_uidA, 'old@example.com'),
+              alias: 'Pat',
+              checkpoint: crashAfter('create:logon'),
+            ),
+            throwsA(isA<SimulatedCrash>()),
+          );
+          await expectLater(
+            call(
+              callerToken(_uidA, 'new@example.com'),
+              alias: 'Pat',
+              at: _t0 + tipperLeaseTtl.inMilliseconds + 1,
+              checkpoint: crashAfter('create:logon'),
+            ),
+            throwsA(isA<SimulatedCrash>()),
+          );
+          final root = await readRoot(db);
+          final intent =
+              (root['CreateIntents'] as Map<String, Object?>)[_uidA] as Map;
+          expect(intent['logonKeys'], [logonIndexKey('new@example.com')]);
+          expect((root['LogonIndex'] as Map).keys, [
+            logonIndexKey('new@example.com'),
+          ]);
+        },
+        skip: skip,
+      );
+
+      test(
+        'intent keys stored as an object rather than a list are read',
+        () async {
+          final s = IdentitySeed();
+          s.data['CreateIntents'] = {
+            _uidA: {
+              'tipperId': 'T-old',
+              'createdAtMs': _t0,
+              'aliasKeys': {'3': aliasIndexKey('Old')},
+              'logonKeys': [logonIndexKey('new@example.com')],
+            },
+          };
+          s.data['AliasIndex'] = {aliasIndexKey('Old'): 'T-old'};
+          await seed(s);
+          expect(
+            (await db.ref('/CreateIntents/$_uidA/aliasKeys').once()).value,
+            isA<Map<Object?, Object?>>(),
+            reason: 'the database keeps a sparse key set as an object',
+          );
+
+          final result = await call(
+            callerToken(_uidA, 'new@example.com'),
+            alias: 'Pat',
+          );
+          expect(result.tipperId, 'T-old');
+          expect((await readRoot(db))['AliasIndex'], {
+            aliasIndexKey('Pat'): 'T-old',
+          });
+        },
+        skip: skip,
+      );
+
+      test('signing in leaves an intent for another tipper alone', () async {
+        final s = IdentitySeed()
+          ..tipper(
+            't1',
+            name: 'Pat',
+            identity: const SeedIdentity(
+              authuid: _uidA,
+              logon: 'pat@example.com',
+              email: 'pat@example.com',
+            ),
+            flags: const SeedFlags(indexAccount: true),
+          );
+        final intent = {
+          'tipperId': 'tZ',
+          'createdAtMs': _t0,
+          'aliasKeys': [aliasIndexKey('Zed')],
+          'logonKeys': [logonIndexKey('pat@example.com')],
+        };
+        s.data['CreateIntents'] = {_uidA: intent};
+        await seed(s);
+
+        final result = await call(callerToken(_uidA, 'pat@example.com'));
+        expect(result.outcome, LinkOutcome.existing);
+        expect((await db.ref('/CreateIntents/$_uidA').once()).value, intent);
+      }, skip: skip);
+    });
+
     group('a crash after any step of a create, then a retry', () {
       for (final step in [
         'create:intent',
@@ -881,7 +1145,9 @@ void main() {
           var root = await readRoot(db);
           expectIdentityConsistent(root, allowPending: true);
           final firstId =
-              (root['CreateIntents'] as Map)[_uidA]['tipperId'] as String;
+              ((root['CreateIntents'] as Map<String, Object?>)[_uidA]
+                      as Map<String, Object?>)['tipperId']
+                  as String;
           expect(
             await resolveCallerTipper(db, _uidA) is ResolvedCaller,
             step == 'create:committed',
@@ -993,9 +1259,8 @@ void main() {
           'the private and public halves go in ONE atomic update, never as two writes',
           () async {
             await seed(IdentitySeed());
-            late RecordRequests recorder;
-            final recording = openEmulatorDatabase(
-              wrap: (inner) => recorder = RecordRequests(inner),
+            final (recording, recorder) = openWrappedEmulatorDatabase(
+              wrap: RecordRequests.new,
             );
             final result = await call(
               callerToken(_uidA, 'new@example.com'),
@@ -1105,7 +1370,7 @@ void main() {
           'a stranger who matches the same address still counts: refused as claimed, not resumed over them',
           () async {
             final data = halfCreated();
-            (data['TipperPrivate']! as Map)['stranger'] = {
+            (data['TipperPrivate'] as Map)['stranger'] = {
               'authuid': 'x@example.com',
               'logon': 'new@example.com',
               'tipperRole': 'tipper',
@@ -1153,7 +1418,9 @@ void main() {
           );
           var root = await readRoot(db);
           final named =
-              (root['CreateIntents'] as Map)[_uidA]['aliasKeys'] as List;
+              ((root['CreateIntents'] as Map<String, Object?>)[_uidA]
+                      as Map<String, Object?>)['aliasKeys']
+                  as List<Object?>;
           expect(named.toSet(), {
             aliasIndexKey('First'),
             aliasIndexKey('Second'),
@@ -1201,9 +1468,11 @@ void main() {
             IdentitySeed()..tipper(
               't9',
               name: 'Taken',
-              authuid: _uidB,
-              logon: 'b@example.com',
-              indexAccount: true,
+              identity: const SeedIdentity(
+                authuid: _uidB,
+                logon: 'b@example.com',
+              ),
+              flags: const SeedFlags(indexAccount: true),
             ),
           );
           final caller = callerToken(_uidA, 'new@example.com');
@@ -1251,9 +1520,11 @@ void main() {
             IdentitySeed()..tipper(
               't1',
               name: 'Pat',
-              authuid: _uidA,
-              logon: 'old@example.com',
-              indexAccount: true,
+              identity: const SeedIdentity(
+                authuid: _uidA,
+                logon: 'old@example.com',
+              ),
+              flags: const SeedFlags(indexAccount: true),
             ),
           );
           final caller = callerToken(_uidA, 'new@example.com');
@@ -1290,8 +1561,10 @@ void main() {
             IdentitySeed()..tipper(
               't1',
               name: 'Pat',
-              logon: 'old.login@example.com',
-              email: 'pat@example.com',
+              identity: const SeedIdentity(
+                logon: 'old.login@example.com',
+                email: 'pat@example.com',
+              ),
             ),
           );
           final caller = callerToken(_uidA, 'pat@example.com');

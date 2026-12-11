@@ -7,8 +7,8 @@ class AppColumn {
     this.label, {
     this.sortable = false,
     this.descendingFirst = false,
-    this.headingGroup,
-  }) : numeric = false;
+  }) : numeric = false,
+       headingGroup = null;
   const AppColumn.numeric(
     this.label, {
     this.sortable = false,

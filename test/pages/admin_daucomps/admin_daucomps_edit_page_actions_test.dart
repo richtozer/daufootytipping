@@ -1,0 +1,534 @@
+import 'dart:async';
+
+import 'package:daufootytipping/models/daucomp.dart';
+import 'package:daufootytipping/models/dauround.dart';
+import 'package:daufootytipping/models/game.dart';
+import 'package:daufootytipping/models/league.dart';
+import 'package:daufootytipping/models/team.dart';
+import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_edit.dart';
+import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_edit_form.dart';
+import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_edit_rounds_table.dart';
+import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_edit_warning.dart';
+import 'package:daufootytipping/services/comp_edit_check.dart';
+import 'package:daufootytipping/view_models/app_controls_viewmodel.dart';
+import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
+import 'package:daufootytipping/view_models/stats_viewmodel.dart';
+import 'package:daufootytipping/widgets/app_admin_page.dart';
+import 'package:daufootytipping/widgets/app_nav/app_glass_button.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
+import 'package:watch_it/watch_it.dart';
+
+import '../../support/app_controls_test_app.dart';
+
+class _MockDauCompsViewModel extends Mock implements DAUCompsViewModel {}
+
+class _MockStatsViewModel extends Mock implements StatsViewModel {}
+
+/// What the comp edit page does with the admin's actions: the active switch,
+/// form edits, round start edits, the information button and Save.
+void main() {
+  late _MockDauCompsViewModel globalDauCompsViewModel;
+  late _MockDauCompsViewModel pageDauCompsViewModel;
+  late AppControlsViewModel appControls;
+  late DAURound viewedRound;
+  late DAUComp activeComp;
+  late DAUComp viewedComp;
+
+  setUpAll(() {
+    registerFallbackValue(
+      const DAUCompEdits(
+        name: '',
+        aflFixtureJsonURL: '',
+        nrlFixtureJsonURL: '',
+      ),
+    );
+  });
+
+  setUp(() async {
+    await di.reset();
+    appControls = registerAppControlsViewModel();
+    globalDauCompsViewModel = _MockDauCompsViewModel();
+    pageDauCompsViewModel = _MockDauCompsViewModel();
+    final statsViewModel = _MockStatsViewModel();
+    viewedRound = _round(3, DateTime.utc(2024, 3, 14));
+    activeComp = _comp('active-comp', [_round(26, DateTime.utc(2026, 3, 1))]);
+    viewedComp = _comp('viewed-comp', [viewedRound]);
+
+    when(() => globalDauCompsViewModel.activeDAUComp).thenReturn(activeComp);
+    when(() => pageDauCompsViewModel.addListener(any())).thenAnswer((_) {});
+    when(() => pageDauCompsViewModel.removeListener(any())).thenAnswer((_) {});
+    when(() => pageDauCompsViewModel.selectedDAUComp).thenReturn(viewedComp);
+    when(() => pageDauCompsViewModel.unassignedGames).thenReturn(const []);
+    when(() => pageDauCompsViewModel.splitRoundGames).thenReturn(const []);
+    when(() => pageDauCompsViewModel.isDownloading).thenReturn(false);
+    when(() => pageDauCompsViewModel.otherViewModelsLoadComplete)
+        .thenAnswer((_) async {});
+    when(() => pageDauCompsViewModel.statsViewModel).thenReturn(statsViewModel);
+    when(() => pageDauCompsViewModel.linkGamesWithRounds(any()))
+        .thenAnswer((_) async {});
+    when(() => statsViewModel.addListener(any())).thenAnswer((_) {});
+    when(() => statsViewModel.removeListener(any())).thenAnswer((_) {});
+    di.registerSingleton<DAUCompsViewModel>(globalDauCompsViewModel);
+  });
+
+  tearDown(() async {
+    await di.reset();
+  });
+
+  /// Opens the page on [comp], or on a new comp when null, over a home page,
+  /// so it can close.
+  Future<void> openPage(WidgetTester tester, DAUComp? comp) async {
+    await tester.pumpWidget(
+      appWithControls(appControls, home: const Text('home')),
+    );
+    unawaited(
+      tester
+          .state<NavigatorState>(find.byType(Navigator))
+          .push(
+            MaterialPageRoute<void>(
+              builder: (_) => DAUCompsEditPage(
+                comp,
+                adminDauCompsViewModel: pageDauCompsViewModel,
+              ),
+            ),
+          ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  AppGlassAction saveAction(WidgetTester tester) => tester
+      .widget<AppAdminPage>(find.byType(AppAdminPage))
+      .actions
+      .singleWhere((action) => action.label == 'Save');
+
+  bool canLeave(WidgetTester tester) => tester
+      .widget<PopScope<Object?>>(
+        find.descendant(
+          of: find.byType(DAUCompsEditPage),
+          matching: find.byWidgetPredicate((widget) => widget is PopScope),
+        ),
+      )
+      .canPop;
+
+  AdminDaucompsEditForm form(WidgetTester tester) =>
+      tester.widget<AdminDaucompsEditForm>(find.byType(AdminDaucompsEditForm));
+
+  testWidgets('the page redraws when its view model changes', (tester) async {
+    final listeners = <VoidCallback>[];
+    when(() => pageDauCompsViewModel.addListener(any())).thenAnswer(
+      (invocation) =>
+          listeners.add(invocation.positionalArguments.first as VoidCallback),
+    );
+    await openPage(tester, viewedComp);
+    expect(find.text(kUnassignedGamesWarningTitle), findsNothing);
+
+    when(() => pageDauCompsViewModel.unassignedGames)
+        .thenReturn(viewedRound.games);
+    for (final listener in List.of(listeners)) {
+      listener();
+    }
+    await tester.pump();
+
+    expect(find.text(kUnassignedGamesWarningTitle), findsOneWidget);
+  });
+
+  group('the active switch', () {
+    testWidgets('marking a comp active turns Save on, and back off again', (
+      tester,
+    ) async {
+      await openPage(tester, viewedComp);
+      expect(saveAction(tester).onPressed, isNull);
+
+      form(tester).onActiveStatusChangedLocally(true);
+      await tester.pump();
+      expect(form(tester).isLocallyMarkedActive, isTrue);
+      expect(saveAction(tester).onPressed, isNotNull);
+
+      form(tester).onActiveStatusChangedLocally(false);
+      await tester.pump();
+      expect(form(tester).isLocallyMarkedActive, isFalse);
+      expect(saveAction(tester).onPressed, isNull);
+    });
+
+    testWidgets('switching the active comp on again changes nothing', (
+      tester,
+    ) async {
+      await openPage(tester, activeComp);
+
+      form(tester).onActiveStatusChangedLocally(true);
+      await tester.pump();
+
+      expect(form(tester).isLocallyMarkedActive, isTrue);
+      expect(find.byType(SnackBar), findsNothing);
+      expect(saveAction(tester).onPressed, isNull);
+    });
+
+    testWidgets('a new comp starts inactive, even with no active comp', (
+      tester,
+    ) async {
+      when(() => globalDauCompsViewModel.activeDAUComp).thenReturn(null);
+      when(() => pageDauCompsViewModel.selectedDAUComp).thenReturn(null);
+
+      await openPage(tester, null);
+
+      expect(form(tester).isLocallyMarkedActive, isFalse);
+      expect(find.byType(AdminDaucompsEditRoundsTable), findsNothing);
+      expect(find.text('Counts of games grouped by DAU round:'), findsNothing);
+    });
+
+    testWidgets('the active comp cannot be switched off', (tester) async {
+      await openPage(tester, activeComp);
+      expect(form(tester).isLocallyMarkedActive, isTrue);
+
+      form(tester).onActiveStatusChangedLocally(false);
+      await tester.pump();
+
+      expect(form(tester).isLocallyMarkedActive, isTrue);
+      expect(saveAction(tester).onPressed, isNull);
+      final snackBar = tester.widget<SnackBar>(find.byType(SnackBar));
+      expect(snackBar.backgroundColor, Colors.orange);
+      expect(
+        find.text(
+          'You cannot turn off the active comp. Instead, edit another comp to '
+          'be active.',
+        ),
+        findsOneWidget,
+      );
+    });
+  });
+
+  testWidgets('a form edit that changes nothing leaves Save off', (
+    tester,
+  ) async {
+    await openPage(tester, viewedComp);
+
+    form(tester).onFormInteracted();
+    await tester.pump();
+
+    expect(saveAction(tester).onPressed, isNull);
+  });
+
+  testWidgets('a refused round start shows why and changes nothing', (
+    tester,
+  ) async {
+    await openPage(tester, viewedComp);
+    final missingRound = _round(9, DateTime.utc(2024, 5, 1));
+
+    tester
+        .widget<AdminDaucompsEditRoundsTable>(
+          find.byType(AdminDaucompsEditRoundsTable),
+        )
+        .onRoundDateChanged(missingRound, DateTime.utc(2024, 5, 2));
+    await tester.pump();
+
+    final snackBar = tester.widget<SnackBar>(find.byType(SnackBar));
+    expect(snackBar.backgroundColor, Colors.red);
+    expect(find.text('Round 9 was not found.'), findsOneWidget);
+    expect(missingRound.adminOverrideRoundStartDate, isNull);
+    verifyNever(() => pageDauCompsViewModel.linkGamesWithRounds(any()));
+    expect(saveAction(tester).onPressed, isNull);
+  });
+
+  testWidgets('an accepted round start turns Save on', (tester) async {
+    await openPage(tester, viewedComp);
+
+    tester
+        .widget<AdminDaucompsEditRoundsTable>(
+          find.byType(AdminDaucompsEditRoundsTable),
+        )
+        .onRoundDateChanged(viewedRound, DateTime.utc(2024, 3, 13));
+    await tester.pump();
+
+    expect(viewedRound.adminOverrideRoundStartDate, DateTime.utc(2024, 3, 13));
+    expect(saveAction(tester).onPressed, isNotNull);
+  });
+
+  testWidgets('the information button explains the round start dates', (
+    tester,
+  ) async {
+    await openPage(tester, viewedComp);
+    expect(find.text('Counts of games grouped by DAU round:'), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.info_outline));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Information'), findsOneWidget);
+    expect(
+      find.textContaining('This is a list of round start dates (0:00 UTC).'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Information'), findsNothing);
+    expect(find.byType(DAUCompsEditPage), findsOneWidget);
+  });
+
+  group('Save', () {
+    Future<void> rename(WidgetTester tester) async {
+      await openPage(tester, viewedComp);
+      await tester.enterText(find.byType(TextFormField).first, 'Renamed Comp');
+      await tester.pump();
+    }
+
+    void answerSave(Future<DAUCompSaveResult> Function() answer) {
+      when(
+        () => pageDauCompsViewModel.processAndSaveDauComp(
+          any(),
+          existingComp: any(named: 'existingComp'),
+          currentRounds: any(named: 'currentRounds'),
+          initialRoundStartOverrides: any(named: 'initialRoundStartOverrides'),
+        ),
+      ).thenAnswer((_) => answer());
+    }
+
+    testWidgets('holds the page while the save runs', (tester) async {
+      final saving = Completer<DAUCompSaveResult>();
+      answerSave(() => saving.future);
+      await rename(tester);
+      expect(canLeave(tester), isTrue);
+
+      saveAction(tester).onPressed?.call();
+      await tester.pump();
+
+      expect(saveAction(tester).onPressed, isNull);
+      expect(canLeave(tester), isFalse);
+
+      saving.complete(const DAUCompSaveResult.failed('No luck'));
+      await tester.pump();
+      await tester.pump();
+
+      expect(saveAction(tester).onPressed, isNull);
+      expect(canLeave(tester), isTrue);
+      final snackBar = tester.widget<SnackBar>(find.byType(SnackBar));
+      expect(snackBar.backgroundColor, Colors.red);
+    });
+
+    testWidgets(
+      'shows progress while saving, says when the fixtures download, and '
+      'closes it before the page closes',
+      (tester) async {
+        final listeners = <VoidCallback>[];
+        when(() => pageDauCompsViewModel.addListener(any())).thenAnswer(
+          (invocation) => listeners.add(
+            invocation.positionalArguments.single as VoidCallback,
+          ),
+        );
+        final saving = Completer<DAUCompSaveResult>();
+        answerSave(() => saving.future);
+        await rename(tester);
+
+        saveAction(tester).onPressed?.call();
+        await tester.pump();
+        await tester.pump();
+
+        expect(find.text('Saving comp'), findsOneWidget);
+        expect(find.byType(LinearProgressIndicator), findsOneWidget);
+        expect(
+          find.text('Checking the fixture links and saving the comp...'),
+          findsOneWidget,
+        );
+
+        when(() => pageDauCompsViewModel.isDownloading).thenReturn(true);
+        for (final listener in List.of(listeners)) {
+          listener();
+        }
+        await tester.pump();
+        expect(
+          find.text('Downloading fixtures. This can take a minute or two...'),
+          findsOneWidget,
+        );
+
+        when(() => pageDauCompsViewModel.isDownloading).thenReturn(false);
+        saving.complete(const DAUCompSaveResult.saved('Saved it'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Saving comp'), findsNothing);
+        expect(find.byType(DAUCompsEditPage), findsNothing);
+        expect(find.text('home'), findsOneWidget);
+      },
+    );
+
+    testWidgets('a failed save closes the progress and keeps the page', (
+      tester,
+    ) async {
+      answerSave(() async => const DAUCompSaveResult.failed('No luck'));
+      await rename(tester);
+
+      saveAction(tester).onPressed?.call();
+      await tester.pumpAndSettle();
+
+      expect(find.text('Saving comp'), findsNothing);
+      expect(find.byType(DAUCompsEditPage), findsOneWidget);
+      expect(find.text('No luck'), findsOneWidget);
+    });
+
+    testWidgets('a saved comp shows the message in green and closes', (
+      tester,
+    ) async {
+      answerSave(() async => const DAUCompSaveResult.saved('Saved it'));
+      await rename(tester);
+
+      saveAction(tester).onPressed?.call();
+      await tester.pump();
+      await tester.pump();
+
+      final snackBar = tester.widget<SnackBar>(find.byType(SnackBar));
+      expect(snackBar.backgroundColor, Colors.green);
+      expect(snackBar.duration, const Duration(seconds: 4));
+      expect(find.text('Saved it'), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(find.byType(DAUCompsEditPage), findsNothing);
+    });
+
+    testWidgets('an empty end date is sent as none', (tester) async {
+      answerSave(() async => const DAUCompSaveResult.failed('stop'));
+      await rename(tester);
+
+      saveAction(tester).onPressed?.call();
+      await tester.pump();
+
+      final edits =
+          verify(
+                () => pageDauCompsViewModel.processAndSaveDauComp(
+                  captureAny(),
+                  existingComp: viewedComp,
+                  currentRounds: viewedComp.daurounds,
+                  initialRoundStartOverrides: {3: null},
+                ),
+              ).captured.single
+              as DAUCompEdits;
+      expect(
+        (edits.nrlRegularCompEndDate, edits.aflRegularCompEndDate),
+        (null, null),
+      );
+    });
+
+    testWidgets('saving the active comp leaves it the active comp', (
+      tester,
+    ) async {
+      answerSave(() async => const DAUCompSaveResult.saved('Saved it'));
+      when(() => pageDauCompsViewModel.selectedDAUComp).thenReturn(activeComp);
+      await openPage(tester, activeComp);
+      await tester.enterText(find.byType(TextFormField).first, 'Renamed');
+      await tester.pump();
+
+      saveAction(tester).onPressed?.call();
+      await tester.pumpAndSettle();
+
+      expect(find.text('Failed to update the DAU Comp record'), findsNothing);
+      expect(find.byType(DAUCompsEditPage), findsNothing);
+    });
+
+    testWidgets('a new comp is saved as new, with no rounds yet', (
+      tester,
+    ) async {
+      answerSave(() async => const DAUCompSaveResult.failed('stop'));
+      when(() => globalDauCompsViewModel.activeDAUComp).thenReturn(null);
+      when(() => pageDauCompsViewModel.selectedDAUComp).thenReturn(null);
+      await openPage(tester, null);
+      expect(saveAction(tester).onPressed, isNull);
+
+      final fields = find.byType(TextFormField);
+      await tester.enterText(fields.at(0), 'New Comp');
+      await tester.enterText(fields.at(1), 'https://example.com/a');
+      await tester.enterText(fields.at(2), 'https://example.com/b');
+      await tester.pump();
+
+      saveAction(tester).onPressed?.call();
+      await tester.pump();
+
+      final edits =
+          verify(
+                () => pageDauCompsViewModel.processAndSaveDauComp(
+                  captureAny(),
+                  existingComp: null,
+                  currentRounds: <DAURound>[],
+                  initialRoundStartOverrides: <int, DateTime?>{},
+                ),
+              ).captured.single
+              as DAUCompEdits;
+      expect(edits.name, 'New Comp');
+      expect(
+        {edits.aflFixtureJsonURL, edits.nrlFixtureJsonURL},
+        {'https://example.com/a', 'https://example.com/b'},
+      );
+    });
+
+    testWidgets('a form missing its name is not saved', (tester) async {
+      answerSave(() async => const DAUCompSaveResult.saved('Saved it'));
+      await openPage(tester, viewedComp);
+      await tester.enterText(find.byType(TextFormField).first, '');
+      await tester.pump();
+      expect(saveAction(tester).onPressed, isNotNull);
+
+      saveAction(tester).onPressed?.call();
+      await tester.pumpAndSettle();
+
+      expect(find.text('Please enter a DAU Comp name'), findsOneWidget);
+      verifyNever(
+        () => pageDauCompsViewModel.processAndSaveDauComp(
+          any(),
+          existingComp: any(named: 'existingComp'),
+          currentRounds: any(named: 'currentRounds'),
+          initialRoundStartOverrides: any(named: 'initialRoundStartOverrides'),
+        ),
+      );
+      expect(canLeave(tester), isTrue);
+      expect(find.byType(DAUCompsEditPage), findsOneWidget);
+    });
+
+    testWidgets('a save that throws says so and keeps the page open', (
+      tester,
+    ) async {
+      answerSave(() async => throw Exception('database down'));
+      await rename(tester);
+
+      saveAction(tester).onPressed?.call();
+      await tester.pumpAndSettle();
+
+      expect(find.text('Failed to update the DAU Comp record'), findsOneWidget);
+
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Failed to update the DAU Comp record'), findsNothing);
+      expect(find.text('Saving comp'), findsNothing);
+      expect(find.byType(DAUCompsEditPage), findsOneWidget);
+      expect(canLeave(tester), isTrue);
+    });
+  });
+}
+
+DAUComp _comp(String dbKey, List<DAURound> rounds) {
+  return DAUComp(
+    dbkey: dbKey,
+    name: 'Comp $dbKey',
+    aflFixtureJsonURL: Uri.parse('https://example.com/afl'),
+    nrlFixtureJsonURL: Uri.parse('https://example.com/nrl'),
+    daurounds: rounds,
+  );
+}
+
+DAURound _round(int number, DateTime start) {
+  return DAURound(
+    dAUroundNumber: number,
+    firstGameKickOffUTC: start,
+    lastGameKickOffUTC: start.add(const Duration(days: 3)),
+    games: <Game>[
+      Game(
+        dbkey: 'nrl-${number.toString().padLeft(2, '0')}-001',
+        league: League.nrl,
+        homeTeam: Team(dbkey: 'home-$number', name: 'Home', league: League.nrl),
+        awayTeam: Team(dbkey: 'away-$number', name: 'Away', league: League.nrl),
+        location: 'Test Stadium',
+        startTimeUTC: start,
+        fixtureRoundNumber: number,
+        fixtureMatchNumber: 1,
+      ),
+    ],
+  );
+}

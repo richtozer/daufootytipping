@@ -59,8 +59,6 @@ void main() {
     );
 
     when(() => dauCompsViewModel.isDownloading).thenReturn(false);
-    when(() => dauCompsViewModel.lastFixtureDownloadRanViaCloudFunction)
-        .thenReturn(false);
     when(() => dauCompsViewModel.getNetworkFixtureData(comp))
         .thenAnswer((_) async => 'Fixture download complete.');
     when(() => dauCompsViewModel.rescoreWithBackend(comp))
@@ -144,42 +142,9 @@ void main() {
     expect(disableBackStates.last, false);
   });
 
-  testWidgets('runs backend scoring when the fixture download did not run', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: _RunUpdatesHarness(
-            dauCompsViewModel: dauCompsViewModel,
-            daucomp: comp,
-            onDisableBack: (_) {},
-          ),
-        ),
-      ),
-    );
-
-    await tester.tap(find.text('Run Updates'));
-    await tester.pumpAndSettle();
-    await tester.tap(
-      find.widgetWithText(CheckboxListTile, 'Download fixtures'),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Run'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 150));
-    await tester.pumpAndSettle();
-
-    verify(() => dauCompsViewModel.getNetworkFixtureData(comp)).called(1);
-    verify(() => dauCompsViewModel.rescoreWithBackend(comp)).called(1);
-  });
-
   testWidgets('skips UI scoring after backend fixture download', (
     tester,
   ) async {
-    when(() => dauCompsViewModel.lastFixtureDownloadRanViaCloudFunction)
-        .thenReturn(true);
-
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(

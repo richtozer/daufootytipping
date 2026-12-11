@@ -109,6 +109,10 @@ const LinkAccount _alice = LinkAccount(
   photoUrl: 'g.png',
 );
 
+/// The tipper a resolution found or made: the test needs there to be one.
+Tipper _tipperOf(LinkResolution resolution) =>
+    resolution.tipper ?? fail('No tipper for ${resolution.status}');
+
 void main() {
   late _Reads reads;
   late _Invoker invoker;
@@ -168,10 +172,10 @@ void main() {
         const LinkAccount(uid: 'guestUid123', isAnonymous: true),
       );
       expect(resolution.status, LinkStatus.guest);
-      expect(resolution.tipper!.isAnonymous, true);
-      expect(resolution.tipper!.dbkey, isNull);
-      expect(resolution.tipper!.name, 'guest');
-      expect(resolution.tipper!.authuid, 'guestUid123');
+      expect(_tipperOf(resolution).isAnonymous, true);
+      expect(_tipperOf(resolution).dbkey, isNull);
+      expect(_tipperOf(resolution).name, 'guest');
+      expect(_tipperOf(resolution).authuid, 'guestUid123');
       expect(reads.counts, isEmpty);
       expect(invoker.requests, isEmpty);
     });
@@ -186,7 +190,7 @@ void main() {
         expect(resolution.status, LinkStatus.linked);
         expect(resolution.outcome, isNull);
         expect(invoker.requests, isEmpty);
-        final tipper = resolution.tipper!;
+        final tipper = _tipperOf(resolution);
         expect(tipper.dbkey, 't1');
         expect(tipper.name, 'Alice');
         expect(tipper.authuid, 'uidA');
@@ -249,8 +253,8 @@ void main() {
       ], reason: 'asked without an alias');
       expect(resolution.status, LinkStatus.linked);
       expect(resolution.outcome, LinkOutcome.linked);
-      expect(resolution.tipper!.dbkey, 't9');
-      expect(resolution.tipper!.name, 'Old Timer');
+      expect(_tipperOf(resolution).dbkey, 't9');
+      expect(_tipperOf(resolution).name, 'Old Timer');
     });
 
     test(
@@ -368,8 +372,8 @@ void main() {
     );
     final resolution = await slow.resolve(_alice);
     expect(resolution.status, LinkStatus.linked);
-    expect(resolution.tipper!.compsPaidFor, isEmpty);
-    expect(resolution.tipper!.tipperRole, TipperRole.admin);
+    expect(_tipperOf(resolution).compsPaidFor, isEmpty);
+    expect(_tipperOf(resolution).tipperRole, TipperRole.admin);
   });
 
   group('a failed read is never "missing"', () {

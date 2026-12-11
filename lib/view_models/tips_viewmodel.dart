@@ -8,23 +8,16 @@ import 'package:daufootytipping/models/game.dart';
 import 'package:daufootytipping/models/league.dart';
 import 'package:daufootytipping/models/scoring.dart';
 import 'package:daufootytipping/services/configured_realtime_database.dart';
+import 'package:daufootytipping/services/cross_comp_tip_lookup.dart';
 import 'package:daufootytipping/services/auth_aware_stream.dart';
 import 'package:daufootytipping/services/startup_profiling.dart';
 import 'package:daufootytipping/models/tip.dart';
 import 'package:daufootytipping/models/tipper.dart';
 import 'package:daufootytipping/view_models/games_viewmodel.dart';
-import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/material.dart';
 import 'package:dau_shared/services/outstanding_tips_calculator.dart';
 import 'package:daufootytipping/constants/paths.dart' as p;
-
-class _CachedCrossCompTip {
-  const _CachedCrossCompTip({required this.tip, required this.cachedAtUtc});
-
-  final Tip? tip;
-  final DateTime cachedAtUtc;
-}
 
 class TipsViewModel extends ChangeNotifier {
   List<Tip?> _listOfTips = [];
@@ -60,14 +53,11 @@ class TipsViewModel extends ChangeNotifier {
   /// The tipper whose tips this holds.
   final Tipper _tipper;
 
-  late final GamesViewModel _gamesViewModel;
+  final GamesViewModel _gamesViewModel;
   GamesViewModel get gamesViewModel => _gamesViewModel;
-
-  late final TippersViewModel tipperViewModel;
 
   //constructor - this will get all tips from db for a specific tipper - less expensive and quicker db read
   TipsViewModel.forTipper(
-    this.tipperViewModel,
     this.selectedDAUComp,
     this._gamesViewModel,
     this._tipper, {
@@ -91,7 +81,6 @@ class TipsViewModel extends ChangeNotifier {
   /// are for the tipper and administrators only). Nothing is listened to until
   /// [watchGames] says which games.
   TipsViewModel.forTipperGames(
-    this.tipperViewModel,
     this.selectedDAUComp,
     this._gamesViewModel,
     this._tipper, {
@@ -153,42 +142,51 @@ class TipsViewModel extends ChangeNotifier {
       changed = true;
     }
 
-    final List<Future<void>> firstAnswers = [];
-    for (final MapEntry<String, Game> entry in wanted.entries) {
-      if (_gameStreams.containsKey(entry.key)) {
-        continue;
-      }
-      final Completer<void> firstAnswer = Completer<void>();
-      firstAnswers.add(firstAnswer.future);
-      late final StreamSubscription<DatabaseEvent> subscription;
-      subscription =
-          authAwareStream<DatabaseEvent>(
-            signedIn: _signedIn,
-            open: () => _db
-                .child(
-                  '${p.tipsPathRoot}/${selectedDAUComp.dbkey}/${_tipper.dbkey}/${entry.key}',
-                )
-                .onValue,
-            onSourceError: (Object error, StackTrace stackTrace) {
-              log('TipsViewModel: cannot read game ${entry.key}: $error');
-              _gameReadFailed(entry.key, subscription);
-              if (!firstAnswer.isCompleted) firstAnswer.complete();
-            },
-          ).listen((DatabaseEvent event) {
-            _failedGameReads.remove(entry.key);
-            _applyGameSnapshot(entry.value, event.snapshot);
-            if (!firstAnswer.isCompleted) {
-              firstAnswer.complete();
-            }
-          });
-      _gameStreams[entry.key] = subscription;
-    }
+    final List<Future<void>> firstAnswers = [
+      for (final Game game in wanted.values)
+        if (!_gameStreams.containsKey(game.dbkey)) _watchGame(game),
+    ];
 
     if (changed) {
       _publishPerGameTips();
     }
     await Future.wait(firstAnswers);
     _completeInitialLoadIfNeeded();
+  }
+
+  /// Opens a listener for [game]'s tip. Completes when the game first
+  /// answers, or the server refuses to show it.
+  Future<void> _watchGame(Game game) {
+    final String gameKey = game.dbkey;
+    final Completer<void> firstAnswer = Completer<void>();
+    // Assigned before any error can arrive: the listener opens only on a
+    // signed-in event, which comes after listen returns.
+    // ignore: cancel_subscriptions -- kept in _gameStreams, which watchGames and dispose cancel.
+    StreamSubscription<DatabaseEvent>? subscription;
+    subscription =
+        authAwareStream<DatabaseEvent>(
+          signedIn: _signedIn,
+          open: () => _db
+              .child(
+                '${p.tipsPathRoot}/${selectedDAUComp.dbkey}/${_tipper.dbkey}/$gameKey',
+              )
+              .onValue,
+          onSourceError: (Object error, StackTrace stackTrace) {
+            log('TipsViewModel: cannot read game $gameKey: $error');
+            if (subscription case final failed?) {
+              _gameReadFailed(gameKey, failed);
+            }
+            if (!firstAnswer.isCompleted) firstAnswer.complete();
+          },
+        ).listen((DatabaseEvent event) {
+          _failedGameReads.remove(gameKey);
+          _applyGameSnapshot(game, event.snapshot);
+          if (!firstAnswer.isCompleted) {
+            firstAnswer.complete();
+          }
+        });
+    _gameStreams[gameKey] = subscription;
+    return firstAnswer.future;
   }
 
   /// The server would not show the tip for [gameKey], and a listener it has
@@ -236,13 +234,13 @@ class TipsViewModel extends ChangeNotifier {
   void _publishPerGameTips() {
     _listOfTips = _perGameTips.values.toList();
     _tipsByGameAndTipper = null;
-    _crossCompTipCache.clear();
+    _crossCompTips.clear();
     notifyListeners();
   }
 
   void _update() {
     _tipsByGameAndTipper = null;
-    _crossCompTipCache.clear();
+    _crossCompTips.clear();
     notifyListeners(); //notify our consumers that the data may have changed to gamesViewModel.games data that we have a dependency on
   }
 
@@ -256,7 +254,7 @@ class TipsViewModel extends ChangeNotifier {
               )
               .onValue,
         ).listen((event) {
-          _handleEvent(event);
+          unawaited(_handleEvent(event));
         });
   }
 
@@ -273,53 +271,14 @@ class TipsViewModel extends ChangeNotifier {
   Future<void> _applyTipsSnapshot(DataSnapshot snapshot) async {
     try {
       if (snapshot.exists) {
-        log('_handleEvent deserializing tips for tipper ${_tipper.dbkey}');
-        final stopwatch = Stopwatch()..start();
-        Map<String, dynamic> dbData = Map<String, dynamic>.from(
-          snapshot.value as Map,
-        );
-        log(
-          '_handleEvent (Tipper ${_tipper.dbkey}) - number of tips to deserialize: ${dbData.length}',
-        );
-        // Pre-load game map for instant O(1) lookups
-        final games = await _gamesViewModel.getGames();
-        final Map<String, Game> gameMap = {
-          for (final game in games) game.dbkey: game,
-        };
-
-        _listOfTips = dbData.entries.map((tipEntry) {
-          Game? game = gameMap[tipEntry.key];
-          if (game == null) {
-            assert(game != null);
-            log(
-              'TipsViewModel._handleEvent() Game not found for tip ${tipEntry.key}',
-            );
-            return null;
-          } else {
-            Map<String, dynamic> entryValue = Map<String, dynamic>.from(
-              tipEntry.value as Map,
-            );
-            return Tip.fromJson(entryValue, tipEntry.key, _tipper, game);
-          }
-        }).toList();
-        stopwatch.stop();
-        log(
-          'Single tipper tip loading completed in ${stopwatch.elapsedMilliseconds}ms for ${_listOfTips.length} tips',
-        );
-        StartupProfiling.instant(
-          'startup.single_tipper_tips_loaded',
-          arguments: <String, Object?>{
-            'elapsedMs': stopwatch.elapsedMilliseconds,
-            'tipCount': _listOfTips.length,
-          },
-        );
+        await _loadTipsFrom(snapshot);
       } else {
         log('TipsViewModel._handleEvent() No tips found in realtime database');
         _listOfTips = <Tip?>[];
       }
     } finally {
       _tipsByGameAndTipper = null;
-      _crossCompTipCache.clear();
+      _crossCompTips.clear();
       if (!_initialLoadCompleter.isCompleted) {
         _completeInitialLoadIfNeeded();
         StartupProfiling.instant(
@@ -332,6 +291,45 @@ class TipsViewModel extends ChangeNotifier {
       }
       notifyListeners();
     }
+  }
+
+  /// Reads the tipper's tips from [snapshot], each matched to its game.
+  Future<void> _loadTipsFrom(DataSnapshot snapshot) async {
+    log('_handleEvent deserializing tips for tipper ${_tipper.dbkey}');
+    final stopwatch = Stopwatch()..start();
+    final dbData = Map<String, dynamic>.from(snapshot.value as Map);
+    log(
+      '_handleEvent (Tipper ${_tipper.dbkey}) - number of tips to deserialize: ${dbData.length}',
+    );
+    // Pre-load game map for instant O(1) lookups
+    final games = await _gamesViewModel.getGames();
+    final Map<String, Game> gameMap = {
+      for (final game in games) game.dbkey: game,
+    };
+
+    _listOfTips = dbData.entries.map((tipEntry) {
+      final game = gameMap[tipEntry.key];
+      if (game == null) {
+        assert(game != null);
+        log(
+          'TipsViewModel._handleEvent() Game not found for tip ${tipEntry.key}',
+        );
+        return null;
+      }
+      final entryValue = Map<String, dynamic>.from(tipEntry.value as Map);
+      return Tip.fromJson(entryValue, tipEntry.key, _tipper, game);
+    }).toList();
+    stopwatch.stop();
+    log(
+      'Single tipper tip loading completed in ${stopwatch.elapsedMilliseconds}ms for ${_listOfTips.length} tips',
+    );
+    StartupProfiling.instant(
+      'startup.single_tipper_tips_loaded',
+      arguments: <String, Object?>{
+        'elapsedMs': stopwatch.elapsedMilliseconds,
+        'tipCount': _listOfTips.length,
+      },
+    );
   }
 
   bool _matchesGame(Game cachedGame, Game lookupGame) {
@@ -399,8 +397,9 @@ class TipsViewModel extends ChangeNotifier {
   }
 
   Map<String, Tip> _tipsForGameByTipper(Game game) {
-    _tipsByGameAndTipper ??= _buildTipsByGameAndTipper();
-    return _tipsByGameAndTipper![_gameTipCacheKey(game)] ?? const {};
+    final tipsByGameAndTipper = _tipsByGameAndTipper ??=
+        _buildTipsByGameAndTipper();
+    return tipsByGameAndTipper[_gameTipCacheKey(game)] ?? const {};
   }
 
   Map<String, Map<String, Tip>> _buildTipsByGameAndTipper() {
@@ -432,12 +431,8 @@ class TipsViewModel extends ChangeNotifier {
         null;
   }
 
-  static const Duration _crossCompTipCacheTtl = Duration(minutes: 5);
-  final Map<String, _CachedCrossCompTip> _crossCompTipCache = {};
-
-  String _crossCompCacheKey(String compDbKey, Game game, Tipper tipper) {
-    return '$compDbKey|${tipper.dbkey}|${game.dbkey}|${game.startTimeUTC.toUtc().millisecondsSinceEpoch}';
-  }
+  /// Tips read from other competitions, kept for a while.
+  late final CrossCompTipLookup _crossCompTips = CrossCompTipLookup(_db);
 
   Future<Tip?> findTipAcrossCompetitions(
     Game game,
@@ -457,49 +452,13 @@ class TipsViewModel extends ChangeNotifier {
       }
     }
 
-    for (final comp in candidateComps) {
-      final compDbKey = comp.dbkey;
-      if (compDbKey == null || compDbKey == selectedDAUComp.dbkey) {
-        continue;
-      }
-
-      final cacheKey = _crossCompCacheKey(compDbKey, game, tipper);
-      if (_crossCompTipCache.containsKey(cacheKey)) {
-        final cachedEntry = _crossCompTipCache[cacheKey]!;
-        final cacheAge = DateTime.now().toUtc().difference(
-          cachedEntry.cachedAtUtc,
-        );
-        if (cacheAge <= _crossCompTipCacheTtl) {
-          if (cachedEntry.tip != null) {
-            return cachedEntry.tip;
-          }
-          continue;
-        }
-        _crossCompTipCache.remove(cacheKey);
-      }
-
-      final snapshot = await _db
-          .child('${p.tipsPathRoot}/$compDbKey/${tipper.dbkey}/${game.dbkey}')
-          .get();
-
-      Tip? loadedTip;
-      if (snapshot.exists && snapshot.value != null) {
-        loadedTip = Tip.fromJson(
-          Map<String, dynamic>.from(snapshot.value as Map),
-          game.dbkey,
-          tipper,
-          game,
-        );
-      }
-
-      _crossCompTipCache[cacheKey] = _CachedCrossCompTip(
-        tip: loadedTip,
-        cachedAtUtc: DateTime.now().toUtc(),
-      );
-
-      if (loadedTip != null) {
-        return loadedTip;
-      }
+    final otherCompTip = await _crossCompTips.find(
+      game,
+      tipper,
+      candidateComps.where((comp) => comp.dbkey != selectedDAUComp.dbkey),
+    );
+    if (otherCompTip != null) {
+      return otherCompTip;
     }
 
     return _defaultTipIfGameStarted(game, tipper);
@@ -558,10 +517,10 @@ class TipsViewModel extends ChangeNotifier {
     DAURound round,
     League league,
   ) {
-    return _listOfTips
+    return _listOfTips.nonNulls
         .where(
           (tip) =>
-              tip!.game.getDAURound(selectedDAUComp) == round &&
+              tip.game.getDAURound(selectedDAUComp) == round &&
               tip.game.league == league &&
               (tip.tip == GameResult.a || tip.tip == GameResult.e),
         )
@@ -584,8 +543,8 @@ class TipsViewModel extends ChangeNotifier {
   }
 
   List<Tip?> getTipsForTipper(Tipper tipper) {
-    return _listOfTips
-        .where((tip) => tip!.tipper.dbkey == tipper.dbkey)
+    return _listOfTips.nonNulls
+        .where((tip) => tip.tipper.dbkey == tipper.dbkey)
         .toList();
   }
 
@@ -593,10 +552,10 @@ class TipsViewModel extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _gameReadRetryTimer?.cancel();
-    _tipsStream?.cancel(); // stop listening to stream
+    unawaited(_tipsStream?.cancel()); // stop listening to stream
     for (final StreamSubscription<DatabaseEvent> stream
         in _gameStreams.values) {
-      stream.cancel();
+      unawaited(stream.cancel());
     }
     _gameStreams.clear();
     _gamesViewModel.removeListener(_update);
@@ -605,7 +564,7 @@ class TipsViewModel extends ChangeNotifier {
 
   @visibleForTesting
   void setTipsForTest(List<Tip?> tips) {
-    _listOfTips = List<Tip?>.from(tips);
+    _listOfTips = List<Tip?>.of(tips);
     _tipsByGameAndTipper = null;
     _completeInitialLoadIfNeeded();
   }

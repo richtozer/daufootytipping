@@ -17,7 +17,7 @@ This document defines how the human maintainer and the coding agent collaborate 
 - Patches: File edits are applied via a single focused patch per change set using the CLI’s patch tool.
 - Scope: Changes are surgical; avoid unrelated edits or drive-by refactors.
 - Commits/branches: The agent does not commit or create branches unless explicitly asked.
-- Pre‑flight checks: Always run `flutter analyze` and the relevant `flutter test` scope before and after refactors.
+- Pre‑flight checks: Always run `scripts/assay-gate.sh` and the relevant `flutter test` scope before and after refactors.
 - Formatting: Run `dart format` on the files you changed, naming each one (`dart format lib/a.dart test/b_test.dart`). Never format a directory such as `lib/` or `test/`: the repo is not uniformly formatted, and a directory run buries the change in unrelated churn. If formatting a changed file also rewrites code you did not touch, say so in your summary.
 - Repo exploration: When `jcodemunch` MCP is available, prefer it for symbol-level exploration (`search_symbols`, `get_symbol`, `get_file_outline`, `get_repo_outline`). Keep using `rg` and direct file reads for exact text matches, literals, config values, and when the MCP index is missing or stale.
 
@@ -54,7 +54,7 @@ This document defines how the human maintainer and the coding agent collaborate 
 - Formatting: See the Formatting rule under Workflow Conventions.
 - Analysis: Honor `analysis_options.yaml`. Avoid introducing new warnings.
 - UI tests: Avoid unless asked. Focus on unit and ViewModel logic tests.
-- State: ChangeNotifier view models located with `watch_it/get_it`. Older screens rebuild through Provider; new code follows Drift Guards.
+- State: ChangeNotifier view models located with `watch_it/get_it`, rebuilt with `ListenableBuilder`.
 - Architecture: Database-first with reactive listeners (Firebase streams as source of truth).
 
 ## Refactors
@@ -63,12 +63,10 @@ This document defines how the human maintainer and the coding agent collaborate 
 - Minimalism: Keep changes minimal and localized. Extract helpers when it reduces complexity.
 - Documentation: Update inline docs or this file if workflows or expectations change.
 
-### DAUCompsViewModel Decomposition (in progress)
-- Current extractions in `lib/services/` with dedicated unit tests:
-  - `DauCompsSnapshotApplier`: pure merge of Firebase snapshot into in‑memory comps; returns keys needing relink; unit tested.
+### View model services
+- `DAUCompsViewModel` and `StatsViewModel` keep their state and listeners, and delegate the work to services in `lib/services/` (snapshot handling, round linking, saving, ladder cache, standings, live scores, game stats), each with its own unit tests.
 - DI pattern: New services are constructor‑injected with safe defaults. Tests can inject fakes/mocks without touching global DI.
-- Behavior gates: Public APIs on `DAUCompsViewModel` must remain stable. `notifyListeners` semantics and single‑flight guards are preserved.
-- Next extractions: Selection/init coordinator for `_initializeAndResetViewModels`; consider isolating stats aggregation if needed.
+- Behavior gates: Public APIs on the view models must remain stable. `notifyListeners` semantics and single‑flight guards are preserved.
 
 ## Safe Command Policy
 The agent may run read-only commands without approval to:

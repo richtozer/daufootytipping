@@ -92,6 +92,10 @@ void main() {
         );
 
         expect(comp.firstNotEndedRoundNumber(), 2);
+        r3.roundState = RoundState.noGames;
+        expect(comp.firstNotEndedRoundNumber(), 2);
+        r2.roundState = RoundState.allGamesEnded;
+        expect(comp.firstNotEndedRoundNumber(), 3);
       },
     );
   });

@@ -2,11 +2,15 @@ import 'package:daufootytipping/models/daucomp.dart';
 import 'package:daufootytipping/models/ladder_team.dart';
 import 'package:daufootytipping/models/league.dart';
 import 'package:daufootytipping/models/league_ladder.dart';
+import 'package:daufootytipping/models/team.dart';
 import 'package:daufootytipping/pages/user_home/user_home_league_ladder_historical.dart';
 import 'package:daufootytipping/pages/user_home/user_home_league_ladder_page.dart';
 import 'package:daufootytipping/pages/user_home/user_home_team_games_history_page.dart';
+import 'package:daufootytipping/services/league_ladder_cache.dart';
 import 'package:daufootytipping/widgets/app_table/app_table.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
+import 'package:daufootytipping/view_models/games_viewmodel.dart';
+import 'package:daufootytipping/view_models/teams_viewmodel.dart';
 import 'package:flex_color_scheme/flex_color_scheme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -18,6 +22,14 @@ import '../../support/app_controls_test_app.dart';
 import '../../support/seed_team_logos.dart';
 
 class MockDAUCompsViewModel extends Mock implements DAUCompsViewModel {}
+
+class MockGamesViewModel extends Mock implements GamesViewModel {}
+
+class MockTeamsViewModel extends Mock implements TeamsViewModel {}
+
+/// The table's sort callback, which a sortable table must have.
+void Function(int column, bool ascending) sortOf(AppTable table) =>
+    table.onSort ?? fail('The table is not sortable');
 
 void main() {
   setUpAll(() => loadTipsFonts(includeFallbacks: true));
@@ -132,14 +144,17 @@ void main() {
 
   AppTableLayout measuredLayout(WidgetTester tester) {
     final context = tester.element(find.byType(AppTable).first);
-    final body = Theme.of(context).textTheme.bodyMedium!;
-    return AppTableLayout.measure(
-      columns: table(tester).columns,
-      rows: table(tester).rows,
+    final body =
+        Theme.of(context).textTheme.bodyMedium ?? fail('No bodyMedium style');
+    return AppTableLayout.resolve(
+      metrics: AppTableMetrics.extract(
+        columns: table(tester).columns,
+        rows: table(tester).rows,
+        textScaler: MediaQuery.textScalerOf(context),
+        cellStyle: body,
+        headingStyle: body.copyWith(fontWeight: FontWeight.w700),
+      ),
       width: tester.getSize(find.byType(AppTable).first).width,
-      textScaler: MediaQuery.textScalerOf(context),
-      cellStyle: body,
-      headingStyle: body.copyWith(fontWeight: FontWeight.w700),
       frozenLeading: 2,
     );
   }
@@ -253,10 +268,10 @@ void main() {
     await pumpLadder(tester);
 
     // '%' descending: the figures, not the rank the row came in with.
-    table(tester).onSort!(10, false);
+    sortOf(table(tester))(10, false);
     await tester.pump();
     expect(table(tester).rows.first.key, const ValueKey('team-0'));
-    table(tester).onSort!(10, true);
+    sortOf(table(tester))(10, true);
     await tester.pump();
     expect(table(tester).rows.first.key, const ValueKey('team-11'));
 
@@ -270,10 +285,10 @@ void main() {
     currentLadder = fullLadder();
     await pumpLadder(tester);
 
-    table(tester).onSort!(0, false);
+    sortOf(table(tester))(0, false);
     await tester.pump();
     expect(table(tester).rows.first.key, const ValueKey('team-11'));
-    table(tester).onSort!(0, true);
+    sortOf(table(tester))(0, true);
     await tester.pump();
     expect(table(tester).rows.first.key, const ValueKey('team-0'));
     expect(tester.takeException(), isNull);
@@ -305,6 +320,34 @@ void main() {
     );
   });
 
+  testWidgets('the comparison names the teams from the loaded teams', (
+    tester,
+  ) async {
+    final gamesViewModel = MockGamesViewModel();
+    final teamsViewModel = MockTeamsViewModel();
+    final first = Team(dbkey: 'first', name: 'Full First', league: League.nrl);
+    final second = Team(
+      dbkey: 'second',
+      name: 'Full Second',
+      league: League.nrl,
+    );
+    when(() => dauCompsViewModel.gamesViewModel).thenReturn(gamesViewModel);
+    when(() => gamesViewModel.initialLoadComplete).thenAnswer((_) async {});
+    when(() => gamesViewModel.teamsViewModel).thenReturn(teamsViewModel);
+    when(() => teamsViewModel.initialLoadComplete).thenAnswer((_) async {});
+    when(() => teamsViewModel.findTeam('first')).thenReturn(first);
+    when(() => teamsViewModel.findTeam('second')).thenReturn(second);
+    when(
+      () => gamesViewModel.getCompleteMatchupHistory(first, second, League.nrl),
+    ).thenAnswer((_) async => const []);
+
+    await pumpLadder(tester, compare: const ['first', 'second']);
+    await tester.pumpAndSettle();
+
+    // The loaded team names, in the order given, replace the ladder's own.
+    expect(find.text('Full First v Full Second in 2026'), findsOneWidget);
+  });
+
   testWidgets('comparison mode stacks the ladder over the matchups', (
     tester,
   ) async {
@@ -317,6 +360,42 @@ void main() {
     expect(tableHeight, lessThan(300), reason: 'sized to two rows, not to 900');
     expect(find.byType(LeagueLadderHistoricalMatchups), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('with no ladder yet, the page says when it will appear', (
+    tester,
+  ) async {
+    when(
+      () => dauCompsViewModel.getOrCalculateLeagueLadder(
+        League.nrl,
+        forceRecalculate: any(named: 'forceRecalculate'),
+      ),
+    ).thenAnswer((_) async => null);
+    when(() => dauCompsViewModel.getLeagueLadderAvailability(League.nrl))
+        .thenReturn(LeagueLadderAvailability.insufficientData);
+
+    await pumpLadder(tester);
+
+    expect(find.text('Ladder coming soon'), findsOneWidget);
+    expect(
+      find.text('Standings will appear once Round 1 is complete.'),
+      findsOneWidget,
+    );
+    expect(find.byType(AppTable), findsNothing);
+  });
+
+  testWidgets('a ladder that fails to load says why', (tester) async {
+    when(
+      () => dauCompsViewModel.getOrCalculateLeagueLadder(
+        League.nrl,
+        forceRecalculate: any(named: 'forceRecalculate'),
+      ),
+    ).thenThrow(StateError('games unavailable'));
+
+    await pumpLadder(tester);
+
+    expect(find.text('Error: Bad state: games unavailable'), findsOneWidget);
+    expect(find.byType(AppTable), findsNothing);
   });
 
   testWidgets('a narrow portrait ladder lays out without overflowing', (

@@ -1,14 +1,15 @@
 import 'dart:async';
 import 'dart:developer';
 
+import 'package:daufootytipping/services/admin_function_endpoints.dart';
 import 'package:daufootytipping/models/daucomp.dart';
 import 'package:daufootytipping/models/dauround.dart';
 import 'package:daufootytipping/models/game.dart';
 import 'package:daufootytipping/models/league.dart';
-import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_edit_warning.dart';
-import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_edit_rounds_table.dart'; // Import the new widget
-import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_edit_buttons.dart'; // Import the new buttons
-import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_edit_form.dart'; // Import the new form widget
+import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_edit_buttons.dart';
+import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_edit_form.dart';
+import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_edit_rounds_section.dart';
+import 'package:daufootytipping/services/comp_edit_check.dart';
 import 'package:daufootytipping/services/rounds_linking_service.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
 import 'package:daufootytipping/view_models/config_viewmodel.dart';
@@ -16,7 +17,6 @@ import 'package:daufootytipping/widgets/app_admin_page.dart';
 import 'package:daufootytipping/widgets/app_nav/app_glass_button.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:provider/provider.dart';
 import 'package:watch_it/watch_it.dart';
 
 @visibleForTesting
@@ -30,14 +30,14 @@ DAUCompsViewModel createAdminDauCompsViewModel({
     compKey,
     true,
     skipInit: skipInit,
-    cloudFunctionsBaseURLOverride: cloudFunctionsBaseURLOverride,
-    cloudFunctionsBaseURLProvider: () => configViewModel.cloudFunctionsBaseURL,
-    adminScoringRescoreURLProvider: () =>
-        configViewModel.adminScoringRescoreURL,
-    adminScoringRescoreURLLoader: configViewModel.loadAdminScoringRescoreURL,
-    adminCheckFixtureUrlURLProvider: () =>
-        configViewModel.adminCheckFixtureUrlURL,
-    adminCheckFixtureUrlURLLoader: configViewModel.loadAdminCheckFixtureUrlURL,
+    endpoints: AdminFunctionEndpoints(
+      baseURLOverride: cloudFunctionsBaseURLOverride,
+      baseURLProvider: () => configViewModel.cloudFunctionsBaseURL,
+      rescoreURLProvider: () => configViewModel.adminScoringRescoreURL,
+      rescoreURLLoader: configViewModel.loadAdminScoringRescoreURL,
+      checkFixtureUrlURLProvider: () => configViewModel.adminCheckFixtureUrlURL,
+      checkFixtureUrlURLLoader: configViewModel.loadAdminCheckFixtureUrlURL,
+    ),
   );
 }
 
@@ -89,7 +89,7 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
         widget.adminDauCompsViewModel ??
         createAdminDauCompsViewModel(
           compKey: widget.daucomp?.dbkey,
-          configViewModel: context.read<ConfigViewModel>(),
+          configViewModel: di<ConfigViewModel>(),
         );
     _shownRunUpdates = _runUpdatesState();
     _pageDauCompsViewModel.addListener(_refreshRunUpdatesAction);
@@ -113,34 +113,25 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
       text: widget.daucomp?.nrlFixtureJsonURL.toString(),
     );
     _nrlRegularCompEndDateController = TextEditingController(
-      text: widget.daucomp?.nrlRegularCompEndDateUTC != null
-          ? DateFormat('yyyy-MM-dd')
-                .format(widget.daucomp!.nrlRegularCompEndDateUTC!)
-          : '',
+      text: _endDateText(widget.daucomp?.nrlRegularCompEndDateUTC),
     );
     _aflRegularCompEndDateController = TextEditingController(
-      text: widget.daucomp?.aflRegularCompEndDateUTC != null
-          ? DateFormat('yyyy-MM-dd')
-                .format(widget.daucomp!.aflRegularCompEndDateUTC!)
-          : '',
+      text: _endDateText(widget.daucomp?.aflRegularCompEndDateUTC),
     );
     _lastValidNrlCutoffText = _nrlRegularCompEndDateController.text;
     _lastValidAflCutoffText = _aflRegularCompEndDateController.text;
-    // Correct initialization of _localActiveCompState
-    if (widget.daucomp != null) {
-      final globalDauCompsVM =
-          di<
-            DAUCompsViewModel
-          >(); // Assuming DAUCompsViewModel is registered with WatchIt
-      _localActiveCompState =
-          widget.daucomp!.dbkey == globalDauCompsVM.activeDAUComp?.dbkey;
-    } else {
-      _localActiveCompState = false; // New comps are not active by default
-    }
+    // A new comp is not active until it is saved as the active one.
+    _localActiveCompState =
+        widget.daucomp != null &&
+        widget.daucomp?.dbkey == di<DAUCompsViewModel>().activeDAUComp?.dbkey;
 
     _initTextControllersListeners();
     _updateSaveButtonState(); // Call after _localActiveCompState is set
   }
+
+  /// The text a regular comp end date field shows: empty when there is none.
+  static String _endDateText(DateTime? endDateUTC) =>
+      endDateUTC == null ? '' : DateFormat('yyyy-MM-dd').format(endDateUTC);
 
   @override
   void dispose() {
@@ -272,15 +263,9 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
               _daucompNrlJsonURLController.text !=
                   widget.daucomp!.nrlFixtureJsonURL.toString() ||
               _nrlRegularCompEndDateController.text !=
-                  (widget.daucomp!.nrlRegularCompEndDateUTC != null
-                      ? DateFormat('yyyy-MM-dd')
-                            .format(widget.daucomp!.nrlRegularCompEndDateUTC!)
-                      : '') ||
+                  _endDateText(widget.daucomp?.nrlRegularCompEndDateUTC) ||
               _aflRegularCompEndDateController.text !=
-                  (widget.daucomp!.aflRegularCompEndDateUTC != null
-                      ? DateFormat('yyyy-MM-dd')
-                            .format(widget.daucomp!.aflRegularCompEndDateUTC!)
-                      : '') ||
+                  _endDateText(widget.daucomp?.aflRegularCompEndDateUTC) ||
               roundStartsChanged) ||
           (_localActiveCompState != originalActiveStatus);
     }
@@ -297,297 +282,226 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
     }
   }
 
+  /// Validates the form and saves it, holding Back until the save ends.
+  /// Save stays off afterwards: a successful save closes the page.
+  Future<void> _onSave() async {
+    final isValid = _formKey.currentState?.validate() ?? false;
+    if (!isValid) return;
+    setState(() {
+      disableSaves = true;
+      disableBack = true;
+    });
+
+    await _saveDAUComp(_pageDauCompsViewModel, context);
+
+    if (!mounted) return;
+    setState(() {
+      disableSaves = true;
+      disableBack = false;
+    });
+  }
+
   Future<void> _saveDAUComp(
     DAUCompsViewModel dauCompsViewModel,
     BuildContext context,
   ) async {
+    final progress = compSaveProgressDialog(dauCompsViewModel)..show(context);
     try {
-      // Prepare data for the ViewModel call
-      String name = _daucompNameController.text;
-      String aflUrl = _daucompAflJsonURLController.text;
-      String nrlUrl = _daucompNrlJsonURLController.text;
-      String? nrlEndDate = _nrlRegularCompEndDateController.text;
-      String? aflEndDate = _aflRegularCompEndDateController.text;
-
-      // Call the ViewModel method
-      var result = await dauCompsViewModel.processAndSaveDauComp(
-        name: name,
-        aflFixtureJsonURL: aflUrl,
-        nrlFixtureJsonURL: nrlUrl,
-        nrlRegularCompEndDateString: nrlEndDate.isNotEmpty ? nrlEndDate : null,
-        aflRegularCompEndDateString: aflEndDate.isNotEmpty ? aflEndDate : null,
+      final nrlEndDate = _nrlRegularCompEndDateController.text;
+      final aflEndDate = _aflRegularCompEndDateController.text;
+      final result = await dauCompsViewModel.processAndSaveDauComp(
+        DAUCompEdits(
+          name: _daucompNameController.text,
+          aflFixtureJsonURL: _daucompAflJsonURLController.text,
+          nrlFixtureJsonURL: _daucompNrlJsonURLController.text,
+          nrlRegularCompEndDate: nrlEndDate.isNotEmpty ? nrlEndDate : null,
+          aflRegularCompEndDate: aflEndDate.isNotEmpty ? aflEndDate : null,
+        ),
         existingComp: widget.daucomp,
-        currentRounds:
-            dauCompsViewModel.selectedDAUComp?.daurounds ??
-            [], // Added this line
+        currentRounds: dauCompsViewModel.selectedDAUComp?.daurounds ?? [],
         initialRoundStartOverrides: _initialRoundStartOverrides,
       );
+      if (!context.mounted) return;
+      await progress.close(context);
+      if (!mounted) return;
 
-      if (!mounted) return; // Check if the widget is still in the tree
-
-      if (result['success'] == true) {
-        String? targetCompDbKey = widget.daucomp?.dbkey;
-        if (widget.daucomp == null && result['newCompData'] != null) {
-          targetCompDbKey = (result['newCompData'] as DAUComp?)?.dbkey;
-        }
-
-        if (targetCompDbKey != null) {
-          bool persistedActiveStatus = false;
-          final globalDauCompsVM = di<DAUCompsViewModel>();
-          persistedActiveStatus =
-              targetCompDbKey == globalDauCompsVM.activeDAUComp?.dbkey;
-
-          // If locally marked active AND it's different from its persisted state OR it's a new comp being marked active
-          if (_localActiveCompState &&
-              (_localActiveCompState != persistedActiveStatus ||
-                  widget.daucomp == null)) {
-            ConfigViewModel remoteConfigService = ConfigViewModel();
-            await remoteConfigService.setConfigCurrentDAUComp(targetCompDbKey);
-            log('Active comp set to: $targetCompDbKey via main save button');
-          }
-          // No action needed if _localActiveCompState is false, as per plan (cannot deactivate this way).
-        }
-
+      if (!result.success) {
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              backgroundColor: Colors.green,
-              content: Text(result['message'] ?? 'Operation successful'),
-              duration: const Duration(seconds: 4),
-            ),
-          );
-          Navigator.of(context).pop();
-        }
-      } else {
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(result['message'] ?? 'An error occurred'),
+              content: Text(result.message),
               backgroundColor: Colors.red,
             ),
           );
         }
+        return;
       }
-    } on Exception catch (e) {
-      // Catching specific Exception type
-      log("Exception in _saveDAUComp UI layer: $e");
+      await _makeActiveIfMarked(widget.daucomp?.dbkey ?? result.newComp?.dbkey);
       if (context.mounted) {
-        await showDialog(
-          context: context,
-          builder: (_) => AlertDialog(
-            content: const Text(
-              'Failed to update the DAU Comp record',
-            ), // Generic message
-            actions: <Widget>[
-              TextButton(
-                onPressed: () {
-                  Navigator.of(context).pop();
-                },
-                child: const Text('OK'),
-              ),
-            ],
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: Colors.green,
+            content: Text(result.message),
+            duration: const Duration(seconds: 4),
           ),
         );
+        Navigator.of(context).pop();
+      }
+    } on Exception catch (e) {
+      log("Exception in _saveDAUComp UI layer: $e");
+      if (context.mounted) await progress.close(context);
+      if (context.mounted) {
+        await _showSaveFailed(context);
       }
     }
   }
 
-  // isUriActive method removed
+  /// Makes the saved comp the active one when the admin marked it active
+  /// and it is not already. A comp cannot be made inactive this way.
+  Future<void> _makeActiveIfMarked(String? targetCompDbKey) async {
+    if (targetCompDbKey == null || !_localActiveCompState) return;
+    final persistedActiveStatus =
+        targetCompDbKey == di<DAUCompsViewModel>().activeDAUComp?.dbkey;
+    if (!persistedActiveStatus || widget.daucomp == null) {
+      await ConfigViewModel().setConfigCurrentDAUComp(targetCompDbKey);
+      log('Active comp set to: $targetCompDbKey via main save button');
+    }
+  }
+
+  Future<void> _showSaveFailed(BuildContext context) {
+    return showDialog<void>(
+      context: context,
+      builder: (_) => AlertDialog(
+        content: const Text('Failed to update the DAU Comp record'),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Any edit in the form may change whether there is anything to save.
+  void _onFormInteracted() {
+    setState(() {
+      disableSaves = false;
+    });
+    _updateSaveButtonState();
+  }
+
+  /// The active switch. The active comp cannot be switched off here: another
+  /// comp is made active instead, so the switch stays on.
+  void _onActiveStatusChanged(BuildContext context, bool newValue) {
+    setState(() {
+      final activeCompDbKey = di<DAUCompsViewModel>().activeDAUComp?.dbkey;
+      final isCurrentGlobalActive =
+          widget.daucomp != null && widget.daucomp?.dbkey == activeCompDbKey;
+      if (!newValue && isCurrentGlobalActive) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'You cannot turn off the active comp. Instead, edit another comp to be active.',
+            ),
+            backgroundColor: Colors.orange,
+          ),
+        );
+      } else {
+        _localActiveCompState = newValue;
+        _updateSaveButtonState();
+      }
+    });
+  }
+
+  /// A new start date for [round], refused with the reason when it would
+  /// move a scored game or put the rounds out of order.
+  void _onRoundDateChanged(
+    BuildContext context,
+    DAUCompsViewModel dauCompsViewModel,
+    DAURound round,
+    DateTime newDate,
+  ) {
+    final comp = dauCompsViewModel.selectedDAUComp ?? widget.daucomp;
+    if (comp == null) return;
+    final error = _roundsLinking.validateRoundStartDateEdit(
+      comp: comp,
+      rounds: comp.daurounds,
+      editedRoundNumber: round.dAUroundNumber,
+      newStartDateUTC: newDate.toUtc(),
+      allGames: _allGamesForValidation(dauCompsViewModel),
+    );
+    if (error != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error), backgroundColor: Colors.red),
+      );
+      setState(() {});
+      return;
+    }
+    setState(() {
+      round.adminOverrideRoundStartDate = newDate;
+      _recalculateGameCounts(dauCompsViewModel);
+    });
+    _updateSaveButtonState();
+  }
 
   @override
   Widget build(BuildContext context) {
-    return ChangeNotifierProvider<DAUCompsViewModel>.value(
-      value: _pageDauCompsViewModel,
-      // Back is the floating control's maybePop, which stops here while a save
-      // or an admin update is running and asks before it lets go.
-      child: PopScope(
-        canPop: !disableBack,
-        onPopInvokedWithResult: (didPop, result) =>
-            _confirmDiscardChanges(didPop),
-        child: AppAdminPage(
-          title: 'Edit DAU Comp',
-          actions: [
-            ?_runUpdatesAction(),
-            AppGlassAction(
-              icon: Icons.save,
-              label: 'Save',
-              onPressed: disableSaves
-                  ? null
-                  : () async {
-                      final isValid = _formKey.currentState!.validate();
-                      if (isValid) {
-                        setState(() {
-                          disableSaves = true;
-                          disableBack = true;
-                        });
-
-                        await _saveDAUComp(_pageDauCompsViewModel, context);
-
-                        setState(() {
-                          disableSaves = true;
-                          disableBack = false;
-                        });
-                      }
-                    },
-            ),
-          ],
-          body: Padding(
-            padding: const EdgeInsets.all(16),
-            // Form tag is removed from here and now lives in AdminDaucompsEditForm
-            child: SingleChildScrollView(
-              child: Consumer<DAUCompsViewModel>(
-                builder: (context, dauCompsViewModelConsumer, child) {
-                  // This is the mainColumn
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      AdminDaucompsEditForm(
-                        formKey: _formKey,
-                        daucomp: widget.daucomp,
-                        daucompNameController: _daucompNameController,
-                        daucompAflJsonURLController:
-                            _daucompAflJsonURLController,
-                        daucompNrlJsonURLController:
-                            _daucompNrlJsonURLController,
-                        nrlRegularCompEndDateController:
-                            _nrlRegularCompEndDateController,
-                        aflRegularCompEndDateController:
-                            _aflRegularCompEndDateController,
-                        dauCompsViewModel: dauCompsViewModelConsumer,
-                        onFormInteracted: () {
-                          // This existing callback is fine for text field interactions.
-                          // Active status changes are handled by onActiveStatusChangedLocally.
-                          // We still want to enable save if other form fields change.
-                          setState(() {
-                            disableSaves = false;
-                          });
-                          _updateSaveButtonState(); // Ensure save button state considers all changes
-                        },
-                        isLocallyMarkedActive: _localActiveCompState,
-                        onActiveStatusChangedLocally: (bool newValue) {
-                          setState(() {
-                            final globalDauCompsVM = di<DAUCompsViewModel>();
-                            bool isCurrentGlobalActive =
-                                widget.daucomp != null &&
-                                widget.daucomp!.dbkey ==
-                                    globalDauCompsVM.activeDAUComp?.dbkey;
-
-                            if (!newValue && isCurrentGlobalActive) {
-                              // Tried to toggle off the currently globally active comp
-                              // Do not change _localActiveCompState, it remains true (or rather, it's not set to false).
-                              // The UI switch will revert because _localActiveCompState isn't updated to false.
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text(
-                                    'You cannot turn off the active comp. Instead, edit another comp to be active.',
-                                  ),
-                                  backgroundColor: Colors.orange,
-                                ),
-                              );
-                              // To ensure the Switch widget visually reverts if the parent state wasn't actually changed to 'false':
-                              // We don't set _localActiveCompState = false, so the existing _localActiveCompState (true) will be passed back in next build.
-                            } else {
-                              _localActiveCompState = newValue;
-                              _updateSaveButtonState();
-                            }
-                          });
-                        },
+    // Back is the floating control's maybePop, which stops here while a save
+    // or an admin update is running and asks before it lets go.
+    return PopScope(
+      canPop: !disableBack,
+      onPopInvokedWithResult: (didPop, result) =>
+          _confirmDiscardChanges(didPop),
+      child: AppAdminPage(
+        title: 'Edit DAU Comp',
+        actions: [
+          ?_runUpdatesAction(),
+          AppGlassAction(
+            icon: Icons.save,
+            label: 'Save',
+            onPressed: disableSaves ? null : _onSave,
+          ),
+        ],
+        body: Padding(
+          padding: const EdgeInsets.all(16),
+          child: SingleChildScrollView(
+            child: ListenableBuilder(
+              listenable: _pageDauCompsViewModel,
+              builder: (context, child) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    AdminDaucompsEditForm(
+                      formKey: _formKey,
+                      daucomp: widget.daucomp,
+                      daucompNameController: _daucompNameController,
+                      daucompAflJsonURLController: _daucompAflJsonURLController,
+                      daucompNrlJsonURLController: _daucompNrlJsonURLController,
+                      nrlRegularCompEndDateController:
+                          _nrlRegularCompEndDateController,
+                      aflRegularCompEndDateController:
+                          _aflRegularCompEndDateController,
+                      dauCompsViewModel: _pageDauCompsViewModel,
+                      onFormInteracted: _onFormInteracted,
+                      isLocallyMarkedActive: _localActiveCompState,
+                      onActiveStatusChangedLocally: (bool newValue) =>
+                          _onActiveStatusChanged(context, newValue),
+                    ),
+                    if (widget.daucomp != null)
+                      AdminDaucompsEditRoundsSection(
+                        dauCompsViewModel: _pageDauCompsViewModel,
+                        onRoundDateChanged: (round, newDate) =>
+                            _onRoundDateChanged(
+                              context,
+                              _pageDauCompsViewModel,
+                              round,
+                              newDate,
+                            ),
                       ),
-                      if (widget.daucomp != null) ...[
-                        if (dauCompsViewModelConsumer
-                            .unassignedGames
-                            .isNotEmpty)
-                          AdminDaucompsEditWarning.unassigned(
-                            games: dauCompsViewModelConsumer.unassignedGames,
-                          ),
-                        if (dauCompsViewModelConsumer
-                            .splitRoundGames
-                            .isNotEmpty)
-                          AdminDaucompsEditWarning.splitRound(
-                            splitGames:
-                                dauCompsViewModelConsumer.splitRoundGames,
-                          ),
-                        Row(
-                          //mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            const Flexible(
-                              child: Text(
-                                'Counts of games grouped by DAU round:',
-                                style: TextStyle(fontWeight: FontWeight.bold),
-                              ),
-                            ),
-                            IconButton(
-                              icon: const Icon(Icons.info_outline),
-                              onPressed: () {
-                                showDialog(
-                                  context: context,
-                                  builder: (BuildContext context) {
-                                    return AlertDialog(
-                                      title: const Text('Information'),
-                                      content: const Text(
-                                        'This is a list of round start dates (0:00 UTC). Any game kickoff times from a round\'s start date (0:00 UTC) up to the next round\'s start date are included in the round and counted by league.\n\nWhen the comp is first created and added in the app, these dates are automatically calculated based on round information provided in the fixture.\n\nIf needed, an Admin can override these dates as needed. If the date is bold then it has been subsequently changed and overridden by an admin.',
-                                      ),
-                                      actions: <Widget>[
-                                        TextButton(
-                                          onPressed: () {
-                                            Navigator.of(context).pop();
-                                          },
-                                          child: const Text('OK'),
-                                        ),
-                                      ],
-                                    );
-                                  },
-                                );
-                              },
-                            ),
-                          ],
-                        ),
-                        AdminDaucompsEditRoundsTable(
-                          rounds:
-                              dauCompsViewModelConsumer
-                                  .selectedDAUComp
-                                  ?.daurounds
-                                  .toList() ??
-                              [],
-                          onRoundDateChanged:
-                              (DAURound round, DateTime newDate) {
-                                final comp =
-                                    dauCompsViewModelConsumer.selectedDAUComp ??
-                                    widget.daucomp!;
-                                final error = _roundsLinking
-                                    .validateRoundStartDateEdit(
-                                      comp: comp,
-                                      rounds: comp.daurounds,
-                                      editedRoundNumber: round.dAUroundNumber,
-                                      newStartDateUTC: newDate.toUtc(),
-                                      allGames: _allGamesForValidation(
-                                        dauCompsViewModelConsumer,
-                                      ),
-                                    );
-                                if (error != null) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: Text(error),
-                                      backgroundColor: Colors.red,
-                                    ),
-                                  );
-                                  setState(() {});
-                                  return;
-                                }
-                                setState(() {
-                                  round.adminOverrideRoundStartDate = newDate;
-                                  _recalculateGameCounts(
-                                    dauCompsViewModelConsumer,
-                                  );
-                                });
-                                _updateSaveButtonState();
-                              },
-                        ),
-                      ],
-                    ],
-                  );
-                },
-              ),
+                  ],
+                );
+              },
             ),
           ),
         ),
@@ -628,7 +542,8 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
     return (ready: true, busy: _pageDauCompsViewModel.isDownloading);
   }
 
-  /// The action sits in the app bar, outside the page's Consumer, so nothing
+  /// The action sits in the app bar, outside the page's ListenableBuilder, so
+  /// nothing
   /// rebuilds it when the view model loads or a download starts. Without this
   /// it stayed disabled until an unrelated edit rebuilt the page.
   void _refreshRunUpdatesAction() {
@@ -674,12 +589,9 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
   void _recalculateGameCounts(DAUCompsViewModel dauCompsViewModel) async {
     if (dauCompsViewModel.selectedDAUComp != null &&
         dauCompsViewModel.selectedDAUComp!.daurounds.isNotEmpty) {
-      dauCompsViewModel.linkGamesWithRounds(
+      await dauCompsViewModel.linkGamesWithRounds(
         dauCompsViewModel.selectedDAUComp!.daurounds,
       );
     }
   }
-
-  // buttonFixture method is now removed
-  // buttonScoring method is now removed
 }

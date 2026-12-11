@@ -1,4 +1,3 @@
-import 'package:daufootytipping/dev/adaptive_tips_samples.dart';
 import 'package:daufootytipping/models/scoring.dart';
 import 'package:daufootytipping/widgets/tips/adaptive_tips_card.dart';
 import 'package:daufootytipping/widgets/tips/tips_card_layout.dart';
@@ -6,6 +5,7 @@ import 'package:flex_color_scheme/flex_color_scheme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../support/adaptive_tips_samples.dart';
 import '../../support/load_tips_fonts.dart';
 
 void main() {
@@ -102,6 +102,7 @@ void main() {
           );
           await tester.pump();
           if (failures.isNotEmpty) {
+            // Print the failure so the sweep log names the width and card.
             // ignore: avoid_print
             print(
               'FAIL w=$w card=$i ${layout.mode.name}/${layout.choices.name}: ${failures.first}',

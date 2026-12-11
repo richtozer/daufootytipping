@@ -4,7 +4,6 @@ class PackageInfoService {
   PackageInfo? _packageInfo;
 
   Future<PackageInfo> get packageInfo async {
-    _packageInfo ??= await PackageInfo.fromPlatform();
-    return _packageInfo!;
+    return _packageInfo ??= await PackageInfo.fromPlatform();
   }
 }

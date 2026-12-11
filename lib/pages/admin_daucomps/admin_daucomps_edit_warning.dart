@@ -45,7 +45,7 @@ class AdminDaucompsEditWarning extends StatelessWidget {
               '${game.homeTeam.name} v ${game.awayTeam.name} '
               '(${DateFormat('yyyy-MM-dd HH:mm').format(game.startTimeUTC.toLocal())})',
       ],
-      backgroundColor: Colors.red[50]!,
+      backgroundColor: Colors.red.shade50,
       borderColor: Colors.red,
       titleColor: Colors.red,
     );
@@ -66,9 +66,9 @@ class AdminDaucompsEditWarning extends StatelessWidget {
               '(${DateFormat('yyyy-MM-dd HH:mm').format(entry.game.startTimeUTC.toLocal())}) '
               '- in DAU Round ${entry.assignedRoundNumber}, home DAU Round ${entry.homeRoundNumber}',
       ],
-      backgroundColor: Colors.amber[50]!,
-      borderColor: Colors.amber[800]!,
-      titleColor: Colors.amber[900]!,
+      backgroundColor: Colors.amber.shade50,
+      borderColor: Colors.amber.shade800,
+      titleColor: Colors.amber.shade900,
     );
   }
 

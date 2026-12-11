@@ -33,6 +33,23 @@ typedef TipAnalyticsLogger = Future<void> Function(
 
 typedef TipLogWriter = Future<void> Function(Tip tip);
 
+/// Optional dependencies injected into [GameTipViewModel], primarily in tests.
+class GameTipDependencies {
+  const GameTipDependencies({
+    this.database,
+    this.logAnalyticsEvent,
+    this.writeTipLog,
+    this.writeAcknowledgementLimit = defaultWriteAcknowledgementLimit,
+    this.unconfirmedTips,
+  });
+
+  final DatabaseReference? database;
+  final TipAnalyticsLogger? logAnalyticsEvent;
+  final TipLogWriter? writeTipLog;
+  final Duration writeAcknowledgementLimit;
+  final UnconfirmedTipsService? unconfirmedTips;
+}
+
 // Helper class to structure historical matchup data for the UI
 class HistoricalMatchupUIData {
   final String year;
@@ -71,7 +88,7 @@ class GameTipViewModel extends ChangeNotifier {
   int? get homeTeamScore => _homeTeamScore;
   int? _awayTeamScore;
   int? get awayTeamScore => _awayTeamScore;
-  late GameState _gameState;
+  GameState _gameState;
 
   final DatabaseReference _db;
   final TipAnalyticsLogger _logAnalyticsEvent;
@@ -92,14 +109,12 @@ class GameTipViewModel extends ChangeNotifier {
     _notifyListenersIfAlive();
   }
 
-  late final bool _listensToGamesViewModel;
+  final bool _listensToGamesViewModel;
 
   bool _savingTip = false;
   bool get savingTip => _savingTip;
 
   final Completer<void> _initialLoadCompleter = Completer();
-  Future<bool> get initialLoadCompleted async =>
-      _initialLoadCompleter.isCompleted;
 
   //constructor
   GameTipViewModel(
@@ -107,22 +122,19 @@ class GameTipViewModel extends ChangeNotifier {
     this._currentDAUComp,
     this.game,
     this.allTipsViewModel, {
-    DatabaseReference? database,
-    TipAnalyticsLogger? logAnalyticsEvent,
-    TipLogWriter? writeTipLog,
-    Duration writeAcknowledgementLimit = defaultWriteAcknowledgementLimit,
-    UnconfirmedTipsService? unconfirmedTips,
-  }) : _db = database ?? configuredDatabaseRef(),
-       _logAnalyticsEvent = logAnalyticsEvent ?? _defaultLogAnalyticsEvent,
-       _writeTipLog = writeTipLog,
-       _writeAcknowledgementLimit = writeAcknowledgementLimit,
-       _unconfirmedTips = unconfirmedTips {
+    GameTipDependencies dependencies = const GameTipDependencies(),
+  }) : _db = dependencies.database ?? configuredDatabaseRef(),
+       _logAnalyticsEvent =
+           dependencies.logAnalyticsEvent ?? _defaultLogAnalyticsEvent,
+       _writeTipLog = dependencies.writeTipLog,
+       _writeAcknowledgementLimit = dependencies.writeAcknowledgementLimit,
+       _unconfirmedTips = dependencies.unconfirmedTips,
+       _gameState = game.gameState,
+       _listensToGamesViewModel =
+           _currentDAUComp.latestsCompletedRoundNumber() <
+           _currentDAUComp.daurounds.length {
     _homeTeamScore = game.scoring?.currentScore(ScoringTeam.home);
     _awayTeamScore = game.scoring?.currentScore(ScoringTeam.away);
-    _gameState = game.gameState;
-    _listensToGamesViewModel =
-        _currentDAUComp.latestsCompletedRoundNumber() <
-        _currentDAUComp.daurounds.length;
     allTipsViewModel.addListener(_tipsUpdated); // Restored listener for tips
     // only monitor gamesViewModel if the comp still has active rounds
     if (_listensToGamesViewModel) {
@@ -136,8 +148,8 @@ class GameTipViewModel extends ChangeNotifier {
     _findTip();
     _gameStartedTrigger();
     if (di.isRegistered<ConfigViewModel>()) {
-      _deadlineConfig = di<ConfigViewModel>();
-      _deadlineConfig!.addListener(_scheduleTipDeadline);
+      _deadlineConfig = di<ConfigViewModel>()
+        ..addListener(_scheduleTipDeadline);
     }
     _scheduleTipDeadline();
   }
@@ -209,10 +221,14 @@ class GameTipViewModel extends ChangeNotifier {
     final previousGameState = _gameState;
 
     final previousKickoff = game.startTimeUTC;
-    game = (await allTipsViewModel.gamesViewModel.findGame(game.dbkey))!;
-    if (_disposed) {
+    final updatedGame = await allTipsViewModel.gamesViewModel.findGame(
+      game.dbkey,
+    );
+    // A game dropped from the fixture keeps showing as it last was.
+    if (_disposed || updatedGame == null) {
       return;
     }
+    game = updatedGame;
     if (game.startTimeUTC != previousKickoff) {
       // The fixture was moved: tipping now closes at a different time.
       _scheduleTipDeadline();
@@ -273,6 +289,57 @@ class GameTipViewModel extends ChangeNotifier {
     return _tip;
   }
 
+  /// Writes [updates] for [tip] and waits a while for the database to confirm
+  /// it. Throws [WriteNotConfirmedException] when it is not confirmed in time;
+  /// the write is still sent later, and the tip stays on the device as
+  /// outstanding until it is.
+  Future<void> _writeAndConfirm(Tip tip, Map<String, Object?> updates) async {
+    final UnconfirmedTipsService? unconfirmedTips = _unconfirmedTipsService();
+    final UnconfirmedTip unconfirmed = _unconfirmedRecord(tip);
+    // Kept on the device before the write is handed to the database, not
+    // after the wait: the database holds a write it cannot send across a
+    // restart, and if the app closes before the screen stops waiting, this is
+    // the only record that a tip is outstanding.
+    await unconfirmedTips?.queued(unconfirmed);
+    final Future<void> write = _db.update(updates);
+    final WriteAcknowledgement acknowledgement;
+    try {
+      acknowledgement = await awaitAcknowledgement(
+        write,
+        limit: _writeAcknowledgementLimit,
+        onLateError: (Object error, StackTrace stackTrace) {
+          log(
+            'GameTipsViewModel.addTip() queued tip was rejected: $error',
+            error: error,
+            stackTrace: stackTrace,
+          );
+          // The screen has stopped waiting, so this is the only way the user
+          // hears that the tip did not count.
+          unawaited(unconfirmedTips?.rejected(unconfirmed));
+        },
+      );
+    } on Object {
+      // Refused while the screen was still waiting: the screen reports it.
+      await unconfirmedTips?.answered(unconfirmed);
+      rethrow;
+    }
+    if (acknowledgement == WriteAcknowledgement.stillPending) {
+      // The database keeps the write and sends it when the connection
+      // recovers. The record stays on the device, so that a rejection or a
+      // closed app is still reported; the Firestore record of the tip waits
+      // for the write to be sent.
+      unawaited(
+        write.then<void>((_) async {
+          await unconfirmedTips?.answered(unconfirmed);
+          await (_writeTipLog ?? _addLogOfTipToFirestore)(tip);
+        }, onError: (Object _) {}),
+      );
+      log('GameTipsViewModel.addTip() tip not confirmed within the limit');
+      throw const WriteNotConfirmedException('tip submission');
+    }
+    await unconfirmedTips?.answered(unconfirmed);
+  }
+
   Future<void> addTip(Tip tip) async {
     try {
       assert(
@@ -286,53 +353,11 @@ class GameTipViewModel extends ChangeNotifier {
       // create a json representation of the tip
       final tipJson = tip.toJson();
 
-      final Map<String, Map> updates = {};
-      updates['${p.tipsPathRoot}/${_currentDAUComp.dbkey}/${tip.tipper.dbkey}/${tip.game.dbkey}'] =
-          tipJson;
-      final UnconfirmedTipsService? unconfirmedTips = _unconfirmedTipsService();
-      final UnconfirmedTip unconfirmed = _unconfirmedRecord(tip);
-      // Kept on the device before the write is handed to the database, not
-      // after the wait: the database holds a write it cannot send across a
-      // restart, and if the app closes before the screen stops waiting, this is
-      // the only record that a tip is outstanding.
-      await unconfirmedTips?.queued(unconfirmed);
-      final Future<void> write = _db.update(updates);
-      final WriteAcknowledgement acknowledgement;
-      try {
-        acknowledgement = await awaitAcknowledgement(
-          write,
-          limit: _writeAcknowledgementLimit,
-          onLateError: (Object error, StackTrace stackTrace) {
-            log(
-              'GameTipsViewModel.addTip() queued tip was rejected: $error',
-              error: error,
-              stackTrace: stackTrace,
-            );
-            // The screen has stopped waiting, so this is the only way the user
-            // hears that the tip did not count.
-            unawaited(unconfirmedTips?.rejected(unconfirmed));
-          },
-        );
-      } on Object {
-        // Refused while the screen was still waiting: the screen reports it.
-        await unconfirmedTips?.answered(unconfirmed);
-        rethrow;
-      }
-      if (acknowledgement == WriteAcknowledgement.stillPending) {
-        // The database keeps the write and sends it when the connection
-        // recovers. The record stays on the device, so that a rejection or a
-        // closed app is still reported; the Firestore record of the tip waits
-        // for the write to be sent.
-        unawaited(
-          write.then<void>((_) async {
-            await unconfirmedTips?.answered(unconfirmed);
-            await (_writeTipLog ?? _addLogOfTipToFirestore)(tip);
-          }, onError: (Object _) {}),
-        );
-        log('GameTipsViewModel.addTip() tip not confirmed within the limit');
-        throw const WriteNotConfirmedException('tip submission');
-      }
-      await unconfirmedTips?.answered(unconfirmed);
+      final updates = <String, Object?>{
+        '${p.tipsPathRoot}/${_currentDAUComp.dbkey}/${tip.tipper.dbkey}/${tip.game.dbkey}':
+            tipJson,
+      };
+      await _writeAndConfirm(tip, updates);
       log('new tip submitted: ${updates.toString()}');
 
       _tip = tip; // update the tip with the new tip

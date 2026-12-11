@@ -3,9 +3,84 @@ import 'package:daufootytipping/models/dauround.dart';
 import 'package:daufootytipping/models/tipper.dart';
 import 'package:daufootytipping/models/tipperrole.dart';
 import 'package:daufootytipping/services/app_badge_service.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('AppBadgeService', () {
+    const channel = MethodChannel('coach.interview.daufootytipping/app_badge');
+    late AppBadgeService service;
+    late List<MethodCall> calls;
+
+    setUp(() {
+      service = AppBadgeService();
+      calls = <MethodCall>[];
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (MethodCall call) async {
+            calls.add(call);
+            return true;
+          });
+    });
+
+    tearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null);
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    test('throws ArgumentError for negative count', () async {
+      await expectLater(service.setCount(-1), throwsArgumentError);
+      expect(calls, isEmpty);
+    });
+
+    test(
+      'returns false on unsupported platforms without invoking channel',
+      () async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+
+        expect(await service.setCount(3), isFalse);
+        expect(calls, isEmpty);
+      },
+    );
+
+    test(
+      'invokes setCount on the app badge channel on iOS and Android',
+      () async {
+        expect(await service.setCount(3), isTrue);
+
+        debugDefaultTargetPlatformOverride = TargetPlatform.android;
+        expect(await service.setCount(0), isTrue);
+
+        expect(calls, hasLength(2));
+        expect(calls[0].method, 'setCount');
+        expect(calls[0].arguments, <String, int>{'count': 3});
+        expect(calls[1].method, 'setCount');
+        expect(calls[1].arguments, <String, int>{'count': 0});
+      },
+    );
+
+    test(
+      'returns false when plugin is missing or throws PlatformException',
+      () async {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, (MethodCall call) async {
+              throw MissingPluginException('missing');
+            });
+        expect(await service.setCount(2), isFalse);
+
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, (MethodCall call) async {
+              throw PlatformException(code: 'err');
+            });
+        expect(await service.setCount(2), isFalse);
+      },
+    );
+  });
+
   group('OutstandingTipsAppBadgeController', () {
     late _RecordingBadgeWriter badgeWriter;
     late OutstandingTipsAppBadgeController controller;
@@ -34,11 +109,7 @@ void main() {
     });
 
     test('clears the count for an unpaid tipper', () async {
-      await controller.sync(
-        tipper: _tipper(),
-        comp: comp,
-        outstandingCount: 4,
-      );
+      await controller.sync(tipper: _tipper(), comp: comp, outstandingCount: 4);
 
       expect(badgeWriter.counts, <int>[0]);
     });
@@ -82,19 +153,11 @@ void main() {
       final tipper = _tipper(compsPaidFor: <DAUComp>[comp]);
 
       expect(
-        await controller.sync(
-          tipper: tipper,
-          comp: comp,
-          outstandingCount: 4,
-        ),
+        await controller.sync(tipper: tipper, comp: comp, outstandingCount: 4),
         isFalse,
       );
       expect(
-        await controller.sync(
-          tipper: tipper,
-          comp: comp,
-          outstandingCount: 4,
-        ),
+        await controller.sync(tipper: tipper, comp: comp, outstandingCount: 4),
         isFalse,
       );
 

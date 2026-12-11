@@ -27,26 +27,32 @@ void main() {
       ..tipper(
         'tA',
         name: 'Alex',
-        authuid: _uidAdmin,
-        logon: 'alex@example.com',
-        email: 'alex@example.com',
-        indexAccount: true,
+        identity: const SeedIdentity(
+          authuid: _uidAdmin,
+          logon: 'alex@example.com',
+          email: 'alex@example.com',
+        ),
+        flags: const SeedFlags(indexAccount: true),
       )
       ..tipper(
         't1',
         name: 'Pat',
-        authuid: _uidPat,
-        logon: 'pat@example.com',
-        email: 'pat@example.com',
-        indexAccount: true,
+        identity: const SeedIdentity(
+          authuid: _uidPat,
+          logon: 'pat@example.com',
+          email: 'pat@example.com',
+        ),
+        flags: const SeedFlags(indexAccount: true),
       )
       ..tipper(
         't2',
         name: 'Sam',
-        authuid: _uidSam,
-        logon: 'sam@example.com',
-        email: 'sam@example.com',
-        indexAccount: true,
+        identity: const SeedIdentity(
+          authuid: _uidSam,
+          logon: 'sam@example.com',
+          email: 'sam@example.com',
+        ),
+        flags: const SeedFlags(indexAccount: true),
       );
 
     Future<void> setRole(String id, String role) => db.ref('/').update({
@@ -104,6 +110,17 @@ void main() {
         skip: skip,
       );
 
+      test('a caller who is not an administrator is refused before the request '
+          'is checked', () async {
+        await refusedWithoutWriting(
+          () => update(
+            const AdminUpdateTipperRequest(tipperId: 't2/x', name: ' '),
+            uid: _uidPat,
+          ),
+          refusedAs('not_admin'),
+        );
+      }, skip: skip);
+
       test('an administrator who is not the tipper they change', () async {
         final result = await update(
           const AdminUpdateTipperRequest(tipperId: 't2', name: 'Samuel'),
@@ -113,6 +130,15 @@ void main() {
     });
 
     group('a refusal changes nothing', () {
+      test('a tipper key that is not a database key', () async {
+        await refusedWithoutWriting(
+          () => update(
+            const AdminUpdateTipperRequest(tipperId: 't2/x', name: 'X'),
+          ),
+          throwsA(isA<InvalidArgumentError>()),
+        );
+      }, skip: skip);
+
       test('a tipper who does not exist', () async {
         await refusedWithoutWriting(
           () => update(
@@ -125,7 +151,13 @@ void main() {
       test(
         'a record missing a half is not touched: it needs repair first',
         () async {
-          await seed(baseline()..tipper('t9', name: 'Half', hasPrivate: false));
+          await seed(
+            baseline()..tipper(
+              't9',
+              name: 'Half',
+              flags: const SeedFlags(hasPrivate: false),
+            ),
+          );
           await refusedWithoutWriting(
             () => update(
               const AdminUpdateTipperRequest(tipperId: 't9', name: 'Whole'),
@@ -185,8 +217,10 @@ void main() {
           baseline()..tipper(
             't3',
             name: 'Kim',
-            logon: 'kim.login@example.com',
-            email: 'kim@example.com',
+            identity: const SeedIdentity(
+              logon: 'kim.login@example.com',
+              email: 'kim@example.com',
+            ),
           ),
         );
         await refusedWithoutWriting(
@@ -197,6 +231,40 @@ void main() {
             ),
           ),
           refusedAs('email_taken'),
+        );
+      }, skip: skip);
+
+      test('an administrator whose account id is not a database key does not '
+          'count as another administrator', () async {
+        await seed(baseline()..tipper('t3', name: 'Kim'));
+        await setRole('t3', 'admin');
+        await db.ref('/').update({
+          'TipperPrivate/t3/authuid': 'uidKim/x',
+          'AuthIndex/uidKim/x': 't3',
+        });
+        await refusedWithoutWriting(
+          () => update(
+            const AdminUpdateTipperRequest(
+              tipperId: 'tA',
+              role: TipperRole.tipper,
+            ),
+          ),
+          refusedAs('last_admin'),
+        );
+      }, skip: skip);
+
+      test('the last administrator: and the name and email in the same request '
+          'are not applied', () async {
+        await refusedWithoutWriting(
+          () => update(
+            const AdminUpdateTipperRequest(
+              tipperId: 'tA',
+              name: 'Alexander',
+              email: 'alexander@example.com',
+              role: TipperRole.tipper,
+            ),
+          ),
+          refusedAs('last_admin'),
         );
       }, skip: skip);
 
@@ -264,6 +332,22 @@ void main() {
         expect(result.changed, isEmpty);
         expect(canonical(await readRoot(db)), before);
       }, skip: skip);
+
+      test('the name it already has is claimed again if unclaimed', () async {
+        await seed(
+          baseline()..tipper(
+            't3',
+            name: 'Kim',
+            flags: const SeedFlags(claimAlias: false),
+          ),
+        );
+        final result = await update(
+          const AdminUpdateTipperRequest(tipperId: 't3', name: 'Kim'),
+        );
+        expect(result.changed, isEmpty);
+        final aliases = (await readRoot(db))['AliasIndex'] as Map?;
+        expect(aliases?[aliasIndexKey('Kim')], 't3');
+      }, skip: skip);
     });
 
     group('the email', () {
@@ -301,9 +385,12 @@ void main() {
             baseline()..tipper(
               't3',
               name: 'Stray',
-              logon: 'kim.relay@example.com',
-              email: 'sam@example.com', // Sam's address, from before the check
-              claimLogon: false,
+              identity: const SeedIdentity(
+                logon: 'kim.relay@example.com',
+                email:
+                    'sam@example.com', // Sam's address, from before the check
+              ),
+              flags: const SeedFlags(claimLogon: false),
             ),
           );
           final result = await update(
@@ -324,17 +411,21 @@ void main() {
             ..tipper(
               'tA',
               name: 'Alex',
-              authuid: _uidAdmin,
-              logon: 'alex@example.com',
-              indexAccount: true,
+              identity: const SeedIdentity(
+                authuid: _uidAdmin,
+                logon: 'alex@example.com',
+              ),
+              flags: const SeedFlags(indexAccount: true),
             )
             ..tipper(
               't2',
               name: 'Sam',
-              authuid: _uidSam,
-              logon: 'sam@example.com',
-              email: 'sam@example.com',
-              indexAccount: true,
+              identity: const SeedIdentity(
+                authuid: _uidSam,
+                logon: 'sam@example.com',
+                email: 'sam@example.com',
+              ),
+              flags: const SeedFlags(indexAccount: true),
             ),
         );
         await update(
@@ -360,8 +451,11 @@ void main() {
           () async {
             // Someone who was marked an administrator years ago and has no working account.
             await seed(
-              baseline()
-                ..tipper('tHist', name: 'Hist', logon: 'hist@example.com'),
+              baseline()..tipper(
+                'tHist',
+                name: 'Hist',
+                identity: const SeedIdentity(logon: 'hist@example.com'),
+              ),
             );
             await setRole('tHist', 'admin');
             await refusedWithoutWriting(
@@ -477,6 +571,96 @@ void main() {
         expect(canonical(await readRoot(db)), before);
       }, skip: skip);
     });
+
+    test(
+      'the address a tipper signs in with can become its contact email',
+      () async {
+        await seed(
+          baseline()..tipper(
+            't3',
+            name: 'Kim',
+            identity: const SeedIdentity(
+              logon: 'kim.login@example.com',
+              email: 'kim@example.com',
+            ),
+          ),
+        );
+        final result = await update(
+          const AdminUpdateTipperRequest(
+            tipperId: 't3',
+            email: 'kim.login@example.com',
+          ),
+        );
+        expect(result.changed, ['email']);
+      },
+      skip: skip,
+    );
+
+    for (final retryName in <String?>[null, 'Samuel']) {
+      test('a rename cut short is finished before the next request reads the '
+          'records (that request asks for name $retryName)', () async {
+        await expectLater(
+          update(
+            const AdminUpdateTipperRequest(tipperId: 't2', name: 'Samuel'),
+            checkpoint: crashAfter('move:claimed'),
+          ),
+          throwsA(isA<SimulatedCrash>()),
+        );
+
+        final result = await update(
+          AdminUpdateTipperRequest(
+            tipperId: 't2',
+            name: retryName,
+            email: 'samuel@example.com',
+          ),
+          at: _t0 + tipperLeaseTtl.inMilliseconds + 1000,
+        );
+        expect(result.changed, [
+          'email',
+        ], reason: 'the rename was finished before the records were read');
+        final root = await readRoot(db);
+        expect(rowAt(root, 'AllTippers', 't2')['name'], 'Samuel');
+        expect(
+          rowAt(root, 'TipperPrivate', 't2')['email'],
+          'samuel@example.com',
+        );
+        expectIdentityConsistent(root);
+      }, skip: skip);
+    }
+
+    test('the name step is marked done only when a name was asked for, even '
+        'one it already has', () async {
+      final emailOnly = await update(
+        const AdminUpdateTipperRequest(
+          tipperId: 't2',
+          email: 'samuel@example.com',
+        ),
+        checkpoint: crashAfter('admin:name'),
+      );
+      expect(emailOnly.changed, ['email']);
+
+      await expectLater(
+        update(
+          const AdminUpdateTipperRequest(tipperId: 't2', name: 'Sam'),
+          checkpoint: crashAfter('admin:name'),
+        ),
+        throwsA(isA<SimulatedCrash>()),
+      );
+    }, skip: skip);
+
+    test('an email that differs only in case is written', () async {
+      final result = await update(
+        const AdminUpdateTipperRequest(
+          tipperId: 't2',
+          email: 'SAM@example.com',
+        ),
+      );
+      expect(result.changed, ['email']);
+      expect(
+        rowAt(await readRoot(db), 'TipperPrivate', 't2')['email'],
+        'SAM@example.com',
+      );
+    }, skip: skip);
 
     test('several fields at once are all applied', () async {
       final result = await update(

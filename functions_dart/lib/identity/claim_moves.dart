@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:dart_functions/identity/claims.dart';
 import 'package:dart_functions/identity/faults.dart';
 import 'package:dart_functions/identity/keys.dart';
@@ -86,8 +88,21 @@ class ClaimMove {
   }
 }
 
-/// Moves a tipper's claim to [toKey] and writes the new value, recoverably. The
-/// caller holds the tipper's lease.
+/// Where a claim move is going: the index kind, target key, and new value.
+class ClaimMoveTarget {
+  const ClaimMoveTarget({
+    required this.kind,
+    required this.toKey,
+    required this.toValue,
+  });
+
+  final ClaimKind kind;
+  final String toKey;
+  final String toValue;
+}
+
+/// Moves a tipper's claim to [target] and writes the new value, recoverably.
+/// The caller holds the tipper's lease.
 ///
 /// 1. Finish any move already journalled for this tipper (a crashed earlier
 ///    attempt), so nothing is left half done.
@@ -108,19 +123,17 @@ class ClaimMove {
 Future<void> performClaimMove(
   RestDatabase database, {
   required String tipperId,
-  required ClaimKind kind,
-  required String toKey,
-  required String toValue,
+  required ClaimMoveTarget target,
   required int nowMs,
   Checkpoint? checkpoint,
 }) async {
   await finishPendingClaimMove(database, tipperId, checkpoint);
   final journal = database.ref('${paths.claimMovesPath}/$tipperId');
   final move = ClaimMove(
-    kind: kind,
-    fromKey: await currentClaimKey(database, tipperId, kind),
-    toKey: toKey,
-    toValue: toValue,
+    kind: target.kind,
+    fromKey: await currentClaimKey(database, tipperId, target.kind),
+    toKey: target.toKey,
+    toValue: target.toValue,
     startedAtMs: nowMs,
   );
   await journal.set(move.toJson());
@@ -226,7 +239,8 @@ Future<void> finishPendingClaimMove(
   }
   try {
     await _finish(database, tipperId, pending, checkpoint);
-  } on ClaimMoveConflict {
+  } on ClaimMoveConflict catch (conflict) {
     // _finish has already dropped the journal.
+    stdout.writeln('[identity] claim move dropped: $conflict');
   }
 }

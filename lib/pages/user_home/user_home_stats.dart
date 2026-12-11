@@ -1,3 +1,4 @@
+import 'package:daufootytipping/models/daucomp.dart';
 import 'package:daufootytipping/pages/user_home/user_home_stats_compleaderboard.dart';
 import 'package:daufootytipping/pages/user_home/user_home_stats_percent_tipped.dart';
 import 'package:daufootytipping/pages/user_home/user_home_stats_roundmissingtipsstats.dart';
@@ -8,8 +9,8 @@ import 'package:daufootytipping/widgets/app_icon.dart';
 import 'package:daufootytipping/widgets/app_panel_card.dart';
 import 'package:daufootytipping/widgets/app_bottom_aligned_scroll.dart';
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 import 'package:flutter_svg/svg.dart';
+import 'package:watch_it/watch_it.dart';
 import 'package:daufootytipping/models/league.dart';
 import 'package:daufootytipping/pages/user_home/user_home_league_ladder_page.dart';
 
@@ -18,12 +19,30 @@ class StatsTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dauCompsVM = context.watch<DAUCompsViewModel>();
-    final selectedComp = dauCompsVM.selectedDAUComp;
-    if (selectedComp == null) {
-      return Center(child: CircularProgressIndicator(color: League.afl.colour));
-    }
+    final dauCompsVM = di<DAUCompsViewModel>();
+    return ListenableBuilder(
+      listenable: dauCompsVM,
+      builder: (context, child) {
+        final selectedComp = dauCompsVM.selectedDAUComp;
+        if (selectedComp == null) {
+          return Center(
+            child: CircularProgressIndicator(color: League.afl.colour),
+          );
+        }
 
+        return _StatsMenu(selectedComp);
+      },
+    );
+  }
+}
+
+class _StatsMenu extends StatelessWidget {
+  const _StatsMenu(this.selectedComp);
+
+  final DAUComp selectedComp;
+
+  @override
+  Widget build(BuildContext context) {
     // Bottom aligned so the rows stay within thumb reach, but a short
     // viewport -- a folded phone, landscape -- has to reach every row, so the
     // column scrolls and holds the viewport height instead of overflowing.
@@ -37,111 +56,41 @@ class StatsTab extends StatelessWidget {
             constraints: const BoxConstraints(maxWidth: kFormContentWidth),
             child: Column(
               children: <Widget>[
-                _compHeader(selectedComp.name),
-                _row(
-                  context,
-                  leading: const Hero(
-                    tag: 'trophy',
-                    child: Icon(Icons.emoji_events, size: 40),
-                  ),
+                _CompHeader(selectedComp.name),
+                _PageLink(
+                  heroTag: 'trophy',
+                  icon: Icons.emoji_events,
                   label: 'Competition Leaderboard\nWhat did others tip?',
-                  onTap: () => Navigator.push(
-                    context,
-                    appPageRoute((context) => const StatCompLeaderboard()),
-                  ),
+                  page: (context) => const StatCompLeaderboard(),
                 ),
-                _row(
-                  context,
-                  leading: const Hero(
-                    tag: 'person',
-                    child: Icon(Icons.person_3, size: 40),
-                  ),
+                _PageLink(
+                  heroTag: 'person',
+                  icon: Icons.person_3,
                   label: 'Round winners\nRound Leaderboards',
-                  onTap: () => Navigator.push(
-                    context,
-                    appPageRoute((context) => const StatRoundWinners()),
-                  ),
+                  page: (context) => const StatRoundWinners(),
                 ),
-                _row(
-                  context,
-                  leading: const Hero(
-                    tag: 'percentage',
-                    child: Icon(Icons.percent, size: 40),
-                  ),
+                _PageLink(
+                  heroTag: 'percentage',
+                  icon: Icons.percent,
                   label: 'Shows percent breakdown of tips for all tippers per game.',
-                  onTap: () => Navigator.push(
-                    context,
-                    appPageRoute((context) => StatPercentTipped()),
-                  ),
+                  page: (context) => StatPercentTipped(),
                 ),
-                _row(
-                  context,
-                  leading: const Hero(
-                    tag: 'magnifyingGlass',
-                    child: Icon(Icons.search, size: 40),
-                  ),
+                _PageLink(
+                  heroTag: 'magnifyingGlass',
+                  icon: Icons.search,
                   label:
                       'Missing Tips - Round ${selectedComp.firstNotEndedRoundNumber()}',
-                  onTap: () => Navigator.push(
-                    context,
-                    appPageRoute(
-                      (context) => RoundMissingTipsStats(
-                        selectedComp.firstNotEndedRoundNumber(),
-                      ),
-                    ),
+                  page: (context) => RoundMissingTipsStats(
+                    selectedComp.firstNotEndedRoundNumber(),
                   ),
                 ),
                 // The two ladders are the shortest rows here, so they pair up
                 // rather than each taking a full line. That gives a vertically
                 // constrained pane a row back.
-                Row(
+                const Row(
                   children: [
-                    Expanded(
-                      child: _row(
-                        context,
-                        leading: Hero(
-                          tag: 'nrl_league_logo_hero',
-                          child: SvgPicture.asset(
-                            'assets/nrl.svg',
-                            width: 30,
-                            height: 40,
-                          ),
-                        ),
-                        label: 'NRL Ladder\nTeam rankings',
-                        gap: 8,
-                        labelLines: 2,
-                        onTap: () => Navigator.push(
-                          context,
-                          appPageRoute(
-                            (context) =>
-                                const LeagueLadderPage(league: League.nrl),
-                          ),
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      child: _row(
-                        context,
-                        leading: Hero(
-                          tag: 'afl_league_logo_hero',
-                          child: SvgPicture.asset(
-                            'assets/afl.svg',
-                            width: 30,
-                            height: 40,
-                          ),
-                        ),
-                        label: 'AFL Ladder\nTeam rankings',
-                        gap: 8,
-                        labelLines: 2,
-                        onTap: () => Navigator.push(
-                          context,
-                          appPageRoute(
-                            (context) =>
-                                const LeagueLadderPage(league: League.afl),
-                          ),
-                        ),
-                      ),
-                    ),
+                    Expanded(child: _LadderLink(League.nrl)),
+                    Expanded(child: _LadderLink(League.afl)),
                   ],
                 ),
               ],
@@ -151,10 +100,18 @@ class StatsTab extends StatelessWidget {
       ),
     );
   }
+}
 
-  /// The competition's name, in the same dark card as the round headers on the
-  /// Tips tab.
-  Widget _compHeader(String compName) {
+/// The competition's name, in the same dark card as the round headers on the
+/// Tips tab.
+class _CompHeader extends StatelessWidget {
+  const _CompHeader(this.compName);
+
+  /// The competition's name.
+  final String compName;
+
+  @override
+  Widget build(BuildContext context) {
     return AppHeaderCard(
       child: Row(
         children: [
@@ -172,17 +129,83 @@ class StatsTab extends StatelessWidget {
       ),
     );
   }
+}
 
-  /// One stats row, floating over the backdrop on the same tinted, see-through
-  /// surface as the tips game cards.
-  Widget _row(
-    BuildContext context, {
-    required Widget leading,
-    required String label,
-    required VoidCallback onTap,
-    double gap = 16,
-    int? labelLines,
-  }) {
+/// A row that opens [page], beside [icon] in a Hero tagged [heroTag].
+class _PageLink extends StatelessWidget {
+  const _PageLink({
+    required this.heroTag,
+    required this.icon,
+    required this.label,
+    required this.page,
+  });
+
+  /// Tags the icon, so it flies to the matching icon on the page it opens.
+  final String heroTag;
+
+  /// The row's icon.
+  final IconData icon;
+
+  /// What the row says.
+  final String label;
+
+  /// Builds the page the row opens, when it is tapped.
+  final WidgetBuilder page;
+
+  @override
+  Widget build(BuildContext context) {
+    return _StatsRow(
+      leading: Hero(tag: heroTag, child: Icon(icon, size: 40)),
+      label: label,
+      onTap: () => Navigator.push(context, appPageRoute(page)),
+    );
+  }
+}
+
+/// The row that opens [league]'s ladder, under its logo.
+class _LadderLink extends StatelessWidget {
+  const _LadderLink(this.league);
+
+  /// The league whose ladder the row opens.
+  final League league;
+
+  @override
+  Widget build(BuildContext context) {
+    return _StatsRow(
+      leading: Hero(
+        tag: '${league.name}_league_logo_hero',
+        child: SvgPicture.asset(league.logo, width: 30, height: 40),
+      ),
+      label: '${league.name.toUpperCase()} Ladder\nTeam rankings',
+      gap: 8,
+      labelLines: 2,
+      onTap: () => Navigator.push(
+        context,
+        appPageRoute((context) => LeagueLadderPage(league: league)),
+      ),
+    );
+  }
+}
+
+/// One stats row, floating over the backdrop on the same tinted, see-through
+/// surface as the tips game cards.
+class _StatsRow extends StatelessWidget {
+  const _StatsRow({
+    required this.leading,
+    required this.label,
+    required this.onTap,
+    this.gap = 16,
+    this.labelLines,
+  });
+
+  final Widget leading;
+  final String label;
+  final VoidCallback onTap;
+  final double gap;
+  final int? labelLines;
+
+  @override
+  Widget build(BuildContext context) {
     return AppPanelCard(
       onTap: onTap,
       child: Padding(

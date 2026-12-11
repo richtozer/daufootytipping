@@ -21,15 +21,8 @@ class _Clock {
   }
 }
 
-InflightMarker _marker(
-  String id, {
-  required int startedAtMs,
-  String callable = 'link',
-}) => InflightMarker(
-  operationId: id,
-  callable: callable,
-  startedAtMs: startedAtMs,
-);
+InflightMarker _marker(String id, {required int startedAtMs}) =>
+    InflightMarker(operationId: id, callable: 'link', startedAtMs: startedAtMs);
 
 void main() {
   group('switching the mode', () {
@@ -106,8 +99,10 @@ void main() {
           store,
           nowMs: clock.read,
           sleep: clock.sleep,
-          maxWait: const Duration(seconds: 10),
-          staleAfter: const Duration(minutes: 5),
+          options: const DrainOptions(
+            maxWait: Duration(seconds: 10),
+            staleAfter: Duration(minutes: 5),
+          ),
         );
         expect(result.quiet, false);
         expect(result.stillRunning.single.operationId, 'slow');
@@ -229,7 +224,7 @@ void main() {
         store,
         nowMs: clock.read,
         sleep: clock.sleep,
-        maxWait: const Duration(seconds: 4),
+        options: const DrainOptions(maxWait: Duration(seconds: 4)),
         acknowledge: {'fresh', 'unknown'},
       );
       expect(result.acknowledged, isEmpty);
@@ -270,8 +265,8 @@ void main() {
   });
 
   group('the Firebase CLI store', () {
-    late List<List<String>> calls;
-    late Map<String, String> answers;
+    final calls = <List<String>>[];
+    final answers = <String, String>{};
 
     CliModeStore store() => CliModeStore(
       project: 'demo-project',
@@ -283,8 +278,8 @@ void main() {
     );
 
     setUp(() {
-      calls = [];
-      answers = {};
+      calls.clear();
+      answers.clear();
     });
 
     test(

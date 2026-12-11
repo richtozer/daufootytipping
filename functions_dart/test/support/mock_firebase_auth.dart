@@ -155,21 +155,19 @@ String mintIdToken({
   String? email,
   bool emailVerified = true,
   String provider = 'password',
-  int? exp,
-  int? iat,
-  String? projectId,
-  String kid = mockCertKid,
+  ({int? exp, int? iat, String? projectId})? overrides,
 }) {
+  const kid = mockCertKid;
   final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-  final project = projectId ?? mockProjectId;
+  final project = overrides?.projectId ?? mockProjectId;
   final payload = <String, Object?>{
     'iss': 'https://securetoken.google.com/$project',
     'aud': project,
     'auth_time': now,
     'uid': uid,
     'sub': uid,
-    'iat': iat ?? now,
-    'exp': exp ?? (now + 3600),
+    'iat': overrides?.iat ?? now,
+    'exp': overrides?.exp ?? (now + 3600),
     'email': ?email,
     if (email != null) 'email_verified': emailVerified,
     'firebase': <String, Object?>{
@@ -184,12 +182,10 @@ String mintIdToken({
 }
 
 /// An App Check token for [appId], signed with the test key.
-String mintAppCheckToken({
-  String appId = mockAppId,
-  String projectNumber = mockProjectNumber,
-  String kid = mockAppCheckKid,
-  int? exp,
-}) {
+String mintAppCheckToken({int? exp}) {
+  const appId = mockAppId;
+  const projectNumber = mockProjectNumber;
+  const kid = mockAppCheckKid;
   final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
   return JWT(
     <String, Object?>{

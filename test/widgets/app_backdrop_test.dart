@@ -9,12 +9,12 @@ void main() {
   late math.Random originalRandom;
   setUp(() {
     original = AppBackdrop.viewport;
-    originalRandom = AppBackdrop.random;
+    originalRandom = AppBackdrop.randomForTest;
     AppBackdrop.reset();
   });
   tearDown(() {
     AppBackdrop.viewport = original;
-    AppBackdrop.random = originalRandom;
+    AppBackdrop.setRandomForTest(originalRandom);
     AppBackdrop.reset();
   });
 
@@ -65,7 +65,7 @@ void main() {
 
   group('picking a new crop', () {
     test('keeps the crop while the screen keeps its shape', () {
-      AppBackdrop.random = math.Random(1);
+      AppBackdrop.setRandomForTest(math.Random(1));
       final first = AppBackdrop.viewportFor(const Size(1200, 800));
 
       // A browser window dragged a little, or the same shape on another phone.
@@ -75,7 +75,7 @@ void main() {
     });
 
     test('picks a new crop when the phone is turned', () {
-      AppBackdrop.random = math.Random(2);
+      AppBackdrop.setRandomForTest(math.Random(2));
       final portrait = AppBackdrop.viewportFor(const Size(390, 844));
 
       final landscape = AppBackdrop.viewportFor(const Size(844, 390));
@@ -86,7 +86,7 @@ void main() {
     });
 
     test('picks a new crop when a Duo folds to a different shape', () {
-      AppBackdrop.random = math.Random(3);
+      AppBackdrop.setRandomForTest(math.Random(3));
       final folded = AppBackdrop.viewportFor(const Size(480, 340));
 
       final open = AppBackdrop.viewportFor(const Size(340, 600));
@@ -95,7 +95,7 @@ void main() {
     });
 
     test('keeps the crop for a drag that stays near the same shape', () {
-      AppBackdrop.random = math.Random(4);
+      AppBackdrop.setRandomForTest(math.Random(4));
       final first = AppBackdrop.viewportFor(const Size(1000, 800));
 
       // Each step is small next to the shape the crop was picked for, so a
@@ -106,7 +106,7 @@ void main() {
     });
 
     test('ignores a screen with no size', () {
-      AppBackdrop.random = math.Random(5);
+      AppBackdrop.setRandomForTest(math.Random(5));
       final first = AppBackdrop.viewportFor(const Size(1200, 800));
 
       expect(AppBackdrop.viewportFor(Size.zero), first);
@@ -116,7 +116,7 @@ void main() {
   testWidgets('every screen draws the same crop at the same shape', (
     tester,
   ) async {
-    AppBackdrop.random = math.Random(6);
+    AppBackdrop.setRandomForTest(math.Random(6));
 
     final first = await pumpBackdrop(tester, const Size(1200, 800));
     final second = await pumpBackdrop(tester, const Size(1260, 800));
@@ -125,7 +125,7 @@ void main() {
   });
 
   testWidgets('turning the screen draws a new crop', (tester) async {
-    AppBackdrop.random = math.Random(8);
+    AppBackdrop.setRandomForTest(math.Random(8));
 
     final portrait = await pumpBackdrop(tester, const Size(390, 844));
     final landscape = await pumpBackdrop(tester, const Size(844, 390));

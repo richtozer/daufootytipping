@@ -5,6 +5,8 @@ import 'package:daufootytipping/models/tipper.dart';
 import 'package:daufootytipping/models/tipperrole.dart';
 import 'package:dau_shared/constants/identity_reasons.dart' as reasons;
 import 'package:dau_shared/dau_shared.dart' show AdminUpdateTipperResult;
+import 'package:daufootytipping/pages/admin_tippers/admin_failure_message.dart';
+import 'package:daufootytipping/pages/admin_tippers/admin_tipper_merge.dart';
 import 'package:daufootytipping/pages/admin_tippers/admin_tippers_edit_add.dart';
 import 'package:daufootytipping/services/identity_service.dart';
 import 'package:daufootytipping/services/write_acknowledgement.dart';
@@ -224,7 +226,10 @@ void main() {
     expect(logonField.controller?.text, 'login@example.com');
     expect(
       lastLoginField.controller?.text,
-      DateFormat('dd MMM yy HH:mm').format(tipper.acctLoggedOnUTC!.toLocal()),
+      DateFormat('dd MMM yy HH:mm').format(
+        (tipper.acctLoggedOnUTC ?? fail('The tipper has no last login time'))
+            .toLocal(),
+      ),
     );
     expect(logonField.readOnly, isTrue);
     expect(logonField.decoration?.border, InputBorder.none);
@@ -255,7 +260,11 @@ void main() {
       );
       expect(emailField.controller?.text, 'same@example.com');
       expect(
-        find.byKey(TipperAdminEditPage.emailInfoButtonKey),
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is IconButton &&
+              widget.key == TipperAdminEditPage.emailInfoButtonKey,
+        ),
         findsOneWidget,
       );
 
@@ -267,6 +276,13 @@ void main() {
         findsOneWidget,
       );
       expect(find.widgetWithText(TextButton, 'OK'), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(TextButton, 'OK'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Login and communications emails are the same'),
+        findsNothing,
+      );
     },
   );
 
@@ -395,6 +411,108 @@ void main() {
       expect(find.byKey(TipperAdminEditPage.emailFieldKey), findsOneWidget);
     },
   );
+
+  testWidgets('a save that fails says so and keeps the page open', (
+    tester,
+  ) async {
+    when(
+      () => identity.adminUpdateTipper(
+        tipperId: any(named: 'tipperId'),
+        name: any(named: 'name'),
+        email: any(named: 'email'),
+        role: any(named: 'role'),
+      ),
+    ).thenThrow(Exception('offline'));
+    await pumpEditPage(tester);
+
+    await editEmail(tester, 'updated@example.com');
+    await tester.tap(find.byIcon(Icons.save));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Failed to update Tipper record'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, 'OK'));
+    await tester.pumpAndSettle();
+    expect(find.text('Failed to update Tipper record'), findsNothing);
+    expect(find.byType(TipperAdminEditPage), findsOneWidget);
+  });
+
+  testWidgets('a refused save shows the server\'s reason', (tester) async {
+    const failure = IdentityFailure(
+      kind: IdentityFailureKind.refused,
+      code: 'invalid-argument',
+      message: 'no',
+      reason: reasons.identityReasonInvalidEmail,
+    );
+    when(
+      () => identity.adminUpdateTipper(
+        tipperId: any(named: 'tipperId'),
+        name: any(named: 'name'),
+        email: any(named: 'email'),
+        role: any(named: 'role'),
+      ),
+    ).thenThrow(failure);
+    await pumpEditPage(tester);
+
+    await editEmail(tester, 'updated@example.com');
+    await tester.tap(find.byIcon(Icons.save));
+    await tester.pumpAndSettle();
+
+    expect(find.text(adminFailureMessage(failure)), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, 'OK'));
+    await tester.pumpAndSettle();
+    expect(find.text(adminFailureMessage(failure)), findsNothing);
+    expect(find.byType(TipperAdminEditPage), findsOneWidget);
+  });
+
+  testWidgets('a save the server has not confirmed is queued and closes', (
+    tester,
+  ) async {
+    when(
+      () => identity.adminUpdateTipper(
+        tipperId: any(named: 'tipperId'),
+        name: any(named: 'name'),
+        email: any(named: 'email'),
+        role: any(named: 'role'),
+      ),
+    ).thenThrow(const WriteNotConfirmedException('slow'));
+    await pumpEditPage(tester);
+
+    await editEmail(tester, 'updated@example.com');
+    await tester.tap(find.byIcon(Icons.save));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(TipperAdminEditPage), findsNothing);
+    expect(find.textContaining('Your change is queued'), findsOneWidget);
+  });
+
+  testWidgets('Cancel on the discard prompt keeps the edit', (tester) async {
+    await pumpEditPage(tester);
+    await editEmail(tester, 'updated@example.com');
+
+    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(TipperAdminEditPage), findsOneWidget);
+    expect(find.text('updated@example.com'), findsOneWidget);
+  });
+
+  testWidgets('submitting the name moves on to the email', (tester) async {
+    await pumpEditPage(tester);
+
+    await tester.showKeyboard(find.byKey(TipperAdminEditPage.nameFieldKey));
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+
+    final EditableText email = tester.widget<EditableText>(
+      find.descendant(
+        of: find.byKey(TipperAdminEditPage.emailFieldKey),
+        matching: find.byType(EditableText),
+      ),
+    );
+    expect(email.focusNode.hasFocus, isTrue);
+  });
 
   group('paid ticks', () {
     final DAUComp comp = DAUComp(
@@ -612,6 +730,19 @@ void main() {
     );
   });
 
+  testWidgets('Merge opens the merge page for this tipper', (tester) async {
+    when(() => mockTippersViewModel.tippers).thenReturn([tipper]);
+    await pumpEditPage(tester);
+
+    await tester.tap(find.text('Merge'));
+    await tester.pumpAndSettle();
+
+    final merge = tester.widget<AdminTipperMergeEditPage>(
+      find.byType(AdminTipperMergeEditPage),
+    );
+    expect(merge.sourceTipper, same(tipper));
+  });
+
   group('god mode action', () {
     late TippersViewModel realTippersViewModel;
     late Tipper authenticatedAdmin;
@@ -697,6 +828,48 @@ void main() {
       expect(find.byType(TipperAdminEditPage), findsOneWidget);
       expect(
         find.text('Could not refresh tips for god mode. Please try again.'),
+        findsOneWidget,
+      );
+    });
+    testWidgets('an admin cannot god mode themselves', (tester) async {
+      tipper = authenticatedAdmin;
+
+      await pumpEditPage(tester);
+      await tester.tap(find.text('God\nMode'));
+      await tester.pump();
+
+      expect(
+        find.textContaining('admins cannot god mode themselves'),
+        findsOneWidget,
+      );
+      expect(realTippersViewModel.inGodMode, isFalse);
+      expect(find.byType(TipperAdminEditPage), findsOneWidget);
+    });
+
+    testWidgets('moving god mode from another tipper says so', (tester) async {
+      when(() => mockDauCompsViewModel.selectedTipperChanged())
+          .thenAnswer((_) async {});
+      final other = Tipper(
+        dbkey: 'tipper-2',
+        authuid: 'auth-2',
+        email: 'other@example.com',
+        name: 'Other Tipper',
+        tipperRole: TipperRole.tipper,
+        compsPaidFor: const [],
+      );
+      await realTippersViewModel.changeSelectedTipperAfterRefresh(
+        other,
+        refreshSelectedTipperViewModels: () async {},
+      );
+
+      await pumpEditPage(tester);
+      await tester.tap(find.text('God\nMode'));
+      await tester.pumpAndSettle();
+
+      expect(realTippersViewModel.selectedTipper, same(tipper));
+      expect(find.byType(TipperAdminEditPage), findsNothing);
+      expect(
+        find.text('God mode changed from Other Tipper to Test Tipper'),
         findsOneWidget,
       );
     });

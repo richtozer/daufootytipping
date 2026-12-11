@@ -21,11 +21,11 @@ void main() {
 
   group('admission against a real database', () {
     late final RestDatabase database = openEmulatorDatabase();
-    late List<String> log;
+    var log = <String>[];
 
     setUp(() async {
       await clearEmulatorDatabase(database);
-      log = [];
+      log = <String>[];
     });
 
     Future<void> setMode(String mode) =>
@@ -53,9 +53,11 @@ void main() {
           return admission.operationId;
         });
 
-        expect(during!.keys, [result]);
-        expect((during![result]! as Map)['callable'], 'link-or-create-tipper');
-        expect((during![result]! as Map)['startedAtMs'], isA<int>());
+        expect(during?.keys, [result]);
+        final marker =
+            (during ?? fail('No admission markers captured'))[result] as Map;
+        expect(marker['callable'], 'link-or-create-tipper');
+        expect(marker['startedAtMs'], isA<int>());
         expect(await _markers(database), isEmpty);
       },
       skip: skip,
@@ -230,12 +232,11 @@ void main() {
 
   group('the drain, with the real admission code', () {
     late final RestDatabase database = openEmulatorDatabase();
-    late RestModeStore store;
+    late final store = RestModeStore(database);
     var now = 0;
 
     setUp(() async {
       await clearEmulatorDatabase(database);
-      store = RestModeStore(database);
       now = DateTime.now().millisecondsSinceEpoch;
     });
 
@@ -275,7 +276,7 @@ void main() {
         final result = await drainInflight(
           store,
           nowMs: () => DateTime.now().millisecondsSinceEpoch,
-          pollInterval: const Duration(milliseconds: 20),
+          options: const DrainOptions(pollInterval: Duration(milliseconds: 20)),
           sleep: (d) async {
             polls += 1;
             if (polls == 3) {
@@ -363,21 +364,20 @@ void main() {
   });
   group('a write that outlives the handler', () {
     late final RestDatabase database = openEmulatorDatabase();
-    late List<String> log;
+    var log = <String>[];
 
     setUp(() async {
       await clearEmulatorDatabase(database);
       await database.ref(identityModePath).update({'mode': 'final'});
-      log = [];
+      log = <String>[];
     });
 
     test(
       'keeps the marker, so the drain is never quiet while the write is still on its way',
       () async {
-        late HoldRequests held;
-        final gated = openEmulatorDatabase(
+        final (gated, held) = openWrappedEmulatorDatabase(
           requestTimeout: const Duration(milliseconds: 200),
-          wrap: (inner) => held = HoldRequests(
+          wrap: (inner) => HoldRequests(
             inner,
             (request) =>
                 request.method == 'PUT' &&
@@ -410,8 +410,10 @@ void main() {
         final during = await drainInflight(
           store,
           nowMs: () => DateTime.now().millisecondsSinceEpoch,
-          pollInterval: const Duration(milliseconds: 20),
-          maxWait: const Duration(milliseconds: 150),
+          options: const DrainOptions(
+            pollInterval: Duration(milliseconds: 20),
+            maxWait: Duration(milliseconds: 150),
+          ),
           sleep: (d) => Future<void>.delayed(d),
         );
         expect(during.quiet, false);
@@ -506,10 +508,9 @@ void main() {
     test(
       'a write that was on its way and then loses its response does not clear the marker either',
       () async {
-        late HoldRequests held;
-        final gated = openEmulatorDatabase(
+        final (gated, held) = openWrappedEmulatorDatabase(
           requestTimeout: const Duration(milliseconds: 200),
-          wrap: (inner) => held = HoldRequests(
+          wrap: (inner) => HoldRequests(
             LoseResponses(
               inner,
               (request) =>
@@ -557,10 +558,9 @@ void main() {
     test(
       'a marker write that times out and lands late is tidied up once it does',
       () async {
-        late HoldRequests held;
-        final gated = openEmulatorDatabase(
+        final (gated, held) = openWrappedEmulatorDatabase(
           requestTimeout: const Duration(milliseconds: 200),
-          wrap: (inner) => held = HoldRequests(
+          wrap: (inner) => HoldRequests(
             inner,
             (request) =>
                 request.method == 'PUT' &&

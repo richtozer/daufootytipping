@@ -9,15 +9,12 @@ import 'package:daufootytipping/models/team.dart';
 import 'package:daufootytipping/models/tipper.dart';
 import 'package:daufootytipping/models/tipperrole.dart';
 import 'package:daufootytipping/view_models/games_viewmodel.dart';
-import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
 import 'package:daufootytipping/view_models/tips_viewmodel.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:test/test.dart';
 
 class _MockGamesViewModel extends Mock implements GamesViewModel {}
-
-class _MockTippersViewModel extends Mock implements TippersViewModel {}
 
 class _MockDatabaseReference extends Mock implements DatabaseReference {}
 
@@ -39,6 +36,12 @@ class _FakeEvent extends Fake implements DatabaseEvent {
 }
 
 DatabaseEvent _event(Object? value) => _FakeEvent(value);
+
+/// The stream opened at [path]: the view model has to have listened there.
+StreamController<DatabaseEvent> _controllerAt(
+  Map<String, StreamController<DatabaseEvent>> controllers,
+  String path,
+) => controllers[path] ?? fail('No listener was opened at $path');
 
 /// A database that records which paths were listened to and lets a test push an
 /// event or an error to any of them.
@@ -63,13 +66,13 @@ class _FakeTipsDatabase {
 
   Future<void> emit(String path, Object? value) async {
     await Future<void>.delayed(Duration.zero); // wait for the auth event
-    controllers[path]!.add(_event(value));
+    _controllerAt(controllers, path).add(_event(value));
     await Future<void>.delayed(Duration.zero);
   }
 
   Future<void> fail(String path) async {
     await Future<void>.delayed(Duration.zero);
-    controllers[path]!.addError(Exception('permission-denied'));
+    _controllerAt(controllers, path).addError(Exception('permission-denied'));
     await Future<void>.delayed(Duration.zero);
   }
 }
@@ -101,7 +104,6 @@ void main() {
     Duration retryDelay = TipsViewModel.defaultGameReadRetryDelay,
     Stream<bool> Function()? signedIn,
   }) => TipsViewModel.forTipperGames(
-    _MockTippersViewModel(),
     comp,
     games,
     tipper,
@@ -140,7 +142,6 @@ void main() {
       () async {
         final auth = StreamController<bool>.broadcast();
         final tips = TipsViewModel.forTipper(
-          _MockTippersViewModel(),
           comp,
           games,
           tipper,
@@ -154,7 +155,7 @@ void main() {
         await tips.initialLoadCompleted;
         auth.add(false);
         await Future<void>.delayed(Duration.zero);
-        expect(database.controllers[path]!.hasListener, isFalse);
+        expect(database.controllers[path]?.hasListener, isFalse);
         auth.add(true);
         await database.emit(path, null);
         expect(database.requestedPaths, [path, path]);
@@ -172,11 +173,11 @@ void main() {
       await loaded;
       auth.add(false);
       await Future<void>.delayed(Duration.zero);
-      expect(database.controllers[tipPath(started)]!.hasListener, isFalse);
+      expect(database.controllers[tipPath(started)]?.hasListener, isFalse);
       auth.add(true);
       await database.emit(tipPath(started), {'r': 'd', 't': 1700000001});
       expect(database.requestedPaths, [tipPath(started), tipPath(started)]);
-      expect((await tips.findTip(started, tipper))!.tip, GameResult.d);
+      expect((await tips.findTip(started, tipper))?.tip, GameResult.d);
       tips.dispose();
       await auth.close();
     });
@@ -246,12 +247,12 @@ void main() {
       await database.emit(tipPath(started), {'r': 'a', 't': 1700000000});
       await database.emit(tipPath(alsoStarted), {'r': 'a', 't': 1700000000});
       await loaded;
-      expect(database.controllers[tipPath(alsoStarted)]!.hasListener, isTrue);
+      expect(database.controllers[tipPath(alsoStarted)]?.hasListener, isTrue);
 
       await tips.watchGames([started]);
 
-      expect(database.controllers[tipPath(alsoStarted)]!.hasListener, isFalse);
-      expect(database.controllers[tipPath(started)]!.hasListener, isTrue);
+      expect(database.controllers[tipPath(alsoStarted)]?.hasListener, isFalse);
+      expect(database.controllers[tipPath(started)]?.hasListener, isTrue);
       expect(
         (await tips.findTip(
           alsoStarted,
@@ -328,14 +329,14 @@ void main() {
         final loaded = tips.watchGames([started]);
         await database.fail(tipPath(started));
         await loaded;
-        expect(database.controllers[tipPath(started)]!.hasListener, isFalse);
+        expect(database.controllers[tipPath(started)]?.hasListener, isFalse);
 
         final again = tips.watchGames([started]);
         await database.emit(tipPath(started), {'r': 'a', 't': 1700000000});
         await again;
 
         expect(database.requestedPaths, [tipPath(started), tipPath(started)]);
-        expect(database.controllers[tipPath(started)]!.hasListener, isTrue);
+        expect(database.controllers[tipPath(started)]?.hasListener, isTrue);
         expect((await tips.findTip(started, tipper))?.tip.name, 'a');
       });
 
@@ -383,6 +384,28 @@ void main() {
         expect((await tips.findTip(started, tipper))?.tip.name, 'a');
       });
 
+      test('gets its retries back each time it answers', () async {
+        final tips = build(retryDelay: quickRetry);
+        addTearDown(tips.dispose);
+        final loaded = tips.watchGames([started]);
+        // One refusal more than the retries allow, each retried and answered.
+        for (
+          var refusal = 0;
+          refusal <= TipsViewModel.maxAutomaticGameReadRetries;
+          refusal++
+        ) {
+          await database.fail(tipPath(started));
+          if (refusal == 0) await loaded;
+          await Future<void>.delayed(longEnoughForARetry);
+          await database.emit(tipPath(started), {'r': 'a', 't': 1700000000});
+        }
+
+        expect(
+          database.requestedPaths,
+          hasLength(2 + TipsViewModel.maxAutomaticGameReadRetries),
+        );
+      });
+
       test('is not tried again once it is no longer wanted', () async {
         final tips = build(retryDelay: quickRetry);
         addTearDown(tips.dispose);
@@ -418,13 +441,12 @@ void main() {
 
       tips.dispose();
       await Future<void>.delayed(Duration.zero);
-      expect(database.controllers[tipPath(started)]!.hasListener, isFalse);
-      expect(database.controllers[tipPath(alsoStarted)]!.hasListener, isFalse);
+      expect(database.controllers[tipPath(started)]?.hasListener, isFalse);
+      expect(database.controllers[tipPath(alsoStarted)]?.hasListener, isFalse);
     });
 
     test('a view model for the whole tipper node ignores watchGames', () async {
       final tips = TipsViewModel.forTipper(
-        _MockTippersViewModel(),
         comp,
         games,
         tipper,
@@ -437,6 +459,28 @@ void main() {
       await tips.watchGames([started]);
 
       expect(database.requestedPaths, isEmpty);
+    });
+
+    test('the whole tipper node is read with each tip matched to its '
+        'game', () async {
+      when(() => games.getGames()).thenAnswer((_) async => [started]);
+      final tips = TipsViewModel.forTipper(
+        comp,
+        games,
+        tipper,
+        signedIn: () => Stream.value(true),
+        database: database.root,
+      );
+      addTearDown(tips.dispose);
+
+      await database.emit('${p.tipsPathRoot}/${comp.dbkey}/${tipper.dbkey}', {
+        started.dbkey: {'r': 'b', 't': 1700000000},
+      });
+      await tips.initialLoadCompleted;
+
+      final tip = await tips.findTip(started, tipper);
+      expect(tip?.game, same(started));
+      expect(tip?.tip, GameResult.b);
     });
   });
 }

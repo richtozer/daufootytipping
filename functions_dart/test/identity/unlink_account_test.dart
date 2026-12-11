@@ -30,20 +30,26 @@ void main() {
         ..tipper(
           't1',
           name: 'Pat',
-          authuid: _uidA,
-          logon: 'pat@example.com',
-          email: 'pat@example.com',
-          indexAccount: true,
-          photoUrl: 'https://example.test/pat.png',
-          comps: <String>['c1'],
+          identity: const SeedIdentity(
+            authuid: _uidA,
+            logon: 'pat@example.com',
+            email: 'pat@example.com',
+          ),
+          flags: const SeedFlags(indexAccount: true),
+          extras: const SeedExtras(
+            photoUrl: 'https://example.test/pat.png',
+            comps: <String>['c1'],
+          ),
         )
         ..tipper(
           't2',
           name: 'Sam',
-          authuid: _uidB,
-          logon: 'sam@example.com',
-          email: 'sam@example.com',
-          indexAccount: true,
+          identity: const SeedIdentity(
+            authuid: _uidB,
+            logon: 'sam@example.com',
+            email: 'sam@example.com',
+          ),
+          flags: const SeedFlags(indexAccount: true),
         );
       seed.data['AllTips'] = <String, Object?>{
         'c1': <String, Object?>{
@@ -225,15 +231,19 @@ void main() {
             ..tipper(
               't1',
               name: 'Pat',
-              authuid: _uidOther,
-              logon: 'pat@example.com',
+              identity: const SeedIdentity(
+                authuid: _uidOther,
+                logon: 'pat@example.com',
+              ),
             )
             ..tipper(
               't2',
               name: 'Sam',
-              authuid: _uidB,
-              logon: 'sam@example.com',
-              indexAccount: true,
+              identity: const SeedIdentity(
+                authuid: _uidB,
+                logon: 'sam@example.com',
+              ),
+              flags: const SeedFlags(indexAccount: true),
             ),
         );
         await db.ref('AuthIndex/$_uidA').set('t1');
@@ -264,9 +274,11 @@ void main() {
         IdentitySeed()..tipper(
           't1',
           name: 'Pat',
-          authuid: _uidA,
-          logon: 'pat@example.com',
-          indexAccount: true,
+          identity: const SeedIdentity(
+            authuid: _uidA,
+            logon: 'pat@example.com',
+          ),
+          flags: const SeedFlags(indexAccount: true),
         ),
       );
       await unlink(_uidA);
@@ -294,8 +306,10 @@ void main() {
             IdentitySeed()..tipper(
               't1',
               name: 'Pat',
-              authuid: _uidA,
-              logon: 'pat@example.com',
+              identity: const SeedIdentity(
+                authuid: _uidA,
+                logon: 'pat@example.com',
+              ),
             ), // not indexed
           );
           final result = await unlink(_uidA);
@@ -399,9 +413,8 @@ void main() {
         seedData.tipper(
           't9',
           name: 'Pat old',
-          authuid: _uidA,
-          claimAlias: false,
-          claimLogon: false,
+          identity: const SeedIdentity(authuid: _uidA),
+          flags: const SeedFlags(claimAlias: false, claimLogon: false),
         );
         await seed(seedData);
         await unlink(_uidA);

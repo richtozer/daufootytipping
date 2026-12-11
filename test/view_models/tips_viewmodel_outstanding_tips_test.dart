@@ -6,15 +6,12 @@ import 'package:daufootytipping/models/game.dart';
 import 'package:daufootytipping/models/league.dart';
 import 'package:daufootytipping/models/team.dart';
 import 'package:daufootytipping/view_models/games_viewmodel.dart';
-import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
 import 'package:daufootytipping/view_models/tips_viewmodel.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:test/test.dart';
 
 class MockGamesViewModel extends Mock implements GamesViewModel {}
-
-class MockTippersViewModel extends Mock implements TippersViewModel {}
 
 class MockDatabaseReference extends Mock implements DatabaseReference {}
 
@@ -48,7 +45,6 @@ void main() {
       );
 
       tipsViewModel = TipsViewModel.forTipper(
-        MockTippersViewModel(),
         comp,
         gamesViewModel,
         Tipper(
@@ -71,7 +67,7 @@ void main() {
     test('stops counting an untipped game once it has started', () {
       expect(round.getGamesForLeague(League.nrl), hasLength(2));
       expect(
-        tipsViewModel!.numberOfOutstandingTipsForUpcomingGamesInRoundAndLeague(
+        tipsViewModel?.numberOfOutstandingTipsForUpcomingGamesInRoundAndLeague(
           round,
           League.nrl,
         ),

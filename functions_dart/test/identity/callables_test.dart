@@ -8,10 +8,10 @@
 // documented reason, and the tipper acted on is the caller's, never one named in
 // the request.
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:dart_functions/identity/callables.dart';
 import 'package:dart_functions/identity/caller_token.dart';
-import 'package:dart_functions/identity/handler_deadline.dart';
 import 'package:dart_functions/identity/server_mode.dart';
 import 'package:dart_functions/rtdb/rest_database.dart';
 import 'package:dau_shared/dau_shared.dart';
@@ -73,44 +73,63 @@ class _Reply {
   }
 }
 
+/// Stands in for stdout and keeps the lines written to it.
+class _CapturedStdout implements Stdout {
+  final List<String> lines = <String>[];
+
+  @override
+  void writeln([Object? object = '']) => lines.add('$object');
+
+  // Nothing else is written by the code under test; anything that is fails
+  // the test loudly rather than being dropped.
+  @override
+  Object? noSuchMethod(Invocation invocation) =>
+      fail('Unexpected stdout use: ${invocation.memberName}');
+}
+
 void main() {
   final skip = emulatorSkipReason;
 
-  late FirebaseApp app;
-  late FunctionsTestClient client;
+  FunctionsTestClient? client;
   final opened = <RestDatabase>[];
   var openerFails = false;
 
   /// The registered callables, with a database opener that notes every handle
-  /// it hands out (or fails, to prove the handler is reached).
+  /// it hands out (or fails, to prove the handler is reached). Without a
+  /// [deadline] the handlers get the default one, as in production. Each
+  /// registration's client is disposed before its app is deleted, when the
+  /// test ends.
   Future<void> register({Duration? deadline}) async {
-    client = await runFunctionsTest(
+    final app = createMockFirebaseApp();
+    addTearDown(() => FirebaseApp.deleteApp(app));
+    Future<RestDatabase> openDatabase() async {
+      if (openerFails) {
+        throw StateError('the database cannot be opened in this test');
+      }
+      final database = openEmulatorDatabase();
+      opened.add(database);
+      return database;
+    }
+
+    final registered = await runFunctionsTest(
       adminApp: app,
-      (firebase) => registerIdentityCallables(
-        firebase,
-        openDatabase: () async {
-          if (openerFails) {
-            throw StateError('the database cannot be opened in this test');
-          }
-          final database = openEmulatorDatabase();
-          opened.add(database);
-          return database;
-        },
-        handlerDeadline: deadline ?? handlerSoftDeadline,
-      ),
+      (firebase) => deadline == null
+          ? registerIdentityCallables(firebase, openDatabase: openDatabase)
+          : registerIdentityCallables(
+              firebase,
+              openDatabase: openDatabase,
+              handlerDeadline: deadline,
+            ),
     );
+    addTearDown(registered.dispose);
+    client = registered;
   }
 
   setUp(() async {
-    app = createMockFirebaseApp();
+    client = null;
     opened.clear();
     openerFails = false;
     await register();
-  });
-
-  tearDown(() async {
-    client.dispose();
-    await FirebaseApp.deleteApp(app);
   });
 
   /// One call, as a client makes it. [appCheck] defaults to a valid token and
@@ -121,7 +140,8 @@ void main() {
     String? idToken,
     String? appCheck = '',
   }) => withMockAppCheckKeys(() async {
-    final response = await client.call(
+    final registered = client ?? fail('Callables have not been registered');
+    final response = await registered.call(
       endpoint,
       data: data,
       idToken: idToken,
@@ -142,6 +162,13 @@ void main() {
 
   String idTokenFor(String uid, {String? email, bool verified = true}) =>
       mintIdToken(uid: uid, email: email, emailVerified: verified);
+
+  test('the callables time out when the admission drain assumes they do', () {
+    expect(
+      identityCallableOptions.timeoutSeconds?.runtimeValue(),
+      mutatingCallableTimeout.inSeconds,
+    );
+  });
 
   group('withSignInProvider', () {
     String tokenWith(Object? payload) {
@@ -256,8 +283,7 @@ void main() {
             idToken: mintIdToken(
               uid: _uidA,
               email: 'pat@example.com',
-              exp: now - 3600,
-              iat: now - 7200,
+              overrides: (exp: now - 3600, iat: now - 7200, projectId: null),
             ),
           );
           expect(reply.status, 401);
@@ -271,7 +297,11 @@ void main() {
             idToken: mintIdToken(
               uid: _uidA,
               email: 'pat@example.com',
-              projectId: 'some-other-project',
+              overrides: (
+                exp: null,
+                iat: null,
+                projectId: 'some-other-project',
+              ),
             ),
           );
           expect(reply.status, 401);
@@ -301,14 +331,21 @@ void main() {
         '$endpoint: and is told to try again when the database fails',
         () async {
           openerFails = true;
-          final reply = await call(
-            endpoint,
-            data: _validBodies[endpoint],
-            idToken: idTokenFor(_uidA, email: 'pat@example.com'),
+          final captured = _CapturedStdout();
+          final reply = await IOOverrides.runZoned(
+            () => call(
+              endpoint,
+              data: _validBodies[endpoint],
+              idToken: idTokenFor(_uidA, email: 'pat@example.com'),
+            ),
+            stdout: () => captured,
           );
           expect(reply.status, 503);
           expect(reply.errorStatus, 'UNAVAILABLE');
           expect(reply.reason, 'unavailable');
+          expect(captured.lines, [
+            '[identity] database open failed: StateError',
+          ], reason: 'only the type is logged: the message can quote secrets');
         },
       );
     }
@@ -335,6 +372,17 @@ void main() {
       });
       expect(reply.status, 400);
       expect(reply.errorStatus, 'INVALID_ARGUMENT');
+      expect(reply.reason, isNull);
+      expect(opened, isEmpty);
+    });
+
+    test('admin-merge-tippers without a target', () async {
+      final reply = await bad(adminMergeTippersEndpoint, <String, Object?>{
+        'originalId': 't1',
+      });
+      expect(reply.status, 400);
+      expect(reply.errorStatus, 'INVALID_ARGUMENT');
+      expect(reply.reason, isNull);
       expect(opened, isEmpty);
     });
 
@@ -353,6 +401,7 @@ void main() {
       });
       expect(reply.status, 400);
       expect(reply.errorStatus, 'INVALID_ARGUMENT');
+      expect(reply.reason, isNull);
       expect(opened, isEmpty);
     });
 
@@ -385,24 +434,19 @@ void main() {
       ..tipper(
         't1',
         name: 'Pat',
-        authuid: _uidA,
-        logon: 'pat@example.com',
-        indexAccount: true,
+        identity: const SeedIdentity(authuid: _uidA, logon: 'pat@example.com'),
+        flags: const SeedFlags(indexAccount: true),
       )
       ..tipper(
         't2',
         name: 'Sam',
-        authuid: _uidB,
-        logon: 'sam@example.com',
-        indexAccount: true,
+        identity: const SeedIdentity(authuid: _uidB, logon: 'sam@example.com'),
+        flags: const SeedFlags(indexAccount: true),
       );
-
-    late Map<String, Object?> seeded;
 
     setUp(() async {
       await clearEmulatorDatabase(db);
-      seeded = baseline().data;
-      await db.ref('/').set(seeded);
+      await db.ref('/').set(baseline().data);
     });
 
     Future<void> setMode(String mode) =>
@@ -414,9 +458,11 @@ void main() {
         ..tipper(
           'tAdm',
           name: 'Alex',
-          authuid: _adminUid,
-          logon: 'admin@example.com',
-          indexAccount: true,
+          identity: const SeedIdentity(
+            authuid: _adminUid,
+            logon: 'admin@example.com',
+          ),
+          flags: const SeedFlags(indexAccount: true),
         );
       for (final entry in alex.data.entries) {
         await db
@@ -448,6 +494,23 @@ void main() {
             canonical(await readRoot(db)),
             before,
             reason: 'even the in-flight marker is cleared again',
+          );
+        });
+      }
+
+      for (final endpoint in _validBodies.keys) {
+        test('$endpoint is logged under its own name', () async {
+          final captured = _CapturedStdout();
+          final reply = await IOOverrides.runZoned(
+            () => asPat(endpoint),
+            stdout: () => captured,
+          );
+          // The reply is checked too: a stray write to stdout would fail
+          // inside the request and come back as an error of another kind.
+          expect(reply.errorStatus, 'FAILED_PRECONDITION');
+          expect(
+            captured.lines.where((line) => line.startsWith('[identity] start')),
+            [endsWith(' callable=$endpoint')],
           );
         });
       }
@@ -765,8 +828,24 @@ void main() {
         );
       });
 
+      for (final endpoint in _validBodies.keys) {
+        test(
+          '$endpoint stops at its first step once past its deadline',
+          () async {
+            await seedAdministrator();
+            await register(deadline: Duration.zero);
+            final reply = await call(
+              endpoint,
+              data: _validBodies[endpoint],
+              idToken: idTokenFor(_adminUid, email: 'admin@example.com'),
+            );
+            expect(reply.status, 503, reason: '${reply.body}');
+            expect(reply.reason, 'unavailable');
+          },
+        );
+      }
+
       test('a handler past its deadline stops at its next step', () async {
-        client.dispose();
         await register(deadline: Duration.zero);
         final reply = await asPat(updateTipperAliasEndpoint);
         expect(reply.status, 503);
@@ -784,7 +863,6 @@ void main() {
         expectIdentityConsistent(root, allowPending: true);
 
         // And the same request succeeds when there is time.
-        client.dispose();
         await register();
         final retry = await asPat(updateTipperAliasEndpoint);
         expect(retry.status, 200, reason: '${retry.body}');

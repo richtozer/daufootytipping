@@ -1,11 +1,10 @@
-import 'dart:math';
-
 import 'package:dart_functions/errors.dart';
 import 'package:dart_functions/identity/admission.dart';
 import 'package:dart_functions/identity/caller.dart';
 import 'package:dart_functions/identity/caller_token.dart';
 import 'package:dart_functions/identity/claim_moves.dart';
 import 'package:dart_functions/identity/claims.dart';
+import 'package:dart_functions/identity/create_intent.dart';
 import 'package:dart_functions/identity/faults.dart';
 import 'package:dart_functions/identity/keys.dart';
 import 'package:dart_functions/identity/push_id.dart';
@@ -33,7 +32,6 @@ Future<LinkOrCreateTipperResult> linkOrCreateTipper({
   required Admission admission,
   int Function()? nowMs,
   Checkpoint? checkpoint,
-  Random? random,
 }) async {
   final clock = nowMs ?? () => DateTime.now().millisecondsSinceEpoch;
   final email = _verifiedEmail(caller);
@@ -66,7 +64,7 @@ Future<LinkOrCreateTipperResult> linkOrCreateTipper({
   // A create of this account's own that was interrupted has left a record (or
   // half of one) with its login address. That is not a stranger to be refused
   // or linked: the create is resumed. Anything else that matches still counts.
-  final ownIntent = await _pendingIntentTipperId(database, caller.uid);
+  final ownIntent = await pendingCreateIntentTipperId(database, caller.uid);
   final records = await loadTipperRecords(database);
   final candidates = <TipperRecord>[
     for (final record in findCandidates(records.values, email))
@@ -87,7 +85,7 @@ Future<LinkOrCreateTipperResult> linkOrCreateTipper({
   if (candidates.length == 1) {
     return _link(context, candidates.single);
   }
-  return _create(context, request, random);
+  return _create(context, request);
 }
 
 /// What every step needs.
@@ -194,7 +192,7 @@ Future<LinkOrCreateTipperResult> _link(
     // 4. Refresh the profile. Access exists now and nothing below removes it.
     await _writeProfile(context, record);
     await context.at('link:profile');
-    await _dropFinishedIntent(database, uid, record.id);
+    await dropFinishedCreateIntent(database, uid, record.id);
     if (placeholder != null) {
       await release(placeholderRef, placeholder);
     }
@@ -237,9 +235,11 @@ Future<void> _settleLogon(_Context context, TipperRecord record) async {
   await performClaimMove(
     context.database,
     tipperId: record.id,
-    kind: ClaimKind.logon,
-    toKey: wantedKey,
-    toValue: context.email,
+    target: ClaimMoveTarget(
+      kind: ClaimKind.logon,
+      toKey: wantedKey,
+      toValue: context.email,
+    ),
     nowMs: context.clock(),
     checkpoint: context.checkpoint,
   );
@@ -294,7 +294,11 @@ Future<LinkOrCreateTipperResult> _refresh(
     }
     await _writeProfile(context, record);
     await context.at('refresh:profile');
-    await _dropFinishedIntent(context.database, context.caller.uid, tipperId);
+    await dropFinishedCreateIntent(
+      context.database,
+      context.caller.uid,
+      tipperId,
+    );
     await _dropPlaceholder(context.database, tipperId);
     final stored = record.logon;
     if (stored == null ||
@@ -319,20 +323,11 @@ Future<LinkOrCreateTipperResult> _refresh(
 Future<LinkOrCreateTipperResult> _create(
   _Context context,
   LinkOrCreateTipperRequest request,
-  Random? random,
 ) async {
   final database = context.database;
   final uid = context.caller.uid;
 
-  final allowedRef = database.ref(
-    '${paths.configPathRoot}/${paths.createLinkedTipperKey}',
-  );
-  if ((await allowedRef.once()).value != true) {
-    throw FailedPreconditionError(
-      'New tippers cannot be created right now.',
-      reason: identityReasonCreationDisabled,
-    );
-  }
+  await _requireCreationAllowed(database);
   final alias = request.alias?.trim();
   if (alias == null) {
     return const LinkOrCreateTipperResult.needsAlias(); // Not an error.
@@ -347,9 +342,9 @@ Future<LinkOrCreateTipperResult> _create(
   final logonKey = logonIndexKey(context.email);
   final now = context.clock();
 
-  final intent = await _claimIntent(
+  final intent = await claimCreateIntent(
     database.ref('${paths.createIntentsPath}/$uid'),
-    freshId: newPushId(now, random: random),
+    freshId: newPushId(now),
     nowMs: now,
     aliasKey: aliasKey,
     logonKey: logonKey,
@@ -363,66 +358,108 @@ Future<LinkOrCreateTipperResult> _create(
     nowMs: context.clock,
     body: () async {
       await context.at('create:intent');
-
-      // A retry that changed the alias or address: let go of the old claims. The
-      // intent kept naming them until now, so a crash here is finished by the
-      // next retry rather than leaking them.
-      for (final stale in intent.staleAliasKeys) {
-        await release(database.ref('${paths.aliasIndexPath}/$stale'), tipperId);
-      }
-      for (final stale in intent.staleLogonKeys) {
-        await release(database.ref('${paths.logonIndexPath}/$stale'), tipperId);
-      }
-      await _trimIntent(
-        database.ref('${paths.createIntentsPath}/$uid'),
-        releasedAlias: intent.staleAliasKeys,
-        releasedLogon: intent.staleLogonKeys,
-      );
+      await _releaseStaleClaims(context, tipperId, intent);
 
       final aliasRef = database.ref('${paths.aliasIndexPath}/$aliasKey');
       if (await claim(aliasRef, tipperId) == ClaimOutcome.heldByOther) {
-        await _abandonCreate(context, tipperId);
-        final twin = await _linkedMeanwhile(context);
-        if (twin != null) {
-          return twin;
-        }
-        throw FailedPreconditionError(
-          'That alias is already taken. Please choose another.',
-          reason: identityReasonAliasTaken,
+        return _lostClaim(
+          context,
+          tipperId,
+          FailedPreconditionError(
+            'That alias is already taken. Please choose another.',
+            reason: identityReasonAliasTaken,
+          ),
         );
       }
       await context.at('create:alias');
 
       final logonRef = database.ref('${paths.logonIndexPath}/$logonKey');
       if (await claim(logonRef, tipperId) == ClaimOutcome.heldByOther) {
-        await _abandonCreate(context, tipperId);
-        final twin = await _linkedMeanwhile(context);
-        if (twin != null) {
-          return twin;
-        }
-        throw _claimed();
+        return _lostClaim(context, tipperId, _claimed());
       }
       await context.at('create:logon');
 
-      await _writeNewRecords(context, tipperId, alias);
-      await context.at('create:records');
-
-      final committed = await claim(
-        database.ref('${paths.authIndexPath}/$uid'),
-        tipperId,
-      );
-      if (committed == ClaimOutcome.heldByOther) {
-        await _abandonCreate(context, tipperId, removeRecords: true);
-        throw _claimed();
-      }
-      await context.at('create:committed');
-
-      await database.ref('${paths.createIntentsPath}/$uid').remove();
-      return LinkOrCreateTipperResult(
-        tipperId: tipperId,
-        outcome: LinkOutcome.created,
-      );
+      return _commitCreate(context, tipperId, alias);
     },
+  );
+}
+
+/// Refuses unless the configuration allows new tippers to be created.
+Future<void> _requireCreationAllowed(RestDatabase database) async {
+  final allowedRef = database.ref(
+    '${paths.configPathRoot}/${paths.createLinkedTipperKey}',
+  );
+  if ((await allowedRef.once()).value != true) {
+    throw FailedPreconditionError(
+      'New tippers cannot be created right now.',
+      reason: identityReasonCreationDisabled,
+    );
+  }
+}
+
+/// A retry that changed the alias or address lets go of the old claims. The
+/// intent kept naming them until now, so a crash here is finished by the next
+/// retry rather than leaking them.
+Future<void> _releaseStaleClaims(
+  _Context context,
+  String tipperId,
+  CreateIntent intent,
+) async {
+  final database = context.database;
+  for (final stale in intent.staleAliasKeys) {
+    await release(database.ref('${paths.aliasIndexPath}/$stale'), tipperId);
+  }
+  for (final stale in intent.staleLogonKeys) {
+    await release(database.ref('${paths.logonIndexPath}/$stale'), tipperId);
+  }
+  await trimCreateIntent(
+    database.ref('${paths.createIntentsPath}/${context.caller.uid}'),
+    releasedAlias: intent.staleAliasKeys,
+    releasedLogon: intent.staleLogonKeys,
+  );
+}
+
+/// A claim the create needed is held by someone else: the create is rolled
+/// back, and [refusal] thrown, unless this account was linked meanwhile.
+Future<LinkOrCreateTipperResult> _lostClaim(
+  _Context context,
+  String tipperId,
+  FailedPreconditionError refusal,
+) async {
+  await _abandonCreate(context, tipperId);
+  final twin = await _linkedMeanwhile(context);
+  if (twin != null) {
+    return twin;
+  }
+  throw refusal;
+}
+
+/// Writes the new records, then claims the account in `/AuthIndex` as the
+/// commit, then drops the intent. A lost commit removes the records again.
+Future<LinkOrCreateTipperResult> _commitCreate(
+  _Context context,
+  String tipperId,
+  String alias,
+) async {
+  final database = context.database;
+  final uid = context.caller.uid;
+  await _writeNewRecords(context, tipperId, alias);
+  await context.at('create:records');
+
+  final committed = await claim(
+    database.ref('${paths.authIndexPath}/$uid'),
+    tipperId,
+  );
+  if (committed == ClaimOutcome.heldByOther) {
+    await _abandonCreate(context, tipperId, removeRecords: true);
+    throw _claimed();
+  }
+  await context.at('create:committed');
+
+  await database.ref('${paths.createIntentsPath}/$uid').remove();
+  return LinkOrCreateTipperResult(
+    tipperId: tipperId,
+    outcome: LinkOutcome.created,
   );
 }
 
@@ -481,10 +518,10 @@ Future<void> _abandonCreate(
     '${paths.createIntentsPath}/${context.caller.uid}',
   );
   final named = (await intentRef.once()).value;
-  for (final key in _keysIn(named, 'aliasKeys')) {
+  for (final key in createIntentKeys(named, 'aliasKeys')) {
     await release(database.ref('${paths.aliasIndexPath}/$key'), tipperId);
   }
-  for (final key in _keysIn(named, 'logonKeys')) {
+  for (final key in createIntentKeys(named, 'logonKeys')) {
     await release(database.ref('${paths.logonIndexPath}/$key'), tipperId);
   }
   if (removeRecords) {
@@ -492,146 +529,6 @@ Future<void> _abandonCreate(
     await database.ref('${paths.tippersPath}/$tipperId').remove();
   }
   await intentRef.remove();
-}
-
-/// The create intent for this account: the tipper id to use, and the claims an
-/// earlier attempt may have made under a different alias or address, which must
-/// now be released.
-class _Intent {
-  const _Intent({
-    required this.tipperId,
-    required this.staleAliasKeys,
-    required this.staleLogonKeys,
-  });
-
-  final String tipperId;
-  final List<String> staleAliasKeys;
-  final List<String> staleLogonKeys;
-}
-
-List<String> _keysIn(Object? intent, String field) {
-  final value = intent is Map ? intent[field] : null;
-  if (value is List) {
-    return <String>[
-      for (final key in value)
-        if (key is String && key.isNotEmpty) key,
-    ];
-  }
-  if (value is Map) {
-    return <String>[
-      for (final key in value.values)
-        if (key is String && key.isNotEmpty) key,
-    ];
-  }
-  return const <String>[];
-}
-
-List<String> _union(List<String> existing, String key) =>
-    <String>{...existing, key}.toList()..sort();
-
-/// Claims `/CreateIntents/{uid}` for this account, or reuses the one an earlier
-/// attempt left, so a retry or a double-tap makes exactly one record.
-///
-/// The intent names every alias and login key that may have been claimed on
-/// this account's behalf, as sets that only grow here: a retry with a different
-/// alias adds its key and leaves the old one listed, so the old claim is still
-/// known if the process dies before releasing it. The keys are removed again by
-/// [_trimIntent], and only after they have been released.
-Future<_Intent> _claimIntent(
-  RestDatabaseReference ref, {
-  required String freshId,
-  required int nowMs,
-  required String aliasKey,
-  required String logonKey,
-}) async {
-  var tipperId = freshId;
-  var staleAlias = <String>[];
-  var staleLogon = <String>[];
-  await ref.atomicUpdate((current) {
-    if (current is Map && current['tipperId'] is String) {
-      tipperId = current['tipperId'] as String;
-      final aliasKeys = _union(_keysIn(current, 'aliasKeys'), aliasKey);
-      final logonKeys = _union(_keysIn(current, 'logonKeys'), logonKey);
-      staleAlias = <String>[
-        for (final key in aliasKeys)
-          if (key != aliasKey) key,
-      ];
-      staleLogon = <String>[
-        for (final key in logonKeys)
-          if (key != logonKey) key,
-      ];
-      if (aliasKeys.length == _keysIn(current, 'aliasKeys').length &&
-          logonKeys.length == _keysIn(current, 'logonKeys').length) {
-        return keepCurrentValue;
-      }
-      return <String, Object?>{
-        ...Map<String, Object?>.from(current),
-        'aliasKeys': aliasKeys,
-        'logonKeys': logonKeys,
-      };
-    }
-    tipperId = freshId;
-    staleAlias = <String>[];
-    staleLogon = <String>[];
-    return <String, Object?>{
-      'tipperId': freshId,
-      'createdAtMs': nowMs,
-      'aliasKeys': <String>[aliasKey],
-      'logonKeys': <String>[logonKey],
-    };
-  });
-  return _Intent(
-    tipperId: tipperId,
-    staleAliasKeys: staleAlias,
-    staleLogonKeys: staleLogon,
-  );
-}
-
-/// Removes keys from the intent once they have been released. Until then the
-/// intent keeps naming them.
-Future<void> _trimIntent(
-  RestDatabaseReference ref, {
-  required List<String> releasedAlias,
-  required List<String> releasedLogon,
-}) async {
-  if (releasedAlias.isEmpty && releasedLogon.isEmpty) {
-    return;
-  }
-  await ref.atomicUpdate((current) {
-    if (current is! Map) {
-      return keepCurrentValue;
-    }
-    final aliasKeys = <String>[
-      for (final key in _keysIn(current, 'aliasKeys'))
-        if (!releasedAlias.contains(key)) key,
-    ];
-    final logonKeys = <String>[
-      for (final key in _keysIn(current, 'logonKeys'))
-        if (!releasedLogon.contains(key)) key,
-    ];
-    return <String, Object?>{
-      ...Map<String, Object?>.from(current),
-      'aliasKeys': aliasKeys,
-      'logonKeys': logonKeys,
-    };
-  });
-}
-
-/// A create that crashed after its commit leaves its intent behind. Once the
-/// account resolves to that tipper the intent has done its job, so drop it; an
-/// intent for a different tipper is not ours to touch.
-Future<void> _dropFinishedIntent(
-  RestDatabase database,
-  String uid,
-  String tipperId,
-) async {
-  await database
-      .ref('${paths.createIntentsPath}/$uid')
-      .atomicUpdate(
-        (current) => current is Map && current['tipperId'] == tipperId
-            ? null
-            : keepCurrentValue,
-      );
 }
 
 /// A link that crashed after its commit but before dropping the placeholder
@@ -656,15 +553,4 @@ Future<LinkOrCreateTipperResult?> _linkedMeanwhile(_Context context) async {
     tipperId: resolution.tipperId,
     outcome: LinkOutcome.existing,
   );
-}
-
-/// The tipper id of this account's interrupted create, if there is one.
-Future<String?> _pendingIntentTipperId(
-  RestDatabase database,
-  String uid,
-) async {
-  final intent =
-      (await database.ref('${paths.createIntentsPath}/$uid').once()).value;
-  final id = intent is Map ? intent['tipperId'] : null;
-  return id is String && id.isNotEmpty ? id : null;
 }

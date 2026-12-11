@@ -86,13 +86,16 @@ void main() {
     test(
       'a late rejection without a listener is not an unhandled error',
       () async {
-        final Completer<void> write = Completer<void>();
+        final List<Object> unhandled = <Object>[];
+        await runZonedGuarded(() async {
+          final Completer<void> write = Completer<void>();
 
-        await awaitAcknowledgement(write.future, limit: limit);
-        write.completeError(StateError('rejected after the limit'));
+          await awaitAcknowledgement(write.future, limit: limit);
+          write.completeError(StateError('rejected after the limit'));
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }, (Object error, StackTrace stackTrace) => unhandled.add(error));
 
-        // The test fails if the error escapes to the zone as unhandled.
-        await Future<void>.delayed(const Duration(milliseconds: 10));
+        expect(unhandled, isEmpty);
       },
     );
   });

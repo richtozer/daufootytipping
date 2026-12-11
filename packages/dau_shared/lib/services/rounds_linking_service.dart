@@ -15,6 +15,12 @@ class SplitRoundGame {
   });
 }
 
+/// A league's fixture round.
+typedef _LeagueRound = ({League league, int fixtureRound});
+
+_LeagueRound _leagueRoundOf(Game game) =>
+    (league: game.league, fixtureRound: game.fixtureRoundNumber);
+
 class RoundsLinkingService {
   const RoundsLinkingService();
 
@@ -92,64 +98,23 @@ class RoundsLinkingService {
     DateTime? now,
   }) {
     final targetTime = (now ?? DateTime.now()).toUtc();
-    final countsByLeagueRound =
-        <({League league, int fixtureRound}), Map<int, int>>{};
-    final assignedEntries = <({Game game, int assignedRoundNumber})>[];
-
-    for (final round in rounds) {
-      for (final game in round.games) {
-        final key = (
-          league: game.league,
-          fixtureRound: game.fixtureRoundNumber,
-        );
-        final counts = countsByLeagueRound.putIfAbsent(key, () => <int, int>{});
-        counts[round.dAUroundNumber] = (counts[round.dAUroundNumber] ?? 0) + 1;
-        assignedEntries.add((
-          game: game,
-          assignedRoundNumber: round.dAUroundNumber,
-        ));
-      }
-    }
-
-    final homeRoundByLeagueRound = <({League league, int fixtureRound}), int>{};
-    for (final entry in countsByLeagueRound.entries) {
-      var bestRound = entry.value.keys.first;
-      var bestCount = entry.value[bestRound]!;
-      for (final countEntry in entry.value.entries) {
-        if (countEntry.value > bestCount ||
-            (countEntry.value == bestCount && countEntry.key < bestRound)) {
-          bestRound = countEntry.key;
-          bestCount = countEntry.value;
-        }
-      }
-      homeRoundByLeagueRound[entry.key] = bestRound;
-    }
-
-    final result = <SplitRoundGame>[];
-    for (final entry in assignedEntries) {
-      final game = entry.game;
-      final cutoff = game.league == League.nrl ? nrlCutoff : aflCutoff;
-      if (cutoff != null && game.startTimeUTC.isAfter(cutoff)) {
-        continue;
-      }
-      if (!targetTime.isBefore(game.startTimeUTC)) {
-        continue;
-      }
-      final homeRound =
-          homeRoundByLeagueRound[(
-            league: game.league,
-            fixtureRound: game.fixtureRoundNumber,
-          )]!;
-      if (entry.assignedRoundNumber != homeRound) {
-        result.add(
-          SplitRoundGame(
-            game: game,
-            assignedRoundNumber: entry.assignedRoundNumber,
-            homeRoundNumber: homeRound,
-          ),
-        );
-      }
-    }
+    final homeRounds = _homeRounds(rounds);
+    final result = [
+      for (final round in rounds)
+        for (final game in round.games)
+          if (_unstartedBeforeCutoff(
+            game,
+            targetTime,
+            game.league == League.nrl ? nrlCutoff : aflCutoff,
+          ))
+            if (homeRounds[_leagueRoundOf(game)] case final homeRound?
+                when homeRound != round.dAUroundNumber)
+              SplitRoundGame(
+                game: game,
+                assignedRoundNumber: round.dAUroundNumber,
+                homeRoundNumber: homeRound,
+              ),
+    ];
 
     result.sort((a, b) {
       final timeCmp = a.game.startTimeUTC.compareTo(b.game.startTimeUTC);
@@ -158,6 +123,42 @@ class RoundsLinkingService {
     });
     return result;
   }
+
+  /// The DAU round holding the most games of each league round, the lower
+  /// round number on a tie.
+  Map<_LeagueRound, int> _homeRounds(List<DAURound> rounds) {
+    final countsByLeagueRound = <_LeagueRound, Map<int, int>>{};
+    for (final round in rounds) {
+      for (final game in round.games) {
+        countsByLeagueRound
+            .putIfAbsent(_leagueRoundOf(game), () => <int, int>{})
+            .update(
+              round.dAUroundNumber,
+              (count) => count + 1,
+              ifAbsent: () => 1,
+            );
+      }
+    }
+    return {
+      for (final MapEntry(key: leagueRound, value: countsByRound)
+          in countsByLeagueRound.entries)
+        leagueRound: countsByRound.entries
+            .reduce(
+              (best, entry) =>
+                  entry.value > best.value ||
+                      (entry.value == best.value && entry.key < best.key)
+                  ? entry
+                  : best,
+            )
+            .key,
+    };
+  }
+
+  /// Whether [game] kicks off after [now] and, when there is a [cutoff], not
+  /// after it.
+  bool _unstartedBeforeCutoff(Game game, DateTime now, DateTime? cutoff) =>
+      (cutoff == null || !game.startTimeUTC.isAfter(cutoff)) &&
+      now.isBefore(game.startTimeUTC);
 
   /// Validates an admin start-date override on [editedRoundNumber]. Returns a
   /// user-facing error message when rejected, or null when valid.
@@ -234,12 +235,9 @@ class RoundsLinkingService {
   String? validateLeagueCutoffEdit({
     required League league,
     DateTime? oldCutoffUTC,
-    required DateTime? newCutoffUTC,
+    required DateTime newCutoffUTC,
     required List<Game> allGames,
   }) {
-    if (newCutoffUTC == null) {
-      return null;
-    }
     for (final game in allGames) {
       if (game.league != league || !game.hasOfficialScore) {
         continue;

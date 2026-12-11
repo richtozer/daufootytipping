@@ -2,6 +2,10 @@ import 'package:daufootytipping/theme_data.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+/// A widget-state property the theme has to set.
+WidgetStateProperty<T> _required<T>(WidgetStateProperty<T>? property) =>
+    property ?? fail('The theme does not set this property');
+
 void main() {
   testWidgets('every kind of button takes the card corner', (tester) async {
     await tester.pumpWidget(
@@ -29,7 +33,7 @@ void main() {
       // Compared by corner alone: an outlined button's shape also carries its
       // outline.
       expect(
-        (material.shape! as RoundedRectangleBorder).borderRadius,
+        (material.shape as RoundedRectangleBorder).borderRadius,
         BorderRadius.circular(kCardCornerRadius),
         reason: '$label button',
       );
@@ -170,10 +174,14 @@ void main() {
           green,
         );
         // The filled button is the same green, with the same dark text.
-        final filled = theme.filledButtonTheme.style!;
-        expect(filled.backgroundColor!.resolve({}), green);
-        expect(filled.foregroundColor!.resolve({}), onGreen);
-        expect(filled.backgroundColor!.resolve({WidgetState.disabled}), isNull);
+        final filled =
+            theme.filledButtonTheme.style ?? fail('No filled button style');
+        expect(_required(filled.backgroundColor).resolve({}), green);
+        expect(_required(filled.foregroundColor).resolve({}), onGreen);
+        expect(
+          _required(filled.backgroundColor).resolve({WidgetState.disabled}),
+          isNull,
+        );
         // Off, they keep the theme's own look.
         expect(
           resolve(theme.switchTheme.trackColor, WidgetState.disabled),
@@ -193,17 +201,30 @@ void main() {
           );
           final onAndDisabled = {WidgetState.selected, WidgetState.disabled};
 
-          expect(theme.switchTheme.trackColor!.resolve(onAndDisabled), isNull);
-          expect(theme.switchTheme.thumbColor!.resolve(onAndDisabled), isNull);
-          expect(theme.checkboxTheme.fillColor!.resolve(onAndDisabled), isNull);
           expect(
-            theme.checkboxTheme.checkColor!.resolve(onAndDisabled),
+            _required(theme.switchTheme.trackColor).resolve(onAndDisabled),
             isNull,
           );
-          expect(theme.radioTheme.fillColor!.resolve(onAndDisabled), isNull);
+          expect(
+            _required(theme.switchTheme.thumbColor).resolve(onAndDisabled),
+            isNull,
+          );
+          expect(
+            _required(theme.checkboxTheme.fillColor).resolve(onAndDisabled),
+            isNull,
+          );
+          expect(
+            _required(theme.checkboxTheme.checkColor).resolve(onAndDisabled),
+            isNull,
+          );
+          expect(
+            _required(theme.radioTheme.fillColor).resolve(onAndDisabled),
+            isNull,
+          );
           // Enabled, the tick keeps its colour on the green.
           expect(
-            theme.checkboxTheme.checkColor!.resolve({WidgetState.selected}),
+            _required(theme.checkboxTheme.checkColor)
+                .resolve({WidgetState.selected}),
             onGreen,
           );
         },

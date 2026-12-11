@@ -14,9 +14,6 @@ class LeaderboardEntry {
   int? previousRank;
   int? rankChange;
 
-  int? sortColumnIndex;
-  bool isAscending = false;
-
   //constructor
   LeaderboardEntry({
     required this.rank,

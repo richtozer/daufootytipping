@@ -1,3 +1,4 @@
+import 'package:daufootytipping/view_models/daucomps_collaborators.dart';
 import 'package:daufootytipping/models/daucomp.dart';
 import 'package:daufootytipping/services/selection_init_coordinator.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
@@ -63,29 +64,34 @@ void main() {
     await di.reset();
   });
 
-  test('admin mode does not replace the global stats view model singleton', () async {
-    final vm = DAUCompsViewModel(
-      null,
-      true,
-      skipInit: true,
-      selectionInit: FakeSelectionInitCoordinator(
-        gamesViewModel: adminGamesViewModel,
-        statsViewModel: adminStatsViewModel,
-      ),
-    );
-    di.registerSingleton<DAUCompsViewModel>(vm);
+  test(
+    'admin mode does not replace the global stats view model singleton',
+    () async {
+      final vm = DAUCompsViewModel(
+        null,
+        true,
+        skipInit: true,
+        collaborators: DauCompsCollaborators(
+          selectionInit: FakeSelectionInitCoordinator(
+            gamesViewModel: adminGamesViewModel,
+            statsViewModel: adminStatsViewModel,
+          ),
+        ),
+      );
+      di.registerSingleton<DAUCompsViewModel>(vm);
 
-    final comp = DAUComp(
-      dbkey: 'comp-2024',
-      name: 'DAU Footy Tipping 2024',
-      aflFixtureJsonURL: Uri.parse('https://example.com/afl'),
-      nrlFixtureJsonURL: Uri.parse('https://example.com/nrl'),
-      daurounds: const [],
-    );
+      final comp = DAUComp(
+        dbkey: 'comp-2024',
+        name: 'DAU Footy Tipping 2024',
+        aflFixtureJsonURL: Uri.parse('https://example.com/afl'),
+        nrlFixtureJsonURL: Uri.parse('https://example.com/nrl'),
+        daurounds: const [],
+      );
 
-    await vm.changeDisplayedDAUComp(comp, false);
+      await vm.changeDisplayedDAUComp(comp, false);
 
-    expect(identical(di<StatsViewModel>(), globalStatsViewModel), isTrue);
-    expect(identical(vm.statsViewModel, adminStatsViewModel), isTrue);
-  });
+      expect(identical(di<StatsViewModel>(), globalStatsViewModel), isTrue);
+      expect(identical(vm.statsViewModel, adminStatsViewModel), isTrue);
+    },
+  );
 }

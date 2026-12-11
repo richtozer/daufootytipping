@@ -15,25 +15,34 @@ void main() {
   final int tippedAt =
       now.subtract(const Duration(minutes: 10)).millisecondsSinceEpoch ~/ 1000;
 
+  ({int? submittedUtcSeconds, int? deadlineUtcMs, int? queuedAtUtcMs})
+  tipTimes({
+    int? submittedUtcSeconds,
+    int? deadlineUtcMs,
+    int? queuedAtUtcMs,
+  }) => (
+    submittedUtcSeconds: submittedUtcSeconds,
+    deadlineUtcMs: deadlineUtcMs,
+    queuedAtUtcMs: queuedAtUtcMs,
+  );
+
   UnconfirmedTip tip({
     String compKey = 'comp-1',
     String tipperKey = 'tipper-1',
     String gameKey = 'game-1',
     String choice = 'a',
     String gameLabel = 'Home v Away',
-    int? submittedUtcSeconds,
-    int? deadlineUtcMs,
-    int? queuedAtUtcMs,
+    ({int? submittedUtcSeconds, int? deadlineUtcMs, int? queuedAtUtcMs})? times,
   }) => UnconfirmedTip(
     compKey: compKey,
     tipperKey: tipperKey,
     gameKey: gameKey,
     choice: choice,
-    submittedUtcSeconds: submittedUtcSeconds ?? tippedAt,
+    submittedUtcSeconds: times?.submittedUtcSeconds ?? tippedAt,
     gameLabel: gameLabel,
-    deadlineUtcMs: deadlineUtcMs ?? future,
+    deadlineUtcMs: times?.deadlineUtcMs ?? future,
     queuedAtUtcMs:
-        queuedAtUtcMs ??
+        times?.queuedAtUtcMs ??
         now.subtract(const Duration(minutes: 5)).millisecondsSinceEpoch,
   );
 
@@ -73,7 +82,7 @@ void main() {
         final service = build();
         final older = tip(
           choice: 'a',
-          queuedAtUtcMs: now.millisecondsSinceEpoch - 60000,
+          times: tipTimes(queuedAtUtcMs: now.millisecondsSinceEpoch - 60000),
         );
         final newer = tip(choice: 'e');
         await service.queued(older);
@@ -89,9 +98,11 @@ void main() {
       final service = build();
       await service.queued(
         tip(
-          queuedAtUtcMs: now
-              .subtract(const Duration(days: 15))
-              .millisecondsSinceEpoch,
+          times: tipTimes(
+            queuedAtUtcMs: now
+                .subtract(const Duration(days: 15))
+                .millisecondsSinceEpoch,
+          ),
         ),
       );
 
@@ -136,7 +147,7 @@ void main() {
       final service = build();
       final older = tip(
         choice: 'a',
-        queuedAtUtcMs: now.millisecondsSinceEpoch - 60000,
+        times: tipTimes(queuedAtUtcMs: now.millisecondsSinceEpoch - 60000),
       );
       await service.queued(older);
       await service.queued(tip(choice: 'e'));
@@ -267,7 +278,7 @@ void main() {
       'a tip the device shows is not taken as counted, nor as lost',
       () async {
         await connect(true);
-        await service.queued(tip(deadlineUtcMs: past));
+        await service.queued(tip(times: tipTimes(deadlineUtcMs: past)));
         shown['game-1'] = (choice: 'a', submittedUtcSeconds: tippedAt);
 
         await look();
@@ -282,7 +293,7 @@ void main() {
       'a tip the device shows is left alone while the connection is down',
       () async {
         await connect(false);
-        await service.queued(tip(deadlineUtcMs: past));
+        await service.queued(tip(times: tipTimes(deadlineUtcMs: past)));
         shown['game-1'] = (choice: 'a', submittedUtcSeconds: tippedAt);
 
         await look();
@@ -295,7 +306,7 @@ void main() {
 
     test('a missing tip is reported once it has stayed missing', () async {
       await connect(true);
-      await service.queued(tip(deadlineUtcMs: past));
+      await service.queued(tip(times: tipTimes(deadlineUtcMs: past)));
       var notified = 0;
       service.addListener(() => notified++);
 
@@ -313,7 +324,7 @@ void main() {
 
     test('a missing tip for a game still to start asks to tip again', () async {
       await connect(true);
-      await service.queued(tip(deadlineUtcMs: future));
+      await service.queued(tip(times: tipTimes(deadlineUtcMs: future)));
 
       await look();
       await Future<void>.delayed(longerThanSettle);
@@ -325,7 +336,7 @@ void main() {
 
     test('a missing tip is reported as unconfirmed, not as refused', () async {
       await connect(true);
-      await service.queued(tip(deadlineUtcMs: past));
+      await service.queued(tip(times: tipTimes(deadlineUtcMs: past)));
       await look();
       await Future<void>.delayed(longerThanSettle);
 
@@ -336,12 +347,32 @@ void main() {
       'one refusal and one inference together are not all confirmed',
       () async {
         await connect(true);
-        await service.queued(tip(gameKey: 'game-1', deadlineUtcMs: past));
-        await service.queued(tip(gameKey: 'game-2', deadlineUtcMs: past));
+        await service.queued(
+          tip(
+            gameKey: 'game-1',
+            times: tipTimes(deadlineUtcMs: past),
+          ),
+        );
+        await service.queued(
+          tip(
+            gameKey: 'game-2',
+            times: tipTimes(deadlineUtcMs: past),
+          ),
+        );
         await look();
         await Future<void>.delayed(longerThanSettle);
-        await service.queued(tip(gameKey: 'game-3', deadlineUtcMs: past));
-        await service.rejected(tip(gameKey: 'game-3', deadlineUtcMs: past));
+        await service.queued(
+          tip(
+            gameKey: 'game-3',
+            times: tipTimes(deadlineUtcMs: past),
+          ),
+        );
+        await service.rejected(
+          tip(
+            gameKey: 'game-3',
+            times: tipTimes(deadlineUtcMs: past),
+          ),
+        );
 
         final taken = service.takeNotices();
 
@@ -358,7 +389,7 @@ void main() {
       );
       addTearDown(slow.dispose);
       await connect(true);
-      await slow.queued(tip(deadlineUtcMs: past));
+      await slow.queued(tip(times: tipTimes(deadlineUtcMs: past)));
       await slow.observe(
         compKey: 'comp-1',
         tipperKey: 'tipper-1',
@@ -378,7 +409,7 @@ void main() {
 
     test('a tip that comes back within the wait is not reported', () async {
       await connect(true);
-      await service.queued(tip(deadlineUtcMs: past));
+      await service.queued(tip(times: tipTimes(deadlineUtcMs: past)));
       await look();
 
       shown['game-1'] = (choice: 'a', submittedUtcSeconds: tippedAt);
@@ -391,7 +422,7 @@ void main() {
 
     test('nothing is decided while the connection is down', () async {
       await connect(false);
-      await service.queued(tip(deadlineUtcMs: past));
+      await service.queued(tip(times: tipTimes(deadlineUtcMs: past)));
 
       await look();
       await Future<void>.delayed(longerThanSettle);
@@ -402,7 +433,7 @@ void main() {
 
     test('a missing tip is reported once the connection returns', () async {
       await connect(false);
-      await service.queued(tip(deadlineUtcMs: past));
+      await service.queued(tip(times: tipTimes(deadlineUtcMs: past)));
       await look();
       await Future<void>.delayed(longerThanSettle);
       expect(service.notices, isEmpty);
@@ -415,7 +446,7 @@ void main() {
 
     test('the connection dropping during the wait stops the report', () async {
       await connect(true);
-      await service.queued(tip(deadlineUtcMs: past));
+      await service.queued(tip(times: tipTimes(deadlineUtcMs: past)));
       await look();
 
       await connect(false);
@@ -429,7 +460,12 @@ void main() {
       'a newer tip for the game replaces the queued one, silently',
       () async {
         await connect(true);
-        await service.queued(tip(choice: 'a', deadlineUtcMs: past));
+        await service.queued(
+          tip(
+            choice: 'a',
+            times: tipTimes(deadlineUtcMs: past),
+          ),
+        );
         shown['game-1'] = (choice: 'e', submittedUtcSeconds: tippedAt + 60);
 
         await look();
@@ -444,7 +480,12 @@ void main() {
       'an older tip showing instead means the queued one was refused',
       () async {
         await connect(true);
-        await service.queued(tip(choice: 'a', deadlineUtcMs: past));
+        await service.queued(
+          tip(
+            choice: 'a',
+            times: tipTimes(deadlineUtcMs: past),
+          ),
+        );
         shown['game-1'] = (choice: 'e', submittedUtcSeconds: tippedAt - 3600);
 
         await look();
@@ -457,8 +498,18 @@ void main() {
 
     test('another competition or another tipper is left alone', () async {
       await connect(true);
-      await service.queued(tip(compKey: 'comp-2', deadlineUtcMs: past));
-      await service.queued(tip(tipperKey: 'tipper-2', deadlineUtcMs: past));
+      await service.queued(
+        tip(
+          compKey: 'comp-2',
+          times: tipTimes(deadlineUtcMs: past),
+        ),
+      );
+      await service.queued(
+        tip(
+          tipperKey: 'tipper-2',
+          times: tipTimes(deadlineUtcMs: past),
+        ),
+      );
 
       await look();
       await Future<void>.delayed(longerThanSettle);
@@ -469,10 +520,10 @@ void main() {
 
     test('a tip refused in this run is not reported a second time', () async {
       await connect(true);
-      await service.queued(tip(deadlineUtcMs: past));
+      await service.queued(tip(times: tipTimes(deadlineUtcMs: past)));
       await look();
 
-      await service.rejected(tip(deadlineUtcMs: past));
+      await service.rejected(tip(times: tipTimes(deadlineUtcMs: past)));
       await Future<void>.delayed(longerThanSettle);
 
       expect(service.notices, hasLength(1));
@@ -480,7 +531,7 @@ void main() {
 
     test('a screen that has gone stops the wait', () async {
       await connect(true);
-      await service.queued(tip(deadlineUtcMs: past));
+      await service.queued(tip(times: tipTimes(deadlineUtcMs: past)));
       await look();
 
       service.stopObserving();
@@ -489,5 +540,48 @@ void main() {
       expect(service.notices, isEmpty);
       expect(await service.pending(), hasLength(1));
     });
+
+    test(
+      'connection changes while not observing do not crash or report notices',
+      () async {
+        await service.queued(tip(times: tipTimes(deadlineUtcMs: past)));
+
+        await connect(false);
+        await connect(true);
+        await Future<void>.delayed(longerThanSettle);
+
+        expect(service.notices, isEmpty);
+        expect(await service.pending(), hasLength(1));
+      },
+    );
+
+    test(
+      'repeated observe calls while missing do not delay the settle timer',
+      () async {
+        final slow = UnconfirmedTipsService(
+          clock: () => now,
+          connectionStates: connection.stream,
+          settleFor: const Duration(milliseconds: 80),
+        );
+        addTearDown(slow.dispose);
+        await connect(true);
+        await slow.queued(tip(times: tipTimes(deadlineUtcMs: past)));
+
+        await slow.observe(
+          compKey: 'comp-1',
+          tipperKey: 'tipper-1',
+          shown: shownOnDevice(),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        await slow.observe(
+          compKey: 'comp-1',
+          tipperKey: 'tipper-1',
+          shown: shownOnDevice(),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+
+        expect(slow.notices, hasLength(1));
+      },
+    );
   });
 }

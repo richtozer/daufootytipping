@@ -130,16 +130,10 @@ void main() {
     'RestDatabaseReference against the emulator',
     skip: emulatorSkipReason,
     () {
-      late RestDatabase database;
-
-      setUp(() async {
-        database = openEmulatorDatabase();
-        await clearEmulatorDatabase(database);
-      });
-
       test(
         'the emulator supports the conditional writes the handle relies on',
         () async {
+          final database = await openCleanEmulatorDatabase();
           final slot = database.ref('/Probe/slot');
           final first = await slot.atomicUpdate((current) => 'tipper-1');
           expect(first.applied, isTrue);
@@ -150,6 +144,7 @@ void main() {
       test(
         'of 25 racing writers exactly one sees an empty slot and wins',
         () async {
+          final database = await openCleanEmulatorDatabase();
           final slot = database.ref('/Probe/race');
           final outcomes = await Future.wait(
             List.generate(25, (index) async {
@@ -169,6 +164,7 @@ void main() {
       test(
         'every increment survives 20 concurrent read-modify-writes',
         () async {
+          final database = await openCleanEmulatorDatabase();
           final counter = database.ref('/Probe/counter');
           await Future.wait(
             List.generate(
@@ -185,6 +181,7 @@ void main() {
       );
 
       test('null deletes and remove clears a subtree', () async {
+        final database = await openCleanEmulatorDatabase();
         final slot = database.ref('/Probe/tree/leaf');
         await slot.set('x');
         await slot.atomicUpdate((current) => null);
@@ -195,23 +192,10 @@ void main() {
         expect((await database.ref('/Probe').once()).value, isNull);
       });
 
-      test('runTransaction keeps its firebase_dart style contract', () async {
-        final slot = database.ref('/Probe/legacy');
-        final committed = await slot.runTransaction((data) async {
-          data.value = 'locked';
-          return data;
-        });
-        expect(committed.committed, isTrue);
-        expect(committed.dataSnapshot?.value, 'locked');
-
-        final aborted = await slot.runTransaction((data) async => null);
-        expect(aborted.committed, isFalse);
-        expect(aborted.dataSnapshot?.value, 'locked');
-      });
-
       test(
         'child builds nested paths and update writes several keys',
         () async {
+          final database = await openCleanEmulatorDatabase();
           final parent = database.ref('/Probe/parent');
           await parent.update({'a': 1, 'b/c': 2});
           expect((await parent.child('a').once()).value, 1);
@@ -227,7 +211,7 @@ void main() {
         final ledger = WriteLedger();
         final ok = Completer<int>();
         final failing = Completer<int>();
-        ledger.track(() => ok.future);
+        unawaited(ledger.track(() => ok.future));
         ledger.track(() => failing.future).ignore();
         expect(ledger.pendingCount, 2);
 
@@ -253,7 +237,7 @@ void main() {
       () async {
         final ledger = WriteLedger();
         final slow = Completer<void>();
-        ledger.track(() => slow.future);
+        unawaited(ledger.track(() => slow.future));
 
         expect(
           await ledger.settled(timeout: const Duration(milliseconds: 50)),

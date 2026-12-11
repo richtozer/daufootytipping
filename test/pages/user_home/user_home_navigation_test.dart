@@ -24,6 +24,7 @@ import 'package:daufootytipping/view_models/tips_viewmodel.dart';
 import 'package:daufootytipping/models/scoring_roundstats.dart';
 import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -200,7 +201,7 @@ void main() {
         child: AppControlsHost(
           viewModel: appControlsViewModel,
           observer: observer,
-          child: navigator!,
+          child: navigator ?? fail('MaterialApp built no navigator'),
         ),
       ),
       home: const HomePage(),
@@ -271,7 +272,7 @@ void main() {
         tester.getTopLeft(find.byType(CustomScrollView)).dy +
         MediaQuery.paddingOf(tester.element(find.byType(TipsTab))).top;
     for (final element in find.byType(RoundLeagueHeaderListTile).evaluate()) {
-      final top = (element.renderObject! as RenderBox).localToGlobal(
+      final top = (element.renderObject as RenderBox).localToGlobal(
         Offset.zero,
       );
       if ((top.dy - listTop - 4).abs() < 0.5) return element;
@@ -279,9 +280,14 @@ void main() {
     return null;
   }
 
+  /// The tips list's scroll controller, which these tests read and move.
+  ScrollController scrollOf(TipsTabState state) =>
+      state.scrollController ?? fail('The tips list has no scroll controller');
+
   /// The bottom of the pinned header, below which a game is in view.
   double stickyBottom(WidgetTester tester) {
-    final header = pinnedHeader(tester)!.renderObject! as RenderBox;
+    final pinned = pinnedHeader(tester) ?? fail('No header is pinned');
+    final header = pinned.renderObject as RenderBox;
     return header.localToGlobal(Offset(0, header.size.height)).dy + 4;
   }
 
@@ -304,7 +310,7 @@ void main() {
   ) async {
     final tipsState = await pumpHome(tester);
     // Round 1, nothing tipped: the list opens on the welcome header.
-    expect(tipsState.scrollController!.offset, 0);
+    expect(scrollOf(tipsState).offset, 0);
 
     await tapTips(tester);
     expectLeagueAtTop(tester, League.nrl);
@@ -313,12 +319,12 @@ void main() {
     expectLeagueAtTop(tester, League.afl);
 
     await tapTips(tester);
-    expect(tipsState.scrollController!.offset, 0);
+    expect(scrollOf(tipsState).offset, 0);
 
     // Off the cycle, a tap rejoins it at its first stop.
-    tipsState.scrollController!.jumpTo(400);
+    scrollOf(tipsState).jumpTo(400);
     await tapTips(tester);
-    expect(tipsState.scrollController!.offset, 0);
+    expect(scrollOf(tipsState).offset, 0);
   });
 
   testWidgets('cycles dynamic position, NRL, AFL, then repeats', (
@@ -345,7 +351,7 @@ void main() {
         .thenReturn(tipsViewModel);
 
     final tipsState = await pumpHome(tester);
-    double offset() => tipsState.scrollController!.offset;
+    double offset() => scrollOf(tipsState).offset;
 
     // Asserts the cycle, not the arithmetic between its stops: deriving the
     // stops from the card extent assumed a spacing that any change to the
@@ -367,7 +373,7 @@ void main() {
 
     // Somewhere off the cycle altogether rejoins it. Which stop depends on
     // where startup left the list, so the test does not name one.
-    tipsState.scrollController!.jumpTo(first + 400);
+    scrollOf(tipsState).jumpTo(first + 400);
     await tapTips(tester);
     expect(
       [first, second, third].any((stop) => (stop - offset()).abs() < 0.1),
@@ -418,7 +424,7 @@ void main() {
     tipsWithFirstUntipped(nrl: -1, afl: -1);
 
     final tipsState = await pumpHome(tester);
-    expect(tipsState.scrollController!.offset, 0);
+    expect(scrollOf(tipsState).offset, 0);
 
     // The empty NRL section is a stop of its own, its no-games card in view.
     await tapTips(tester);
@@ -428,11 +434,11 @@ void main() {
     expectLeagueAtTop(tester, League.afl);
 
     await tapTips(tester);
-    expect(tipsState.scrollController!.offset, 0);
+    expect(scrollOf(tipsState).offset, 0);
 
-    tipsState.scrollController!.jumpTo(400);
+    scrollOf(tipsState).jumpTo(400);
     await tapTips(tester);
-    expect(tipsState.scrollController!.offset, 0);
+    expect(scrollOf(tipsState).offset, 0);
   });
 
   testWidgets('cycles end of competition, final NRL, and final AFL', (
@@ -445,7 +451,7 @@ void main() {
       ..lastGameKickOffUTC = now.subtract(const Duration(days: 1));
 
     final tipsState = await pumpHome(tester);
-    final endOfCompetitionOffset = tipsState.scrollController!.offset;
+    final endOfCompetitionOffset = scrollOf(tipsState).offset;
 
     await tapTips(tester);
     expectLeagueAtTop(tester, League.nrl);
@@ -454,18 +460,12 @@ void main() {
     expectLeagueAtTop(tester, League.afl);
 
     await tapTips(tester);
-    expect(
-      tipsState.scrollController!.offset,
-      closeTo(endOfCompetitionOffset, 0.1),
-    );
+    expect(scrollOf(tipsState).offset, closeTo(endOfCompetitionOffset, 0.1));
 
-    tipsState.scrollController!.jumpTo(400);
+    scrollOf(tipsState).jumpTo(400);
 
     await tapTips(tester);
-    expect(
-      tipsState.scrollController!.offset,
-      closeTo(endOfCompetitionOffset, 0.1),
-    );
+    expect(scrollOf(tipsState).offset, closeTo(endOfCompetitionOffset, 0.1));
   });
 
   testWidgets('offers its tabs in the floating pill and follows a tap', (
@@ -483,11 +483,11 @@ void main() {
     expect(find.byType(AppGlassPill), findsOneWidget);
     expect(find.byType(NavigationBar), findsNothing);
     expect(find.byType(NavigationRail), findsNothing);
-    expect(appControlsViewModel.tabs!.selectedIndex, 0);
+    expect(appControlsViewModel.tabs?.selectedIndex, 0);
 
     await tester.tap(find.text('STATS'));
     await tester.pump();
-    expect(appControlsViewModel.tabs!.selectedIndex, 1);
+    expect(appControlsViewModel.tabs?.selectedIndex, 1);
   });
 
   testWidgets('moves the pill into a wide right display inset', (tester) async {
@@ -507,6 +507,125 @@ void main() {
     expect(pill.center.dx, 420 - 40, reason: 'inside the 80pt strip');
   });
 
+  testWidgets('round headers fill their slot, with the label beside the '
+      'number only on a wide layout', (tester) async {
+    List<RoundLeagueHeaderListTile> headers() => tester
+        .widgetList<RoundLeagueHeaderListTile>(
+          find.byType(RoundLeagueHeaderListTile, skipOffstage: false),
+        )
+        .toList();
+
+    await pumpHome(tester);
+    expect(headers(), isNotEmpty);
+    for (final header in headers()) {
+      expect(header.inlineRoundLabel, isFalse);
+      expect((header.logoWidth, header.logoHeight), (50, 50));
+      expect(header.margin, EdgeInsets.zero);
+    }
+
+    tester.view.physicalSize = const Size(1400, 800);
+    await tester.pump();
+    await tester.pump();
+    expect(headers(), isNotEmpty);
+    for (final header in headers()) {
+      expect(header.inlineRoundLabel, isTrue);
+    }
+  });
+
+  testWidgets('the arrow keys, space and page keys scroll the list', (
+    tester,
+  ) async {
+    final tipsState = await pumpHome(tester);
+    await tapTips(tester);
+    final controller = scrollOf(tipsState);
+    controller.jumpTo(900);
+    await tester.pump();
+
+    Future<double> moveBy(LogicalKeyboardKey key) async {
+      final before = controller.offset;
+      await tester.sendKeyEvent(key);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      return controller.offset - before;
+    }
+
+    final viewport =
+        tester.view.physicalSize.height / tester.view.devicePixelRatio;
+    expect(await moveBy(LogicalKeyboardKey.arrowDown), closeTo(100, 0.5));
+    expect(await moveBy(LogicalKeyboardKey.arrowUp), closeTo(-100, 0.5));
+    expect(await moveBy(LogicalKeyboardKey.space), closeTo(300, 0.5));
+    expect(await moveBy(LogicalKeyboardKey.pageDown), closeTo(viewport, 0.5));
+    expect(await moveBy(LogicalKeyboardKey.pageUp), closeTo(-viewport, 0.5));
+    expect(await moveBy(LogicalKeyboardKey.keyA), 0);
+  });
+
+  testWidgets('new tips for the tipper start a new list at its target', (
+    tester,
+  ) async {
+    final listeners = captureListeners();
+    // The NRL is all tipped: the list opens on the AFL's third game.
+    tipsWithFirstUntipped(nrl: -1, afl: 2);
+    final tipsState = await pumpHome(tester);
+    final placed = scrollOf(tipsState).offset;
+    expect(placed, greaterThan(0));
+    scrollOf(tipsState).jumpTo(placed + 300);
+    await tester.pump();
+
+    // Another tipper's tips, with nothing tipped: the list is placed for
+    // them afresh, at the top.
+    tipsWithFirstUntipped(nrl: 0, afl: 0);
+    notifyAll(listeners);
+    await tester.pump();
+    await tester.pump();
+    expect(scrollOf(tipsState).offset, 0);
+
+    // And back to tips like the first: placed at their target, not the top.
+    tipsWithFirstUntipped(nrl: -1, afl: 2);
+    notifyAll(listeners);
+    await tester.pump();
+    await tester.pump();
+    expect(scrollOf(tipsState).offset, closeTo(placed, 0.5));
+  });
+
+  testWidgets('a game arriving mid-drag leaves the list on the finger', (
+    tester,
+  ) async {
+    final listeners = captureListeners();
+    tipsWithFirstUntipped(nrl: -1, afl: 0);
+    final tipsState = await pumpHome(tester);
+    final controller = scrollOf(tipsState);
+    final gesture = await tester.startGesture(const Offset(200, 500));
+    await gesture.moveBy(const Offset(0, -40));
+    await gesture.moveBy(const Offset(0, -40));
+    await tester.pump();
+
+    final nrlGame = round.games.first;
+    round.games = [
+      Game(
+        dbkey: 'nrl-added',
+        league: League.nrl,
+        homeTeam: nrlGame.homeTeam,
+        awayTeam: nrlGame.awayTeam,
+        location: nrlGame.location,
+        startTimeUTC: nrlGame.startTimeUTC.add(const Duration(hours: 20)),
+        fixtureRoundNumber: 1,
+        fixtureMatchNumber: 11,
+      ),
+      ...round.games,
+    ];
+    notifyAll(listeners);
+    await tester.pump();
+    await tester.pump();
+
+    final before = controller.offset;
+    await gesture.moveBy(const Offset(0, -50));
+    await tester.pump();
+    expect(controller.offset - before, closeTo(50, 0.5));
+    await gesture.up();
+    // The list's spinners never settle; let the fling run out.
+    await tester.pump(const Duration(seconds: 2));
+  });
+
   testWidgets('keeps the reader on their game when the cards are remeasured', (
     tester,
   ) async {
@@ -521,9 +640,7 @@ void main() {
     // fifth: half of it is under the sticky header.
     await tapTips(tester);
     final beforeExtent = tipsState.cardExtent;
-    tipsState.scrollController!.jumpTo(
-      tipsState.scrollController!.offset + 4.5 * beforeExtent,
-    );
+    scrollOf(tipsState).jumpTo(scrollOf(tipsState).offset + 4.5 * beforeExtent);
     await tester.pump();
     double fifthGameUnderSticky() =>
         stickyBottom(tester) - gameTop(tester, League.nrl, 4);
@@ -576,7 +693,7 @@ void main() {
       tester,
       padding: const EdgeInsets.only(top: 50),
     );
-    expect(tipsState.scrollController!.offset, 0);
+    expect(scrollOf(tipsState).offset, 0);
     await tapTips(tester);
     await tapTips(tester);
     expectLeagueAtTop(tester, League.afl);
@@ -610,7 +727,7 @@ void main() {
         await tester.pump();
       }
       final tipsState = tester.state<TipsTabState>(find.byType(TipsTab));
-      expect(tipsState.scrollController!.position.maxScrollExtent, 0);
+      expect(scrollOf(tipsState).position.maxScrollExtent, 0);
 
       // A short, narrow pane makes the list scroll, with the reader still at
       // the top of it.
@@ -620,13 +737,13 @@ void main() {
       }
 
       expect(
-        tipsState.scrollController!.position.maxScrollExtent,
+        scrollOf(tipsState).position.maxScrollExtent,
         greaterThan(0),
         reason: 'the smaller pane must actually make the list scroll',
       );
       expect(
-        tipsState.scrollController!.offset,
-        lessThan(tipsState.scrollController!.position.maxScrollExtent),
+        scrollOf(tipsState).offset,
+        lessThan(scrollOf(tipsState).position.maxScrollExtent),
         reason: 'a reader who was not at an end of anything stays off the end',
       );
     },
@@ -647,12 +764,12 @@ void main() {
     notifyAll(listeners);
     await tester.pump();
     // The first frame that draws the list draws it in place.
-    final first = tipsState.scrollController!.offset;
+    final first = scrollOf(tipsState).offset;
     expect(first, greaterThan(0));
     for (var i = 0; i < 6; i++) {
       await tester.pump();
     }
-    expect(tipsState.scrollController!.offset, first);
+    expect(scrollOf(tipsState).offset, first);
   });
 
   testWidgets('keeps the reader on their game when a game arrives above it', (
@@ -662,7 +779,7 @@ void main() {
     tipsWithFirstUntipped(nrl: -1, afl: 0);
     final tipsState = await pumpHome(tester);
     // The reader scrolls on into the AFL games.
-    final controller = tipsState.scrollController!;
+    final controller = scrollOf(tipsState);
     controller.jumpTo(controller.offset + 2.5 * tipsState.cardExtent);
     await tester.pump();
     final before = gameTop(tester, League.afl, 3);
@@ -738,7 +855,7 @@ void main() {
       final listeners = captureListeners();
       tipsWithFirstUntipped(nrl: -1, afl: 0);
       final tipsState = await pumpHome(tester);
-      final controller = tipsState.scrollController!;
+      final controller = scrollOf(tipsState);
       // Page Down, say.
       unawaited(
         controller.animateTo(
@@ -821,7 +938,7 @@ void main() {
     // Round 1 has not started and its first game is the first to tip, so
     // the list opens at the top: the welcome header, then the round's header
     // and its first game, none of them under the inset or the sticky header.
-    expect(tipsState.scrollController!.offset, 0);
+    expect(scrollOf(tipsState).offset, 0);
 
     // The rest arrive, and the cards they bring are measured afresh. The
     // reader has not moved, so the list starts where a new comp starts.
@@ -835,7 +952,7 @@ void main() {
     }
 
     expect(
-      tipsState.scrollController!.offset,
+      scrollOf(tipsState).offset,
       0,
       reason: 'not a fraction of a section that held other games',
     );
@@ -886,11 +1003,29 @@ void main() {
       );
       final clipper = clip.clipper;
       expect(clipper, isNotNull);
+      expect(clip.clipBehavior, Clip.hardEdge);
       if (clipper == null) return;
       final drawnFrom = clip
           .localToGlobal(clipper.getClip(clip.size).topLeft)
           .dy;
       expect(drawnFrom, closeTo(notch.top, 0.5));
+
+      // The AFL header, pinned with nothing pushing it, is drawn whole.
+      final aflHeader = find.byWidgetPredicate(
+        (widget) =>
+            widget is RoundLeagueHeaderListTile && widget.league == League.afl,
+        skipOffstage: false,
+      );
+      expect(
+        tester
+            .renderObject<RenderClipRect>(
+              find
+                  .ancestor(of: aflHeader, matching: find.byType(ClipRect))
+                  .first,
+            )
+            .clipBehavior,
+        Clip.none,
+      );
     });
 
     testWidgets('a reader at the end stays there when the inset changes', (
@@ -902,7 +1037,7 @@ void main() {
         ..firstGameKickOffUTC = now.subtract(const Duration(days: 2))
         ..lastGameKickOffUTC = now.subtract(const Duration(days: 1));
       final tipsState = await pumpHome(tester, padding: notch);
-      final controller = tipsState.scrollController!;
+      final controller = scrollOf(tipsState);
       controller.jumpTo(controller.position.maxScrollExtent);
       await tester.pump();
 
@@ -963,7 +1098,7 @@ void main() {
       // Half the inset past the AFL stop: the AFL header has been pinned
       // below the status bar all the way, with its first card running in
       // under it, though it is not yet scrolled past its own place.
-      final controller = tipsState.scrollController!;
+      final controller = scrollOf(tipsState);
       controller.jumpTo(controller.offset + notch.top / 2);
       await tester.pump();
 
@@ -1020,9 +1155,8 @@ void main() {
     final tipsState = await pumpHome(tester);
     final beforeExtent = tipsState.cardExtent;
     bool atEndOfCompetition() =>
-        tipsState.scrollController!.offset >
-        tipsState.scrollController!.position.maxScrollExtent -
-            2 * tipsState.cardExtent;
+        scrollOf(tipsState).offset >
+        scrollOf(tipsState).position.maxScrollExtent - 2 * tipsState.cardExtent;
     expect(
       atEndOfCompetition(),
       isTrue,
@@ -1046,8 +1180,8 @@ void main() {
       reason: 'the narrower pane must actually change the layout',
     );
     expect(
-      tipsState.scrollController!.offset,
-      closeTo(tipsState.scrollController!.position.maxScrollExtent, 0.5),
+      scrollOf(tipsState).offset,
+      closeTo(scrollOf(tipsState).position.maxScrollExtent, 0.5),
       reason: 'still at the very end after the fold, not near it',
     );
   });

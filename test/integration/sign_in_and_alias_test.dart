@@ -10,10 +10,7 @@ import 'support/integration_support.dart';
 import 'support/person.dart';
 
 void main() {
-  if (integrationSkipReason != null) {
-    test('client integration tests', () {}, skip: integrationSkipReason);
-    return;
-  }
+  if (!integrationTestsCanRun()) return;
 
   late EmulatorDatabase database;
 
@@ -143,7 +140,7 @@ void main() {
 
       expect(failure?.reason, reasons.identityReasonAliasTaken);
       expect(
-        aliasFailureMessage(failure!),
+        aliasFailureMessage(failure ?? fail('Expected an alias failure')),
         contains('already used by another tipper'),
       );
     });
@@ -160,7 +157,10 @@ void main() {
           );
 
       expect(failure?.reason, reasons.identityReasonInvalidAlias);
-      expect(aliasFailureMessage(failure!), contains('letter or number'));
+      expect(
+        aliasFailureMessage(failure ?? fail('Expected an alias failure')),
+        contains('letter or number'),
+      );
     });
 
     test('a person who is not linked cannot change an alias', () async {

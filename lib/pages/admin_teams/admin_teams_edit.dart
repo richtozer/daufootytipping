@@ -1,3 +1,5 @@
+import 'dart:developer';
+
 import 'package:daufootytipping/models/team.dart';
 import 'package:daufootytipping/services/team_logo_validator.dart';
 import 'package:daufootytipping/view_models/team_logos_viewmodel.dart';
@@ -65,7 +67,9 @@ class _TeamEditPageState extends State<TeamEditPage> {
 
       // navigate to the previous page
       if (context.mounted) Navigator.of(context).pop(true);
-    } on Exception {
+    } on Exception catch (error) {
+      log('Team update failed: $error');
+      if (!mounted) return;
       setState(() {
         isSaving = false;
         disableBackButton = false;
@@ -120,7 +124,8 @@ class _TeamEditPageState extends State<TeamEditPage> {
       }
     } on TeamLogoRejected catch (rejection) {
       message = rejection.message;
-    } on Exception {
+    } on Exception catch (error) {
+      log('Team logo save failed: $error');
       message = 'The logo could not be saved.';
     }
     if (!mounted) return;
@@ -128,6 +133,15 @@ class _TeamEditPageState extends State<TeamEditPage> {
     if (message == null) return;
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  void _onSavePressed(BuildContext context) {
+    // Validate will return true if the form is valid, or false
+    // if the form is invalid.
+    final isValid = _formKey.currentState?.validate() ?? false;
+    if (isValid) {
+      _saveTeam(context, team);
+    }
   }
 
   @override
@@ -148,14 +162,7 @@ class _TeamEditPageState extends State<TeamEditPage> {
             label: 'Save',
             onPressed: (disableSaves || isSaving)
                 ? null
-                : () async {
-                    // Validate will return true if the form is valid, or false
-                    // if the form is invalid.
-                    final isValid = _formKey.currentState!.validate();
-                    if (isValid) {
-                      _saveTeam(context, team);
-                    }
-                  },
+                : () => _onSavePressed(context),
           ),
         ],
         body: Padding(
@@ -165,74 +172,105 @@ class _TeamEditPageState extends State<TeamEditPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Row(
-                  children: [
-                    const Text('Name:'),
-                    Expanded(
-                      child: TextFormField(
-                        enabled: !disableBackButton,
-                        controller: _teamNameController,
-                        onChanged: (String value) {
-                          if (team.name != value) {
-                            //something has changed, allow saves
-                            setState(() {
-                              disableSaves = false;
-                            });
-                          } else {
-                            setState(() {
-                              disableSaves = true;
-                            });
-                          }
-                        },
-                        decoration: const InputDecoration(
-                          hintText: 'Team name',
-                        ),
-                        onFieldSubmitted: (_) {
-                          FocusScope.of(context).nextFocus();
-                        },
-                        validator: (String? value) {
-                          if (value == null || value.isEmpty) {
-                            return 'Please enter a team name';
-                          }
-                          return null;
-                        },
-                      ),
-                    ),
-                  ],
+                _TeamNameFieldRow(
+                  enabled: !disableBackButton,
+                  controller: _teamNameController,
+                  originalName: team.name,
+                  onDirtyChanged: (dirty) {
+                    setState(() {
+                      disableSaves = !dirty;
+                    });
+                  },
                 ),
-                Padding(
-                  padding: const EdgeInsets.only(top: 16),
-                  child: Row(
-                    children: [
-                      const Text('Logo:'),
-                      const SizedBox(width: 12),
-                      TeamLogo(
-                        teamDbKey: team.dbkey,
-                        teamName: team.name,
-                        size: 48,
-                      ),
-                      const SizedBox(width: 12),
-                      OutlinedButton.icon(
-                        onPressed: (_isUploadingLogo || disableBackButton)
-                            ? null
-                            : _uploadLogo,
-                        icon: _isUploadingLogo
-                            ? const SizedBox.square(
-                                dimension: 16,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : const Icon(Icons.upload_file),
-                        label: const Text('Upload logo'),
-                      ),
-                    ],
-                  ),
+                _TeamLogoRow(
+                  team: team,
+                  isUploading: _isUploadingLogo,
+                  disabled: disableBackButton,
+                  onUploadPressed: _uploadLogo,
                 ),
               ],
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _TeamNameFieldRow extends StatelessWidget {
+  const _TeamNameFieldRow({
+    required this.enabled,
+    required this.controller,
+    required this.originalName,
+    required this.onDirtyChanged,
+  });
+
+  final bool enabled;
+  final TextEditingController controller;
+  final String originalName;
+  final ValueChanged<bool> onDirtyChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        const Text('Name:'),
+        Expanded(
+          child: TextFormField(
+            enabled: enabled,
+            controller: controller,
+            onChanged: (String value) => onDirtyChanged(originalName != value),
+            decoration: const InputDecoration(hintText: 'Team name'),
+            onFieldSubmitted: (_) {
+              FocusScope.of(context).nextFocus();
+            },
+            validator: (String? value) {
+              if (value == null || value.isEmpty) {
+                return 'Please enter a team name';
+              }
+              return null;
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _TeamLogoRow extends StatelessWidget {
+  const _TeamLogoRow({
+    required this.team,
+    required this.isUploading,
+    required this.disabled,
+    required this.onUploadPressed,
+  });
+
+  final Team team;
+  final bool isUploading;
+  final bool disabled;
+  final VoidCallback onUploadPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: Row(
+        children: [
+          const Text('Logo:'),
+          const SizedBox(width: 12),
+          TeamLogo(teamDbKey: team.dbkey, teamName: team.name, size: 48),
+          const SizedBox(width: 12),
+          OutlinedButton.icon(
+            onPressed: (isUploading || disabled) ? null : onUploadPressed,
+            icon: isUploading
+                ? const SizedBox.square(
+                    dimension: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.upload_file),
+            label: const Text('Upload logo'),
+          ),
+        ],
       ),
     );
   }

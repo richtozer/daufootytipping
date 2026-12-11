@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:daufootytipping/pages/user_home/user_home_tips_card_adapter.dart';
 import 'package:daufootytipping/widgets/app_table/app_table.dart';
 import 'package:flutter/foundation.dart';
@@ -116,7 +118,7 @@ class _TeamGamesHistoryPageState extends State<TeamGamesHistoryPage> {
   @override
   void initState() {
     super.initState();
-    _fetchGameHistory();
+    unawaited(_fetchGameHistory());
   }
 
   Future<void> _fetchGameHistory() async {
@@ -128,7 +130,10 @@ class _TeamGamesHistoryPageState extends State<TeamGamesHistoryPage> {
 
     try {
       final gamesViewModel = di<DAUCompsViewModel>().gamesViewModel;
-      final history = await gamesViewModel!.getCompleteTeamGameHistory(
+      if (gamesViewModel == null) {
+        throw StateError('Games are not loaded');
+      }
+      final history = await gamesViewModel.getCompleteTeamGameHistory(
         widget.team,
         widget.league,
       );

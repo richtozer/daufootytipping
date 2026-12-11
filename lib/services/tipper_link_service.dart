@@ -55,7 +55,7 @@ class TipperLinkService {
     final resolution = await _resolver.resolve(account);
     switch (resolution.status) {
       case LinkStatus.linked:
-        await _cache.save(resolution.tipper!);
+        await _cache.save(resolution.resolvedTipper);
       case LinkStatus.unavailable:
         break; // keep using what we have
       case LinkStatus.needsAlias:
@@ -77,7 +77,7 @@ class TipperLinkService {
   Future<LinkResolution> _resolve(LinkAccount account, {String? alias}) async {
     final resolution = await _resolver.resolve(account, alias: alias);
     if (resolution.status == LinkStatus.linked) {
-      await _cache.save(resolution.tipper!);
+      await _cache.save(resolution.resolvedTipper);
     }
     return resolution;
   }

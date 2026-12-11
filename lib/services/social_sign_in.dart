@@ -31,6 +31,9 @@ enum SocialProvider {
 /// The person closed the Google or Apple sign-in sheet.
 class SocialSignInCancelled implements Exception {
   const SocialSignInCancelled();
+
+  @override
+  String toString() => 'Social sign-in cancelled';
 }
 
 /// Gets a credential from the platform's own Google or Apple sign-in sheet.
@@ -112,7 +115,8 @@ class NativeCredentials {
     );
   }
 
-  static String _nonce([int length = 32]) {
+  static String _nonce() {
+    const int length = 32;
     const String charset =
         '0123456789ABCDEFGHIJKLMNOPQRSTUVXYZabcdefghijklmnopqrstuvwxyz-._';
     final math.Random random = math.Random.secure();

@@ -186,7 +186,7 @@ class UnregisterDeviceTokenResult {
 class UnlinkMyAccountRequest {
   const UnlinkMyAccountRequest();
 
-  factory UnlinkMyAccountRequest.fromJson(Object? raw) =>
+  factory UnlinkMyAccountRequest.fromJson(Object? _) =>
       const UnlinkMyAccountRequest();
 
   Map<String, Object?> toJson() => const <String, Object?>{};

@@ -5,6 +5,10 @@ import 'package:daufootytipping/models/league.dart';
 import 'package:daufootytipping/models/game.dart';
 import 'package:daufootytipping/models/team.dart';
 
+/// The scoring of a game the test has scored.
+Scoring _scoringOf(Game game) =>
+    game.scoring ?? fail('Game ${game.dbkey} has no scoring');
+
 void main() {
   group('Scoring Architecture Fix Tests', () {
     late Game testGame;
@@ -74,10 +78,8 @@ void main() {
       );
 
       // Step 5: Official scores arrive later and work perfectly
-      testGame.scoring = testGame.scoring!.copyWith(
-        homeTeamScore: 15,
-        awayTeamScore: 12,
-      );
+      testGame.scoring = _scoringOf(testGame)
+          .copyWith(homeTeamScore: 15, awayTeamScore: 12);
 
       // Step 6: Perfect data architecture - no interference between data sources
       expect(
@@ -97,7 +99,7 @@ void main() {
       );
 
       // Step 7: Priority logic works as designed
-      final result = testGame.scoring!.getGameResultCalculated(League.nrl);
+      final result = _scoringOf(testGame).getGameResultCalculated(League.nrl);
       expect(
         result,
         GameResult.b,
@@ -155,17 +157,13 @@ void main() {
       ); // ✅ Clean
 
       // Both approaches should work functionally due to priority logic
-      gameOld.scoring = gameOld.scoring!.copyWith(
-        homeTeamScore: 20,
-        awayTeamScore: 16,
-      );
-      gameNew.scoring = gameNew.scoring!.copyWith(
-        homeTeamScore: 20,
-        awayTeamScore: 16,
-      );
+      gameOld.scoring = _scoringOf(gameOld)
+          .copyWith(homeTeamScore: 20, awayTeamScore: 16);
+      gameNew.scoring = _scoringOf(gameNew)
+          .copyWith(homeTeamScore: 20, awayTeamScore: 16);
 
-      final resultOld = gameOld.scoring!.getGameResultCalculated(League.nrl);
-      final resultNew = gameNew.scoring!.getGameResultCalculated(League.nrl);
+      final resultOld = _scoringOf(gameOld).getGameResultCalculated(League.nrl);
+      final resultNew = _scoringOf(gameNew).getGameResultCalculated(League.nrl);
 
       // Functional results are identical
       expect(resultOld, resultNew, reason: 'Both approaches work functionally');
@@ -241,13 +239,11 @@ void main() {
 
       // Now simulate official scores arriving for all games
       for (final game in games) {
-        game.scoring = game.scoring!.copyWith(
-          homeTeamScore: 20,
-          awayTeamScore: 15,
-        );
+        game.scoring = _scoringOf(game)
+            .copyWith(homeTeamScore: 20, awayTeamScore: 15);
 
         // Verify perfect operation regardless of timing
-        final result = game.scoring!.getGameResultCalculated(League.nrl);
+        final result = _scoringOf(game).getGameResultCalculated(League.nrl);
         expect(
           result,
           GameResult.b,

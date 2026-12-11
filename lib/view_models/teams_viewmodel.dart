@@ -12,16 +12,24 @@ import 'package:daufootytipping/constants/paths.dart' as p;
 
 class TeamsViewModel extends ChangeNotifier {
   List<Team> _teams = [];
-  DatabaseReference get _db => configuredDatabaseRef();
-  late StreamSubscription<DatabaseEvent> _teamsStream;
+  final DatabaseReference? _database;
+  final Stream<bool> Function() _signedIn;
+  DatabaseReference get _db => _database ?? configuredDatabaseRef();
+  StreamSubscription<DatabaseEvent>? _teamsStream;
   final Completer<void> _initialLoadCompleter = Completer<void>();
-  Map _groupedTeams = {};
+  Map<String, List<Team>> _groupedTeams = {};
 
   List<Team> get teams => _teams;
-  Map get groupedTeams => _groupedTeams;
+  Map<String, List<Team>> get groupedTeams => _groupedTeams;
   Future<void> get initialLoadComplete => _initialLoadCompleter.future;
 
-  TeamsViewModel() {
+  /// Listens to the teams. Tests pass [database] and [signedIn]; the app uses
+  /// the configured database and the Firebase sign-in state.
+  TeamsViewModel({
+    DatabaseReference? database,
+    Stream<bool> Function()? signedIn,
+  }) : _database = database,
+       _signedIn = signedIn ?? firebaseSignedInStream {
     _listenToTeams();
   }
 
@@ -30,7 +38,7 @@ class TeamsViewModel extends ChangeNotifier {
   void _listenToTeams() {
     _teamsStream =
         authAwareStream<DatabaseEvent>(
-          signedIn: firebaseSignedInStream,
+          signedIn: _signedIn,
           open: () => _db.child(p.teamsPathRoot).onValue,
         ).listen((event) {
           if (event.snapshot.exists) {
@@ -47,14 +55,16 @@ class TeamsViewModel extends ChangeNotifier {
   }
 
   void _processTeams(DatabaseEvent event) {
-    final allTeams = Map<String, dynamic>.from(event.snapshot.value as dynamic);
+    final allTeams = event.snapshot.value as Map<Object?, Object?>;
 
-    _teams = allTeams.entries.map((entry) {
-      String key = entry.key;
-      dynamic teamAsJSON = entry.value;
-
-      return Team.fromJson(Map<String, dynamic>.from(teamAsJSON), key);
-    }).toList();
+    _teams = [
+      for (final MapEntry(key: teamDbKey, value: teamAsJSON)
+          in allTeams.entries)
+        Team.fromJson(
+          Map<String, Object?>.from(teamAsJSON as Map),
+          teamDbKey as String,
+        ),
+    ];
 
     _teams.sort();
     _groupedTeams = groupBy(_teams, (team) => team.league.name);
@@ -85,15 +95,13 @@ class TeamsViewModel extends ChangeNotifier {
     JsonDiffer differ = JsonDiffer.fromJson(originalJson, updatedJson);
     DiffNode diff = differ.diff();
 
-    Map<String, dynamic> updates = {};
-
-    Map changed = diff.changed;
-    changed.keys.toList().forEach((key) {
-      if (changed[key] is List && (changed[key] as List).isNotEmpty) {
-        updates['${p.teamsPathRoot}/${updatedTeam.dbkey}/$key'] =
-            changed[key][1];
-      }
-    });
+    // Each changed value is a [before, after] pair.
+    final updates = <String, Object?>{
+      for (final MapEntry(key: key, value: beforeAndAfter)
+          in diff.changed.entries)
+        if (beforeAndAfter.isNotEmpty)
+          '${p.teamsPathRoot}/${updatedTeam.dbkey}/$key': beforeAndAfter[1],
+    };
 
     await _db.update(updates);
   }
@@ -112,7 +120,7 @@ class TeamsViewModel extends ChangeNotifier {
 
   @override
   void dispose() {
-    _teamsStream.cancel();
+    unawaited(_teamsStream?.cancel());
     super.dispose();
   }
 }

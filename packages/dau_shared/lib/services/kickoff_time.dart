@@ -28,7 +28,8 @@ int kickoffEpochMsFromDateUtc(String dateUtc) {
     );
   }
   final parts = <int>[
-    for (var group = 1; group <= 6; group++) int.parse(match.group(group)!),
+    for (var group = 1; group <= 6; group++)
+      if (match.group(group) case final digits?) int.parse(digits),
   ];
   final fraction = match.group(7);
   final milliseconds = fraction == null

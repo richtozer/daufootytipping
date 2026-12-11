@@ -27,7 +27,7 @@ class StatRoundPointsForTipper extends StatefulWidget {
 class _StatRoundPointsForTipperState extends State<StatRoundPointsForTipper> {
   StatsViewModel? statsViewModel;
   bool isAscending = false;
-  int? sortColumnIndex = 0;
+  int sortColumnIndex = 0;
   int highestRoundNumber = 0;
   List<RoundStats>? sortedPoints;
 
@@ -102,8 +102,9 @@ class _StatRoundPointsForTipperState extends State<StatRoundPointsForTipper> {
     if (di<DAUCompsViewModel>().selectedDAUComp == null) {
       return;
     }
-    statsViewModel = di<StatsViewModel>();
-    statsViewModel!.addListener(_handlePointsChanged);
+    final stats = di<StatsViewModel>();
+    statsViewModel = stats;
+    stats.addListener(_handlePointsChanged);
     _refreshPoints();
   }
 
@@ -143,8 +144,8 @@ class _StatRoundPointsForTipperState extends State<StatRoundPointsForTipper> {
       widget.statsTipper,
     )..removeWhere((element) => element.roundNumber > highestRoundNumber + 1);
 
-    sortedPoints = List<RoundStats>.from(rawPoints);
-    _sortPoints(sortColumnIndex!, isAscending);
+    sortedPoints = List<RoundStats>.of(rawPoints);
+    _sortPoints(sortColumnIndex, isAscending);
   }
 
   /// Each round's points added to those of the rounds before it, by round
@@ -184,18 +185,7 @@ class _StatRoundPointsForTipperState extends State<StatRoundPointsForTipper> {
 
   @override
   Widget build(BuildContext context) {
-    return buildScaffold(
-      context,
-      sortedPoints ?? const <RoundStats>[],
-      MediaQuery.of(context).size.width > 500,
-    );
-  }
-
-  Scaffold buildScaffold(
-    BuildContext context,
-    List<RoundStats> points,
-    bool isLargeScreen,
-  ) {
+    final points = sortedPoints ?? const <RoundStats>[];
     return Scaffold(
       body: AppUnderControlsArea(
         child: AppTableFrame(
@@ -204,7 +194,12 @@ class _StatRoundPointsForTipperState extends State<StatRoundPointsForTipper> {
           frozenLeading: 1,
           banner: LiveScoresWarningCard(),
           heading: AppTableHeading(
-            leading: avatarPic(widget.statsTipper),
+            leading: TipperAvatar(
+              tipperKey: widget.statsTipper.dbkey,
+              name: widget.statsTipper.name,
+              photoUrl: widget.statsTipper.photoURL,
+              radius: 30,
+            ),
             title: 'Round Points',
             subtitle: widget.statsTipper.name,
             description: 'Tap a row to see tips for that round. Tap column headings to sort.',
@@ -215,11 +210,8 @@ class _StatRoundPointsForTipperState extends State<StatRoundPointsForTipper> {
               columns: columns,
               rows: _tableRows(points),
               frozenLeading: 1,
-              sort: AppSort(
-                column: sortColumnIndex ?? 0,
-                ascending: isAscending,
-              ),
-              onSort: (column, ascending) => onSort(column, ascending, points),
+              sort: AppSort(column: sortColumnIndex, ascending: isAscending),
+              onSort: onSort,
             ),
           ),
         ),
@@ -227,22 +219,11 @@ class _StatRoundPointsForTipperState extends State<StatRoundPointsForTipper> {
     );
   }
 
-  void onSort(int columnIndex, bool ascending, List<RoundStats> points) {
+  void onSort(int columnIndex, bool ascending) {
     setState(() {
       _sortPoints(columnIndex, ascending);
       sortColumnIndex = columnIndex;
       isAscending = ascending;
     });
-  }
-
-  Widget avatarPic(Tipper tipper) {
-    return Hero(
-      tag: tipper.dbkey!,
-      child: circleAvatarWithFallback(
-        imageUrl: tipper.photoURL,
-        text: tipper.name,
-        radius: 30,
-      ),
-    );
   }
 }

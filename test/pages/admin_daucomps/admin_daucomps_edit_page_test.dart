@@ -8,6 +8,7 @@ import 'package:daufootytipping/models/team.dart';
 import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_edit.dart';
 import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_edit_rounds_table.dart';
 import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_edit_warning.dart';
+import 'package:daufootytipping/services/comp_edit_check.dart';
 import 'package:daufootytipping/services/rounds_linking_service.dart';
 import 'package:daufootytipping/view_models/app_controls_viewmodel.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
@@ -52,14 +53,8 @@ void main() {
       cloudFunctionsBaseURLOverride: 'not-a-url',
     );
 
-    expect(
-      viewModel.resolveConfiguredCloudFunctionsBaseURL(),
-      'https://fixture.example.com',
-    );
-    expect(
-      viewModel.resolveConfiguredAdminScoringRescoreURL(),
-      'https://rescore.example.com',
-    );
+    expect(viewModel.endpoints.baseURL, 'https://fixture.example.com');
+    expect(viewModel.endpoints.rescoreURL, 'https://rescore.example.com');
   });
 
   setUp(() async {
@@ -314,6 +309,60 @@ void main() {
     },
   );
 
+  testWidgets('shows a set regular comp end date and keeps Save off', (
+    tester,
+  ) async {
+    final compWithEndDate = DAUComp(
+      dbkey: viewedComp.dbkey,
+      name: viewedComp.name,
+      aflFixtureJsonURL: viewedComp.aflFixtureJsonURL,
+      nrlFixtureJsonURL: viewedComp.nrlFixtureJsonURL,
+      daurounds: viewedComp.daurounds,
+      nrlRegularCompEndDateUTC: DateTime.utc(2024, 8, 31),
+    );
+    when(() => pageDauCompsViewModel.selectedDAUComp)
+        .thenReturn(compWithEndDate);
+
+    await tester.pumpWidget(
+      appWithControls(appControls, home: const SizedBox.shrink()),
+    );
+    tester
+        .state<NavigatorState>(find.byType(Navigator))
+        .push(
+          MaterialPageRoute<void>(
+            builder: (_) => DAUCompsEditPage(
+              compWithEndDate,
+              adminDauCompsViewModel: pageDauCompsViewModel,
+            ),
+          ),
+        );
+    await tester.pumpAndSettle();
+
+    String? cutoffText(String label) => tester
+        .widget<TextFormField>(
+          find.descendant(
+            of: find.ancestor(of: find.text(label), matching: find.byType(Row)),
+            matching: find.byType(TextFormField),
+          ),
+        )
+        .controller
+        ?.text;
+    expect(cutoffText('NRL Regular Comp Cutoff: '), '2024-08-31');
+    expect(cutoffText('AFL Regular Comp Cutoff: '), isEmpty);
+    // Nothing differs from the stored comp, so there is nothing to save.
+    expect(
+      tester
+          .widget<InkResponse>(
+            find.ancestor(
+              of: find.byIcon(Icons.save),
+              matching: find.byType(InkResponse),
+            ),
+          )
+          .onTap,
+      isNull,
+    );
+  });
+
   testWidgets(
     'save button stays enabled after a round start edit followed by a text edit',
     (tester) async {
@@ -502,6 +551,106 @@ void main() {
       expect(find.text(kSplitRoundGamesWarningTitle), findsNothing);
     },
   );
+
+  group('Save', () {
+    setUpAll(() {
+      registerFallbackValue(
+        const DAUCompEdits(
+          name: '',
+          aflFixtureJsonURL: '',
+          nrlFixtureJsonURL: '',
+        ),
+      );
+    });
+
+    Future<void> renameAndSave(
+      WidgetTester tester,
+      DAUCompSaveResult result,
+    ) async {
+      when(
+        () => pageDauCompsViewModel.processAndSaveDauComp(
+          any(),
+          existingComp: any(named: 'existingComp'),
+          currentRounds: any(named: 'currentRounds'),
+          initialRoundStartOverrides: any(named: 'initialRoundStartOverrides'),
+        ),
+      ).thenAnswer((_) async => result);
+      await tester.pumpWidget(
+        appWithControls(appControls, home: const SizedBox.shrink()),
+      );
+      tester
+          .state<NavigatorState>(find.byType(Navigator))
+          .push(
+            MaterialPageRoute<void>(
+              builder: (_) => DAUCompsEditPage(
+                viewedComp,
+                adminDauCompsViewModel: pageDauCompsViewModel,
+              ),
+            ),
+          );
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField).first, 'Renamed Comp');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.save));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('sends the form to the view model, then closes the page', (
+      tester,
+    ) async {
+      await renameAndSave(
+        tester,
+        const DAUCompSaveResult.saved('DAUComp record saved'),
+      );
+
+      final edits =
+          verify(
+                () => pageDauCompsViewModel.processAndSaveDauComp(
+                  captureAny(),
+                  existingComp: viewedComp,
+                  currentRounds: viewedComp.daurounds,
+                  initialRoundStartOverrides: any(
+                    named: 'initialRoundStartOverrides',
+                  ),
+                ),
+              ).captured.single
+              as DAUCompEdits;
+      expect(
+        (
+          edits.name,
+          edits.aflFixtureJsonURL,
+          edits.nrlFixtureJsonURL,
+          edits.nrlRegularCompEndDate,
+          edits.aflRegularCompEndDate,
+        ),
+        (
+          'Renamed Comp',
+          viewedComp.aflFixtureJsonURL.toString(),
+          viewedComp.nrlFixtureJsonURL.toString(),
+          null,
+          null,
+        ),
+      );
+      expect(find.byType(DAUCompsEditPage), findsNothing);
+    });
+
+    testWidgets('a failed save shows why and keeps the page open', (
+      tester,
+    ) async {
+      await renameAndSave(
+        tester,
+        const DAUCompSaveResult.failed(
+          'Round 3 start must be after Round 2 start.',
+        ),
+      );
+
+      expect(
+        find.text('Round 3 start must be after Round 2 start.'),
+        findsOneWidget,
+      );
+      expect(find.byType(DAUCompsEditPage), findsOneWidget);
+    });
+  });
 }
 
 DAUComp _buildComp(

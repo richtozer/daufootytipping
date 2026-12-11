@@ -50,15 +50,28 @@ class AppBanners extends StatelessWidget {
           child: IgnorePointer(
             child: ListenableBuilder(
               listenable: Listenable.merge([comps, tippers]),
-              builder: (context, _) => _banners(comps, tippers),
+              builder: (context, _) => _Banners(comps: comps, tippers: tippers),
             ),
           ),
         ),
       ],
     );
   }
+}
 
-  Widget _banners(DAUCompsViewModel comps, TippersViewModel tippers) {
+/// The banners that apply now, stacked in the bottom-left corner: none, the
+/// past comp's year, god mode's tipper, or both.
+class _Banners extends StatelessWidget {
+  const _Banners({required this.comps, required this.tippers});
+
+  /// Says which comp is shown and whether it is the active one.
+  final DAUCompsViewModel comps;
+
+  /// Says whether god mode is on, and for which tipper.
+  final TippersViewModel tippers;
+
+  @override
+  Widget build(BuildContext context) {
     final selectedComp = comps.selectedDAUComp;
     final children = <Widget>[
       if (selectedComp != null && !comps.isSelectedCompActiveComp())

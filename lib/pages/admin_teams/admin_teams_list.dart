@@ -109,41 +109,6 @@ class _TeamsListPageState extends State<TeamsListPage> {
     });
   }
 
-  /// The toggles above the table, with how many teams they let through.
-  Widget _filterRow({required int shown, required int total}) {
-    FilterChip chip(String label, bool selected, ValueChanged<bool> onTap) =>
-        FilterChip(label: Text(label), selected: selected, onSelected: onTap);
-    void toggleLeague(League league, bool on) =>
-        setState(() => on ? _leagues.add(league) : _leagues.remove(league));
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        children: [
-          Expanded(
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 4,
-              children: [
-                for (final league in [League.nrl, League.afl])
-                  chip(
-                    league.name.toUpperCase(),
-                    _leagues.contains(league),
-                    (on) => toggleLeague(league, on),
-                  ),
-                chip(
-                  'No logo',
-                  _noLogoOnly,
-                  (on) => setState(() => _noLogoOnly = on),
-                ),
-              ],
-            ),
-          ),
-          Text('$shown of $total'),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return AppAdminPage(
@@ -168,7 +133,16 @@ class _TeamsListPageState extends State<TeamsListPage> {
             ];
             return Column(
               children: [
-                _filterRow(shown: shown.length, total: seasonTeams.length),
+                _FilterRow(
+                  leagues: _leagues,
+                  noLogoOnly: _noLogoOnly,
+                  onLeague: (league, on) => setState(
+                    () => on ? _leagues.add(league) : _leagues.remove(league),
+                  ),
+                  onNoLogo: (on) => setState(() => _noLogoOnly = on),
+                  shown: shown.length,
+                  total: seasonTeams.length,
+                ),
                 Expanded(
                   child: AppTable(
                     columns: _columns,
@@ -182,6 +156,65 @@ class _TeamsListPageState extends State<TeamsListPage> {
             );
           },
         ),
+      ),
+    );
+  }
+}
+
+/// The toggles above the table, with how many teams they let through.
+class _FilterRow extends StatelessWidget {
+  const _FilterRow({
+    required this.leagues,
+    required this.noLogoOnly,
+    required this.onLeague,
+    required this.onNoLogo,
+    required this.shown,
+    required this.total,
+  });
+
+  /// The leagues whose teams are shown.
+  final Set<League> leagues;
+
+  /// Whether only teams without a logo are shown.
+  final bool noLogoOnly;
+
+  /// Called with a league and whether its teams are now to be shown.
+  final void Function(League league, bool on) onLeague;
+
+  /// Called with whether only teams without a logo are now to be shown.
+  final ValueChanged<bool> onNoLogo;
+
+  /// How many teams the toggles let through.
+  final int shown;
+
+  /// How many teams there are.
+  final int total;
+
+  @override
+  Widget build(BuildContext context) {
+    FilterChip chip(String label, bool selected, ValueChanged<bool> onTap) =>
+        FilterChip(label: Text(label), selected: selected, onSelected: onTap);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: [
+          Expanded(
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                for (final league in [League.nrl, League.afl])
+                  chip(
+                    league.name.toUpperCase(),
+                    leagues.contains(league),
+                    (on) => onLeague(league, on),
+                  ),
+                chip('No logo', noLogoOnly, onNoLogo),
+              ],
+            ),
+          ),
+          Text('$shown of $total'),
+        ],
       ),
     );
   }

@@ -29,7 +29,7 @@ Stream<T> authAwareStream<T>({
   required Stream<T> Function() open,
   void Function(Object error, StackTrace stackTrace)? onSourceError,
 }) {
-  late final StreamController<T> controller;
+  final controller = StreamController<T>();
   StreamSubscription<bool>? authSubscription;
   StreamSubscription<T>? source;
 
@@ -41,31 +41,39 @@ Stream<T> authAwareStream<T>({
 
   void openSource() {
     try {
-      late final StreamSubscription<T> subscription;
+      // Null, and [ended] set, only if the source fails or finishes inside
+      // listen() itself: then it is cancelled and never kept as the source.
+      StreamSubscription<T>? subscription;
+      var ended = false;
+      void end() {
+        ended = true;
+        if (identical(source, subscription)) {
+          source = null;
+        }
+        unawaited(subscription?.cancel());
+      }
+
       subscription = open().listen(
         controller.add,
         onError: (Object error, StackTrace stackTrace) {
-          if (identical(source, subscription)) {
-            source = null;
-          }
-          unawaited(subscription.cancel());
+          end();
           _report(onSourceError, error, stackTrace);
         },
-        onDone: () {
-          if (identical(source, subscription)) {
-            source = null;
-          }
-        },
+        onDone: end,
       );
-      source = subscription;
+      if (ended) {
+        unawaited(subscription.cancel());
+      } else {
+        source = subscription;
+      }
     } on Object catch (error, stackTrace) {
       source = null;
       _report(onSourceError, error, stackTrace);
     }
   }
 
-  controller = StreamController<T>(
-    onListen: () {
+  controller
+    ..onListen = () {
       authSubscription = signedIn().listen((bool isSignedIn) {
         if (!isSignedIn) {
           unawaited(closeSource());
@@ -73,13 +81,12 @@ Stream<T> authAwareStream<T>({
           openSource();
         }
       });
-    },
-    onCancel: () async {
+    }
+    ..onCancel = () async {
       await authSubscription?.cancel();
       authSubscription = null;
       await closeSource();
-    },
-  );
+    };
   return controller.stream;
 }
 

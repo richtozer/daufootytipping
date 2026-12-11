@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:daufootytipping/models/crowdsourcedscore.dart';
 import 'package:daufootytipping/models/daucomp.dart';
 import 'package:daufootytipping/models/dauround.dart';
@@ -11,7 +13,12 @@ import 'package:daufootytipping/models/team.dart';
 import 'package:daufootytipping/models/tip.dart';
 import 'package:daufootytipping/models/tipper.dart';
 import 'package:daufootytipping/models/tipperrole.dart';
+import 'package:daufootytipping/pages/user_home/user_home_league_ladder_page.dart';
 import 'package:daufootytipping/pages/user_home/user_home_tips_gamelistitem.dart';
+import 'package:daufootytipping/pages/user_home/user_home_tips_livescoring_modal.dart';
+import 'package:daufootytipping/services/game_stats_store.dart';
+import 'package:daufootytipping/widgets/app_content_width.dart';
+import 'package:daufootytipping/widgets/tips/adaptive_tips_card.dart';
 import 'package:daufootytipping/pages/user_home/user_home_tips_card_adapter.dart';
 import 'package:daufootytipping/widgets/tips/tips_card_layout.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
@@ -21,19 +28,14 @@ import 'package:daufootytipping/view_models/tips_viewmodel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
-import 'package:provider/provider.dart';
 import 'package:watch_it/watch_it.dart';
 
 /// A layout measured at phone width, so the card renders its standard form.
-TipsCardLayout testTipsCardLayout({
-  double width = 390,
-  double scale = 1,
-  bool percentStats = false,
-}) {
+TipsCardLayout testTipsCardLayout({bool percentStats = false}) {
   const textTheme = Typography.englishLike2021;
   return TipsCardLayout.measure(
-    width: width,
-    textScaler: TextScaler.linear(scale),
+    width: 390,
+    textScaler: const TextScaler.linear(1),
     textTheme: textTheme,
     textDirection: TextDirection.ltr,
     cards: [
@@ -163,18 +165,15 @@ void main() {
   ) async {
     await tester.pumpWidget(
       MaterialApp(
-        home: Provider<StatsViewModel?>.value(
-          value: null,
-          child: Scaffold(
-            body: GameListItem(
-              layout: testTipsCardLayout(),
-              game: game,
-              currentTipper: currentTipper,
-              currentDAUComp: currentComp,
-              allTipsViewModel: mockTipsViewModel,
-              isPercentStatsPage: false,
-              gameTipViewModel: mockGameTipViewModel,
-            ),
+        home: Scaffold(
+          body: GameListItem(
+            layout: testTipsCardLayout(),
+            game: game,
+            currentTipper: currentTipper,
+            currentDAUComp: currentComp,
+            allTipsViewModel: mockTipsViewModel,
+            isPercentStatsPage: false,
+            gameTipViewModel: mockGameTipViewModel,
           ),
         ),
       ),
@@ -203,18 +202,15 @@ void main() {
   ) async {
     await tester.pumpWidget(
       MaterialApp(
-        home: Provider<StatsViewModel?>.value(
-          value: null,
-          child: Scaffold(
-            body: GameListItem(
-              layout: testTipsCardLayout(),
-              game: game,
-              currentTipper: currentTipper,
-              currentDAUComp: previousComp,
-              allTipsViewModel: mockTipsViewModel,
-              isPercentStatsPage: false,
-              gameTipViewModel: mockGameTipViewModel,
-            ),
+        home: Scaffold(
+          body: GameListItem(
+            layout: testTipsCardLayout(),
+            game: game,
+            currentTipper: currentTipper,
+            currentDAUComp: previousComp,
+            allTipsViewModel: mockTipsViewModel,
+            isPercentStatsPage: false,
+            gameTipViewModel: mockGameTipViewModel,
           ),
         ),
       ),
@@ -238,18 +234,15 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        home: Provider<StatsViewModel?>.value(
-          value: null,
-          child: Scaffold(
-            body: GameListItem(
-              layout: testTipsCardLayout(),
-              game: game,
-              currentTipper: currentTipper,
-              currentDAUComp: currentComp,
-              allTipsViewModel: mockTipsViewModel,
-              isPercentStatsPage: false,
-              gameTipViewModel: mockGameTipViewModel,
-            ),
+        home: Scaffold(
+          body: GameListItem(
+            layout: testTipsCardLayout(),
+            game: game,
+            currentTipper: currentTipper,
+            currentDAUComp: currentComp,
+            allTipsViewModel: mockTipsViewModel,
+            isPercentStatsPage: false,
+            gameTipViewModel: mockGameTipViewModel,
           ),
         ),
       ),
@@ -274,18 +267,15 @@ void main() {
     'refetches ladder ranks when fixture scores invalidate the ladder',
     (tester) async {
       Widget buildSubject() => MaterialApp(
-        home: Provider<StatsViewModel?>.value(
-          value: null,
-          child: Scaffold(
-            body: GameListItem(
-              layout: testTipsCardLayout(),
-              game: game,
-              currentTipper: currentTipper,
-              currentDAUComp: currentComp,
-              allTipsViewModel: mockTipsViewModel,
-              isPercentStatsPage: false,
-              gameTipViewModel: mockGameTipViewModel,
-            ),
+        home: Scaffold(
+          body: GameListItem(
+            layout: testTipsCardLayout(),
+            game: game,
+            currentTipper: currentTipper,
+            currentDAUComp: currentComp,
+            allTipsViewModel: mockTipsViewModel,
+            isPercentStatsPage: false,
+            gameTipViewModel: mockGameTipViewModel,
           ),
         ),
       );
@@ -321,6 +311,7 @@ void main() {
     tester,
   ) async {
     final statsViewModel = MockStatsViewModel();
+    when(() => mockDauCompsViewModel.statsViewModel).thenReturn(statsViewModel);
     // How the field tipped exists only once tipping has closed.
     final closedGame = _closedGameLike(game);
     when(() => mockGameTipViewModel.game).thenReturn(closedGame);
@@ -342,18 +333,15 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        home: ChangeNotifierProvider<StatsViewModel?>.value(
-          value: statsViewModel,
-          child: Scaffold(
-            body: GameListItem(
-              layout: testTipsCardLayout(percentStats: true),
-              game: closedGame,
-              currentTipper: currentTipper,
-              currentDAUComp: currentComp,
-              allTipsViewModel: mockTipsViewModel,
-              isPercentStatsPage: true,
-              gameTipViewModel: mockGameTipViewModel,
-            ),
+        home: Scaffold(
+          body: GameListItem(
+            layout: testTipsCardLayout(percentStats: true),
+            game: closedGame,
+            currentTipper: currentTipper,
+            currentDAUComp: currentComp,
+            allTipsViewModel: mockTipsViewModel,
+            isPercentStatsPage: true,
+            gameTipViewModel: mockGameTipViewModel,
           ),
         ),
       ),
@@ -364,13 +352,20 @@ void main() {
     expect(find.text('?'), findsNothing);
     verify(() => statsViewModel.getGamesStatsEntry(closedGame, false))
         .called(1);
+    final percentCard = tester.widget<AdaptiveTipsCard>(
+      find.byType(AdaptiveTipsCard),
+    );
+    expect(percentCard.onTip, isNull, reason: 'no tipping from the stats tab');
+    expect(percentCard.activePanel, TipsPanel.percentages);
 
     gameStatsEntry = GameStatsEntry(
-      percentageTippedHomeMargin: 0.035,
-      percentageTippedHome: 0.772,
-      percentageTippedDraw: 0,
-      percentageTippedAway: 0.193,
-      percentageTippedAwayMargin: 0,
+      percentages: const TipPercentages(
+        homeMargin: 0.035,
+        home: 0.772,
+        draw: 0,
+        away: 0.193,
+        awayMargin: 0,
+      ),
       averagePoints: 1.25,
       averagePointsTipCount: 57,
     );
@@ -389,6 +384,8 @@ void main() {
     'repairs an incomplete first percentage card with a direct stats read',
     (tester) async {
       final statsViewModel = MockStatsViewModel();
+      when(() => mockDauCompsViewModel.statsViewModel)
+          .thenReturn(statsViewModel);
       // How the field tipped exists only once tipping has closed.
       final closedGame = _closedGameLike(game);
       when(() => mockGameTipViewModel.game).thenReturn(closedGame);
@@ -396,11 +393,13 @@ void main() {
       var loadState = GameStatsLoadState.notRequested;
       late VoidCallback statsListener;
       final directEntry = GameStatsEntry(
-        percentageTippedHomeMargin: 0.035,
-        percentageTippedHome: 0.772,
-        percentageTippedDraw: 0,
-        percentageTippedAway: 0.193,
-        percentageTippedAwayMargin: 0,
+        percentages: const TipPercentages(
+          homeMargin: 0.035,
+          home: 0.772,
+          draw: 0,
+          away: 0.193,
+          awayMargin: 0,
+        ),
         averagePoints: 1.25,
         averagePointsTipCount: 57,
       );
@@ -419,18 +418,15 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
-          home: ChangeNotifierProvider<StatsViewModel?>.value(
-            value: statsViewModel,
-            child: Scaffold(
-              body: GameListItem(
-                layout: testTipsCardLayout(percentStats: true),
-                game: closedGame,
-                currentTipper: currentTipper,
-                currentDAUComp: currentComp,
-                allTipsViewModel: mockTipsViewModel,
-                isPercentStatsPage: true,
-                gameTipViewModel: mockGameTipViewModel,
-              ),
+          home: Scaffold(
+            body: GameListItem(
+              layout: testTipsCardLayout(percentStats: true),
+              game: closedGame,
+              currentTipper: currentTipper,
+              currentDAUComp: currentComp,
+              allTipsViewModel: mockTipsViewModel,
+              isPercentStatsPage: true,
+              gameTipViewModel: mockGameTipViewModel,
             ),
           ),
         ),
@@ -457,6 +453,8 @@ void main() {
     'shows question marks after percentage stats resolve unavailable',
     (tester) async {
       final statsViewModel = MockStatsViewModel();
+      when(() => mockDauCompsViewModel.statsViewModel)
+          .thenReturn(statsViewModel);
       var loadState = GameStatsLoadState.notRequested;
       late VoidCallback statsListener;
       when(() => statsViewModel.addListener(any())).thenAnswer((invocation) {
@@ -473,18 +471,15 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
-          home: ChangeNotifierProvider<StatsViewModel?>.value(
-            value: statsViewModel,
-            child: Scaffold(
-              body: GameListItem(
-                layout: testTipsCardLayout(percentStats: true),
-                game: game,
-                currentTipper: currentTipper,
-                currentDAUComp: currentComp,
-                allTipsViewModel: mockTipsViewModel,
-                isPercentStatsPage: true,
-                gameTipViewModel: mockGameTipViewModel,
-              ),
+          home: Scaffold(
+            body: GameListItem(
+              layout: testTipsCardLayout(percentStats: true),
+              game: game,
+              currentTipper: currentTipper,
+              currentDAUComp: currentComp,
+              allTipsViewModel: mockTipsViewModel,
+              isPercentStatsPage: true,
+              gameTipViewModel: mockGameTipViewModel,
             ),
           ),
         ),
@@ -510,6 +505,8 @@ void main() {
     final statsViewModel = MockStatsViewModel();
     final currentStatsViewModel = ValueNotifier<StatsViewModel?>(null);
     addTearDown(currentStatsViewModel.dispose);
+    when(() => mockDauCompsViewModel.statsViewModel)
+        .thenAnswer((_) => currentStatsViewModel.value);
     when(() => statsViewModel.addListener(any())).thenReturn(null);
     when(() => statsViewModel.removeListener(any())).thenReturn(null);
     when(() => statsViewModel.gameStatsEntryFor(game)).thenReturn(null);
@@ -520,19 +517,16 @@ void main() {
       MaterialApp(
         home: ValueListenableBuilder<StatsViewModel?>(
           valueListenable: currentStatsViewModel,
-          builder: (context, value, child) {
-            return ChangeNotifierProvider<StatsViewModel?>.value(
-              value: value,
-              child: Scaffold(
-                body: GameListItem(
-                  layout: testTipsCardLayout(percentStats: true),
-                  game: game,
-                  currentTipper: currentTipper,
-                  currentDAUComp: currentComp,
-                  allTipsViewModel: mockTipsViewModel,
-                  isPercentStatsPage: true,
-                  gameTipViewModel: mockGameTipViewModel,
-                ),
+          builder: (context, _, child) {
+            return Scaffold(
+              body: GameListItem(
+                layout: testTipsCardLayout(percentStats: true),
+                game: game,
+                currentTipper: currentTipper,
+                currentDAUComp: currentComp,
+                allTipsViewModel: mockTipsViewModel,
+                isPercentStatsPage: true,
+                gameTipViewModel: mockGameTipViewModel,
               ),
             );
           },
@@ -550,23 +544,68 @@ void main() {
     verify(() => statsViewModel.getGamesStatsEntry(game, false)).called(1);
   });
 
+  testWidgets('requests percentage stats again when the comp changes', (
+    tester,
+  ) async {
+    StatsViewModel stubbedStats() {
+      final stats = MockStatsViewModel();
+      when(() => stats.addListener(any())).thenReturn(null);
+      when(() => stats.removeListener(any())).thenReturn(null);
+      when(() => stats.gameStatsEntryFor(game)).thenReturn(null);
+      when(() => stats.gameStatsLoadStateFor(game))
+          .thenReturn(GameStatsLoadState.notRequested);
+      return stats;
+    }
+
+    final firstCompStats = stubbedStats();
+    final secondCompStats = stubbedStats();
+    final currentStatsViewModel = ValueNotifier<StatsViewModel>(firstCompStats);
+    addTearDown(currentStatsViewModel.dispose);
+    when(() => mockDauCompsViewModel.statsViewModel)
+        .thenAnswer((_) => currentStatsViewModel.value);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ValueListenableBuilder<StatsViewModel>(
+          valueListenable: currentStatsViewModel,
+          builder: (context, _, child) => Scaffold(
+            body: GameListItem(
+              layout: testTipsCardLayout(percentStats: true),
+              game: game,
+              currentTipper: currentTipper,
+              currentDAUComp: currentComp,
+              allTipsViewModel: mockTipsViewModel,
+              isPercentStatsPage: true,
+              gameTipViewModel: mockGameTipViewModel,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    verify(() => firstCompStats.getGamesStatsEntry(game, false)).called(1);
+
+    currentStatsViewModel.value = secondCompStats;
+    await tester.pump();
+
+    verify(() => secondCompStats.getGamesStatsEntry(game, false)).called(1);
+    verifyNever(() => firstCompStats.getGamesStatsEntry(game, false));
+  });
+
   testWidgets('does not show an endless spinner when an untipped game starts', (
     tester,
   ) async {
     Widget buildSubject() {
       return MaterialApp(
-        home: Provider<StatsViewModel?>.value(
-          value: null,
-          child: Scaffold(
-            body: GameListItem(
-              layout: testTipsCardLayout(),
-              game: game,
-              currentTipper: currentTipper,
-              currentDAUComp: currentComp,
-              allTipsViewModel: mockTipsViewModel,
-              isPercentStatsPage: false,
-              gameTipViewModel: mockGameTipViewModel,
-            ),
+        home: Scaffold(
+          body: GameListItem(
+            layout: testTipsCardLayout(),
+            game: game,
+            currentTipper: currentTipper,
+            currentDAUComp: currentComp,
+            allTipsViewModel: mockTipsViewModel,
+            isPercentStatsPage: false,
+            gameTipViewModel: mockGameTipViewModel,
           ),
         ),
       );
@@ -615,7 +654,8 @@ void main() {
             CrowdSourcedScore(
               DateTime.now().toUtc(),
               ScoringTeam.home,
-              currentTipper.dbkey!,
+              currentTipper.dbkey ??
+                  fail('The current tipper has no database key'),
               20,
               false,
             ),
@@ -631,18 +671,15 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
-          home: Provider<StatsViewModel?>.value(
-            value: null,
-            child: Scaffold(
-              body: GameListItem(
-                layout: testTipsCardLayout(),
-                game: liveScoredGame,
-                currentTipper: currentTipper,
-                currentDAUComp: currentComp,
-                allTipsViewModel: mockTipsViewModel,
-                isPercentStatsPage: false,
-                gameTipViewModel: mockGameTipViewModel,
-              ),
+          home: Scaffold(
+            body: GameListItem(
+              layout: testTipsCardLayout(),
+              game: liveScoredGame,
+              currentTipper: currentTipper,
+              currentDAUComp: currentComp,
+              allTipsViewModel: mockTipsViewModel,
+              isPercentStatsPage: false,
+              gameTipViewModel: mockGameTipViewModel,
             ),
           ),
         ),
@@ -675,7 +712,8 @@ void main() {
           CrowdSourcedScore(
             DateTime.now().toUtc(),
             ScoringTeam.home,
-            currentTipper.dbkey!,
+            currentTipper.dbkey ??
+                fail('The current tipper has no database key'),
             20,
             false,
           ),
@@ -691,18 +729,15 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        home: Provider<StatsViewModel?>.value(
-          value: null,
-          child: Scaffold(
-            body: GameListItem(
-              layout: testTipsCardLayout(),
-              game: finalScoredGame,
-              currentTipper: currentTipper,
-              currentDAUComp: currentComp,
-              allTipsViewModel: mockTipsViewModel,
-              isPercentStatsPage: false,
-              gameTipViewModel: mockGameTipViewModel,
-            ),
+        home: Scaffold(
+          body: GameListItem(
+            layout: testTipsCardLayout(),
+            game: finalScoredGame,
+            currentTipper: currentTipper,
+            currentDAUComp: currentComp,
+            allTipsViewModel: mockTipsViewModel,
+            isPercentStatsPage: false,
+            gameTipViewModel: mockGameTipViewModel,
           ),
         ),
       ),
@@ -819,6 +854,21 @@ void main() {
       );
     });
 
+    testWidgets('a rebuild for new stats keeps the panel the tipper chose', (
+      tester,
+    ) async {
+      await tester.pumpWidget(buildSubject());
+      await tester.pump();
+      AdaptiveTipsCard card() =>
+          tester.widget<AdaptiveTipsCard>(find.byType(AdaptiveTipsCard));
+      expect(card().activePanel, TipsPanel.result);
+
+      card().onPanelChanged(TipsPanel.info);
+      statsListener();
+      await tester.pump();
+      expect(card().activePanel, TipsPanel.info);
+    });
+
     testWidgets('does not request stats from the tips tab', (tester) async {
       await tester.pumpWidget(buildSubject());
       await tester.pump();
@@ -826,6 +876,243 @@ void main() {
       verifyNever(() => statsViewModel.getGamesStatsEntry(finishedGame, any()));
     });
   });
+
+  group('what the card is handed', () {
+    late List<Route<Object?>> pushed;
+
+    Widget subjectFor(Game shown) {
+      pushed = [];
+      when(() => mockGameTipViewModel.game).thenReturn(shown);
+      return MaterialApp(
+        navigatorObservers: [_PushRecorder(pushed)],
+        home: Scaffold(
+          body: GameListItem(
+            layout: testTipsCardLayout(),
+            game: shown,
+            currentTipper: currentTipper,
+            currentDAUComp: currentComp,
+            allTipsViewModel: mockTipsViewModel,
+            isPercentStatsPage: false,
+            gameTipViewModel: mockGameTipViewModel,
+          ),
+        ),
+      );
+    }
+
+    AdaptiveTipsCard card(WidgetTester tester) =>
+        tester.widget<AdaptiveTipsCard>(find.byType(AdaptiveTipsCard));
+
+    Game startedAgo(Duration ago) => Game(
+      dbkey: game.dbkey,
+      league: game.league,
+      homeTeam: game.homeTeam,
+      awayTeam: game.awayTeam,
+      location: game.location,
+      startTimeUTC: DateTime.now().toUtc().subtract(ago),
+      fixtureRoundNumber: game.fixtureRoundNumber,
+      fixtureMatchNumber: game.fixtureMatchNumber,
+      scoring: Scoring(),
+    );
+
+    Tip tipOn(Game tipped) => Tip(
+      game: tipped,
+      tipper: currentTipper,
+      tip: GameResult.a,
+      submittedTimeUTC: DateTime.now().toUtc().subtract(
+        const Duration(days: 1),
+      ),
+    );
+
+    testWidgets('the chosen panel is kept across rebuilds, and one the card '
+        'no longer has falls back to the first', (tester) async {
+      await tester.pumpWidget(subjectFor(game));
+      await tester.pump();
+      expect(card(tester).activePanel, TipsPanel.tips);
+
+      card(tester).onPanelChanged(TipsPanel.info);
+      // A ladder change rebuilds the item.
+      ladderRevision.value++;
+      await tester.pump();
+      await tester.pump();
+      expect(card(tester).activePanel, TipsPanel.info);
+
+      card(tester).onPanelChanged(TipsPanel.percentages);
+      ladderRevision.value++;
+      await tester.pump();
+      await tester.pump();
+      expect(card(tester).activePanel, TipsPanel.tips);
+    });
+
+    testWidgets('a rebuild for the game tip keeps the chosen panel and the '
+        'ranks', (tester) async {
+      final listeners = <VoidCallback>[];
+      when(() => mockGameTipViewModel.addListener(any())).thenAnswer(
+        (invocation) =>
+            listeners.add(invocation.positionalArguments[0] as VoidCallback),
+      );
+      await tester.pumpWidget(subjectFor(game));
+      await tester.pump();
+      await tester.pump();
+      expect(card(tester).data.home.rank, '1st');
+
+      card(tester).onPanelChanged(TipsPanel.info);
+      for (final listener in listeners) {
+        listener();
+      }
+      await tester.pump();
+      expect(card(tester).activePanel, TipsPanel.info);
+      expect(card(tester).data.home.rank, '1st');
+      expect(listeners, isNotEmpty);
+    });
+
+    testWidgets('a tip goes through the usual submit, which explains '
+        'read-only mode', (tester) async {
+      when(() => mockGameTipViewModel.currentTipper).thenReturn(
+        Tipper(
+          dbkey: 'anon',
+          compsPaidFor: const [],
+          authuid: 'auth-anon',
+          email: null,
+          name: 'Anon',
+          tipperRole: TipperRole.tipper,
+          isAnonymous: true,
+        ),
+      );
+      await tester.pumpWidget(subjectFor(game));
+      await tester.pump();
+
+      final onTip = card(tester).onTip;
+      expect(onTip, isNotNull);
+      onTip?.call(GameResult.a);
+      await tester.pump();
+      expect(find.textContaining('Read-only mode'), findsOneWidget);
+    });
+
+    testWidgets('the matchup of a game not yet played opens the two teams on '
+        'the ladder, under this game\'s logo tags', (tester) async {
+      await tester.pumpWidget(subjectFor(game));
+      await tester.pump();
+
+      card(tester).onMatchup?.call();
+      expect(pushed, hasLength(2), reason: 'the home route, then the ladder');
+      final page = ((pushed.last as MaterialPageRoute<Object?>).builder(
+        tester.element(find.byType(GameListItem)),
+      ) as AppPageWidth).child;
+      expect(page, isA<LeagueLadderPage>());
+      final ladder = page as LeagueLadderPage;
+      expect(ladder.league, League.nrl);
+      expect(ladder.teamDbKeysToDisplay, ['nrl-home', 'nrl-away']);
+      expect(ladder.customTitle, 'League Leaderboard comparison.');
+      expect(ladder.heroTags, {
+        'nrl-home': tipsCardHeroTag(
+          gameDbKey: game.dbkey,
+          teamDbKey: 'nrl-home',
+        ),
+        'nrl-away': tipsCardHeroTag(
+          gameDbKey: game.dbkey,
+          teamDbKey: 'nrl-away',
+        ),
+      });
+    });
+
+    testWidgets('the matchup of a game under way that the tipper tipped '
+        'opens live scoring', (tester) async {
+      final live = startedAgo(const Duration(minutes: 30));
+      when(() => mockGameTipViewModel.tip).thenReturn(tipOn(live));
+      await tester.pumpWidget(subjectFor(live));
+      await tester.pump();
+
+      card(tester).onMatchup?.call();
+      await tester.pumpAndSettle();
+      expect(find.byType(LiveScoringModal), findsOneWidget);
+      expect(pushed.whereType<MaterialPageRoute<Object?>>(), hasLength(1));
+    });
+
+    testWidgets('live scoring waits until tipping has closed', (tester) async {
+      final justStarted = startedAgo(const Duration(seconds: 10));
+      when(() => mockGameTipViewModel.tip).thenReturn(tipOn(justStarted));
+      await tester.pumpWidget(subjectFor(justStarted));
+      await tester.pump();
+
+      card(tester).onMatchup?.call();
+      await tester.pumpAndSettle();
+      expect(find.byType(LiveScoringModal), findsNothing);
+      expect(
+        find.text(
+          'Live scoring is not open yet. Please try again in a moment.',
+        ),
+        findsOneWidget,
+      );
+      expect(pushed, hasLength(1));
+    });
+
+    testWidgets('a tipped game not yet under way opens the ladder', (
+      tester,
+    ) async {
+      when(() => mockGameTipViewModel.tip).thenReturn(tipOn(game));
+      await tester.pumpWidget(subjectFor(game));
+      await tester.pump();
+
+      card(tester).onMatchup?.call();
+      expect(pushed, hasLength(2), reason: 'the home route, then the ladder');
+    });
+
+    testWidgets('the ranks show dashes while the ladder loads', (tester) async {
+      final ladder = Completer<LeagueLadder?>();
+      when(
+        () => mockDauCompsViewModel.getOrCalculateLeagueLadder(
+          League.nrl,
+          forceRecalculate: any(named: 'forceRecalculate'),
+        ),
+      ).thenAnswer((_) => ladder.future);
+      await tester.pumpWidget(subjectFor(game));
+      await tester.pump();
+      expect(card(tester).data.home.rank, '--');
+      expect(card(tester).data.away.rank, '--');
+
+      ladder.complete(currentLadder);
+      await tester.pump();
+      await tester.pump();
+      expect(card(tester).data.home.rank, '1st');
+      expect(card(tester).data.away.rank, '2nd');
+    });
+
+    testWidgets('a game under way that the tipper did not tip opens the '
+        'ladder', (tester) async {
+      await tester.pumpWidget(
+        subjectFor(startedAgo(const Duration(minutes: 30))),
+      );
+      await tester.pump();
+
+      card(tester).onMatchup?.call();
+      expect(pushed, hasLength(2));
+      expect(find.byType(LiveScoringModal), findsNothing);
+    });
+
+    testWidgets('the interim score opens the list of games using them', (
+      tester,
+    ) async {
+      final stats = MockStatsViewModel();
+      when(() => stats.gamesWithLiveScores).thenReturn(const []);
+      di.registerSingleton<StatsViewModel>(stats);
+      await tester.pumpWidget(subjectFor(game));
+      await tester.pump();
+
+      card(tester).onInterimScore?.call();
+      await tester.pumpAndSettle();
+      expect(find.text('Games using interim scores'), findsOneWidget);
+    });
+  });
+}
+
+class _PushRecorder extends NavigatorObserver {
+  _PushRecorder(this.pushed);
+
+  final List<Route<Object?>> pushed;
+
+  @override
+  void didPush(Route<Object?> route, Route<Object?>? previousRoute) =>
+      pushed.add(route);
 }
 
 Finder _findBanner(String message) {

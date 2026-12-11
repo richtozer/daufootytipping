@@ -91,6 +91,26 @@ class IdentityFailure implements Exception {
   /// Whether trying again shortly is reasonable.
   bool get isRetryable => kind == IdentityFailureKind.transient;
 
+  static const Set<String> _transientReasons = <String>{
+    reasons.identityReasonBusy,
+    reasons.identityReasonUnavailable,
+  };
+
+  static const Set<String> _transientCodes = <String>{
+    'unavailable',
+    'deadline-exceeded',
+    'aborted',
+    'resource-exhausted',
+  };
+
+  static const Set<String> _refusedCodes = <String>{
+    'invalid-argument',
+    'failed-precondition',
+    'permission-denied',
+    'already-exists',
+    'not-found',
+  };
+
   /// Reads a failure from the pieces of a callable error: the plugin's error
   /// `code`, its `message`, and its `details` (the server sends a list holding an
   /// `ErrorInfo` with a `reason`).
@@ -101,33 +121,28 @@ class IdentityFailure implements Exception {
   }) {
     final reason = _reasonFrom(details);
     final text = (message == null || message.isEmpty) ? code : message;
-    final IdentityFailureKind kind;
-    if (reason == reasons.identityReasonBusy ||
-        reason == reasons.identityReasonUnavailable) {
-      kind = IdentityFailureKind.transient;
-    } else if (code == 'unauthenticated') {
-      kind = IdentityFailureKind.unauthenticated;
-    } else if (code == 'unavailable' ||
-        code == 'deadline-exceeded' ||
-        code == 'aborted' ||
-        code == 'resource-exhausted') {
-      kind = IdentityFailureKind.transient;
-    } else if (reason != null ||
-        code == 'invalid-argument' ||
-        code == 'failed-precondition' ||
-        code == 'permission-denied' ||
-        code == 'already-exists' ||
-        code == 'not-found') {
-      kind = IdentityFailureKind.refused;
-    } else {
-      kind = IdentityFailureKind.unexpected;
-    }
     return IdentityFailure(
-      kind: kind,
+      kind: _classifyFailure(code, reason),
       code: code,
       message: text,
       reason: reason,
     );
+  }
+
+  static IdentityFailureKind _classifyFailure(String code, String? reason) {
+    if (_transientReasons.contains(reason)) {
+      return IdentityFailureKind.transient;
+    }
+    if (code == 'unauthenticated') {
+      return IdentityFailureKind.unauthenticated;
+    }
+    if (_transientCodes.contains(code)) {
+      return IdentityFailureKind.transient;
+    }
+    if (reason != null || _refusedCodes.contains(code)) {
+      return IdentityFailureKind.refused;
+    }
+    return IdentityFailureKind.unexpected;
   }
 
   /// A failure before any answer: no connection, a timeout.

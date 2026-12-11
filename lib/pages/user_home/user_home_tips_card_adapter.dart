@@ -200,7 +200,7 @@ List<double>? _percentages(GameStatsEntry? gameStatsEntry) {
   if (values.any((value) => value == null)) {
     return null;
   }
-  return [for (final value in values) value! * 100];
+  return [for (final value in values.whereType<double>()) value * 100];
 }
 
 String _infoParagraph(GameTipViewModel gameTipViewModel) {
@@ -249,39 +249,19 @@ const String _widestFixture = 'Fixture: round 88, match 88';
 /// height instead. A league none of whose teams plays twice yet, such as one
 /// with a single round loaded, measures every one of its teams.
 List<TipsCardDisplay> tipsMeasurementCards(Iterable<DAURound> daurounds) {
-  var widestLocation = '';
-  for (final dauRound in daurounds) {
-    for (final game in dauRound.games) {
-      if (game.location.length > widestLocation.length) {
-        widestLocation = game.location;
-      }
-    }
-  }
+  final widestLocation = _widestLocation(daurounds);
   final seasonTeams = teamKeysInSeveralRounds([
     for (final dauRound in daurounds) ...dauRound.games,
   ]);
-  final leaguesWithSeasonTeams = {
-    for (final dauRound in daurounds)
-      for (final game in dauRound.games)
-        if (seasonTeams.contains(game.homeTeam.dbkey) ||
-            seasonTeams.contains(game.awayTeam.dbkey))
-          game.league,
-  };
-  final widestName = <League, String>{};
-  for (final dauRound in daurounds) {
-    for (final game in dauRound.games) {
-      for (final team in [game.homeTeam, game.awayTeam]) {
-        if (leaguesWithSeasonTeams.contains(team.league) &&
-            !seasonTeams.contains(team.dbkey)) {
-          continue;
-        }
-        final current = widestName[team.league];
-        if (current == null || team.name.length > current.length) {
-          widestName[team.league] = team.name;
-        }
-      }
-    }
-  }
+  final leaguesWithSeasonTeams = _leaguesWithSeasonTeams(
+    daurounds,
+    seasonTeams,
+  );
+  final widestName = _widestTeamNamesByLeague(
+    daurounds,
+    seasonTeams,
+    leaguesWithSeasonTeams,
+  );
 
   final info = [
     _widestDates,
@@ -303,6 +283,50 @@ List<TipsCardDisplay> tipsMeasurementCards(Iterable<DAURound> daurounds) {
           status: status,
         ),
   ];
+}
+
+String _widestLocation(Iterable<DAURound> daurounds) {
+  var widest = '';
+  for (final dauRound in daurounds) {
+    for (final game in dauRound.games) {
+      if (game.location.length > widest.length) {
+        widest = game.location;
+      }
+    }
+  }
+  return widest;
+}
+
+Set<League> _leaguesWithSeasonTeams(
+  Iterable<DAURound> daurounds,
+  Set<String> seasonTeams,
+) => {
+  for (final dauRound in daurounds)
+    for (final game in dauRound.games)
+      if (seasonTeams.contains(game.homeTeam.dbkey) ||
+          seasonTeams.contains(game.awayTeam.dbkey))
+        game.league,
+};
+
+Map<League, String> _widestTeamNamesByLeague(
+  Iterable<DAURound> daurounds,
+  Set<String> seasonTeams,
+  Set<League> leaguesWithSeasonTeams,
+) {
+  final widestName = <League, String>{};
+  for (final game in daurounds.expand((round) => round.games)) {
+    for (final team in [game.homeTeam, game.awayTeam]) {
+      if (leaguesWithSeasonTeams.contains(team.league) &&
+          !seasonTeams.contains(team.dbkey)) {
+        continue;
+      }
+      final current = widestName[team.league];
+      if (current == null || team.name.length > current.length) {
+        widestName[team.league] = team.name;
+      }
+    }
+  }
+  return widestName;
 }
 
 TipsCardDisplay _measurementCard({

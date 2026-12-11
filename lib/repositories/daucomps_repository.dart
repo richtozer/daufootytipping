@@ -9,10 +9,7 @@ abstract class DauCompsRepository {
 }
 
 class FirebaseDauCompsRepository implements DauCompsRepository {
-  final FirebaseDatabase? _db;
-  FirebaseDauCompsRepository({FirebaseDatabase? db}) : _db = db;
-
-  FirebaseDatabase get _database => _db ?? configuredRealtimeDatabase;
+  FirebaseDatabase get _database => configuredRealtimeDatabase;
 
   /// Opens the listener only once a user is signed in: the competitions need a
   /// session under the R2 rules, and a listener attached before one is cancelled
@@ -32,6 +29,7 @@ class FirebaseDauCompsRepository implements DauCompsRepository {
 
   @override
   Future<String> newCompKey(String daucompsPath) async {
-    return _database.ref().child(daucompsPath).push().key!;
+    return _database.ref().child(daucompsPath).push().key ??
+        (throw StateError('The database gave no key for a new comp'));
   }
 }

@@ -166,7 +166,7 @@ void main() {
           currentComp,
           currentGame,
           mockTipsViewModel,
-          database: mockDb,
+          dependencies: GameTipDependencies(database: mockDb),
         );
         var notifications = 0;
         vm.addListener(() {
@@ -209,7 +209,7 @@ void main() {
         currentComp,
         currentGame,
         mockTipsViewModel,
-        database: mockDb,
+        dependencies: GameTipDependencies(database: mockDb),
       );
       var notifications = 0;
       vm.addListener(() => notifications++);
@@ -226,6 +226,37 @@ void main() {
         greaterThan(0),
         reason: 'the card must be rebuilt when the new deadline passes',
       );
+      vm.dispose();
+    });
+
+    test('keeps the game it has when the fixture no longer has it', () async {
+      final currentGame = buildGame(
+        startTimeUTC: DateTime.now().toUtc().subtract(const Duration(hours: 4)),
+        homeScore: 12,
+        awayScore: 8,
+      );
+      when(() => mockGamesViewModel.findGame(currentGame.dbkey))
+          .thenAnswer((_) async => null);
+
+      final vm = GameTipViewModel(
+        tipper,
+        currentComp,
+        currentGame,
+        mockTipsViewModel,
+        dependencies: GameTipDependencies(database: mockDb),
+      );
+      var notifications = 0;
+      vm.addListener(() => notifications++);
+      await settleAsyncWork();
+      notifications = 0;
+
+      gamesListener();
+      await settleAsyncWork();
+
+      expect(vm.game, same(currentGame));
+      expect(vm.homeTeamScore, 12);
+      expect(notifications, 0);
+
       vm.dispose();
     });
 
@@ -248,7 +279,7 @@ void main() {
         currentComp,
         currentGame,
         mockTipsViewModel,
-        database: mockDb,
+        dependencies: GameTipDependencies(database: mockDb),
       );
       var notifications = 0;
       vm.addListener(() {
@@ -285,7 +316,7 @@ void main() {
           currentComp,
           currentGame,
           mockTipsViewModel,
-          database: mockDb,
+          dependencies: GameTipDependencies(database: mockDb),
         );
         var notifications = 0;
         vm.addListener(() {
@@ -294,18 +325,19 @@ void main() {
         await settleAsyncWork();
         notifications = 0;
 
-        currentGame.scoring!.crowdSourcedScores = [
+        (currentGame.scoring ?? fail('The current game has no scoring'))
+            .crowdSourcedScores = [
           CrowdSourcedScore(
             DateTime.now().toUtc(),
             ScoringTeam.home,
-            tipper.dbkey!,
+            tipper.dbkey ?? fail('The tipper has no database key'),
             6,
             false,
           ),
           CrowdSourcedScore(
             DateTime.now().toUtc(),
             ScoringTeam.away,
-            tipper.dbkey!,
+            tipper.dbkey ?? fail('The tipper has no database key'),
             4,
             false,
           ),
@@ -347,7 +379,7 @@ void main() {
         currentComp,
         scoredGame,
         mockTipsViewModel,
-        database: mockDb,
+        dependencies: GameTipDependencies(database: mockDb),
       );
       await settleAsyncWork();
 
@@ -391,7 +423,7 @@ void main() {
         currentComp,
         currentGame,
         mockTipsViewModel,
-        database: mockDb,
+        dependencies: GameTipDependencies(database: mockDb),
       );
       var notifications = 0;
       vm.addListener(() {
@@ -435,9 +467,11 @@ void main() {
         currentComp,
         currentGame,
         mockTipsViewModel,
-        database: mockDb,
-        logAnalyticsEvent: (_, _) async {},
-        writeTipLog: (_) async {},
+        dependencies: GameTipDependencies(
+          database: mockDb,
+          logAnalyticsEvent: (_, _) async {},
+          writeTipLog: (_) async {},
+        ),
       );
       await settleAsyncWork();
       final tip = Tip(
@@ -485,12 +519,14 @@ void main() {
         currentComp,
         currentGame,
         mockTipsViewModel,
-        database: mockDb,
-        logAnalyticsEvent: (_, _) async {},
-        writeTipLog: (_) async {
-          tipLogsWritten++;
-        },
-        writeAcknowledgementLimit: const Duration(milliseconds: 30),
+        dependencies: GameTipDependencies(
+          database: mockDb,
+          logAnalyticsEvent: (_, _) async {},
+          writeTipLog: (_) async {
+            tipLogsWritten++;
+          },
+          writeAcknowledgementLimit: const Duration(milliseconds: 30),
+        ),
       );
       await settleAsyncWork();
       final tip = Tip(
@@ -543,9 +579,11 @@ void main() {
         currentComp,
         currentGame,
         mockTipsViewModel,
-        database: mockDb,
-        logAnalyticsEvent: (_, _) async {},
-        writeTipLog: (_) async {},
+        dependencies: GameTipDependencies(
+          database: mockDb,
+          logAnalyticsEvent: (_, _) async {},
+          writeTipLog: (_) async {},
+        ),
       );
       await settleAsyncWork();
 
@@ -602,11 +640,13 @@ void main() {
           currentComp,
           currentGame,
           mockTipsViewModel,
-          database: mockDb,
-          logAnalyticsEvent: (_, _) async {},
-          writeTipLog: (_) async {},
-          writeAcknowledgementLimit: const Duration(milliseconds: 30),
-          unconfirmedTips: unconfirmed,
+          dependencies: GameTipDependencies(
+            database: mockDb,
+            logAnalyticsEvent: (_, _) async {},
+            writeTipLog: (_) async {},
+            writeAcknowledgementLimit: const Duration(milliseconds: 30),
+            unconfirmedTips: unconfirmed,
+          ),
         );
         await settleAsyncWork();
       });

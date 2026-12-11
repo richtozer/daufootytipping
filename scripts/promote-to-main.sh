@@ -19,10 +19,12 @@ if [ "$(git rev-parse --abbrev-ref HEAD)" != "testing" ]; then
   exit 1
 fi
 
-if ! git show-ref --verify --quiet refs/heads/main; then
-  echo "Error: local 'main' branch does not exist."
-  exit 1
-fi
+for branch in main development; do
+  if ! git show-ref --verify --quiet "refs/heads/$branch"; then
+    echo "Error: local '$branch' branch does not exist."
+    exit 1
+  fi
+done
 
 if ! git remote | grep -qx "origin"; then
   echo "Error: git remote 'origin' does not exist."
@@ -43,16 +45,14 @@ if ! git diff --quiet || ! git diff --cached --quiet || [ -n "$(git ls-files --o
 fi
 
 echo "Step 1: Fetching latest refs from origin..."
-git fetch origin testing main
+git fetch origin testing main development
 
-if ! git show-ref --verify --quiet refs/remotes/origin/testing; then
-  echo "Error: remote branch 'origin/testing' does not exist."
-  exit 1
-fi
-if ! git show-ref --verify --quiet refs/remotes/origin/main; then
-  echo "Error: remote branch 'origin/main' does not exist."
-  exit 1
-fi
+for branch in testing main development; do
+  if ! git show-ref --verify --quiet "refs/remotes/origin/$branch"; then
+    echo "Error: remote branch 'origin/$branch' does not exist."
+    exit 1
+  fi
+done
 
 if git merge-base --is-ancestor testing origin/testing; then
   if [ "$(git rev-parse testing)" != "$(git rev-parse origin/testing)" ]; then
@@ -66,9 +66,11 @@ else
   exit 1
 fi
 
-switched_to_main=0
+# The script finishes on development. If it stops before reaching development,
+# return to testing, where it started.
+reached_development=0
 cleanup() {
-  if [ "$switched_to_main" -eq 1 ]; then
+  if [ "$reached_development" -eq 0 ] && [ "$(git rev-parse --abbrev-ref HEAD)" != "testing" ]; then
     git checkout testing >/dev/null 2>&1 || true
   fi
 }
@@ -76,7 +78,6 @@ trap cleanup EXIT
 
 echo "Step 2: Switching to main..."
 git checkout main
-switched_to_main=1
 
 if git merge-base --is-ancestor main origin/main; then
   if [ "$(git rev-parse main)" != "$(git rev-parse origin/main)" ]; then
@@ -99,9 +100,48 @@ firebase deploy --only hosting
 echo "Step 5: Pushing main to origin..."
 git push origin main
 
-echo "Step 6: Switching back to testing..."
-git checkout testing
-switched_to_main=0
+echo "Step 6: Switching to development..."
+git checkout development
+reached_development=1
 
-echo "Step 7: Done."
-echo "Merged testing -> main, deployed Firebase Hosting from main, pushed main to origin, and returned to testing."
+if git merge-base --is-ancestor development origin/development; then
+  if [ "$(git rev-parse development)" != "$(git rev-parse origin/development)" ]; then
+    echo "Step 6a: Fast-forwarding development from origin/development..."
+    git merge --ff-only origin/development
+  fi
+elif git merge-base --is-ancestor origin/development development; then
+  echo "Step 6a: development is ahead of origin/development."
+else
+  echo "Error: development has diverged from origin/development. Reconcile first."
+  echo "main was merged, deployed and pushed; only the patch bump on development was skipped."
+  echo "You are on development."
+  exit 1
+fi
+
+released_name="$(git show main:pubspec.yaml | awk '/^version:/{print $2; exit}')"
+released_name="${released_name%%+*}"
+development_version="$(awk '/^version:/{print $2; exit}' "$repo_root/pubspec.yaml")"
+development_name="${development_version%%+*}"
+development_build="${development_version##*+}"
+
+if [ "$development_name" != "$released_name" ]; then
+  echo "Step 7: development is already at ${development_name} (released ${released_name}); leaving the patch number alone."
+else
+  if ! [[ "$development_name" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+    echo "Error: version name '${development_name}' is not MAJOR.MINOR.PATCH."
+    exit 1
+  fi
+  next_name="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.$((BASH_REMATCH[3] + 1))"
+
+  echo "Step 7: Bumping patch version on development to ${next_name}..."
+  "$repo_root/scripts/bump_build_number.sh" "$next_name" "$development_build"
+  git add "$repo_root/pubspec.yaml"
+  git commit -m "chore(version): bump patch version to ${next_name}+${development_build}"
+
+  echo "Step 7a: Pushing development to origin..."
+  git push origin development
+fi
+
+echo "Step 8: Done."
+echo "Merged testing -> main, deployed Firebase Hosting from main, pushed main to origin, and started the next patch version on development."
+echo "You are now on development."

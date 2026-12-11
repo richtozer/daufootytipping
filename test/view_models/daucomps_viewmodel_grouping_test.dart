@@ -45,11 +45,11 @@ void main() {
 
       final grouped = vm.groupGamesIntoLeagues(round);
 
-      expect(grouped[League.afl]!.isEmpty, isTrue, reason: 'No AFL games');
-      expect(grouped[League.nrl]!.length, 2);
+      expect(grouped[League.afl]?.isEmpty, isTrue, reason: 'No AFL games');
+      expect(grouped[League.nrl]?.length, 2);
       // Sorted by start time then match number
-      expect(grouped[League.nrl]![0].fixtureMatchNumber, 1);
-      expect(grouped[League.nrl]![1].fixtureMatchNumber, 2);
+      expect(grouped[League.nrl]?[0].fixtureMatchNumber, 1);
+      expect(grouped[League.nrl]?[1].fixtureMatchNumber, 2);
     });
   });
 }

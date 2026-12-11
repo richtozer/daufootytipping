@@ -12,6 +12,7 @@ import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
 import 'package:daufootytipping/pages/user_home/user_home_stats_percent_tipped.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:watch_it/watch_it.dart';
@@ -90,15 +91,9 @@ void main() {
     expect(Theme.of(tester.element(warning)).brightness, Brightness.dark);
   });
 
-  /// Opens the page on a comp of [roundCount] rounds, the first
-  /// [completedRounds] of them over and scored, and checks round
-  /// [expectedRound]'s NRL header is in view.
-  Future<void> expectOpensOnRound(
-    WidgetTester tester, {
-    required int roundCount,
-    required int completedRounds,
-    required int expectedRound,
-  }) async {
+  /// A comp of [roundCount] rounds, the first [completedRounds] of them over
+  /// and scored.
+  DAUComp seasonComp({required int roundCount, required int completedRounds}) {
     final teams = {
       for (final league in League.values)
         league: (
@@ -127,8 +122,8 @@ void main() {
                 Game(
                   dbkey: '${league.name}-$roundNumber-$match',
                   league: league,
-                  homeTeam: teams[league]!.$1,
-                  awayTeam: teams[league]!.$2,
+                  homeTeam: (teams[league] ?? fail('No teams for $league')).$1,
+                  awayTeam: (teams[league] ?? fail('No teams for $league')).$2,
                   location: 'Ground',
                   startTimeUTC: roundStart(roundNumber),
                   fixtureRoundNumber: roundNumber,
@@ -139,13 +134,18 @@ void main() {
                 ),
           ],
     ];
-    final comp = DAUComp(
+    return DAUComp(
       dbkey: 'comp-2026',
       name: 'DAU 2026',
       aflFixtureJsonURL: Uri.parse('https://example.com/afl'),
       nrlFixtureJsonURL: Uri.parse('https://example.com/nrl'),
       daurounds: rounds,
     );
+  }
+
+  /// Stubs what the page reads for [comp], with [comp] selected unless
+  /// [selected] is false, and a 400 by 800 view.
+  void stubSeason(WidgetTester tester, DAUComp comp, {bool selected = true}) {
     final tipper = Tipper(
       dbkey: 'tipper-1',
       compsPaidFor: [comp],
@@ -157,7 +157,8 @@ void main() {
     final tippersViewModel = _MockTippersViewModel();
     when(() => tippersViewModel.selectedTipper).thenReturn(tipper);
     di.registerSingleton<TippersViewModel>(tippersViewModel);
-    when(() => dauCompsViewModel.selectedDAUComp).thenReturn(comp);
+    when(() => dauCompsViewModel.selectedDAUComp)
+        .thenReturn(selected ? comp : null);
     when(() => dauCompsViewModel.statsViewModel).thenReturn(null);
     when(() => dauCompsViewModel.gamesViewModel).thenReturn(null);
     when(() => dauCompsViewModel.isLinkingGames).thenReturn(false);
@@ -168,11 +169,29 @@ void main() {
     tester.view.physicalSize = const Size(400, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
+  }
 
+  Future<void> pumpPage(WidgetTester tester) async {
     await tester.pumpWidget(
       const MaterialApp(home: Scaffold(body: StatPercentTipped())),
     );
     await tester.pump();
+  }
+
+  /// Opens the page on a comp of [roundCount] rounds, the first
+  /// [completedRounds] of them over and scored, and checks round
+  /// [expectedRound]'s NRL header is in view.
+  Future<void> expectOpensOnRound(
+    WidgetTester tester, {
+    required int roundCount,
+    required int completedRounds,
+    required int expectedRound,
+  }) async {
+    stubSeason(
+      tester,
+      seasonComp(roundCount: roundCount, completedRounds: completedRounds),
+    );
+    await pumpPage(tester);
 
     final roundHeader = find.byWidgetPredicate(
       (widget) =>
@@ -186,6 +205,33 @@ void main() {
     expect(header.top, greaterThanOrEqualTo(list.top));
     expect(header.bottom, lessThanOrEqualTo(list.bottom));
   }
+
+  testWidgets('a round header scrolls with its games, inside 4 of padding', (
+    tester,
+  ) async {
+    stubSeason(tester, seasonComp(roundCount: 3, completedRounds: 3));
+    await pumpPage(tester);
+
+    final header = find.byType(RoundLeagueHeaderListTile).first;
+    final padding = tester.widget<Padding>(
+      find.ancestor(of: header, matching: find.byType(Padding)).first,
+    );
+    expect(padding.padding, const EdgeInsets.all(4));
+
+    final top = tester.getTopLeft(header).dy;
+    final position = tester
+        .state<ScrollableState>(find.byType(Scrollable).first)
+        .position;
+    final scrolled = (position.pixels + 40).clamp(
+      position.minScrollExtent,
+      position.maxScrollExtent,
+    );
+    final by = scrolled - position.pixels;
+    expect(by.abs(), greaterThan(0), reason: 'the list must be able to scroll');
+    position.jumpTo(scrolled);
+    await tester.pump();
+    expect(tester.getTopLeft(header).dy, closeTo(top - by, 0.5));
+  });
 
   // The page once opened on round 16 of a finished 20-round comp: it guessed
   // the list's height from fixed card heights, and its cards are taller.
@@ -206,6 +252,89 @@ void main() {
       roundCount: 27,
       completedRounds: 15,
       expectedRound: 15,
+    );
+  });
+
+  testWidgets('the keys scroll the list', (tester) async {
+    stubSeason(tester, seasonComp(roundCount: 20, completedRounds: 20));
+    await pumpPage(tester);
+    await tester.pump();
+    final scroller = tester
+        .widget<CustomScrollView>(find.byType(CustomScrollView))
+        .controller;
+    if (scroller == null) fail('The list has no controller');
+    final start = scroller.offset;
+    final moves = <double>[];
+    for (final key in [
+      LogicalKeyboardKey.pageUp,
+      LogicalKeyboardKey.space,
+      LogicalKeyboardKey.arrowDown,
+      LogicalKeyboardKey.arrowUp,
+      LogicalKeyboardKey.pageDown,
+      LogicalKeyboardKey.keyA,
+    ]) {
+      await tester.sendKeyEvent(key);
+      // The cards' spinners never settle; the scroll takes 300ms.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      moves.add(scroller.offset - start);
+    }
+
+    // A page is the view's height.
+    expect(moves, [-800, -500, -400, -500, 300, 300]);
+  });
+
+  testWidgets('opened before a comp is chosen, it shows the active comp once '
+      'it is chosen', (tester) async {
+    final comp = seasonComp(roundCount: 3, completedRounds: 3);
+    stubSeason(tester, comp, selected: false);
+    final listeners = <VoidCallback>[];
+    when(() => dauCompsViewModel.addListener(any())).thenAnswer(
+      (invocation) =>
+          listeners.add(invocation.positionalArguments.first as VoidCallback),
+    );
+    when(() => dauCompsViewModel.removeListener(any())).thenAnswer(
+      (invocation) => listeners.remove(invocation.positionalArguments.first),
+    );
+    when(() => dauCompsViewModel.activeDAUComp).thenReturn(comp);
+    when(() => dauCompsViewModel.changeDisplayedDAUComp(comp, false))
+        .thenAnswer((_) async {
+          // The comp loads before it is selected.
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+          when(() => dauCompsViewModel.selectedDAUComp).thenReturn(comp);
+          for (final listener in [...listeners]) {
+            listener();
+          }
+        });
+
+    await pumpPage(tester);
+    expect(find.textContaining('Nothing to see here'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 10));
+    await tester.pump();
+
+    verify(() => dauCompsViewModel.changeDisplayedDAUComp(comp, false))
+        .called(1);
+    expect(find.textContaining('Nothing to see here'), findsNothing);
+    expect(find.byType(RoundLeagueHeaderListTile), findsWidgets);
+  });
+
+  testWidgets('the list ends clear of the home indicator', (tester) async {
+    stubSeason(tester, seasonComp(roundCount: 3, completedRounds: 3));
+    tester.view.padding = const FakeViewPadding(bottom: 34);
+    tester.view.viewPadding = const FakeViewPadding(bottom: 34);
+    await pumpPage(tester);
+
+    final slivers = tester
+        .widget<CustomScrollView>(find.byType(CustomScrollView))
+        .slivers;
+    // Off screen, so read from the list rather than found among the built.
+    expect(
+      slivers.last,
+      isA<SliverToBoxAdapter>().having(
+        (end) => end.child,
+        'child',
+        isA<SizedBox>().having((box) => box.height, 'height', 34),
+      ),
     );
   });
 }

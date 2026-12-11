@@ -14,22 +14,16 @@ import 'dart:io' show Platform;
 import 'package:watch_it/watch_it.dart';
 
 class FirebaseMessagingService {
-  FirebaseMessagingService({DeviceTokenRegistrar? tokens})
-    : _tokensOverride = tokens;
-
   static const String outstandingTipsBadgeMessageType =
       'outstanding_tips_badge';
   final FirebaseMessaging _firebaseMessaging = FirebaseMessaging.instance;
-  final DeviceTokenRegistrar? _tokensOverride;
   DeviceTokenRegistrar? _tokens;
 
   /// Tells the server which push tokens are the signed-in tipper's.
-  DeviceTokenRegistrar get _registrar => _tokens ??=
-      _tokensOverride ??
-      DeviceTokenRegistrar(
-        identity: di<IdentityService>(),
-        currentAccount: () => auth.currentUser?.uid,
-      );
+  DeviceTokenRegistrar get _registrar => _tokens ??= DeviceTokenRegistrar(
+    identity: di<IdentityService>(),
+    currentAccount: () => auth.currentUser?.uid,
+  );
   Future<void>? _initializationFuture;
 
   final Completer<void> _initialLoadCompleter = Completer<void>();
@@ -42,8 +36,7 @@ class FirebaseMessagingService {
   String? get fbmToken => _fbmToken;
 
   Future<void> initializeFirebaseMessaging() {
-    _initializationFuture ??= _initializeFirebaseMessagingInternal();
-    return _initializationFuture!;
+    return _initializationFuture ??= _initializeFirebaseMessagingInternal();
   }
 
   Future<void> _initializeFirebaseMessagingInternal() async {
@@ -168,14 +161,12 @@ class FirebaseMessagingService {
   }
 
   /// [unregisterCurrentToken] for signing out, which must not be held up by a
-  /// server that cannot be reached: tries for [limit], then leaves the token for
+  /// server that cannot be reached: tries for ten seconds, then leaves the token for
   /// the next tipper to register on this device (the server moves it), or for
   /// the server to drop once a send reports the token dead.
-  Future<void> unregisterCurrentTokenIfPossible({
-    Duration limit = const Duration(seconds: 10),
-  }) async {
+  Future<void> unregisterCurrentTokenIfPossible() async {
     try {
-      await unregisterCurrentToken().timeout(limit);
+      await unregisterCurrentToken().timeout(const Duration(seconds: 10));
     } on Object catch (error) {
       log('Could not remove the messaging token while signing out: $error');
     }

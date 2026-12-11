@@ -258,42 +258,57 @@ class UnconfirmedTipsService extends ChangeNotifier {
     var anyMissing = false;
     var told = false;
     for (final UnconfirmedTip tip in all) {
-      if (tip.compKey != look.compKey || tip.tipperKey != look.tipperKey) {
+      final result = _processTipInReview(tip, look, announce: announce);
+      if (result.keep) {
         keep.add(tip);
-        continue;
       }
-      switch (_standing(tip, look.shown(tip.gameKey))) {
-        case _Standing.shown:
-          keep.add(tip);
-        case _Standing.replaced:
-          break;
-        case _Standing.missing when !_connected:
-          keep.add(tip);
-        case _Standing.missing when announce:
-          _notices.add((
-            message: _couldNotConfirmNotice(tip),
-            confirmed: false,
-          ));
-          told = true;
-        case _Standing.missing:
-          anyMissing = true;
-          keep.add(tip);
-      }
+      anyMissing = anyMissing || result.missing;
+      told = told || result.told;
     }
     if (keep.length != all.length) {
       await _save(keep);
     }
-    if (anyMissing && !(_settleTimer?.isActive ?? false)) {
-      _settleTimer = Timer(settleFor, () {
-        unawaited(_queue.run(() => _review(announce: true)));
-      });
-    } else if (!anyMissing) {
-      _settleTimer?.cancel();
-      _settleTimer = null;
-    }
+    _syncSettleTimer(anyMissing: anyMissing);
     if (told) {
       notifyListeners();
     }
+  }
+
+  ({bool keep, bool missing, bool told}) _processTipInReview(
+    UnconfirmedTip tip,
+    _Look look, {
+    required bool announce,
+  }) {
+    if (tip.compKey != look.compKey || tip.tipperKey != look.tipperKey) {
+      return (keep: true, missing: false, told: false);
+    }
+    switch (_standing(tip, look.shown(tip.gameKey))) {
+      case _Standing.shown:
+        return (keep: true, missing: false, told: false);
+      case _Standing.replaced:
+        return (keep: false, missing: false, told: false);
+      case _Standing.missing when !_connected:
+        return (keep: true, missing: false, told: false);
+      case _Standing.missing when announce:
+        _notices.add((message: _couldNotConfirmNotice(tip), confirmed: false));
+        return (keep: false, missing: false, told: true);
+      case _Standing.missing:
+        return (keep: true, missing: true, told: false);
+    }
+  }
+
+  void _syncSettleTimer({required bool anyMissing}) {
+    if (!anyMissing) {
+      _settleTimer?.cancel();
+      _settleTimer = null;
+      return;
+    }
+    if (_settleTimer?.isActive ?? false) {
+      return;
+    }
+    _settleTimer = Timer(settleFor, () {
+      unawaited(_queue.run(() => _review(announce: true)));
+    });
   }
 
   _Standing _standing(UnconfirmedTip tip, ShownTip? shown) {

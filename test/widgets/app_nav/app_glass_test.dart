@@ -167,7 +167,7 @@ void main() {
       );
 
       final text = tester.widget<Text>(find.text('PROFILE'));
-      expect(text.style!.letterSpacing, kGlassHorizontalLabelSpacing);
+      expect(text.style?.letterSpacing, kGlassHorizontalLabelSpacing);
       final label = tester.getSize(find.text('PROFILE')).width;
       expect(label, lessThanOrEqualTo(kGlassHorizontalTabWidth));
     });
@@ -183,7 +183,7 @@ void main() {
               builder: (context, child) => MediaQuery(
                 data: MediaQuery.of(context)
                     .copyWith(textScaler: TextScaler.linear(scale)),
-                child: child!,
+                child: child ?? fail('MaterialApp built no child'),
               ),
               home: Scaffold(
                 body: Center(
@@ -281,7 +281,7 @@ void main() {
         final chip = tester
             .widgetList<AnimatedContainer>(find.byType(AnimatedContainer))
             .first;
-        return (chip.decoration! as ShapeDecoration).color;
+        return (chip.decoration as ShapeDecoration).color;
       }
 
       for (final (brightness, style) in [

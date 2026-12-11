@@ -71,7 +71,7 @@ class AppPageActions extends StatefulWidget {
 class _AppPageActionsState extends State<AppPageActions> {
   late final AppControlsViewModel _viewModel =
       widget.viewModel ?? di<AppControlsViewModel>();
-  Route<dynamic>? _route;
+  Route<Object?>? _route;
 
   @override
   void didChangeDependencies() {
@@ -115,16 +115,9 @@ const double kScrollEndSlack = 2;
 ///
 /// A scroll view too short to scroll never fades them.
 class AppControlsFadeAtScrollEnd extends StatefulWidget {
-  const AppControlsFadeAtScrollEnd({
-    super.key,
-    required this.child,
-    this.viewModel,
-  });
+  const AppControlsFadeAtScrollEnd({super.key, required this.child});
 
   final Widget child;
-
-  /// Defaults to the registered [AppControlsViewModel].
-  final AppControlsViewModel? viewModel;
 
   @override
   State<AppControlsFadeAtScrollEnd> createState() =>
@@ -133,9 +126,8 @@ class AppControlsFadeAtScrollEnd extends StatefulWidget {
 
 class _AppControlsFadeAtScrollEndState
     extends State<AppControlsFadeAtScrollEnd> {
-  late final AppControlsViewModel _viewModel =
-      widget.viewModel ?? di<AppControlsViewModel>();
-  Route<dynamic>? _route;
+  late final AppControlsViewModel _viewModel = di<AppControlsViewModel>();
+  Route<Object?>? _route;
 
   @override
   void didChangeDependencies() {
@@ -177,26 +169,17 @@ class _AppControlsFadeAtScrollEndState
 /// back gesture does nothing, as a page needs while a change it started is
 /// still being made.
 class AppBackHold extends StatefulWidget {
-  const AppBackHold({
-    super.key,
-    required this.held,
-    required this.child,
-    this.viewModel,
-  });
+  const AppBackHold({super.key, required this.held, required this.child});
 
   final bool held;
   final Widget child;
-
-  /// Defaults to the registered [AppControlsViewModel].
-  final AppControlsViewModel? viewModel;
 
   @override
   State<AppBackHold> createState() => _AppBackHoldState();
 }
 
 class _AppBackHoldState extends State<AppBackHold> {
-  late final AppControlsViewModel _viewModel =
-      widget.viewModel ?? di<AppControlsViewModel>();
+  late final AppControlsViewModel _viewModel = di<AppControlsViewModel>();
   Route<Object?>? _route;
 
   @override

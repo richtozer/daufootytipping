@@ -96,7 +96,9 @@ void main() {
     test('no unexpected endpoints are declared', () {
       final declared = RegExp(r'^  (\S+):', multiLine: true)
           .allMatches(manifest)
-          .map((m) => m.group(1)!)
+          .map(
+            (m) => m.group(1) ?? fail('No endpoint name in the manifest match'),
+          )
           .where((id) => id != 'api' && id != 'reason')
           .toSet();
       expect(declared, {...callableEndpoints, ...httpsEndpoints});

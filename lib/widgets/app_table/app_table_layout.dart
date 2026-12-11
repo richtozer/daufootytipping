@@ -30,6 +30,8 @@ class AppTableMetrics {
   final TextStyle headingStyle;
   final TextDirection direction;
 
+  /// Measures every cell of [rows] once, so that resizing only resolves
+  /// widths from the result.
   static AppTableMetrics extract({
     required List<AppColumn> columns,
     required List<AppRow> rows,
@@ -44,66 +46,34 @@ class AppTableMetrics {
         'AppTable needs columns and matching row cell counts.',
       );
     }
-    final painter = TextPainter(
-      textDirection: direction,
-      textScaler: textScaler,
-    );
-    final cache = <(String, TextStyle), Size>{};
-    Size text(String value, TextStyle style) =>
-        cache.putIfAbsent((value, style), () {
-          painter.text = TextSpan(text: value, style: style);
-          painter.layout();
-          return painter.size;
-        });
+    final measurer = _TextMeasurer(direction, textScaler);
     try {
       final headingSizes = [
-        for (final column in columns) text(column.label, headingStyle),
+        for (final column in columns) measurer.size(column.label, headingStyle),
       ];
       final content = List<double>.filled(columns.length, 0);
       final minimum = List<double>.filled(columns.length, 0);
       final cellWidths = <AppCell, double>{};
-      var rowHeight = math.max(48.0, text('Mg', cellStyle).height + 16);
+      var rowHeight = math.max(
+        48.0,
+        measurer.size('Mg', cellStyle).height + 16,
+      );
       for (final row in rows) {
         for (var index = 0; index < columns.length; index++) {
           final cell = row.cells[index];
-          final value = cell.text;
           final style = cellStyle.merge(cell.style);
           final leading = cell.leading == null
               ? 0.0
               : cell.leadingSize.width + 8;
-          final Size size;
-          final TextStyle? laterLinesStyle = cell.laterLinesStyle;
-          if (value == null) {
-            size = cell.intrinsicSize;
-          } else if (laterLinesStyle == null || !value.contains('\n')) {
-            size = text(value, style);
-          } else {
-            final lines = value.split('\n').take(cell.maxLines).toList();
-            final sizes = [
-              text(lines.first, style),
-              for (final line in lines.skip(1))
-                text(line, style.merge(laterLinesStyle)),
-            ];
-            size = Size(
-              sizes.map((lineSize) => lineSize.width).reduce(math.max),
-              sizes.fold(0.0, (sum, lineSize) => sum + lineSize.height),
-            );
-          }
-          if (!size.width.isFinite ||
-              !size.height.isFinite ||
-              size.width < 0 ||
-              size.height < 0) {
-            throw ArgumentError(
-              'Custom cell dimensions must be finite and non-negative.',
-            );
-          }
+          final size = _cellSize(cell, style, measurer);
           cellWidths[cell] = size.width + leading;
           content[index] = math.max(content[index], size.width + leading);
           minimum[index] = math.max(
             minimum[index],
-            value == null || columns[index].numeric
+            cell.text == null || columns[index].numeric
                 ? size.width + leading
-                : math.min(size.width, text('MMMM', style).width) + leading,
+                : math.min(size.width, measurer.size('MMMM', style).width) +
+                      leading,
           );
           rowHeight = math.max(
             rowHeight,
@@ -123,9 +93,64 @@ class AppTableMetrics {
         direction: direction,
       );
     } finally {
-      painter.dispose();
+      measurer.dispose();
     }
   }
+
+  /// The size of [cell]'s content, without its leading widget. A cell whose
+  /// later lines have a style of their own is measured line by line.
+  static Size _cellSize(AppCell cell, TextStyle style, _TextMeasurer measurer) {
+    final value = cell.text;
+    final TextStyle? laterLinesStyle = cell.laterLinesStyle;
+    final Size size;
+    if (value == null) {
+      size = cell.intrinsicSize;
+    } else if (laterLinesStyle == null || !value.contains('\n')) {
+      size = measurer.size(value, style);
+    } else {
+      final lines = value.split('\n').take(cell.maxLines).toList();
+      final sizes = [
+        measurer.size(lines.first, style),
+        for (final line in lines.skip(1))
+          measurer.size(line, style.merge(laterLinesStyle)),
+      ];
+      size = Size(
+        sizes.map((lineSize) => lineSize.width).reduce(math.max),
+        sizes.fold(0.0, (sum, lineSize) => sum + lineSize.height),
+      );
+    }
+    if (!size.width.isFinite ||
+        !size.height.isFinite ||
+        size.width < 0 ||
+        size.height < 0) {
+      throw ArgumentError(
+        'Custom cell dimensions must be finite and non-negative.',
+      );
+    }
+    return size;
+  }
+}
+
+/// Lays out text once per value, style and width, and remembers the size.
+class _TextMeasurer {
+  _TextMeasurer(TextDirection direction, TextScaler textScaler)
+    : _painter = TextPainter(textDirection: direction, textScaler: textScaler);
+
+  final TextPainter _painter;
+  final Map<(String, TextStyle, double), Size> _sizes = {};
+
+  /// The size of [value] in [style], wrapped at [maxWidth].
+  Size size(
+    String value,
+    TextStyle style, [
+    double maxWidth = double.infinity,
+  ]) => _sizes.putIfAbsent((value, style, maxWidth), () {
+    _painter.text = TextSpan(text: value, style: style);
+    _painter.layout(maxWidth: math.max(1, maxWidth));
+    return _painter.size;
+  });
+
+  void dispose() => _painter.dispose();
 }
 
 /// Single-entry cache; resizing and interaction-only rebuilds reuse extraction.
@@ -189,32 +214,6 @@ class AppTableLayout {
       widths.take(frozenLeading).fold(0, (sum, width) => sum + width);
   bool get scrollsHorizontally => contentWidth > viewportWidth + 0.01;
 
-  static AppTableLayout measure({
-    required List<AppColumn> columns,
-    required List<AppRow> rows,
-    required double width,
-    required TextScaler textScaler,
-    required TextStyle headingStyle,
-    required TextStyle cellStyle,
-    TextDirection direction = TextDirection.ltr,
-    int frozenLeading = 1,
-    bool scrollsVertically = true,
-  }) {
-    return resolve(
-      metrics: AppTableMetrics.extract(
-        columns: columns,
-        rows: rows,
-        textScaler: textScaler,
-        headingStyle: headingStyle,
-        cellStyle: cellStyle,
-        direction: direction,
-      ),
-      width: width,
-      frozenLeading: frozenLeading,
-      scrollsVertically: scrollsVertically,
-    );
-  }
-
   /// Resolve widths from cached content without visiting any rows.
   static AppTableLayout resolve({
     required AppTableMetrics metrics,
@@ -225,197 +224,257 @@ class AppTableLayout {
     /// table that is as tall as its rows has none, and keeps the width.
     bool scrollsVertically = true,
   }) {
-    final columns = metrics.columns;
-    final headingSizes = metrics.headingSizes;
-    final content = metrics.content;
-    final minimum = metrics.minimum;
-    final rowHeight = metrics.rowHeight;
-    final headingStyle = metrics.headingStyle;
     if (!width.isFinite || width <= scrollbarLane) {
       throw ArgumentError(
         'AppTable needs columns and a finite width greater than its scrollbar lane.',
       );
     }
-    if (frozenLeading < 0 || frozenLeading > columns.length) {
+    if (frozenLeading < 0 || frozenLeading > metrics.columns.length) {
       throw ArgumentError('Invalid frozen column count or row cell count.');
     }
     final viewport = width - (scrollsVertically ? scrollbarLane : 0);
-    final painter = TextPainter(
-      textDirection: metrics.direction,
-      textScaler: metrics.textScaler,
-    );
-    final cache = <(String, TextStyle, double), Size>{};
-    Size text(
-      String value,
-      TextStyle style, [
-      double maxWidth = double.infinity,
-    ]) {
-      final key = (value, style, maxWidth);
-      return cache.putIfAbsent(key, () {
-        painter.text = TextSpan(text: value, style: style);
-        painter.layout(maxWidth: math.max(1, maxWidth));
-        return painter.size;
-      });
+    final resolver = _WidthResolver(metrics, viewport);
+    try {
+      resolver
+        ..fitPadding()
+        ..compactHeadings()
+        ..turnNumericHeadingsTogether()
+        ..shortenTextColumns();
+      return AppTableLayout._(
+        widths: List.unmodifiable(resolver.widths),
+        headings: List.unmodifiable(resolver.headings),
+        padding: resolver.padding,
+        headerHeight: resolver.headerHeight().ceilToDouble(),
+        rowHeight: metrics.rowHeight.ceilToDouble(),
+        viewportWidth: viewport,
+        frozenLeading: resolver.reachableFrozen(frozenLeading),
+      );
+    } finally {
+      resolver.dispose();
     }
+  }
+}
 
-    double iconWidth(int index) =>
-        columns[index].sortable ? sortIconSize + sortGap : 0;
-    double longestWordWidth(int index) => columns[index].label
-        .split(RegExp(r'\s+'))
-        .fold<double>(
-          0,
-          (width, word) => math.max(width, text(word, headingStyle).width),
-        );
-    var padding = 12.0;
-    List<double> natural() => [
-      for (var i = 0; i < columns.length; i++)
-        math.max(content[i], headingSizes[i].width + iconWidth(i)) +
-            padding * 2,
-    ];
-    var widths = natural();
-    double total() => widths.fold(0, (sum, value) => sum + value);
-    final headings = List.filled(columns.length, AppHeadingLayout.horizontal);
-    double compactWidth(int i) =>
+/// The working state of [AppTableLayout.resolve]: column widths and heading
+/// layouts, narrowed step by step until the table fits [viewport] or can
+/// narrow no further.
+class _WidthResolver {
+  _WidthResolver(this.metrics, this.viewport)
+    : headings = List.filled(
+        metrics.columns.length,
+        AppHeadingLayout.horizontal,
+      ),
+      widths = _naturalWidths(metrics, _initialPadding),
+      // Last, so that nothing after it can throw before resolve disposes it.
+      _measurer = _TextMeasurer(metrics.direction, metrics.textScaler);
+
+  final AppTableMetrics metrics;
+  final double viewport;
+  final _TextMeasurer _measurer;
+  final List<AppHeadingLayout> headings;
+  List<double> widths;
+  double padding = _initialPadding;
+
+  static const double _initialPadding = 12;
+
+  List<AppColumn> get _columns => metrics.columns;
+  TextStyle get _headingStyle => metrics.headingStyle;
+
+  double get _total => widths.fold(0, (sum, value) => sum + value);
+  bool get _overflows => _total > viewport;
+
+  double _iconWidth(int i) => _sortIconWidth(_columns[i]);
+
+  static double _sortIconWidth(AppColumn column) => column.sortable
+      ? AppTableLayout.sortIconSize + AppTableLayout.sortGap
+      : 0;
+
+  double _longestWordWidth(int i) => _columns[i].label
+      .split(RegExp(r'\s+'))
+      .fold<double>(
+        0,
+        (width, word) =>
+            math.max(width, _measurer.size(word, _headingStyle).width),
+      );
+
+  /// Each column as wide as its content or its heading, with [padding].
+  static List<double> _naturalWidths(
+    AppTableMetrics metrics,
+    double padding,
+  ) => [
+    for (var i = 0; i < metrics.columns.length; i++)
+      math.max(
+            metrics.content[i],
+            metrics.headingSizes[i].width + _sortIconWidth(metrics.columns[i]),
+          ) +
+          padding * 2,
+  ];
+
+  /// A column's width with its heading wrapped or on its side.
+  double _compactWidth(int i) =>
+      math.max(
+        metrics.content[i],
         math.max(
-          content[i],
-          math.max(
-            headingSizes[i].height,
-            columns[i].sortable ? sortIconSize : 0.0,
-          ),
-        ) +
-        padding * 2;
-    if (total() > viewport) {
-      padding = 4;
-      widths = natural();
+          metrics.headingSizes[i].height,
+          _columns[i].sortable ? AppTableLayout.sortIconSize : 0.0,
+        ),
+      ) +
+      padding * 2;
+
+  /// Tighter padding, if the natural widths do not fit.
+  void fitPadding() {
+    if (!_overflows) return;
+    padding = 4;
+    widths = _naturalWidths(metrics, padding);
+  }
+
+  /// Compact only as many headings as the width needs, the ones that give back
+  /// the most first. Doing every one at once turned each into a narrow column
+  /// and shrank the whole table to a strip, however much of the pane was
+  /// spare, when a heading or two on its side would have been enough.
+  void compactHeadings() {
+    if (!_overflows) return;
+    final options = [
+      for (final members in _headingUnits()) ?_compacting(members),
+    ]..sort((a, b) => b.saving.compareTo(a.saving));
+    for (final option in options) {
+      if (!_overflows) break;
+      for (final i in option.members) {
+        headings[i] = option.layout;
+        widths[i] = math.min(widths[i], _compactWidth(i));
+      }
     }
-    if (total() > viewport) {
-      // Compact only as many headings as the width needs, the ones that give
-      // back the most first. Doing every one at once turned each into a narrow
-      // column and shrank the whole table to a strip, however much of the pane
-      // was spare, when a heading or two on its side would have been enough.
-      // Columns in a heading group go together, so related columns such as NRL
-      // and AFL always read alike.
-      bool canWrap(int i) {
-        final target = compactWidth(i) - padding * 2;
-        final wrapped = text(
-          columns[i].label,
-          headingStyle,
-          target - iconWidth(i),
-        );
-        return wrapped.height <= headingSizes[i].height * 2 + 0.01 &&
-            longestWordWidth(i) <= target - iconWidth(i) + 0.01;
-      }
+  }
 
-      bool needsCompacting(int i) {
-        final target = compactWidth(i) - padding * 2;
-        return target < headingSizes[i].width + iconWidth(i);
+  /// The columns whose headings change together: each column on its own,
+  /// except that columns in a heading group go together, so related columns
+  /// such as NRL and AFL always read alike.
+  List<List<int>> _headingUnits() {
+    final units = <List<int>>[];
+    final byGroup = <String, List<int>>{};
+    for (var i = 0; i < _columns.length; i++) {
+      final group = _columns[i].headingGroup;
+      if (group == null) {
+        units.add([i]);
+        continue;
       }
-
-      final units = <List<int>>[];
-      final byGroup = <String, List<int>>{};
-      for (var i = 0; i < columns.length; i++) {
-        final group = columns[i].headingGroup;
-        if (group == null) {
-          units.add([i]);
-        } else {
-          final members = byGroup.putIfAbsent(group, () {
+      byGroup
+          .putIfAbsent(group, () {
             final created = <int>[];
             units.add(created);
             return created;
-          });
-          members.add(i);
-        }
-      }
-      final options =
-          <({List<int> members, AppHeadingLayout layout, double saving})>[];
-      for (final members in units) {
-        // A lone column is only worth changing if its heading does not fit. A
-        // group changes together, so any member's heading not fitting counts.
-        if (!members.any(needsCompacting)) continue;
-        final AppHeadingLayout layout;
-        if (members.every(canWrap)) {
-          layout = AppHeadingLayout.wrapped;
-        } else if (members.every((i) => columns[i].numeric)) {
-          layout = AppHeadingLayout.rotated;
-        } else {
-          continue;
-        }
-        final saving = members.fold<double>(
-          0,
-          (sum, i) => sum + math.max(0.0, widths[i] - compactWidth(i)),
-        );
-        options.add((members: members, layout: layout, saving: saving));
-      }
-      options.sort((a, b) => b.saving.compareTo(a.saving));
-      for (final option in options) {
-        if (total() <= viewport) break;
-        for (final i in option.members) {
-          headings[i] = option.layout;
-          widths[i] = math.min(widths[i], compactWidth(i));
-        }
-      }
+          })
+          .add(i);
     }
-    // Headings that are partly upright and partly on their side read as a
-    // mess. Once one has turned, every numeric heading turns too, so the
-    // figures read as one set, and each is narrower for it.
-    if (headings.contains(AppHeadingLayout.rotated)) {
-      for (var i = 0; i < columns.length; i++) {
-        if (!columns[i].numeric) continue;
-        headings[i] = AppHeadingLayout.rotated;
-        widths[i] = math.min(widths[i], compactWidth(i));
-      }
+    return units;
+  }
+
+  /// How [members] would compact and the width that would save, or null if
+  /// they need not or cannot. A lone column is only worth changing if its
+  /// heading does not fit. A group changes together, so any member's heading
+  /// not fitting counts.
+  ({List<int> members, AppHeadingLayout layout, double saving})? _compacting(
+    List<int> members,
+  ) {
+    if (!members.any(_needsCompacting)) return null;
+    final AppHeadingLayout layout;
+    if (members.every(_canWrap)) {
+      layout = AppHeadingLayout.wrapped;
+    } else if (members.every((i) => _columns[i].numeric)) {
+      layout = AppHeadingLayout.rotated;
+    } else {
+      return null;
     }
-    // Shorten widest text columns only after using compact headings.
+    final saving = members.fold<double>(
+      0,
+      (sum, i) => sum + math.max(0.0, widths[i] - _compactWidth(i)),
+    );
+    return (members: members, layout: layout, saving: saving);
+  }
+
+  bool _canWrap(int i) {
+    final target = _compactWidth(i) - padding * 2;
+    final wrapped = _measurer.size(
+      _columns[i].label,
+      _headingStyle,
+      target - _iconWidth(i),
+    );
+    return wrapped.height <= metrics.headingSizes[i].height * 2 + 0.01 &&
+        _longestWordWidth(i) <= target - _iconWidth(i) + 0.01;
+  }
+
+  bool _needsCompacting(int i) {
+    final target = _compactWidth(i) - padding * 2;
+    return target < metrics.headingSizes[i].width + _iconWidth(i);
+  }
+
+  /// Headings that are partly upright and partly on their side read as a
+  /// mess. Once one has turned, every numeric heading turns too, so the
+  /// figures read as one set, and each is narrower for it.
+  void turnNumericHeadingsTogether() {
+    if (!headings.contains(AppHeadingLayout.rotated)) return;
+    for (var i = 0; i < _columns.length; i++) {
+      if (!_columns[i].numeric) continue;
+      headings[i] = AppHeadingLayout.rotated;
+      widths[i] = math.min(widths[i], _compactWidth(i));
+    }
+  }
+
+  /// Shorten the widest text columns, only after using compact headings.
+  ///
+  /// Spare width is left spare. Stretching the columns to consume it put acres
+  /// of nothing between a name and its numbers, and on a desktop browser ran
+  /// the table edge to edge. The table sizes to its content and the backdrop
+  /// keeps the rest. The frozen half and the scrolling half are both read off
+  /// these widths, so they agree exactly.
+  void shortenTextColumns() {
     final textColumns = [
-      for (var i = 0; i < columns.length; i++)
-        if (!columns[i].numeric) i,
+      for (var i = 0; i < _columns.length; i++)
+        if (!_columns[i].numeric) i,
     ]..sort((a, b) => widths[b].compareTo(widths[a]));
     for (final i in textColumns) {
-      if (total() <= viewport) break;
+      if (!_overflows) break;
       final floor =
-          math.max(minimum[i], longestWordWidth(i) + iconWidth(i)) +
+          math.max(metrics.minimum[i], _longestWordWidth(i) + _iconWidth(i)) +
           padding * 2;
-      widths[i] -= math.min(math.max(0, widths[i] - floor), total() - viewport);
-      if (widths[i] < headingSizes[i].width + iconWidth(i) + padding * 2) {
+      widths[i] -= math.min(math.max(0, widths[i] - floor), _total - viewport);
+      if (widths[i] <
+          metrics.headingSizes[i].width + _iconWidth(i) + padding * 2) {
         headings[i] = AppHeadingLayout.wrapped;
       }
     }
-    // Spare width is left spare. Stretching the columns to consume it put
-    // acres of nothing between a name and its numbers, and on a desktop
-    // browser ran the table edge to edge. The table sizes to its content and
-    // the backdrop keeps the rest.
-    //
-    // The defect this replaces was never about filling the viewport: it was
-    // the frozen half and the scrolling half disagreeing with each other.
-    // They are both read off these widths, so they still agree exactly.
+  }
+
+  /// The heading row's height: the tallest heading, as laid out.
+  double headerHeight() {
     var headerHeight = 48.0;
-    for (var i = 0; i < columns.length; i++) {
-      final available = widths[i] - padding * 2 - iconWidth(i);
+    for (var i = 0; i < _columns.length; i++) {
+      final available = widths[i] - padding * 2 - _iconWidth(i);
       final height = headings[i] == AppHeadingLayout.rotated
-          ? headingSizes[i].width + iconWidth(i)
+          ? metrics.headingSizes[i].width + _iconWidth(i)
           : math.max(
-              text(columns[i].label, headingStyle, available).height,
-              columns[i].sortable ? sortIconSize : 0,
+              _measurer
+                  .size(_columns[i].label, _headingStyle, available)
+                  .height,
+              _columns[i].sortable ? AppTableLayout.sortIconSize : 0,
             );
       headerHeight = math.max(headerHeight, height + 16);
     }
-    painter.dispose();
-    // On extremely narrow panes keep some scrollable content reachable.
+    return headerHeight;
+  }
+
+  /// [frozenLeading], less as many columns as keep some scrollable content
+  /// reachable on extremely narrow panes.
+  int reachableFrozen(int frozenLeading) {
     var frozen = frozenLeading;
     while (frozen > 0 &&
-        total() > viewport &&
+        _overflows &&
         widths.take(frozen).fold<double>(0, (sum, value) => sum + value) >
             viewport - 48) {
       frozen--;
     }
-    return AppTableLayout._(
-      widths: List.unmodifiable(widths),
-      headings: List.unmodifiable(headings),
-      padding: padding,
-      headerHeight: headerHeight.ceilToDouble(),
-      rowHeight: rowHeight.ceilToDouble(),
-      viewportWidth: viewport,
-      frozenLeading: frozen,
-    );
+    return frozen;
   }
+
+  void dispose() => _measurer.dispose();
 }

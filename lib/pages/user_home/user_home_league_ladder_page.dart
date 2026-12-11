@@ -1,19 +1,20 @@
+import 'dart:async';
+
+import 'package:daufootytipping/services/league_ladder_cache.dart';
 import 'package:daufootytipping/widgets/app_table/app_table.dart';
 import 'package:daufootytipping/models/ladder_team.dart';
 import 'package:daufootytipping/models/league.dart';
 import 'package:daufootytipping/models/league_ladder.dart';
 import 'package:daufootytipping/models/team.dart';
-import 'package:daufootytipping/pages/user_home/user_home_league_ladder_historical.dart';
+import 'package:daufootytipping/pages/user_home/league_ladder_parts.dart';
 import 'package:daufootytipping/pages/user_home/user_home_team_games_history_page.dart';
 import 'package:daufootytipping/pages/user_home/user_home_tips_card_adapter.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
-import 'package:daufootytipping/widgets/empty_state_card.dart';
 import 'package:flutter/foundation.dart';
 import 'package:daufootytipping/widgets/app_content_width.dart';
 import 'package:daufootytipping/widgets/app_under_controls_area.dart';
 import 'package:daufootytipping/widgets/team_logo.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/svg.dart';
 import 'package:watch_it/watch_it.dart';
 
 class LeagueLadderPage extends StatefulWidget {
@@ -51,52 +52,30 @@ class _LeagueLadderPageState extends State<LeagueLadderPage> {
   String? _comparisonTeamNamesText;
   late final ValueListenable<int> _leagueLadderRevision;
 
-  /// Rank and team name stay put: together they are the row's identity, and
-  /// nine columns of numbers mean nothing without them.
-  static const int _frozenLeading = 2;
-
-  /// Spelled out: a narrow pane turns these on their side, where a single
-  /// letter says nothing and "Agst" reads as a typo.
-  ///
-  /// '%' stays as it is. It is the one heading that needs no expanding, and
-  /// "Percentage" is long enough on its own to rotate every other heading
-  /// with it -- at tablet width it took the header from 48 to 113.
-  static const _columns = [
-    AppColumn.numeric('Rank', sortable: true, descendingFirst: false),
-    AppColumn.text('Team', sortable: true),
-    AppColumn.numeric('Games', sortable: true),
-    AppColumn.numeric('Points', sortable: true),
-    AppColumn.numeric('Won', sortable: true, headingGroup: 'record'),
-    AppColumn.numeric('Lost', sortable: true, headingGroup: 'record'),
-    AppColumn.numeric('Drawn', sortable: true, headingGroup: 'record'),
-    AppColumn.numeric('Byes', sortable: true, headingGroup: 'record'),
-    AppColumn.numeric('For', sortable: true, headingGroup: 'scoring'),
-    AppColumn.numeric('Against', sortable: true, headingGroup: 'scoring'),
-    AppColumn.numeric('%', sortable: true),
-    AppColumn.navigation(),
-  ];
-
   /// The display order. Sorting used to reorder the ladder's own list, which
   /// for the unfiltered view is the one held in the cache.
   List<LadderTeam> _sortedTeams = const [];
   List<Object?> _renderedValues = const [];
   List<AppRow> _rows = const [];
 
-  bool get _isComparisonMode =>
-      widget.teamDbKeysToDisplay != null &&
-      widget.teamDbKeysToDisplay!.length == 2;
+  List<String>? get _comparisonTeamKeys {
+    final keys = widget.teamDbKeysToDisplay;
+    return keys?.length == 2 ? keys : null;
+  }
+
+  bool get _isComparisonMode => _comparisonTeamKeys != null;
 
   @override
   void initState() {
     super.initState();
     _leagueLadderRevision = di<DAUCompsViewModel>().leagueLadderRevision;
     _leagueLadderRevision.addListener(_leagueLadderUpdated);
-    _fetchLadderData();
-    _loadComparisonTeamNames();
+    unawaited(_fetchLadderData());
+    unawaited(_loadComparisonTeamNames());
   }
 
   void _leagueLadderUpdated() {
-    _fetchLadderData();
+    unawaited(_fetchLadderData());
   }
 
   @override
@@ -129,21 +108,16 @@ class _LeagueLadderPageState extends State<LeagueLadderPage> {
       );
 
       // Create a new LeagueLadder instance if filtering is needed to avoid modifying the cached version.
-      if (calculatedLadder != null &&
-          widget.teamDbKeysToDisplay != null &&
-          widget.teamDbKeysToDisplay!.isNotEmpty) {
+      if ((calculatedLadder, widget.teamDbKeysToDisplay)
+          case (final ladder?, final teamKeys?) when teamKeys.isNotEmpty) {
         // Make a deep copy of the teams list to avoid modifying the cached ladder directly
-        List<LadderTeam> filteredTeams = List<LadderTeam>.from(
-          calculatedLadder.teams,
-        );
-        filteredTeams.retainWhere(
-          (team) => widget.teamDbKeysToDisplay!.contains(team.dbkey),
-        );
+        List<LadderTeam> filteredTeams = List<LadderTeam>.of(ladder.teams);
+        filteredTeams.retainWhere((team) => teamKeys.contains(team.dbkey));
 
         // Create a new LeagueLadder instance with the filtered teams
         // This ensures that the original cached ladder (with all teams and originalRanks) is not modified.
         _leagueLadder = LeagueLadder(
-          league: calculatedLadder.league,
+          league: ladder.league,
           teams: filteredTeams,
         );
       } else {
@@ -175,7 +149,8 @@ class _LeagueLadderPageState extends State<LeagueLadderPage> {
   }
 
   Future<void> _loadComparisonTeamNames() async {
-    if (!_isComparisonMode) {
+    final comparisonTeamKeys = _comparisonTeamKeys;
+    if (comparisonTeamKeys == null) {
       return;
     }
 
@@ -190,7 +165,7 @@ class _LeagueLadderPageState extends State<LeagueLadderPage> {
       await gamesViewModel.teamsViewModel.initialLoadComplete;
 
       final List<String> teamNames = <String>[];
-      for (final String teamDbKey in widget.teamDbKeysToDisplay!) {
+      for (final String teamDbKey in comparisonTeamKeys) {
         final team = gamesViewModel.teamsViewModel.findTeam(teamDbKey);
         if (team != null) {
           teamNames.add(team.name);
@@ -204,18 +179,20 @@ class _LeagueLadderPageState extends State<LeagueLadderPage> {
       setState(() {
         _comparisonTeamNamesText = '${teamNames[0]} v ${teamNames[1]}';
       });
-    } catch (_) {
+    } catch (error) {
       // Fall back to ladder-derived names if team lookup is unavailable.
+      debugPrint('Team lookup for the comparison failed: $error');
     }
   }
 
   String? _comparisonTeamNamesFromLadder() {
-    if (!_isComparisonMode || _leagueLadder == null) {
+    final teamKeys = _comparisonTeamKeys;
+    if (teamKeys == null || _leagueLadder == null) {
       return null;
     }
 
     final List<String> teamNames = <String>[];
-    for (final String teamDbKey in widget.teamDbKeysToDisplay!) {
+    for (final String teamDbKey in teamKeys) {
       LadderTeam? matchingTeam;
       for (final LadderTeam team in _leagueLadder!.teams) {
         if (team.dbkey == teamDbKey) {
@@ -253,7 +230,7 @@ class _LeagueLadderPageState extends State<LeagueLadderPage> {
 
   /// Rebuilds the display order from the ladder, leaving the ladder alone.
   void _applySort() {
-    final List<LadderTeam> teams = List<LadderTeam>.from(
+    final List<LadderTeam> teams = List<LadderTeam>.of(
       _leagueLadder?.teams ?? const <LadderTeam>[],
     );
     final int? column = _sortColumnIndex;
@@ -374,7 +351,14 @@ class _LeagueLadderPageState extends State<LeagueLadderPage> {
         AppCell.text(originalRank?.toString() ?? '-'),
         AppCell.text(
           ladderTeam.teamName,
-          leading: Hero(tag: heroTag, child: _buildTeamLogo(ladderTeam)),
+          leading: Hero(
+            tag: heroTag,
+            child: TeamLogo(
+              teamDbKey: ladderTeam.dbkey,
+              teamName: ladderTeam.teamName,
+              size: 28,
+            ),
+          ),
           leadingSize: const Size(28, 28),
         ),
         AppCell.text(ladderTeam.played.toString()),
@@ -446,149 +430,67 @@ class _LeagueLadderPageState extends State<LeagueLadderPage> {
     return null;
   }
 
-  Widget _leagueLogo() => Hero(
-    tag: "${widget.league.name.toLowerCase()}_league_logo_hero",
-    child: SvgPicture.asset(
-      widget.league == League.nrl ? 'assets/nrl.svg' : 'assets/afl.svg',
-      width: 50,
-      height: 50,
-    ),
-  );
-
-  AppTableHeading _header(
-    BuildContext context,
-    String? comparisonTeamNames,
-    int? seasonYear,
-  ) {
+  @override
+  Widget build(BuildContext context) {
+    final int? seasonYear = _configuredSeasonYear();
+    final LeagueLadder? ladder = _leagueLadder;
+    final int? sortColumn = _sortColumnIndex;
+    final bool showsTeams =
+        !_isLoading && _error == null && (ladder?.teams.isNotEmpty ?? false);
+    final Widget table = Padding(
+      padding: const EdgeInsets.all(5.0),
+      child: LeagueLadderTableBody(
+        isLoading: _isLoading,
+        error: _error,
+        emptyMessage: _emptyMessage,
+        rows: ladder != null && showsTeams
+            ? _tableRows(context, ladder, seasonYear)
+            : null,
+        sort: sortColumn == null
+            ? null
+            : AppSort(column: sortColumn, ascending: _sortAscending),
+        onSort: _onSort,
+        // The comparison stacks the ladder above the historical matchups on a
+        // page that scrolls as a whole, so the table is only as tall as its
+        // rows.
+        fitToRows: _isComparisonMode,
+        league: widget.league,
+      ),
+    );
     final bool filtered = widget.teamDbKeysToDisplay?.isNotEmpty ?? false;
-    return AppTableHeading(
-      leading: _leagueLogo(),
-      // Short enough to sit beside two rows without hanging below them. The
-      // teams are named underneath and the competition is named on the
-      // banner, so the title had been saying both again.
-      title: _isComparisonMode
-          ? 'Ladder Comparison'
-          : "${widget.league.name.toUpperCase()} Premiership Ladder",
+    final Widget heading = LeagueLadderHeading(
+      league: widget.league,
+      comparison: _isComparisonMode,
       subtitle: _isComparisonMode
-          ? _comparisonSubtitle(comparisonTeamNames)
+          ? _comparisonSubtitle(_comparisonTeamNames())
           : null,
       description: filtered
           ? 'Tap a team for its full game history. Tap column headings to sort.'
           : _ladderColourExplanation(seasonYear),
     );
-  }
-
-  /// The table, or whichever of loading, error and empty is standing in for it.
-  Widget _ladderTable(BuildContext context, int? seasonYear) {
-    if (_isLoading) {
-      return const Center(child: CircularProgressIndicator());
-    }
-    final String? error = _error;
-    if (error != null) {
-      return Center(child: Text('Error: $error'));
-    }
-    final LeagueLadder? ladder = _leagueLadder;
-    if (ladder == null || ladder.teams.isEmpty) {
-      return _buildEmptyStateCard(context);
-    }
-    final int? sortColumn = _sortColumnIndex;
-    return AppTable(
-      columns: _columns,
-      rows: _tableRows(context, ladder, seasonYear),
-      frozenLeading: _frozenLeading,
-      sort: sortColumn == null
-          ? null
-          : AppSort(column: sortColumn, ascending: _sortAscending),
-      onSort: _onSort,
-      // The comparison stacks the ladder above the historical matchups on a
-      // page that scrolls as a whole, so the table is only as tall as its rows.
-      fitToRows: _isComparisonMode,
-      // The AFL ladder keeps the AFL red; other tables take the nav green.
-      scrollbarColour: widget.league == League.afl ? League.afl.colour : null,
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final String? comparisonTeamNames = _comparisonTeamNames();
-    final int? seasonYear = _configuredSeasonYear();
-    final List<String> comparedTeams =
-        widget.teamDbKeysToDisplay ?? const <String>[];
-    final Widget table = _ladderTable(context, seasonYear);
 
     return Scaffold(
-      body: _pageArea(
-        _isComparisonMode
-            // Two sections, each with its heading beside its own table
-            // rather than one heading at the top speaking for both.
-            ? Builder(
-                builder: (context) => SingleChildScrollView(
-                  // The end of the page keeps clear of the display's own
-                  // inset; the controls fade away at the end instead.
-                  padding: EdgeInsets.only(
-                    bottom: AppScrollEndPadding.of(context),
-                  ),
-                  child: Column(
-                    children: [
-                      AppTableFrame(
-                        fill: false,
-                        columns: _columns,
-                        rows: _rows,
-                        frozenLeading: _frozenLeading,
-                        heading: _header(
-                          context,
-                          comparisonTeamNames,
-                          seasonYear,
-                        ),
-                        table: Padding(
-                          padding: const EdgeInsets.all(5.0),
-                          child: table,
-                        ),
-                      ),
-                      const Divider(
-                        height: 24,
-                        thickness: 1,
-                        indent: 16,
-                        endIndent: 16,
-                      ),
-                      LeagueLadderHistoricalMatchups(
-                        league: widget.league,
-                        teamDbKeys: comparedTeams,
-                      ),
-                    ],
-                  ),
-                ),
+      // Both views scroll under the floating controls, as the other table
+      // pages do, and run on to the bottom of the display.
+      body: AppUnderControlsArea(
+        child: _isComparisonMode
+            ? LeagueLadderComparison(
+                league: widget.league,
+                teamDbKeys: widget.teamDbKeysToDisplay ?? const <String>[],
+                rows: _rows,
+                heading: heading,
+                table: table,
               )
             // The whole ladder: one table, filling the page, as every other
             // table page does.
             : AppTableFrame(
-                columns: _columns,
+                columns: leagueLadderColumns,
                 rows: _rows,
-                frozenLeading: _frozenLeading,
-                heading: _header(context, comparisonTeamNames, seasonYear),
-                table: Padding(
-                  padding: const EdgeInsets.all(5.0),
-                  child: table,
-                ),
+                frozenLeading: leagueLadderFrozenLeading,
+                heading: heading,
+                table: table,
               ),
       ),
     );
   }
-
-  /// Both views scroll under the floating controls, as the other table pages
-  /// do, and run on to the bottom of the display.
-  Widget _pageArea(Widget child) => AppUnderControlsArea(child: child);
-
-  Widget _buildEmptyStateCard(BuildContext context) {
-    return EmptyStateCard(
-      title: 'Ladder coming soon',
-      message: _emptyMessage ?? 'No ladder data is available yet.',
-    );
-  }
-
-  Widget _buildTeamLogo(LadderTeam ladderTeam) => TeamLogo(
-    teamDbKey: ladderTeam.dbkey,
-    teamName: ladderTeam.teamName,
-    size: 28,
-  );
 }

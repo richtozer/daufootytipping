@@ -29,8 +29,7 @@ here's the complete dependency structure between the view models:
       ├── GamesViewModel
       │   └── TeamsViewModel
       ├── TipsViewModel
-      │   ├── GamesViewModel (shared)
-      │   └── TippersViewModel
+      │   └── GamesViewModel (shared)
       └── StatsViewModel
           ├── GamesViewModel (shared)
           ├── TippersViewModel (shared)
@@ -40,8 +39,7 @@ here's the complete dependency structure between the view models:
 
   GameTipViewModel
   ├── TipsViewModel
-  │   ├── GamesViewModel
-  │   └── TippersViewModel
+  │   └── GamesViewModel
   ├── StatsViewModel (via di<TippersViewModel>())
   └── DAUCompsViewModel (via _currentDAUComp)
 
@@ -53,8 +51,8 @@ here's the complete dependency structure between the view models:
   | DAUCompsViewModel 🔧   | ConfigViewModel                                          | Creates/competitive loading with others |
   | GamesViewModel 🏈      | DAUCompsViewModel, TeamsViewModel                        | Depends on teams for game  construction  |
   | TippersViewModel 👤    | DAUCompsViewModel (in merge operations), ConfigViewModel | Used for user linking      |
-  | TipsViewModel 💡       | GamesViewModel, TippersViewModel, DAUCompsViewModel      | Core game/tip linkage        |
-  | StatsViewModel 📊      | GamesViewModel, TippersViewModel, DAUCompsViewModel      | Reads the scores the backend calculates  |
+  | TipsViewModel 💡       | GamesViewModel, DAUCompsViewModel                        | Core game/tip linkage        |
+  | StatsViewModel 📊      | GamesViewModel, TippersViewModel                         | Reads the scores the backend calculates  |
   | TeamsViewModel 📋      | None (data layer)                                        | Provides teams to GamesViewModel        |
   | GameTipViewModel 🎯    | TipsViewModel + all its dependencies                     | Higher-level tip management        |
   | SearchQueryProvider 🔍 | None (UI state only)                                     | Independent utility        |
@@ -75,7 +73,7 @@ here's the complete dependency structure between the view models:
   Config → DAUComps → Tippers → (Games, Tips, Stats dynamically)
   2. Communication Patterns:
     - Database-driven: Config, Teams, DAUComps from DB
-    - Provider pattern: ChangeNotifier with notifyListeners()
+    - State management: ChangeNotifier with ListenableBuilder
     - Dependency Injection: watch_it service locator
   3. Reactivity:
     - Stream subscriptions for real-time DB updates
@@ -88,7 +86,6 @@ The project relies on several dependencies, which are specified in the pubspec.y
 
 firebase_core: Core Firebase SDK for Flutter.
 firebase_database: Firebase Realtime Database plugin for Flutter.
-provider: State management library for Flutter.
 http: A composable, Future-based library for making HTTP requests.
 
 This is a useful video to get up to speed on how the Firebase Realtime Database is used in this project:
@@ -152,7 +149,8 @@ Common build/version command
 ----------------------------
 - Promote `development` to `testing`, then bump and commit the next development build number:
   - `scripts/promote-to-testing.sh`
-- Promote `testing` to `main`, deploy Firebase Hosting production, and push `main`:
+- Promote `testing` to `main`, deploy Firebase Hosting production, push `main`, and start the next
+  patch version on `development`:
   - `scripts/promote-to-main.sh`
 - Increment build number only (if needed) from any working directory:
   - `scripts/bump_build_number.sh`
@@ -185,7 +183,10 @@ Promotion script behavior
   - Merges `testing` into `main`
   - Deploys Firebase Hosting production from `main`
   - Pushes `main` to `origin`
-  - Switches back to `testing`
+  - Increments the patch number on `development` (for example 1.4.2 → 1.4.3, build number
+    unchanged), commits and pushes it. Skipped when `development` already has a different version
+    name from the one just released.
+  - Finishes on `development`. If it stops before reaching `development`, it returns to `testing`
 
 Common Terminal Commands
 ========================

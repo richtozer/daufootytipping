@@ -68,4 +68,17 @@ void main() {
     expect(logos.svgFor('nrl-Broncos'), isNull);
     expect(notifications, 3);
   });
+
+  test('dispose cancels the logo stream subscription', () async {
+    final localValues = StreamController<Object?>();
+    addTearDown(localValues.close);
+    final localLogos = TeamLogosViewModel(source: () => localValues.stream);
+
+    expect(localValues.hasListener, isTrue);
+
+    localLogos.dispose();
+    await pumpEventQueue();
+
+    expect(localValues.hasListener, isFalse);
+  });
 }

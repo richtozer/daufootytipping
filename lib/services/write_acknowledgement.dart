@@ -49,21 +49,23 @@ Future<WriteAcknowledgement> awaitAcknowledgement(
       outcome.complete(WriteAcknowledgement.stillPending);
     }
   });
-  write.then<void>(
-    (_) {
-      limitTimer.cancel();
-      if (!outcome.isCompleted) {
-        outcome.complete(WriteAcknowledgement.confirmed);
-      }
-    },
-    onError: (Object error, StackTrace stackTrace) {
-      limitTimer.cancel();
-      if (!outcome.isCompleted) {
-        outcome.completeError(error, stackTrace);
-      } else {
-        onLateError?.call(error, stackTrace);
-      }
-    },
+  unawaited(
+    write.then<void>(
+      (_) {
+        limitTimer.cancel();
+        if (!outcome.isCompleted) {
+          outcome.complete(WriteAcknowledgement.confirmed);
+        }
+      },
+      onError: (Object error, StackTrace stackTrace) {
+        limitTimer.cancel();
+        if (!outcome.isCompleted) {
+          outcome.completeError(error, stackTrace);
+        } else {
+          onLateError?.call(error, stackTrace);
+        }
+      },
+    ),
   );
   return outcome.future;
 }

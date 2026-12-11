@@ -103,7 +103,7 @@ void main() {
         // The nav controls tell the pages the room they take this way.
         builder: (context, navigator) => MediaQuery(
           data: MediaQuery.of(context).copyWith(padding: controlsRoom),
-          child: navigator!,
+          child: navigator ?? fail('MaterialApp built no navigator'),
         ),
         home: const SizedBox.shrink(),
       ),
@@ -167,7 +167,9 @@ void main() {
       offsetMoreOrLessEquals(expectedCenter(800, 44), epsilon: 0.1),
     );
     expect(ribbonDecoration(tester, '2025').color, Colors.orange);
-    final style = tester.widget<Text>(find.text('2025')).style!;
+    final style =
+        tester.widget<Text>(find.text('2025')).style ??
+        fail('The banner text has no style');
     expect(style.color, Colors.black);
     expect(style.decoration, TextDecoration.none);
   });
@@ -236,7 +238,9 @@ void main() {
       offsetMoreOrLessEquals(expectedCenter(800, 62), epsilon: 0.1),
     );
     expect(ribbonDecoration(tester, 'Daisy').color, Colors.red);
-    final style = tester.widget<Text>(find.text('Daisy')).style!;
+    final style =
+        tester.widget<Text>(find.text('Daisy')).style ??
+        fail('The banner text has no style');
     expect(style.color, Colors.white);
     expect(style.decoration, TextDecoration.none);
   });
@@ -309,7 +313,7 @@ void main() {
             child: AppControlsHost(
               viewModel: controls,
               observer: observer,
-              child: child!,
+              child: child ?? fail('MaterialApp built no child'),
             ),
           ),
           home: AppNavTabsScope(

@@ -29,7 +29,7 @@ class ConfigConnectionFailure implements Exception {
 
 class ConfigViewModel extends ChangeNotifier {
   final DatabaseReference _db;
-  late StreamSubscription<DatabaseEvent> _configStream;
+  StreamSubscription<DatabaseEvent>? _configStream;
   final Duration _initialLoadTimeout;
   final Duration _retryableStartupReconnectDelay;
   final int _maxRetryableStartupReconnectAttempts;
@@ -140,91 +140,93 @@ class ConfigViewModel extends ChangeNotifier {
   }
 
   void _armInitialLoadTimeout(Completer<void> completer) {
-    completer.future.timeout(_initialLoadTimeout).catchError((_) {
-      if (!identical(_initialLoadCompleter, completer) ||
-          completer.isCompleted) {
-        return;
-      }
+    unawaited(
+      completer.future.timeout(_initialLoadTimeout).catchError((_) {
+        if (!identical(_initialLoadCompleter, completer) ||
+            completer.isCompleted) {
+          return;
+        }
 
-      final ConfigConnectionFailure failure = ConfigConnectionFailure(
-        _lastInitialLoadError,
-      );
-      log('ConfigViewModel initial load failed: $failure');
-      completer.completeError(failure);
-      notifyListeners();
-    });
+        final ConfigConnectionFailure failure = ConfigConnectionFailure(
+          _lastInitialLoadError,
+        );
+        log('ConfigViewModel initial load failed: $failure');
+        completer.completeError(failure);
+        notifyListeners();
+      }),
+    );
   }
 
   void _listenToConfigChanges() {
     _configStream = _db.onValue.listen(
-      (event) {
-        final bool isFirstLoad = !_initialLoadCompleter.isCompleted;
-        final Stopwatch processingStopwatch = Stopwatch()..start();
-        final dynamic rawValue = event.snapshot.value;
-        final int? payloadBytes = StartupProfiling.estimatePayloadBytes(
-          rawValue,
-        );
-        StartupProfiling.instant(
-          'startup.config_snapshot_received',
-          arguments: <String, Object?>{
-            'exists': event.snapshot.exists,
-            'payloadBytes': payloadBytes ?? -1,
-            'firstLoad': isFirstLoad,
-          },
-        );
+      _handleConfigEvent,
+      onError: _handleConfigError,
+    );
+  }
 
-        if (event.snapshot.exists) {
-          _processSnapshot(event.snapshot);
-        } else {
-          log(
-            'ConfigViewModel._listenToConfigChanges() No config found in database',
-          );
-        }
-
-        if (!_initialLoadCompleter.isCompleted && hasRequiredBootstrapConfig) {
-          _retryableStartupReconnectTimer?.cancel();
-          _retryableStartupReconnectAttempts = 0;
-          _initialLoadCompleter.complete();
-        }
-        processingStopwatch.stop();
-        StartupProfiling.instant(
-          'startup.config_snapshot_processed',
-          arguments: <String, Object?>{
-            'elapsedMs': processingStopwatch.elapsedMilliseconds,
-            'firstLoad': isFirstLoad,
-            'bootstrapReady': hasRequiredBootstrapConfig,
-          },
-        );
-        notifyListeners();
-      },
-      onError: (error) {
-        _lastInitialLoadError = error;
-        log('ConfigViewModel._listenToConfigChanges() Error: $error');
-
-        // For network disconnection errors, attempt reconnection after delay
-        if (error.toString().contains('network disconnect') ||
-            error.toString().contains('U3.e')) {
-          log(
-            'Network disconnection detected, attempting reconnection in 5 seconds',
-          );
-          Timer(const Duration(seconds: 5), () {
-            if (!_initialLoadCompleter.isCompleted) {
-              _reconnectDatabase();
-            }
-          });
-        } else if (StartupAppCheckSupport.isRetryableProtectedResourceError(
-          error,
-        )) {
-          _scheduleRetryableStartupReconnect(error);
-        } else {
-          // For other errors, complete with error immediately
-          if (!_initialLoadCompleter.isCompleted) {
-            _initialLoadCompleter.completeError(error);
-            notifyListeners();
-          }
-        }
+  void _handleConfigEvent(DatabaseEvent event) {
+    final bool isFirstLoad = !_initialLoadCompleter.isCompleted;
+    final Stopwatch processingStopwatch = Stopwatch()..start();
+    final Object? rawValue = event.snapshot.value;
+    final int? payloadBytes = StartupProfiling.estimatePayloadBytes(rawValue);
+    StartupProfiling.instant(
+      'startup.config_snapshot_received',
+      arguments: <String, Object?>{
+        'exists': event.snapshot.exists,
+        'payloadBytes': payloadBytes ?? -1,
+        'firstLoad': isFirstLoad,
       },
     );
+
+    if (event.snapshot.exists) {
+      _processSnapshot(event.snapshot);
+    } else {
+      log(
+        'ConfigViewModel._listenToConfigChanges() No config found in database',
+      );
+    }
+
+    if (!_initialLoadCompleter.isCompleted && hasRequiredBootstrapConfig) {
+      _retryableStartupReconnectTimer?.cancel();
+      _retryableStartupReconnectAttempts = 0;
+      _initialLoadCompleter.complete();
+    }
+    processingStopwatch.stop();
+    StartupProfiling.instant(
+      'startup.config_snapshot_processed',
+      arguments: <String, Object?>{
+        'elapsedMs': processingStopwatch.elapsedMilliseconds,
+        'firstLoad': isFirstLoad,
+        'bootstrapReady': hasRequiredBootstrapConfig,
+      },
+    );
+    notifyListeners();
+  }
+
+  void _handleConfigError(Object error) {
+    _lastInitialLoadError = error;
+    log('ConfigViewModel._listenToConfigChanges() Error: $error');
+
+    // For network disconnection errors, attempt reconnection after delay
+    if (error.toString().contains('network disconnect') ||
+        error.toString().contains('U3.e')) {
+      log(
+        'Network disconnection detected, attempting reconnection in 5 seconds',
+      );
+      Timer(const Duration(seconds: 5), () {
+        if (!_initialLoadCompleter.isCompleted) {
+          _reconnectDatabase();
+        }
+      });
+    } else if (StartupAppCheckSupport.isRetryableProtectedResourceError(
+      error,
+    )) {
+      _scheduleRetryableStartupReconnect(error);
+    } else if (!_initialLoadCompleter.isCompleted) {
+      // For other errors, complete with error immediately
+      _initialLoadCompleter.completeError(error);
+      notifyListeners();
+    }
   }
 
   void _scheduleRetryableStartupReconnect(Object error) {
@@ -259,12 +261,12 @@ class ConfigViewModel extends ChangeNotifier {
 
   void _reconnectDatabase() {
     try {
-      _configStream.cancel();
+      unawaited(_configStream?.cancel());
       _listenToConfigChanges();
-    } catch (e) {
+    } catch (e, stackTrace) {
       log('Failed to reconnect database: $e');
       if (!_initialLoadCompleter.isCompleted) {
-        _initialLoadCompleter.completeError(e);
+        _initialLoadCompleter.completeError(e, stackTrace);
         notifyListeners();
       }
     }
@@ -275,7 +277,7 @@ class ConfigViewModel extends ChangeNotifier {
       return;
     }
 
-    await _configStream.cancel();
+    await _configStream?.cancel();
     _beginInitialLoad(resetState: true);
     notifyListeners();
   }
@@ -359,7 +361,7 @@ class ConfigViewModel extends ChangeNotifier {
   @override
   void dispose() {
     _retryableStartupReconnectTimer?.cancel();
-    _configStream.cancel();
+    unawaited(_configStream?.cancel());
     super.dispose();
   }
 }

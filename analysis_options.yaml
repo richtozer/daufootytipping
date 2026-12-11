@@ -2,12 +2,16 @@
 # check for errors, warnings, and lints.
 #
 # The issues identified by the analyzer are surfaced in the UI of Dart-enabled
-# IDEs (https://dart.dev/tools#ides-and-editors). The analyzer can also be
-# invoked from the command line by running `flutter analyze`.
-
-# The following line activates a set of recommended lints for Flutter apps,
-# packages, and plugins designed to encourage good coding practices.
-include: package:flutter_lints/flutter.yaml
+# IDEs (https://dart.dev/tools#ides-and-editors).
+#
+# flutter_lints holds the Flutter recommended lints. assay
+# (https://assay-docs.vercel.app) adds its own rules through an analyzer plugin
+# and switches on more SDK lints. The project's analysis gate is
+# scripts/assay-gate.sh, not `flutter analyze`, because `flutter analyze` can
+# exit before assay's analyzer plugin finishes checking the root package.
+include:
+  - package:flutter_lints/flutter.yaml
+  - package:assay_lints/recommended.yaml
 
 analyzer:
   errors:

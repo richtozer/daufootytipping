@@ -425,6 +425,37 @@ void main() {
       viewModel.dispose();
     },
   );
+
+  test(
+    'non-existent config snapshot leaves initial load pending and values unset',
+    () async {
+      final viewModel = ConfigViewModel(
+        db: mockDb,
+        initialLoadTimeout: const Duration(seconds: 5),
+      );
+      var notifications = 0;
+      viewModel.addListener(() => notifications++);
+
+      controller.add(
+        _databaseEvent(
+          _rootSnapshot(
+            exists: false,
+            value: <String, Object?>{},
+            children: const <String, Object?>{},
+          ),
+        ),
+      );
+
+      await Future<void>.delayed(Duration.zero);
+
+      expect(viewModel.activeDAUComp, isNull);
+      expect(viewModel.createLinkedTipper, isNull);
+      expect(viewModel.hasRequiredBootstrapConfig, isFalse);
+      expect(notifications, 1);
+
+      viewModel.dispose();
+    },
+  );
 }
 
 MockDatabaseEvent _databaseEvent(DataSnapshot snapshot) {
@@ -435,7 +466,7 @@ MockDatabaseEvent _databaseEvent(DataSnapshot snapshot) {
 
 MockDataSnapshot _rootSnapshot({
   required bool exists,
-  required Object? value,
+  required Object value,
   required Map<String, Object?> children,
 }) {
   final snapshot = MockDataSnapshot();

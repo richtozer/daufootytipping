@@ -84,7 +84,11 @@ void main() {
             ..scale(size / info.size.longestSide);
           canvas.drawPicture(info.picture);
           final image = await recorder.endRecording().toImage(size, size);
-          final pixels = (await image.toByteData())!.buffer.asUint8List();
+          final pixels =
+              ((await image.toByteData()) ??
+                      fail('No pixel data for the team logo'))
+                  .buffer
+                  .asUint8List();
           final int r = (background.r * 255).round();
           final int g = (background.g * 255).round();
           final int b = (background.b * 255).round();

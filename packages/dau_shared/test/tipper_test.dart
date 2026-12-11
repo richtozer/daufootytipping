@@ -44,7 +44,7 @@ void main() {
         't1': <String, dynamic>{'name': 'A'},
         't2': <String, dynamic>{'name': 'B', 'photoURL': 'b.png'},
       }, (_) async => <DAUComp>[]);
-      expect(tippers.map((t) => t!.name), ['A', 'B']);
+      expect(tippers.map((t) => t?.name), ['A', 'B']);
     });
   });
 

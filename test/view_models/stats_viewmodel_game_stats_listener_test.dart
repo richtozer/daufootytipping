@@ -53,8 +53,9 @@ void main() {
     freeStatsEvents = StreamController<DatabaseEvent>.broadcast();
     paidStatsEvents = StreamController<DatabaseEvent>.broadcast();
 
+    const compKey = 'comp-1';
     comp = DAUComp(
-      dbkey: 'comp-1',
+      dbkey: compKey,
       name: 'Test Comp',
       aflFixtureJsonURL: Uri.parse('https://example.com/afl'),
       nrlFixtureJsonURL: Uri.parse('https://example.com/nrl'),
@@ -73,24 +74,17 @@ void main() {
       ),
     ).thenReturn(liveScoresRoot);
     when(() => root.child(statsPathRootLocal)).thenReturn(statsRoot);
-    when(() => statsRoot.child(comp.dbkey!)).thenReturn(compRoot);
-    when(
-      () => compRoot.child(p.gameStatsBackendRoot),
-    ).thenReturn(gameStatsRoot);
+    when(() => statsRoot.child(compKey)).thenReturn(compRoot);
+    when(() => compRoot.child(p.gameStatsBackendRoot))
+        .thenReturn(gameStatsRoot);
     when(() => gameStatsRoot.child('free')).thenReturn(freeStatsRoot);
     when(() => gameStatsRoot.child('paid')).thenReturn(paidStatsRoot);
-    when(
-      () => roundStatsRoot.onValue,
-    ).thenAnswer((_) => const Stream<DatabaseEvent>.empty());
-    when(
-      () => liveScoresRoot.onValue,
-    ).thenAnswer((_) => const Stream<DatabaseEvent>.empty());
-    when(
-      () => freeStatsRoot.onValue,
-    ).thenAnswer((_) => freeStatsEvents.stream);
-    when(
-      () => paidStatsRoot.onValue,
-    ).thenAnswer((_) => paidStatsEvents.stream);
+    when(() => roundStatsRoot.onValue)
+        .thenAnswer((_) => const Stream<DatabaseEvent>.empty());
+    when(() => liveScoresRoot.onValue)
+        .thenAnswer((_) => const Stream<DatabaseEvent>.empty());
+    when(() => freeStatsRoot.onValue).thenAnswer((_) => freeStatsEvents.stream);
+    when(() => paidStatsRoot.onValue).thenAnswer((_) => paidStatsEvents.stream);
 
     when(() => tippersViewModel.initialLoadComplete).thenAnswer((_) async {});
     when(() => tippersViewModel.isUserLinked).thenAnswer((_) async {});
@@ -110,90 +104,100 @@ void main() {
     await di.reset();
   });
 
-  test('switches the game stats listener when the viewer cohort changes', () async {
-    final auth = StreamController<bool>.broadcast();
-    var signedIn = false;
-    final viewModel = StatsViewModel(
-      comp,
-      null,
-      database: root,
-      signedIn: () async* { yield signedIn; yield* auth.stream; },
-      refreshProtectedResourceAccess: () async {},
-    );
-    await _settleAsyncWork();
+  test(
+    'switches the game stats listener when the viewer cohort changes',
+    () async {
+      final auth = StreamController<bool>.broadcast();
+      var signedIn = false;
+      final viewModel = StatsViewModel(
+        comp,
+        null,
+        database: root,
+        signedIn: () async* {
+          yield signedIn;
+          yield* auth.stream;
+        },
+      );
+      await _settleAsyncWork();
 
-    expect(freeStatsEvents.hasListener, isFalse);
-    signedIn = true;
-    auth.add(true);
-    await _settleAsyncWork();
+      expect(freeStatsEvents.hasListener, isFalse);
+      signedIn = true;
+      auth.add(true);
+      await _settleAsyncWork();
 
-    expect(freeStatsEvents.hasListener, isTrue);
-    expect(paidStatsEvents.hasListener, isFalse);
-    viewModel.gamesStatsEntry['nrl-01-001'] = GameStatsEntry(
-      percentageTippedHomeMargin: 0,
-      percentageTippedHome: 1,
-      percentageTippedDraw: 0,
-      percentageTippedAway: 0,
-      percentageTippedAwayMargin: 0,
-      averagePoints: 1,
-      averagePointsTipCount: 1,
-    );
+      expect(freeStatsEvents.hasListener, isTrue);
+      expect(paidStatsEvents.hasListener, isFalse);
+      viewModel.gamesStatsEntry['nrl-01-001'] = GameStatsEntry(
+        percentages: const TipPercentages(
+          homeMargin: 0,
+          home: 1,
+          draw: 0,
+          away: 0,
+          awayMargin: 0,
+        ),
+        averagePoints: 1,
+        averagePointsTipCount: 1,
+      );
 
-    viewer = _tipper(paidFor: comp);
-    tippersListener();
-    await _settleAsyncWork();
+      viewer = _tipper(paidFor: comp);
+      tippersListener();
+      await _settleAsyncWork();
 
-    expect(freeStatsEvents.hasListener, isFalse);
-    expect(paidStatsEvents.hasListener, isTrue);
-    expect(viewModel.gamesStatsEntry, isEmpty);
+      expect(freeStatsEvents.hasListener, isFalse);
+      expect(paidStatsEvents.hasListener, isTrue);
+      expect(viewModel.gamesStatsEntry, isEmpty);
 
-    signedIn = false;
-    auth.add(false);
-    await _settleAsyncWork();
-    expect(paidStatsEvents.hasListener, isFalse);
-    signedIn = true;
-    auth.add(true);
-    await _settleAsyncWork();
-    expect(paidStatsEvents.hasListener, isTrue);
+      signedIn = false;
+      auth.add(false);
+      await _settleAsyncWork();
+      expect(paidStatsEvents.hasListener, isFalse);
+      signedIn = true;
+      auth.add(true);
+      await _settleAsyncWork();
+      expect(paidStatsEvents.hasListener, isTrue);
 
-    viewModel.dispose();
-    await auth.close();
-  });
+      viewModel.dispose();
+      await auth.close();
+    },
+  );
 
-  test('does not replace complete stats with a partial listener entry', () async {
-    final viewModel = StatsViewModel(
-      comp,
-      null,
-      database: root,
-      signedIn: () => Stream.value(true),
-      autoInitialize: false,
-      refreshProtectedResourceAccess: () async {},
-    );
-    final completeEntry = GameStatsEntry(
-      percentageTippedHomeMargin: 0,
-      percentageTippedHome: 0.625,
-      percentageTippedDraw: 0,
-      percentageTippedAway: 0.375,
-      percentageTippedAwayMargin: 0,
-      averagePoints: 1.5,
-      averagePointsTipCount: 57,
-    );
-    viewModel.gamesStatsEntry['nrl-01-001'] = completeEntry;
-    final snapshot = MockDataSnapshot();
-    final event = MockDatabaseEvent();
-    when(() => snapshot.exists).thenReturn(true);
-    when(() => snapshot.value).thenReturn(<String, Object?>{
-      'nrl-01-001': <String, Object?>{'avgScore': 0.0},
-    });
-    when(() => event.snapshot).thenReturn(snapshot);
+  test(
+    'does not replace complete stats with a partial listener entry',
+    () async {
+      final viewModel = StatsViewModel(
+        comp,
+        null,
+        database: root,
+        signedIn: () => Stream.value(true),
+        autoInitialize: false,
+      );
+      final completeEntry = GameStatsEntry(
+        percentages: const TipPercentages(
+          homeMargin: 0,
+          home: 0.625,
+          draw: 0,
+          away: 0.375,
+          awayMargin: 0,
+        ),
+        averagePoints: 1.5,
+        averagePointsTipCount: 57,
+      );
+      viewModel.gamesStatsEntry['nrl-01-001'] = completeEntry;
+      final snapshot = MockDataSnapshot();
+      final event = MockDatabaseEvent();
+      when(() => snapshot.exists).thenReturn(true);
+      when(() => snapshot.value).thenReturn(<String, Object?>{
+        'nrl-01-001': <String, Object?>{'avgScore': 0.0},
+      });
+      when(() => event.snapshot).thenReturn(snapshot);
 
-    await viewModel.handleGameStatsEventForTest(event);
+      await viewModel.handleGameStatsEventForTest(event);
 
-    expect(viewModel.gamesStatsEntry['nrl-01-001'], same(completeEntry));
+      expect(viewModel.gamesStatsEntry['nrl-01-001'], same(completeEntry));
 
-    viewModel.dispose();
-  });
-
+      viewModel.dispose();
+    },
+  );
 }
 
 Tipper _tipper({required DAUComp? paidFor}) {
