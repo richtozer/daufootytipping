@@ -12,6 +12,8 @@ import 'package:daufootytipping/services/server_clock.dart';
 import 'package:daufootytipping/services/startup_app_check.dart';
 import 'package:daufootytipping/services/startup_profiling.dart';
 import 'package:daufootytipping/services/unconfirmed_tips_service.dart';
+import 'package:daufootytipping/view_models/config_viewmodel.dart';
+import 'package:daufootytipping/view_models/search_query_provider.dart';
 import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -291,4 +293,14 @@ void registerStartupServices() {
       connectionStates: realtimeDatabaseConnectionStates(),
     ),
   );
+}
+
+/// Registers the app-wide view models that pages find with `di`.
+///
+/// [config] must be in `di` as well as on screen: the tipping deadline reads
+/// the administrator's settings through it, and without it falls back to the
+/// defaults, out of step with the database rules.
+void registerAppViewModels(ConfigViewModel config) {
+  di.registerSingleton<ConfigViewModel>(config);
+  di.registerLazySingleton<SearchQueryProvider>(SearchQueryProvider.new);
 }

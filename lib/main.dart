@@ -25,7 +25,6 @@ import 'package:daufootytipping/services/retired_view_models.dart';
 import 'package:daufootytipping/services/app_resume_refresh_coordinator.dart';
 import 'package:daufootytipping/services/startup_profiling.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
-import 'package:daufootytipping/view_models/search_query_provider.dart';
 import 'package:daufootytipping/view_models/team_logos_viewmodel.dart';
 import 'package:daufootytipping/view_models/teams_viewmodel.dart';
 import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
@@ -78,8 +77,7 @@ Future<void> main() async {
   configureFirestore(firebaseEmulatorHost);
 
   registerStartupServices();
-  di.registerSingleton<ConfigViewModel>(ConfigViewModel());
-  di.registerLazySingleton<SearchQueryProvider>(SearchQueryProvider.new);
+  registerAppViewModels(ConfigViewModel());
 
   // The image cache's first use looks up the temp directory, which the
   // path_provider plugins now answer synchronously over FFI/JNI, loading their
