@@ -57,7 +57,7 @@ class ConnectionLossMonitor extends ChangeNotifier {
   final AnalyticsService? _analytics;
   final DateTime Function() _clock;
 
-  late final StreamSubscription<bool?> _subscription;
+  StreamSubscription<bool?>? _subscription;
   DateTime? _downSince;
   DateTime? _shownAt;
   bool _shownThisOutage = false;
@@ -206,7 +206,8 @@ class ConnectionLossMonitor extends ChangeNotifier {
   void dispose() {
     _timer?.cancel();
     _timer = null;
-    unawaited(_subscription.cancel());
+    unawaited(_subscription?.cancel());
+    _subscription = null;
     super.dispose();
   }
 }
