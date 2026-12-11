@@ -1,5 +1,6 @@
 import 'dart:developer';
 
+import 'package:dau_app_badge/dau_app_badge.dart';
 import 'package:daufootytipping/models/daucomp.dart';
 import 'package:daufootytipping/models/tipper.dart';
 import 'package:flutter/foundation.dart';
@@ -10,10 +11,6 @@ abstract interface class BadgeCountWriter {
 }
 
 class AppBadgeService implements BadgeCountWriter {
-  static const String _channelName =
-      'coach.interview.daufootytipping/app_badge';
-  static const MethodChannel _channel = MethodChannel(_channelName);
-
   @override
   Future<bool> setCount(int count) async {
     if (count < 0) {
@@ -26,9 +23,10 @@ class AppBadgeService implements BadgeCountWriter {
     }
 
     try {
-      return await _channel.invokeMethod<bool>('setCount', <String, int>{
-            'count': count,
-          }) ??
+      return await dauAppBadgeChannel.invokeMethod<bool>(
+            'setCount',
+            <String, int>{'count': count},
+          ) ??
           false;
     } on MissingPluginException {
       return false;
