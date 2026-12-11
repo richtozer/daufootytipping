@@ -2,35 +2,38 @@ import 'dart:async';
 import 'dart:developer';
 
 import 'package:collection/collection.dart';
+import 'package:daufootytipping/constants/paths.dart';
 import 'package:daufootytipping/models/daucomp.dart';
 import 'package:daufootytipping/models/dauround.dart';
 import 'package:daufootytipping/models/game.dart';
 import 'package:daufootytipping/models/league.dart';
-import 'package:daufootytipping/services/ladder_calculation_service.dart'; // Added import
-import 'package:daufootytipping/models/league_ladder.dart'; // Added import
-import 'package:daufootytipping/services/comp_edit_check.dart';
-import 'package:daufootytipping/services/daucomps_snapshot_applier.dart';
-import 'package:daufootytipping/services/url_health_checker.dart';
-import 'package:daufootytipping/services/admin_function_endpoints.dart';
-import 'package:daufootytipping/view_models/daucomps_collaborators.dart';
+import 'package:daufootytipping/models/league_ladder.dart';
 import 'package:daufootytipping/repositories/daucomps_repository.dart';
+import 'package:daufootytipping/services/admin_comp_functions.dart';
+import 'package:daufootytipping/services/admin_function_endpoints.dart';
+import 'package:daufootytipping/services/comp_edit_check.dart';
+import 'package:daufootytipping/services/daucomp_round_linker.dart';
+import 'package:daufootytipping/services/daucomp_round_queries.dart'
+    as round_queries;
+import 'package:daufootytipping/services/daucomp_saver.dart';
+import 'package:daufootytipping/services/daucomp_user_vm_initializer.dart';
+import 'package:daufootytipping/services/daucomps_snapshot_handler.dart';
+import 'package:daufootytipping/services/kickoff_refresh_scheduler.dart';
+import 'package:daufootytipping/services/league_ladder_cache.dart';
 import 'package:daufootytipping/services/rounds_linking_service.dart';
+import 'package:daufootytipping/services/selection_init_coordinator.dart';
+import 'package:daufootytipping/services/url_health_checker.dart';
+import 'package:daufootytipping/view_models/daucomps_collaborators.dart';
 import 'package:daufootytipping/view_models/games_viewmodel.dart';
 import 'package:daufootytipping/view_models/stats_viewmodel.dart';
-import 'package:daufootytipping/view_models/tips_viewmodel.dart';
 import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
-import 'package:daufootytipping/services/kickoff_refresh_scheduler.dart';
-import 'package:daufootytipping/services/selection_init_coordinator.dart';
-import 'package:dau_shared/constants/function_endpoints.dart';
-import 'package:dau_shared/services/outstanding_tips_calculator.dart';
-import 'package:cloud_functions/cloud_functions.dart';
-import 'package:daufootytipping/services/startup_profiling.dart';
+import 'package:daufootytipping/view_models/tips_viewmodel.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/foundation.dart';
 import 'package:watch_it/watch_it.dart';
-import 'package:daufootytipping/constants/paths.dart';
 
-enum LeagueLadderAvailability { unknown, ready, insufficientData, unavailable }
+export 'package:daufootytipping/services/league_ladder_cache.dart'
+    show LeagueLadderAvailability;
 
 class DAUCompsViewModel extends ChangeNotifier {
   List<DAUComp> _daucomps = [];
@@ -63,37 +66,54 @@ class DAUCompsViewModel extends ChangeNotifier {
   StatsViewModel? statsViewModel;
   TipsViewModel? selectedTipperTipsViewModel;
 
-  final Map<String, dynamic> updates = {};
+  Map<String, dynamic> get updates => _attributeStore.updates;
   final bool _adminMode;
   bool get adminMode => _adminMode;
 
   List<Game> unassignedGames = []; // List to store unassigned games
   List<SplitRoundGame> splitRoundGames = [];
-  final Map<League, LeagueLadder> _cachedLadders = {}; // Added cache storage
-  final Map<League, Future<LeagueLadder?>> _inFlightLadderCalculations = {};
-  final Map<League, LeagueLadderAvailability> _cachedLadderAvailability = {};
-  final ValueNotifier<int> _leagueLadderRevision = ValueNotifier<int>(0);
-  ValueListenable<int> get leagueLadderRevision => _leagueLadderRevision;
-  DAURound? _cachedGroupedGamesRound;
-  List<Game>? _cachedGroupedGamesSource;
-  int? _cachedGroupedGamesCount;
-  Map<League, List<Game>>? _cachedGroupedGames;
-  final DauCompsSnapshotApplier _snapshotApplier =
-      const DauCompsSnapshotApplier();
+  final LeagueLadderCache _leagueLadderCache = LeagueLadderCache();
+  ValueListenable<int> get leagueLadderRevision => _leagueLadderCache.revision;
+  final round_queries.RoundGamesCache _roundGamesCache =
+      round_queries.RoundGamesCache();
+  final DauCompsSnapshotHandler _snapshotHandler =
+      const DauCompsSnapshotHandler();
+  final DauCompRoundLinker _roundLinker = const DauCompRoundLinker();
   final DauCompsCollaborators _collaborators;
+  late final DauCompAttributeStore _attributeStore = DauCompAttributeStore(
+    _repo,
+  );
+  late final AdminCompFunctions _adminFunctions = AdminCompFunctions(
+    _endpoints,
+  );
   late final UrlHealthChecker _urlHealthChecker =
       _collaborators.urlHealthChecker ??
       UrlHealthChecker(
-        remoteChecker: _checkFixtureUrlActiveViaCloudFunction,
+        remoteChecker: _adminFunctions.checkFixtureUrlActive,
         // On web, a direct fallback would just recreate the browser CORS
         // failure this backend proxy exists to avoid, and misreport a
         // proxy/config outage as "URL not active". Non-web platforms can
         // still fall back to a direct request.
         allowDirectFallback: !kIsWeb,
       );
-  final RoundsLinkingService _roundsLinking = const RoundsLinkingService();
+  late final DauCompSaver _compSaver = DauCompSaver(
+    DauCompSaveContext(
+      urlHealthChecker: _urlHealthChecker,
+      storage: DauCompSaveStorage(
+        createNewComp: newDAUComp,
+        saveBatch: saveBatchOfCompAttributes,
+        updateCompAttribute: updateCompAttribute,
+        updateRoundAttribute: updateRoundAttribute,
+      ),
+      downloadFixtures: getNetworkFixtureData,
+      gamesViewModel: () => gamesViewModel,
+      unassignedGames: () => unassignedGames,
+    ),
+  );
   final KickoffRefreshScheduler _kickoffRefreshScheduler;
   final SelectionInitCoordinator _selectionInit;
+  late final DauCompUserVmInitializer _userVmInitializer =
+      DauCompUserVmInitializer(_selectionInit);
   final AdminFunctionEndpoints _endpoints;
 
   /// Where the admin functions this view model calls live.
@@ -132,7 +152,7 @@ class DAUCompsViewModel extends ChangeNotifier {
   @visibleForTesting
   void setSelectedCompForTest(DAUComp comp) {
     _selectedDAUComp = comp;
-    _clearGroupedGamesCache();
+    _roundGamesCache.clear();
     clearLeagueLadderCache();
   }
 
@@ -175,7 +195,7 @@ class DAUCompsViewModel extends ChangeNotifier {
     bool changingActiveComp,
   ) async {
     _selectedDAUComp = changeToDAUComp;
-    _clearGroupedGamesCache();
+    _roundGamesCache.clear();
     clearLeagueLadderCache();
 
     if (changingActiveComp) {
@@ -232,68 +252,31 @@ class DAUCompsViewModel extends ChangeNotifier {
 
   Future<void> _initializeUserViewModels() async {
     _disposeChildViewModels();
-    await StartupProfiling.trackAsync(
-      'startup.initialize_user_view_models',
-      () async {
-        await initialDAUCompLoadComplete;
-
-        final res = await StartupProfiling.trackAsync(
-          'startup.selection_init_initialize_user',
-          () => _selectionInit.initializeUser(
-            selectedComp: _requireSelectedComp(),
-            createGamesViewModel: () => StartupProfiling.trackSync(
-              'startup.create_games_view_model',
-              () => GamesViewModel(_requireSelectedComp(), this),
-            ),
-            awaitTippersReady: () async {
-              // Do not block startup on loading the full tippers list.
-              await StartupProfiling.trackAsync(
-                'startup.await_user_linked',
-                () => _tippers().isUserLinked,
-              );
-            },
-            createStatsViewModel: (comp, gamesVm) => StartupProfiling.trackSync(
-              'startup.create_stats_view_model',
-              () => StatsViewModel(comp, gamesVm),
-            ),
-            createTipsViewModel: (gamesVm) => StartupProfiling.trackSync(
-              'startup.create_tips_view_model',
-              () => TipsViewModel.forTipper(
-                _requireSelectedComp(),
-                gamesVm,
-                _tippers().selectedTipper,
-              ),
-            ),
-          ),
-          arguments: <String, Object?>{
-            'compDbKey': _selectedDAUComp?.dbkey ?? 'unknown',
-          },
-        );
-
-        if (di.isRegistered<StatsViewModel>()) {
-          // Not awaited: it unregisters at once, and re-registering must follow.
-          // ignore: unawaited_futures
-          di.unregister<StatsViewModel>();
-        }
-        di.registerSingleton<StatsViewModel>(res.statsViewModel);
-
-        gamesViewModel = res.gamesViewModel
-          ..addListener(_gamesViewModelUpdated);
-        statsViewModel = res.statsViewModel
-          ..addListener(_otherViewModelUpdated);
-        selectedTipperTipsViewModel = res.tipsViewModel
-          ?..addListener(_otherViewModelUpdated);
-        StartupProfiling.instant(
-          'startup.user_view_models_ready',
-          arguments: <String, Object?>{
-            'compDbKey': _selectedDAUComp?.dbkey ?? 'unknown',
-          },
-        );
-      },
-      arguments: <String, Object?>{
-        'compDbKey': _selectedDAUComp?.dbkey ?? 'unknown',
-      },
+    await _userVmInitializer.initialize(
+      selectedComp: _requireSelectedComp(),
+      initialLoadComplete: initialDAUCompLoadComplete,
+      builders: DauCompUserVmBuilders(
+        createGamesViewModel: (comp) => GamesViewModel(comp, this),
+        tippers: _tippers,
+        createStatsViewModel: (comp, gamesVm) => StatsViewModel(comp, gamesVm),
+        createTipsViewModel: (comp, gamesVm, tippersVm) =>
+            TipsViewModel.forTipper(comp, gamesVm, tippersVm.selectedTipper),
+      ),
+      onInitialized: _attachUserViewModels,
     );
+  }
+
+  Future<void> _attachUserViewModels(SelectionInitResult res) async {
+    if (di.isRegistered<StatsViewModel>()) {
+      // Not awaited: it unregisters at once, and re-registering must follow.
+      // ignore: unawaited_futures
+      di.unregister<StatsViewModel>();
+    }
+    di.registerSingleton<StatsViewModel>(res.statsViewModel);
+    gamesViewModel = res.gamesViewModel..addListener(_gamesViewModelUpdated);
+    statsViewModel = res.statsViewModel..addListener(_otherViewModelUpdated);
+    selectedTipperTipsViewModel = res.tipsViewModel
+      ?..addListener(_otherViewModelUpdated);
   }
 
   Future<void> _initializeAdminViewModels() async {
@@ -319,170 +302,47 @@ class DAUCompsViewModel extends ChangeNotifier {
   }
 
   Future<void> _handleEvent(DatabaseEvent event) async {
-    try {
-      log('DAUCompsViewModel_handleEvent()');
-      final bool isFirstLoad = !_initialDAUCompLoadCompleter.isCompleted;
-      final Stopwatch processingStopwatch = Stopwatch()..start();
-      final Object? rawValue = event.snapshot.value;
-      final int entryCount = rawValue is Map ? rawValue.length : 0;
-      final int? payloadBytes = StartupProfiling.estimatePayloadBytes(rawValue);
-      StartupProfiling.instant(
-        'startup.daucomps_snapshot_received',
-        arguments: <String, Object?>{
-          'exists': event.snapshot.exists,
-          'entryCount': entryCount,
-          'payloadBytes': payloadBytes ?? -1,
-          'firstLoad': isFirstLoad,
-        },
-      );
-
-      if (event.snapshot.exists) {
-        if (_applyCompsSnapshot(rawValue) case final compToRelink?) {
-          await linkGamesWithRounds(compToRelink.daurounds);
+    log('DAUCompsViewModel_handleEvent()');
+    final bool isFirstLoad = !_initialDAUCompLoadCompleter.isCompleted;
+    await _snapshotHandler.runWithProfiling(
+      exists: event.snapshot.exists,
+      rawValue: event.snapshot.value,
+      isFirstLoad: isFirstLoad,
+      process: () async {
+        if (event.snapshot.exists) {
+          final outcome = _snapshotHandler.applySnapshot(
+            rawValue: event.snapshot.value,
+            currentComps: _daucomps,
+            activeComp: _activeDAUComp,
+            selectedComp: _selectedDAUComp,
+          );
+          _daucomps = outcome.comps;
+          _activeDAUComp = outcome.activeComp;
+          _selectedDAUComp = outcome.selectedComp;
+          _roundGamesCache.clear();
+          if (outcome.compToRelink case final compToRelink?) {
+            await linkGamesWithRounds(compToRelink.daurounds);
+          }
+        } else {
+          log('No DAUComps found at database location: $daucompsPath');
+          _daucomps = [];
         }
-      } else {
-        log('No DAUComps found at database location: $daucompsPath');
-        _daucomps = [];
-      }
 
-      if (!_initialDAUCompLoadCompleter.isCompleted) {
-        _initialDAUCompLoadCompleter.complete();
-      }
-
-      processingStopwatch.stop();
-      StartupProfiling.instant(
-        'startup.daucomps_snapshot_processed',
-        arguments: <String, Object?>{
-          'elapsedMs': processingStopwatch.elapsedMilliseconds,
-          'daucompsCount': _daucomps.length,
-          'firstLoad': isFirstLoad,
-        },
-      );
-      notifyListeners();
-    } catch (e) {
-      log('Error listening to $daucompsPath: $e');
-      rethrow;
-    }
-  }
-
-  /// Applies the comps in [rawValue] and keeps the active and selected comps
-  /// pointing at their current objects. Returns the selected comp when its
-  /// rounds changed, so its games must be linked to them again.
-  DAUComp? _applyCompsSnapshot(Object? rawValue) {
-    final databaseMap = Map<String, Object?>.from(rawValue as Map);
-    final result = _snapshotApplier.apply(
-      databaseValue: databaseMap,
-      currentComps: _daucomps,
-      combinedRoundsPath: combinedRoundsPath,
+        if (!_initialDAUCompLoadCompleter.isCompleted) {
+          _initialDAUCompLoadCompleter.complete();
+        }
+        return _daucomps.length;
+      },
     );
-
-    _daucomps = result.comps;
-
-    // Refresh pointers to active/selected comps
-    if (_activeDAUComp case final activeComp?) {
-      _activeDAUComp = _daucomps.firstWhereOrNull(
-        (c) => c.dbkey == activeComp.dbkey,
-      );
-    }
-    if (_selectedDAUComp case final selectedComp?) {
-      _selectedDAUComp = _daucomps.firstWhereOrNull(
-        (c) => c.dbkey == selectedComp.dbkey,
-      );
-    }
-    _clearGroupedGamesCache();
-
-    final selectedComp = _selectedDAUComp;
-    return selectedComp != null &&
-            result.compKeysNeedingRelink.contains(selectedComp.dbkey)
-        ? selectedComp
-        : null;
-  }
-
-  HttpsCallable _adminCallable(
-    String functionName,
-    String configuredURL, {
-    required Duration timeout,
-  }) {
-    final uri = Uri.parse(configuredURL);
-    final isLocalEmulatorUrl =
-        uri.scheme == 'http' &&
-        (uri.host == '127.0.0.1' ||
-            uri.host == 'localhost' ||
-            uri.host == '10.0.2.2');
-    final options = HttpsCallableOptions(timeout: timeout);
-    if (isLocalEmulatorUrl) {
-      final functions = FirebaseFunctions.instanceFor(
-        region: AdminFunctionEndpoints.region,
-      );
-      functions.useFunctionsEmulator(uri.host, uri.port);
-      log(
-        'DAUCompsViewModel: using local Functions emulator callable $functionName at ${uri.scheme}://${uri.host}:${uri.port}.',
-      );
-      return functions.httpsCallable(functionName, options: options);
-    }
-
-    log('DAUCompsViewModel: using deployed callable URL $configuredURL.');
-    return FirebaseFunctions.instance.httpsCallableFromUrl(
-      deployedAdminCallableURL(configuredURL),
-      options: options,
-    );
+    notifyListeners();
   }
 
   @visibleForTesting
-  static String deployedAdminCallableURL(String configuredURL) {
-    return Uri.parse(configuredURL).toString();
-  }
+  static String deployedAdminCallableURL(String configuredURL) =>
+      AdminCompFunctions.deployedAdminCallableURL(configuredURL);
 
-  Future<String> rescoreWithBackend(DAUComp daucompToUpdate) async {
-    var adminScoringRescoreURL = _endpoints.rescoreURL;
-    if (adminScoringRescoreURL == null) {
-      log(
-        'DAUCompsViewModel_rescoreWithBackend: configured URL is not cached; refreshing AppConfig.',
-      );
-      adminScoringRescoreURL = await _endpoints.loadRescoreURL();
-    }
-    if (adminScoringRescoreURL == null || adminScoringRescoreURL.isEmpty) {
-      throw StateError(
-        'Backend scoring is not configured. Set /AppConfig/adminScoringRescoreURL.',
-      );
-    }
-
-    const functionName = adminScoringRescoreEndpoint;
-    final callable = _adminCallable(
-      functionName,
-      adminScoringRescoreURL,
-      timeout: const Duration(minutes: 6),
-    );
-
-    log(
-      'DAUCompsViewModel_rescoreWithBackend: triggering $functionName for ${daucompToUpdate.dbkey}.',
-    );
-    final result = await callable.call(<String, dynamic>{
-      'compKey': daucompToUpdate.dbkey,
-    });
-    return cloudFunctionFixtureDownloadMessage(result.data);
-  }
-
-  /// The configured address of the fixture download function. Throws
-  /// [StateError] when none is configured.
-  String _fixtureDownloadBaseURL() {
-    final String? cloudFunctionsBaseURL = _endpoints.baseURL;
-    final String configDescription =
-        AdminFunctionEndpoints.parseURL(_endpoints.baseURLProvider?.call()) ??
-        '<not set>';
-    final String overrideDescription =
-        AdminFunctionEndpoints.parseURL(_endpoints.baseURLOverride) ??
-        '<not set>';
-    log(
-      'DAUCompsViewModel_getNetworkFixtureData: cloudFunctionsBaseURL resolved to ${cloudFunctionsBaseURL ?? '<not set>'} from ConfigViewModel (config=$configDescription, override=$overrideDescription)',
-    );
-    if (cloudFunctionsBaseURL == null || cloudFunctionsBaseURL.isEmpty) {
-      throw StateError(
-        'Fixture download backend is not configured. Set /AppConfig/$cloudFunctionsBaseURLKey.',
-      );
-    }
-    return cloudFunctionsBaseURL;
-  }
+  Future<String> rescoreWithBackend(DAUComp daucompToUpdate) =>
+      _adminFunctions.rescore(daucompToUpdate.dbkey);
 
   Future<String> getNetworkFixtureData(DAUComp daucompToUpdate) async {
     _lastFixtureDownloadRanViaCloudFunction = false;
@@ -497,84 +357,27 @@ class DAUCompsViewModel extends ChangeNotifier {
       return await downloader(daucompToUpdate);
     }
 
-    final cloudFunctionsBaseURL = _fixtureDownloadBaseURL();
-
-    log(
-      'DAUCompsViewModel_getNetworkFixtureData: Triggering backend fixture download via Cloud Function...',
-    );
-    _isDownloading = true;
-    notifyListeners();
     try {
-      const functionName = adminFixtureDownloadEndpoint;
-      final callable = _adminCallable(
-        functionName,
-        cloudFunctionsBaseURL,
-        timeout: const Duration(minutes: 2),
+      final message = await _adminFunctions.downloadFixtures(
+        daucompToUpdate.dbkey,
+        onStarted: () {
+          _isDownloading = true;
+          notifyListeners();
+        },
       );
-      final result = await callable.call(<String, dynamic>{
-        'compKey': daucompToUpdate.dbkey,
-      });
-      final String message = cloudFunctionFixtureDownloadMessage(result.data);
       _lastFixtureDownloadRanViaCloudFunction = true;
-      log(
-        'DAUCompsViewModel_getNetworkFixtureData: Cloud function success: $message',
-      );
       return message;
-    } catch (e, stackTrace) {
-      log(
-        'DAUCompsViewModel_getNetworkFixtureData: Cloud Function execution failed: $e.',
-        error: e,
-        stackTrace: stackTrace,
-      );
-      rethrow;
     } finally {
-      _isDownloading = false;
-      notifyListeners();
+      if (_isDownloading) {
+        _isDownloading = false;
+        notifyListeners();
+      }
     }
-  }
-
-  Future<bool> _checkFixtureUrlActiveViaCloudFunction(Uri uri) async {
-    final adminCheckFixtureUrlURL =
-        _endpoints.checkFixtureUrlURL ??
-        await _endpoints.loadCheckFixtureUrlURL();
-    if (adminCheckFixtureUrlURL == null || adminCheckFixtureUrlURL.isEmpty) {
-      throw StateError(
-        'Fixture URL health check backend is not configured. Set /AppConfig/adminCheckFixtureUrlURL.',
-      );
-    }
-
-    // Shared with functions_dart/bin/server.dart via dau_shared, so client and
-    // server bind to one definition of the deployed endpoint id. Production
-    // uses the full configured URL and ignores this, but the local Functions
-    // emulator branch of _adminCallable resolves callables by this name.
-    const functionName = adminCheckFixtureUrlEndpoint;
-    final callable = _adminCallable(
-      functionName,
-      adminCheckFixtureUrlURL,
-      timeout: const Duration(seconds: 20),
-    );
-
-    log(
-      'DAUCompsViewModel_checkFixtureUrlActiveViaCloudFunction: checking $uri via $functionName.',
-    );
-    final result = await callable.call(<String, dynamic>{
-      'url': uri.toString(),
-    });
-    final data = result.data;
-    if (data is Map && data['active'] is bool) {
-      return data['active'] as bool;
-    }
-    throw StateError('Unexpected $functionName response for $uri: $data');
   }
 
   @visibleForTesting
-  static String cloudFunctionFixtureDownloadMessage(Object? resultData) {
-    if (resultData case {'message': final String message}
-        when message.isNotEmpty) {
-      return message;
-    }
-    return 'Successfully updated fixtures via Cloud Function';
-  }
+  static String cloudFunctionFixtureDownloadMessage(Object? resultData) =>
+      AdminCompFunctions.cloudFunctionFixtureDownloadMessage(resultData);
 
   bool _isLinkingGames = false;
   bool get isLinkingGames => _isLinkingGames;
@@ -600,28 +403,14 @@ class DAUCompsViewModel extends ChangeNotifier {
     _isLinkingGames = true;
 
     try {
-      _clearGroupedGamesCache();
-      // Assign round.games via GamesViewModel to keep behavior consistent
-      for (var round in allRounds) {
-        round.games = await _requireGamesViewModel().getGamesForRound(round);
-      }
-
-      final all = await _requireGamesViewModel().getGames();
-      final selectedComp = _requireSelectedComp();
-      unassignedGames = _roundsLinking.finalizeRoundsAndComputeUnassigned(
-        rounds: allRounds,
-        allGames: all,
-        nrlCutoff: selectedComp.nrlRegularCompEndDateUTC,
-        aflCutoff: selectedComp.aflRegularCompEndDateUTC,
+      _roundGamesCache.clear();
+      final result = await _roundLinker.link(
+        allRounds: allRounds,
+        selectedComp: _requireSelectedComp(),
+        gamesViewModel: _requireGamesViewModel(),
       );
-      splitRoundGames = _roundsLinking.computeSplitRoundGames(
-        rounds: allRounds,
-        nrlCutoff: selectedComp.nrlRegularCompEndDateUTC,
-        aflCutoff: selectedComp.aflRegularCompEndDateUTC,
-      );
-      log(
-        'Unassigned games count: ${unassignedGames.length}, split round games count: ${splitRoundGames.length}',
-      );
+      unassignedGames = result.unassignedGames;
+      splitRoundGames = result.splitRoundGames;
       _gamesLinked = true;
     } catch (e) {
       log('Error in linkGamesWithRounds(): $e');
@@ -639,7 +428,7 @@ class DAUCompsViewModel extends ChangeNotifier {
 
   Future<List<DAUComp>> resolveCompsList(List compDbKeys) async {
     await initialDAUCompLoadComplete;
-    List<DAUComp> daucompList = [];
+    final List<DAUComp> daucompList = [];
     for (var compDbKey in compDbKeys) {
       final DAUComp? daucomp = await findComp(compDbKey);
       if (daucomp == null) {
@@ -658,190 +447,62 @@ class DAUCompsViewModel extends ChangeNotifier {
     int roundNumber,
     String attributeName,
     Object attributeValue,
-  ) {
-    log(
-      'updateRoundAttribute() called for $dauCompDbKey, $roundNumber, $attributeName, $attributeValue',
-    );
-    updates['$daucompsPath/$dauCompDbKey/$combinedRoundsPath/${roundNumber - 1}/$attributeName'] =
-        attributeValue;
-  }
+  ) => _attributeStore.updateRoundAttribute(
+    dauCompDbKey,
+    roundNumber,
+    attributeName,
+    attributeValue,
+  );
 
   void updateCompAttribute(
     String dauCompDbKey,
     String attributeName,
     Object? attributeValue,
-  ) {
-    log(
-      'updateCompAttribute() called for $dauCompDbKey, $attributeName, $attributeValue',
-    );
-    updates['$daucompsPath/$dauCompDbKey/$attributeName'] = attributeValue;
-  }
+  ) => _attributeStore.updateCompAttribute(
+    dauCompDbKey,
+    attributeName,
+    attributeValue,
+  );
 
-  Future<void> newDAUComp(DAUComp newDAUComp) async {
-    if (newDAUComp.dbkey == null) {
-      log('Adding new DAUComp record');
-      final key = await _repo.newCompKey(daucompsPath);
-      updates['$daucompsPath/$key/$compNameKey'] = newDAUComp.name;
-      updates['$daucompsPath/$key/$aflFixtureJsonURLKey'] = newDAUComp
-          .aflFixtureJsonURL
-          .toString();
-      updates['$daucompsPath/$key/$nrlFixtureJsonURLKey'] = newDAUComp
-          .nrlFixtureJsonURL
-          .toString();
-      newDAUComp.dbkey = key;
-    } else {
-      throw 'newDAUComp() called with existing DAUComp dbkey';
-    }
-  }
+  Future<void> newDAUComp(DAUComp newDAUComp) =>
+      _attributeStore.newDAUComp(newDAUComp);
 
-  Future<void> saveBatchOfCompAttributes() async {
-    if (updates.isEmpty) {
-      log('No DAUComp updates to save');
-      return;
-    }
-    await initialDAUCompLoadComplete;
-    log('Saving batch of ${updates.length} DAUComp database updates');
-    await _repo.update(updates);
-  }
+  Future<void> saveBatchOfCompAttributes() =>
+      _attributeStore.saveBatch(initialDAUCompLoadComplete);
 
   Future<List<DAUComp>> getDAUcomps() async {
     await initialDAUCompLoadComplete;
     return _daucomps;
   }
 
-  void _clearGroupedGamesCache() {
-    _cachedGroupedGamesRound = null;
-    _cachedGroupedGamesSource = null;
-    _cachedGroupedGamesCount = null;
-    _cachedGroupedGames = null;
-  }
+  Map<League, List<Game>> groupGamesIntoLeagues(DAURound combinedRound) =>
+      _roundGamesCache.groupGamesIntoLeagues(combinedRound);
 
-  Map<League, List<Game>> _copyGroupedGames(Map<League, List<Game>> grouped) {
-    return {
-      League.nrl: List<Game>.of(grouped[League.nrl] ?? const <Game>[]),
-      League.afl: List<Game>.of(grouped[League.afl] ?? const <Game>[]),
-    };
-  }
+  int currentRoundOutstandingTipsCount() =>
+      round_queries.currentRoundOutstandingTipsCount(
+        comp: _selectedDAUComp,
+        tipsViewModel: selectedTipperTipsViewModel,
+      );
 
-  Map<League, List<Game>> groupGamesIntoLeagues(DAURound combinedRound) {
-    final List<Game> allGamesInRound = combinedRound.games;
-    final cachedGroupedGames = _cachedGroupedGames;
-    if (cachedGroupedGames != null &&
-        identical(_cachedGroupedGamesRound, combinedRound) &&
-        identical(_cachedGroupedGamesSource, allGamesInRound) &&
-        _cachedGroupedGamesCount == allGamesInRound.length) {
-      return _copyGroupedGames(cachedGroupedGames);
-    }
-
-    final List<Game> nrlGames = [];
-    final List<Game> aflGames = [];
-    for (var game in allGamesInRound) {
-      if (game.league == League.nrl) {
-        nrlGames.add(game);
-      } else {
-        aflGames.add(game);
-      }
-    }
-
-    nrlGames.sort();
-    aflGames.sort();
-
-    _cachedGroupedGamesRound = combinedRound;
-    _cachedGroupedGamesSource = allGamesInRound;
-    _cachedGroupedGamesCount = allGamesInRound.length;
-    final groupedGames = {
-      League.nrl: List<Game>.unmodifiable(nrlGames),
-      League.afl: List<Game>.unmodifiable(aflGames),
-    };
-    _cachedGroupedGames = groupedGames;
-
-    return _copyGroupedGames(groupedGames);
-  }
-
-  int currentRoundOutstandingTipsCount() {
-    final comp = _selectedDAUComp;
-    final tipsViewModel = selectedTipperTipsViewModel;
-    if (comp == null || tipsViewModel == null || comp.daurounds.isEmpty) {
-      return 0;
-    }
-
-    final roundNumber = comp.firstNotEndedRoundNumber();
-    if (roundNumber < 1 || roundNumber > comp.daurounds.length) {
-      return 0;
-    }
-    final currentRound = comp.daurounds[roundNumber - 1];
-    if (currentRound.roundState != RoundState.started &&
-        currentRound.roundState != RoundState.notStarted) {
-      return 0;
-    }
-
-    final outstanding =
-        tipsViewModel.numberOfOutstandingTipsForUpcomingGamesInRoundAndLeague(
-          currentRound,
-          League.nrl,
-        ) +
-        tipsViewModel.numberOfOutstandingTipsForUpcomingGamesInRoundAndLeague(
-          currentRound,
-          League.afl,
-        );
-
-    return outstanding > 0 ? outstanding : 0;
-  }
-
-  int appBadgeOutstandingTipsCount([DateTime? now]) {
-    final comp = _selectedDAUComp;
-    final tipsViewModel = selectedTipperTipsViewModel;
-    if (comp == null || tipsViewModel == null) {
-      return 0;
-    }
-
-    final badgeRounds = OutstandingTipsCalculator.appBadgeRoundsForTime(
-      rounds: comp.daurounds,
-      now: now ?? DateTime.now().toUtc(),
-    );
-    if (badgeRounds.isEmpty) {
-      return 0;
-    }
-
-    var outstanding = 0;
-    for (final badgeRound in badgeRounds) {
-      outstanding +=
-          tipsViewModel.numberOfOutstandingTipsForUpcomingGamesInRoundAndLeague(
-            badgeRound,
-            League.nrl,
-          ) +
-          tipsViewModel.numberOfOutstandingTipsForUpcomingGamesInRoundAndLeague(
-            badgeRound,
-            League.afl,
-          );
-    }
-    return outstanding > 0 ? outstanding : 0;
-  }
+  int appBadgeOutstandingTipsCount([DateTime? now]) =>
+      round_queries.appBadgeOutstandingTipsCount(
+        comp: _selectedDAUComp,
+        tipsViewModel: selectedTipperTipsViewModel,
+        now: now,
+      );
 
   void _otherViewModelUpdated() {
-    _clearGroupedGamesCache();
+    _roundGamesCache.clear();
     _scheduleNextKickoffRefresh();
     notifyListeners();
   }
 
   void _scheduleNextKickoffRefresh() {
     _kickoffRefreshScheduler.schedule(
-      kickoffTimes: () {
-        final rounds = _selectedDAUComp?.daurounds;
-        if (rounds == null) {
-          return const <DateTime>[];
-        }
-        return <DateTime>[
-          for (final round in rounds) ...<DateTime>[
-            round.getRoundStartDate().subtract(
-              OutstandingTipsCalculator.appBadgeActivationLeadTime,
-            ),
-            ...round.games.map((game) => game.startTimeUTC),
-          ],
-        ];
-      },
+      kickoffTimes: () =>
+          round_queries.kickoffTimesForRounds(_selectedDAUComp?.daurounds),
       onRefresh: () {
-        _clearGroupedGamesCache();
+        _roundGamesCache.clear();
         notifyListeners();
       },
     );
@@ -849,7 +510,7 @@ class DAUCompsViewModel extends ChangeNotifier {
 
   void _gamesViewModelUpdated() {
     clearLeagueLadderCache();
-    _leagueLadderRevision.value++;
+    _leagueLadderCache.bumpRevision();
     _otherViewModelUpdated();
   }
 
@@ -878,129 +539,26 @@ class DAUCompsViewModel extends ChangeNotifier {
     unawaited(_daucompsStream?.cancel());
     _kickoffRefreshScheduler.dispose();
     _disposeChildViewModels();
-    _leagueLadderRevision.dispose();
+    _leagueLadderCache.dispose();
     super.dispose();
   }
 
-  void clearLeagueLadderCache({League? league}) {
-    if (league != null) {
-      _cachedLadders.remove(league);
-      // Whoever started a calculation awaits it; this only forgets it.
-      unawaited(_inFlightLadderCalculations.remove(league));
-      _cachedLadderAvailability.remove(league);
-      log('DAUCompsViewModel: Cleared ladder cache for ${league.name}');
-    } else {
-      _cachedLadders.clear();
-      _inFlightLadderCalculations.clear();
-      _cachedLadderAvailability.clear();
-      log('DAUCompsViewModel: Cleared all ladder caches');
-    }
-  }
+  void clearLeagueLadderCache({League? league}) =>
+      _leagueLadderCache.clear(league: league);
 
-  LeagueLadderAvailability getLeagueLadderAvailability(League league) {
-    return _cachedLadderAvailability[league] ??
-        LeagueLadderAvailability.unknown;
-  }
+  LeagueLadderAvailability getLeagueLadderAvailability(League league) =>
+      _leagueLadderCache.availability(league);
 
   Future<LeagueLadder?> getOrCalculateLeagueLadder(
     League league, {
     bool forceRecalculate = false,
-  }) async {
-    if (forceRecalculate) {
-      clearLeagueLadderCache(league: league);
-    }
-
-    if (_cachedLadders[league] case final cachedLadder?) {
-      return cachedLadder;
-    }
-
-    if (_cachedLadderAvailability[league] ==
-        LeagueLadderAvailability.insufficientData) {
-      return null;
-    }
-
-    final inFlightCalculation = _inFlightLadderCalculations[league];
-    if (inFlightCalculation != null) {
-      return inFlightCalculation;
-    }
-
-    final currentComp = selectedDAUComp;
-    if (currentComp == null) {
-      _cachedLadderAvailability[league] = LeagueLadderAvailability.unavailable;
-      log(
-        'DAUCompsViewModel: Cannot calculate ladder, selectedDAUComp is null.',
-      );
-      return null;
-    }
-
-    final currentGamesViewModel = gamesViewModel;
-    if (currentGamesViewModel == null) {
-      _cachedLadderAvailability[league] = LeagueLadderAvailability.unavailable;
-      log(
-        'DAUCompsViewModel: Cannot calculate ladder, gamesViewModel is null for DAUComp ${currentComp.name}.',
-      );
-      return null;
-    }
-
-    final calculationFuture = _calculateAndCacheLeagueLadder(
-      league: league,
-      selectedComp: currentComp,
-      currentGamesViewModel: currentGamesViewModel,
-    );
-    _inFlightLadderCalculations[league] = calculationFuture;
-
-    try {
-      return await calculationFuture;
-    } finally {
-      if (identical(_inFlightLadderCalculations[league], calculationFuture)) {
-        // This call awaited the calculation above; this only forgets it.
-        unawaited(_inFlightLadderCalculations.remove(league));
-      }
-    }
-  }
-
-  Future<LeagueLadder?> _calculateAndCacheLeagueLadder({
-    required League league,
-    required DAUComp selectedComp,
-    required GamesViewModel currentGamesViewModel,
-  }) async {
-    try {
-      final calculatedLadder = LadderCalculationService().calculateLadder(
-        allGames: await currentGamesViewModel.getGames(),
-        leagueTeams:
-            currentGamesViewModel.teamsViewModel.groupedTeams[league.name
-                .toLowerCase()] ??
-            [],
-        league: league,
-        cutoffDate: switch (league) {
-          League.nrl => selectedComp.nrlRegularCompEndDateUTC,
-          League.afl => selectedComp.aflRegularCompEndDateUTC,
-        },
-      );
-
-      if (!_isStillShowing(selectedComp, currentGamesViewModel)) {
-        log(
-          'DAUCompsViewModel: Calculated the ${league.name} ladder but skipped caching it because the selected comp changed.',
-        );
-      } else if (calculatedLadder != null) {
-        _cachedLadders[league] = calculatedLadder;
-        _cachedLadderAvailability[league] = LeagueLadderAvailability.ready;
-        log(
-          'DAUCompsViewModel: Calculated and cached ladder for ${league.name}. Teams count: ${calculatedLadder.teams.length}',
-        );
-      } else {
-        _cachedLadderAvailability[league] =
-            LeagueLadderAvailability.insufficientData;
-        log(
-          'DAUCompsViewModel: Insufficient completed rounds to calculate ladder for ${league.name}.',
-        );
-      }
-      return calculatedLadder;
-    } catch (e) {
-      log('DAUCompsViewModel: Error calculating ladder for ${league.name}: $e');
-      return null;
-    }
-  }
+  }) => _leagueLadderCache.getOrCalculate(
+    league: league,
+    selectedComp: selectedDAUComp,
+    gamesViewModel: gamesViewModel,
+    isStillShowing: _isStillShowing,
+    forceRecalculate: forceRecalculate,
+  );
 
   /// Whether [comp] is still the selected comp and [currentGamesViewModel]
   /// still holds its games, so work started for them still applies.
@@ -1021,139 +579,10 @@ class DAUCompsViewModel extends ChangeNotifier {
     required DAUComp? existingComp,
     required List<DAURound> currentRounds,
     Map<int, DateTime?>? initialRoundStartOverrides,
-  }) async {
-    try {
-      final cutoffs = edits.parseCutoffs();
-      final aflURLActive = await _urlHealthChecker.isActiveIfChanged(
-        Uri.parse(edits.aflFixtureJsonURL),
-        previousUri: existingComp?.aflFixtureJsonURL,
-      );
-      final nrlURLActive = await _urlHealthChecker.isActiveIfChanged(
-        Uri.parse(edits.nrlFixtureJsonURL),
-        previousUri: existingComp?.nrlFixtureJsonURL,
-      );
-      log('aflURLActive = $aflURLActive, nrlURLActive = $nrlURLActive');
-      if (!aflURLActive || !nrlURLActive) {
-        return const DAUCompSaveResult.failed(
-          "One or both of the URL's are not active",
-        );
-      }
-      if (existingComp == null) {
-        return await _saveNewComp(edits);
-      }
-      return await _saveCompEdits(
-        CompEditCheck(
-          existingComp: existingComp,
-          edits: edits,
-          cutoffs: cutoffs,
-          currentRounds: currentRounds,
-          baselineOverrides:
-              initialRoundStartOverrides ??
-              <int, DateTime?>{
-                for (final round in existingComp.daurounds)
-                  round.dAUroundNumber: round.adminOverrideRoundStartDate,
-              },
-        ),
-      );
-    } catch (e) {
-      log('Error in processAndSaveDauComp: $e');
-      return DAUCompSaveResult.failed('Failed to save DAUComp: $e');
-    }
-  }
-
-  /// Creates a comp from [edits] and downloads its fixture, which also sets
-  /// its end dates.
-  Future<DAUCompSaveResult> _saveNewComp(DAUCompEdits edits) async {
-    final comp = DAUComp(
-      name: edits.name,
-      aflFixtureJsonURL: Uri.parse(edits.aflFixtureJsonURL),
-      nrlFixtureJsonURL: Uri.parse(edits.nrlFixtureJsonURL),
-      daurounds: [],
-    );
-    await newDAUComp(comp);
-    await saveBatchOfCompAttributes();
-    return DAUCompSaveResult.saved(
-      await getNetworkFixtureData(comp),
-      newComp: comp,
-    );
-  }
-
-  /// Saves the checked edits, then downloads the fixture if they moved a date
-  /// it works from.
-  Future<DAUCompSaveResult> _saveCompEdits(CompEditCheck check) async {
-    final existingComp = check.existingComp;
-    final error = check.firstError(
-      await _gamesForEditCheck(existingComp, check.currentRounds),
-    );
-    if (error != null) {
-      return DAUCompSaveResult.failed(error);
-    }
-    _queueCompEdits(check);
-    await saveBatchOfCompAttributes();
-    if (!check.changesFixtureDates) {
-      return const DAUCompSaveResult.saved('DAUComp record saved');
-    }
-    try {
-      final fixtureMessage = await getNetworkFixtureData(existingComp);
-      return DAUCompSaveResult.saved('DAUComp record saved. $fixtureMessage');
-    } catch (e) {
-      log('Error downloading fixtures after saving DAUComp: $e');
-      return DAUCompSaveResult.failed(
-        'DAUComp record saved, but fixture download failed: '
-        '${e is FirebaseFunctionsException ? e.message ?? e.code : e}',
-      );
-    }
-  }
-
-  /// Every game the edit is checked against, once each: the loaded games when
-  /// they are [existingComp]'s, then the edited rounds' games and the games in
-  /// no round.
-  Future<List<Game>> _gamesForEditCheck(
-    DAUComp existingComp,
-    List<DAURound> currentRounds,
-  ) async {
-    final currentGamesViewModel = gamesViewModel;
-    final loadedGames =
-        currentGamesViewModel != null &&
-            currentGamesViewModel.selectedDAUComp.dbkey == existingComp.dbkey
-        ? await currentGamesViewModel.getGames()
-        : const <Game>[];
-    final gamesByKey = <String, Game>{};
-    for (final game in [
-      ...loadedGames,
-      for (final round in currentRounds) ...round.games,
-      ...unassignedGames,
-    ]) {
-      gamesByKey.putIfAbsent(game.dbkey, () => game);
-    }
-    return gamesByKey.values.toList();
-  }
-
-  /// Queues the comp's edited attributes and round start overrides for
-  /// [saveBatchOfCompAttributes].
-  void _queueCompEdits(CompEditCheck check) {
-    final compDbKey =
-        check.existingComp.dbkey ??
-        (throw StateError('An existing comp has no database key'));
-    final edits = check.edits;
-    for (final (attributeName, attributeValue) in <(String, Object?)>[
-      (compNameKey, edits.name),
-      (aflFixtureJsonURLKey, edits.aflFixtureJsonURL),
-      (nrlFixtureJsonURLKey, edits.nrlFixtureJsonURL),
-      (nrlRegularCompEndDateUTCKey, check.cutoffs.nrl?.toIso8601String()),
-      (aflRegularCompEndDateUTCKey, check.cutoffs.afl?.toIso8601String()),
-    ]) {
-      updateCompAttribute(compDbKey, attributeName, attributeValue);
-    }
-    for (final round in check.currentRounds) {
-      if (round.adminOverrideRoundStartDate case final overrideStart?) {
-        updateRoundAttribute(
-          compDbKey,
-          round.dAUroundNumber,
-          adminOverrideRoundStartDateKey,
-          overrideStart.toUtc().toIso8601String(),
-        );
-      }
-    }
-  }
+  }) => _compSaver.processAndSave(
+    edits,
+    existingComp: existingComp,
+    currentRounds: currentRounds,
+    initialRoundStartOverrides: initialRoundStartOverrides,
+  );
 }
