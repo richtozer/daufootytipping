@@ -102,10 +102,12 @@ void main() {
           ..tipper(
             't1',
             name: 'Pat',
-            authuid: _uidA,
-            logon: 'pat@example.com',
-            email: email,
-            indexAccount: true,
+            identity: SeedIdentity(
+              authuid: _uidA,
+              logon: 'pat@example.com',
+              email: email,
+            ),
+            flags: const SeedFlags(indexAccount: true),
           );
         await seed(s);
       }
@@ -197,8 +199,10 @@ void main() {
             ..tipper(
               't1',
               name: 'Pat',
-              authuid: 'someone-else',
-              logon: 'pat@example.com',
+              identity: const SeedIdentity(
+                authuid: 'someone-else',
+                logon: 'pat@example.com',
+              ),
             );
           s.data['AuthIndex'] = {_uidA: 't1'};
           await seed(s);
@@ -235,16 +239,20 @@ void main() {
             ..tipper(
               't1',
               name: 'Pat',
-              authuid: _uidA,
-              logon: 'pat@example.com',
-              indexAccount: true,
+              identity: const SeedIdentity(
+                authuid: _uidA,
+                logon: 'pat@example.com',
+              ),
+              flags: const SeedFlags(indexAccount: true),
             )
             ..tipper(
               't2',
               name: 'Sam',
-              authuid: _uidB,
-              logon: 'taken@example.com',
-              indexAccount: true,
+              identity: const SeedIdentity(
+                authuid: _uidB,
+                logon: 'taken@example.com',
+              ),
+              flags: const SeedFlags(indexAccount: true),
             );
           await seed(s);
           await expectLater(
@@ -279,8 +287,10 @@ void main() {
             IdentitySeed()..tipper(
               't1',
               name: 'Pat',
-              logon: 'pat@example.com',
-              email: 'pat.contact@example.com',
+              identity: const SeedIdentity(
+                logon: 'pat@example.com',
+                email: 'pat.contact@example.com',
+              ),
             ),
           );
           final result = await call(
@@ -310,8 +320,10 @@ void main() {
             IdentitySeed()..tipper(
               't1',
               name: 'Pat',
-              logon: 'old.login@example.com',
-              email: 'pat@example.com',
+              identity: const SeedIdentity(
+                logon: 'old.login@example.com',
+                email: 'pat@example.com',
+              ),
             ),
           );
           final result = await call(callerToken(_uidA, 'pat@example.com'));
@@ -331,7 +343,11 @@ void main() {
 
       test('matches regardless of case and surrounding spaces', () async {
         await seed(
-          IdentitySeed()..tipper('t1', name: 'Pat', logon: ' Pat@Example.COM '),
+          IdentitySeed()..tipper(
+            't1',
+            name: 'Pat',
+            identity: const SeedIdentity(logon: ' Pat@Example.COM '),
+          ),
         );
         final result = await call(callerToken(_uidA, 'pat@example.com'));
         expect(result.tipperId, 't1');
@@ -345,9 +361,11 @@ void main() {
             IdentitySeed()..tipper(
               't1',
               name: 'Pat',
-              authuid: 'old.player@example.com',
-              logon: 'pat@example.com',
-              placeholder: 'old.player@example.com',
+              identity: const SeedIdentity(
+                authuid: 'old.player@example.com',
+                logon: 'pat@example.com',
+              ),
+              extras: const SeedExtras(placeholder: 'old.player@example.com'),
             ),
           );
           final result = await call(callerToken(_uidA, 'pat@example.com'));
@@ -367,9 +385,11 @@ void main() {
             IdentitySeed()..tipper(
               't1',
               name: 'Pat',
-              authuid: 'a-different-value',
-              logon: 'pat@example.com',
-              placeholder: 'old.player@example.com',
+              identity: const SeedIdentity(
+                authuid: 'a-different-value',
+                logon: 'pat@example.com',
+              ),
+              extras: const SeedExtras(placeholder: 'old.player@example.com'),
             ),
           );
           await refusedWithoutWriting(
@@ -388,8 +408,10 @@ void main() {
               IdentitySeed()..tipper(
                 't1',
                 name: 'Pat',
-                authuid: looksLike,
-                logon: 'pat@example.com',
+                identity: SeedIdentity(
+                  authuid: looksLike,
+                  logon: 'pat@example.com',
+                ),
               ),
             );
             await refusedWithoutWriting(
@@ -408,9 +430,11 @@ void main() {
             IdentitySeed()..tipper(
               't1',
               name: 'Pat',
-              authuid: _uidB,
-              logon: 'pat@example.com',
-              indexAccount: true,
+              identity: const SeedIdentity(
+                authuid: _uidB,
+                logon: 'pat@example.com',
+              ),
+              flags: const SeedFlags(indexAccount: true),
             ),
           );
           await refusedWithoutWriting(
@@ -428,8 +452,10 @@ void main() {
             IdentitySeed()..tipper(
               't1',
               name: 'Pat',
-              authuid: _uidA,
-              logon: 'pat@example.com',
+              identity: const SeedIdentity(
+                authuid: _uidA,
+                logon: 'pat@example.com',
+              ),
             ),
           );
           final result = await call(callerToken(_uidA, 'pat@example.com'));
@@ -449,14 +475,14 @@ void main() {
               ..tipper(
                 't1',
                 name: 'Pat',
-                logon: 'same@example.com',
-                claimLogon: false,
+                identity: const SeedIdentity(logon: 'same@example.com'),
+                flags: const SeedFlags(claimLogon: false),
               )
               ..tipper(
                 't2',
                 name: 'Sam',
-                logon: 'same@example.com',
-                claimLogon: false,
+                identity: const SeedIdentity(logon: 'same@example.com'),
+                flags: const SeedFlags(claimLogon: false),
               ),
           );
           await refusedWithoutWriting(
@@ -475,14 +501,18 @@ void main() {
               ..tipper(
                 't1',
                 name: 'Pat',
-                logon: 'x@example.com',
-                email: 'other@example.com',
+                identity: const SeedIdentity(
+                  logon: 'x@example.com',
+                  email: 'other@example.com',
+                ),
               )
               ..tipper(
                 't2',
                 name: 'Sam',
-                logon: 'sam@example.com',
-                email: 'x@example.com',
+                identity: const SeedIdentity(
+                  logon: 'sam@example.com',
+                  email: 'x@example.com',
+                ),
               ),
           );
           await refusedWithoutWriting(
@@ -500,8 +530,8 @@ void main() {
             IdentitySeed()..tipper(
               't1',
               name: 'Pat',
-              logon: 'pat@example.com',
-              hasPublic: false,
+              identity: const SeedIdentity(logon: 'pat@example.com'),
+              flags: const SeedFlags(hasPublic: false),
             ),
           );
           await refusedWithoutWriting(
@@ -521,9 +551,11 @@ void main() {
             IdentitySeed()..tipper(
               't1',
               name: 'Pat',
-              authuid: 'old@example.com',
-              logon: 'pat@example.com',
-              placeholder: 'old@example.com',
+              identity: const SeedIdentity(
+                authuid: 'old@example.com',
+                logon: 'pat@example.com',
+              ),
+              extras: const SeedExtras(placeholder: 'old@example.com'),
             ),
           );
           final outcomes = await Future.wait([
@@ -557,9 +589,11 @@ void main() {
           IdentitySeed()..tipper(
             't1',
             name: 'Pat',
-            authuid: 'old@example.com',
-            logon: 'pat@example.com',
-            placeholder: 'old@example.com',
+            identity: const SeedIdentity(
+              authuid: 'old@example.com',
+              logon: 'pat@example.com',
+            ),
+            extras: const SeedExtras(placeholder: 'old@example.com'),
           ),
         );
         final outcomes = await Future.wait([
@@ -595,9 +629,11 @@ void main() {
             IdentitySeed()..tipper(
               't1',
               name: 'Pat',
-              authuid: 'old@example.com',
-              logon: 'pat@example.com',
-              placeholder: 'old@example.com',
+              identity: const SeedIdentity(
+                authuid: 'old@example.com',
+                logon: 'pat@example.com',
+              ),
+              extras: const SeedExtras(placeholder: 'old@example.com'),
             ),
           );
           final caller = callerToken(_uidA, 'pat@example.com');
@@ -750,9 +786,11 @@ void main() {
             IdentitySeed()..tipper(
               't9',
               name: 'Reisy',
-              authuid: _uidB,
-              logon: 'r@example.com',
-              indexAccount: true,
+              identity: const SeedIdentity(
+                authuid: _uidB,
+                logon: 'r@example.com',
+              ),
+              flags: const SeedFlags(indexAccount: true),
             ),
           );
           for (final alias in ['Reisy', 'R e i s y 🏈', 'reisy']) {
@@ -866,9 +904,11 @@ void main() {
         ..tipper(
           'tTwin',
           name: 'Twin',
-          authuid: _uidA,
-          logon: 'other@example.com',
-          email: 'other@example.com',
+          identity: const SeedIdentity(
+            authuid: _uidA,
+            logon: 'other@example.com',
+            email: 'other@example.com',
+          ),
         );
 
       /// A checkpoint that, on reaching [step], makes the twin the account's
@@ -1064,10 +1104,12 @@ void main() {
           ..tipper(
             't1',
             name: 'Pat',
-            authuid: _uidA,
-            logon: 'pat@example.com',
-            email: 'pat@example.com',
-            indexAccount: true,
+            identity: const SeedIdentity(
+              authuid: _uidA,
+              logon: 'pat@example.com',
+              email: 'pat@example.com',
+            ),
+            flags: const SeedFlags(indexAccount: true),
           );
         final intent = {
           'tipperId': 'tZ',
@@ -1426,9 +1468,11 @@ void main() {
             IdentitySeed()..tipper(
               't9',
               name: 'Taken',
-              authuid: _uidB,
-              logon: 'b@example.com',
-              indexAccount: true,
+              identity: const SeedIdentity(
+                authuid: _uidB,
+                logon: 'b@example.com',
+              ),
+              flags: const SeedFlags(indexAccount: true),
             ),
           );
           final caller = callerToken(_uidA, 'new@example.com');
@@ -1476,9 +1520,11 @@ void main() {
             IdentitySeed()..tipper(
               't1',
               name: 'Pat',
-              authuid: _uidA,
-              logon: 'old@example.com',
-              indexAccount: true,
+              identity: const SeedIdentity(
+                authuid: _uidA,
+                logon: 'old@example.com',
+              ),
+              flags: const SeedFlags(indexAccount: true),
             ),
           );
           final caller = callerToken(_uidA, 'new@example.com');
@@ -1515,8 +1561,10 @@ void main() {
             IdentitySeed()..tipper(
               't1',
               name: 'Pat',
-              logon: 'old.login@example.com',
-              email: 'pat@example.com',
+              identity: const SeedIdentity(
+                logon: 'old.login@example.com',
+                email: 'pat@example.com',
+              ),
             ),
           );
           final caller = callerToken(_uidA, 'pat@example.com');

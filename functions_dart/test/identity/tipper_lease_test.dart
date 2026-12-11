@@ -29,9 +29,11 @@ void main() {
             (IdentitySeed()..tipper(
                   't1',
                   name: 'Pat',
-                  authuid: 'uidA',
-                  logon: 'pat@example.com',
-                  indexAccount: true,
+                  identity: const SeedIdentity(
+                    authuid: 'uidA',
+                    logon: 'pat@example.com',
+                  ),
+                  flags: const SeedFlags(indexAccount: true),
                 ))
                 .data,
           );

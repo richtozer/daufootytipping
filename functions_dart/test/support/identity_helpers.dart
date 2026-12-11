@@ -7,6 +7,41 @@ import 'package:firebase_functions/firebase_functions.dart'
     show HttpResponseException;
 import 'package:test/test.dart';
 
+/// Account identity fields for [IdentitySeed.tipper].
+class SeedIdentity {
+  const SeedIdentity({this.authuid, this.logon, this.email});
+
+  final String? authuid;
+  final String? logon;
+  final String? email;
+}
+
+/// Index and record-presence flags for [IdentitySeed.tipper].
+class SeedFlags {
+  const SeedFlags({
+    this.hasPublic = true,
+    this.hasPrivate = true,
+    this.claimAlias = true,
+    this.claimLogon = true,
+    this.indexAccount = false,
+  });
+
+  final bool hasPublic;
+  final bool hasPrivate;
+  final bool claimAlias;
+  final bool claimLogon;
+  final bool indexAccount;
+}
+
+/// Optional profile and placeholder fields for [IdentitySeed.tipper].
+class SeedExtras {
+  const SeedExtras({this.placeholder, this.photoUrl, this.comps});
+
+  final String? placeholder;
+  final String? photoUrl;
+  final List<String>? comps;
+}
+
 /// Builds the database a test starts from.
 class IdentitySeed {
   final Map<String, Object?> data = <String, Object?>{
@@ -18,46 +53,42 @@ class IdentitySeed {
 
   /// A tipper in the shape production holds: the name, photo and competitions
   /// in the public record, the identity in the private one. By default fully
-  /// audited, with the alias and login claims. [indexAccount] also links [authuid] in `/AuthIndex`.
+  /// audited, with the alias and login claims. [flags.indexAccount] also links
+  /// [identity.authuid] in `/AuthIndex`.
   void tipper(
     String id, {
     required String name,
-    String? authuid,
-    String? logon,
-    String? email,
-    bool hasPublic = true,
-    bool hasPrivate = true,
-    bool claimAlias = true,
-    bool claimLogon = true,
-    bool indexAccount = false,
-    String? placeholder,
-    String? photoUrl,
-    List<String>? comps,
+    SeedIdentity identity = const SeedIdentity(),
+    SeedFlags flags = const SeedFlags(),
+    SeedExtras extras = const SeedExtras(),
   }) {
-    if (hasPublic) {
+    final authuid = identity.authuid;
+    final logon = identity.logon;
+    final placeholder = extras.placeholder;
+    if (flags.hasPublic) {
       _root('AllTippers')[id] = <String, Object?>{
         'name': name,
-        'photoURL': ?photoUrl,
-        'compsParticipatedIn': ?comps,
+        'photoURL': ?extras.photoUrl,
+        'compsParticipatedIn': ?extras.comps,
       };
     }
-    if (hasPrivate) {
+    if (flags.hasPrivate) {
       _root('TipperPrivate')[id] = <String, Object?>{
         'authuid': ?authuid,
         'logon': ?logon,
-        'email': ?email,
+        'email': ?identity.email,
         'tipperRole': 'tipper',
         'isAnonymous': false,
         'acctCreatedUTC': '2025-02-01 03:04:05.000Z',
       };
     }
-    if (claimAlias) {
+    if (flags.claimAlias) {
       _root('AliasIndex')[aliasIndexKey(name)] = id;
     }
-    if (claimLogon && logon != null && hasPrivate) {
+    if (flags.claimLogon && logon != null && flags.hasPrivate) {
       _root('LogonIndex')[logonIndexKey(logon)] = id;
     }
-    if (indexAccount && authuid != null) {
+    if (flags.indexAccount && authuid != null) {
       _root('AuthIndex')[authuid] = id;
     }
     if (placeholder != null) {

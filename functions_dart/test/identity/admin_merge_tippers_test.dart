@@ -86,34 +86,42 @@ void main() {
         ..tipper(
           'tA',
           name: 'Alex',
-          authuid: _uidAdmin,
-          logon: 'alex@example.com',
-          email: 'alex@example.com',
-          indexAccount: true,
+          identity: const SeedIdentity(
+            authuid: _uidAdmin,
+            logon: 'alex@example.com',
+            email: 'alex@example.com',
+          ),
+          flags: const SeedFlags(indexAccount: true),
         )
         ..tipper(
           'tOld',
           name: 'Pat',
-          authuid: oldAuthuid,
-          logon: oldLogon,
-          email: oldLogon,
-          indexAccount: indexOld,
+          identity: SeedIdentity(
+            authuid: oldAuthuid,
+            logon: oldLogon,
+            email: oldLogon,
+          ),
+          flags: SeedFlags(indexAccount: indexOld),
         )
         ..tipper(
           'tNew',
           name: 'Patricia',
-          authuid: newAuthuid,
-          logon: newLogon,
-          email: newLogon,
-          indexAccount: indexNew,
-          placeholder: newPlaceholder,
+          identity: SeedIdentity(
+            authuid: newAuthuid,
+            logon: newLogon,
+            email: newLogon,
+          ),
+          flags: SeedFlags(indexAccount: indexNew),
+          extras: SeedExtras(placeholder: newPlaceholder),
         )
         ..tipper(
           't2',
           name: 'Sam',
-          authuid: _uidSam,
-          logon: 'sam@example.com',
-          indexAccount: true,
+          identity: const SeedIdentity(
+            authuid: _uidSam,
+            logon: 'sam@example.com',
+          ),
+          flags: const SeedFlags(indexAccount: true),
         );
       seed.data['AllDAUComps'] = <String, Object?>{
         'c1': <String, Object?>{'name': '2026'},
@@ -402,23 +410,29 @@ void main() {
               ..tipper(
                 'tA',
                 name: 'Alex',
-                authuid: _uidAdmin,
-                logon: 'alex@example.com',
-                indexAccount: true,
+                identity: const SeedIdentity(
+                  authuid: _uidAdmin,
+                  logon: 'alex@example.com',
+                ),
+                flags: const SeedFlags(indexAccount: true),
               )
               ..tipper(
                 'tOld',
                 name: 'Pat',
-                authuid: _uidOld,
-                logon: 'pat.old@example.com',
-                indexAccount: true,
+                identity: const SeedIdentity(
+                  authuid: _uidOld,
+                  logon: 'pat.old@example.com',
+                ),
+                flags: const SeedFlags(indexAccount: true),
               )
               ..tipper(
                 'tNew',
                 name: 'Patricia',
-                authuid: _uidNew,
-                logon: 'pat.new@example.com',
-                indexAccount: true,
+                identity: const SeedIdentity(
+                  authuid: _uidNew,
+                  logon: 'pat.new@example.com',
+                ),
+                flags: const SeedFlags(indexAccount: true),
               ),
           );
           await merge(
@@ -659,7 +673,11 @@ void main() {
 
       test('a record missing a half needs repair first', () async {
         await seed(
-          baseline()..tipper('tHalf', name: 'Half', hasPrivate: false),
+          baseline()..tipper(
+            'tHalf',
+            name: 'Half',
+            flags: const SeedFlags(hasPrivate: false),
+          ),
         );
         await refusedWithoutWriting(
           () => merge(

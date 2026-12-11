@@ -434,16 +434,14 @@ void main() {
       ..tipper(
         't1',
         name: 'Pat',
-        authuid: _uidA,
-        logon: 'pat@example.com',
-        indexAccount: true,
+        identity: const SeedIdentity(authuid: _uidA, logon: 'pat@example.com'),
+        flags: const SeedFlags(indexAccount: true),
       )
       ..tipper(
         't2',
         name: 'Sam',
-        authuid: _uidB,
-        logon: 'sam@example.com',
-        indexAccount: true,
+        identity: const SeedIdentity(authuid: _uidB, logon: 'sam@example.com'),
+        flags: const SeedFlags(indexAccount: true),
       );
 
     setUp(() async {
@@ -460,9 +458,11 @@ void main() {
         ..tipper(
           'tAdm',
           name: 'Alex',
-          authuid: _adminUid,
-          logon: 'admin@example.com',
-          indexAccount: true,
+          identity: const SeedIdentity(
+            authuid: _adminUid,
+            logon: 'admin@example.com',
+          ),
+          flags: const SeedFlags(indexAccount: true),
         );
       for (final entry in alex.data.entries) {
         await db

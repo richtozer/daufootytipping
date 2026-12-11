@@ -27,26 +27,32 @@ void main() {
       ..tipper(
         'tA',
         name: 'Alex',
-        authuid: _uidAdmin,
-        logon: 'alex@example.com',
-        email: 'alex@example.com',
-        indexAccount: true,
+        identity: const SeedIdentity(
+          authuid: _uidAdmin,
+          logon: 'alex@example.com',
+          email: 'alex@example.com',
+        ),
+        flags: const SeedFlags(indexAccount: true),
       )
       ..tipper(
         't1',
         name: 'Pat',
-        authuid: _uidPat,
-        logon: 'pat@example.com',
-        email: 'pat@example.com',
-        indexAccount: true,
+        identity: const SeedIdentity(
+          authuid: _uidPat,
+          logon: 'pat@example.com',
+          email: 'pat@example.com',
+        ),
+        flags: const SeedFlags(indexAccount: true),
       )
       ..tipper(
         't2',
         name: 'Sam',
-        authuid: _uidSam,
-        logon: 'sam@example.com',
-        email: 'sam@example.com',
-        indexAccount: true,
+        identity: const SeedIdentity(
+          authuid: _uidSam,
+          logon: 'sam@example.com',
+          email: 'sam@example.com',
+        ),
+        flags: const SeedFlags(indexAccount: true),
       );
 
     Future<void> setRole(String id, String role) => db.ref('/').update({
@@ -145,7 +151,13 @@ void main() {
       test(
         'a record missing a half is not touched: it needs repair first',
         () async {
-          await seed(baseline()..tipper('t9', name: 'Half', hasPrivate: false));
+          await seed(
+            baseline()..tipper(
+              't9',
+              name: 'Half',
+              flags: const SeedFlags(hasPrivate: false),
+            ),
+          );
           await refusedWithoutWriting(
             () => update(
               const AdminUpdateTipperRequest(tipperId: 't9', name: 'Whole'),
@@ -205,8 +217,10 @@ void main() {
           baseline()..tipper(
             't3',
             name: 'Kim',
-            logon: 'kim.login@example.com',
-            email: 'kim@example.com',
+            identity: const SeedIdentity(
+              logon: 'kim.login@example.com',
+              email: 'kim@example.com',
+            ),
           ),
         );
         await refusedWithoutWriting(
@@ -320,7 +334,13 @@ void main() {
       }, skip: skip);
 
       test('the name it already has is claimed again if unclaimed', () async {
-        await seed(baseline()..tipper('t3', name: 'Kim', claimAlias: false));
+        await seed(
+          baseline()..tipper(
+            't3',
+            name: 'Kim',
+            flags: const SeedFlags(claimAlias: false),
+          ),
+        );
         final result = await update(
           const AdminUpdateTipperRequest(tipperId: 't3', name: 'Kim'),
         );
@@ -365,9 +385,12 @@ void main() {
             baseline()..tipper(
               't3',
               name: 'Stray',
-              logon: 'kim.relay@example.com',
-              email: 'sam@example.com', // Sam's address, from before the check
-              claimLogon: false,
+              identity: const SeedIdentity(
+                logon: 'kim.relay@example.com',
+                email:
+                    'sam@example.com', // Sam's address, from before the check
+              ),
+              flags: const SeedFlags(claimLogon: false),
             ),
           );
           final result = await update(
@@ -388,17 +411,21 @@ void main() {
             ..tipper(
               'tA',
               name: 'Alex',
-              authuid: _uidAdmin,
-              logon: 'alex@example.com',
-              indexAccount: true,
+              identity: const SeedIdentity(
+                authuid: _uidAdmin,
+                logon: 'alex@example.com',
+              ),
+              flags: const SeedFlags(indexAccount: true),
             )
             ..tipper(
               't2',
               name: 'Sam',
-              authuid: _uidSam,
-              logon: 'sam@example.com',
-              email: 'sam@example.com',
-              indexAccount: true,
+              identity: const SeedIdentity(
+                authuid: _uidSam,
+                logon: 'sam@example.com',
+                email: 'sam@example.com',
+              ),
+              flags: const SeedFlags(indexAccount: true),
             ),
         );
         await update(
@@ -424,8 +451,11 @@ void main() {
           () async {
             // Someone who was marked an administrator years ago and has no working account.
             await seed(
-              baseline()
-                ..tipper('tHist', name: 'Hist', logon: 'hist@example.com'),
+              baseline()..tipper(
+                'tHist',
+                name: 'Hist',
+                identity: const SeedIdentity(logon: 'hist@example.com'),
+              ),
             );
             await setRole('tHist', 'admin');
             await refusedWithoutWriting(
@@ -549,8 +579,10 @@ void main() {
           baseline()..tipper(
             't3',
             name: 'Kim',
-            logon: 'kim.login@example.com',
-            email: 'kim@example.com',
+            identity: const SeedIdentity(
+              logon: 'kim.login@example.com',
+              email: 'kim@example.com',
+            ),
           ),
         );
         final result = await update(
