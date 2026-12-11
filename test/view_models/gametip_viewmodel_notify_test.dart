@@ -166,7 +166,7 @@ void main() {
           currentComp,
           currentGame,
           mockTipsViewModel,
-          database: mockDb,
+          dependencies: GameTipDependencies(database: mockDb),
         );
         var notifications = 0;
         vm.addListener(() {
@@ -209,7 +209,7 @@ void main() {
         currentComp,
         currentGame,
         mockTipsViewModel,
-        database: mockDb,
+        dependencies: GameTipDependencies(database: mockDb),
       );
       var notifications = 0;
       vm.addListener(() => notifications++);
@@ -243,7 +243,7 @@ void main() {
         currentComp,
         currentGame,
         mockTipsViewModel,
-        database: mockDb,
+        dependencies: GameTipDependencies(database: mockDb),
       );
       var notifications = 0;
       vm.addListener(() => notifications++);
@@ -279,7 +279,7 @@ void main() {
         currentComp,
         currentGame,
         mockTipsViewModel,
-        database: mockDb,
+        dependencies: GameTipDependencies(database: mockDb),
       );
       var notifications = 0;
       vm.addListener(() {
@@ -316,7 +316,7 @@ void main() {
           currentComp,
           currentGame,
           mockTipsViewModel,
-          database: mockDb,
+          dependencies: GameTipDependencies(database: mockDb),
         );
         var notifications = 0;
         vm.addListener(() {
@@ -379,7 +379,7 @@ void main() {
         currentComp,
         scoredGame,
         mockTipsViewModel,
-        database: mockDb,
+        dependencies: GameTipDependencies(database: mockDb),
       );
       await settleAsyncWork();
 
@@ -423,7 +423,7 @@ void main() {
         currentComp,
         currentGame,
         mockTipsViewModel,
-        database: mockDb,
+        dependencies: GameTipDependencies(database: mockDb),
       );
       var notifications = 0;
       vm.addListener(() {
@@ -467,9 +467,11 @@ void main() {
         currentComp,
         currentGame,
         mockTipsViewModel,
-        database: mockDb,
-        logAnalyticsEvent: (_, _) async {},
-        writeTipLog: (_) async {},
+        dependencies: GameTipDependencies(
+          database: mockDb,
+          logAnalyticsEvent: (_, _) async {},
+          writeTipLog: (_) async {},
+        ),
       );
       await settleAsyncWork();
       final tip = Tip(
@@ -517,12 +519,14 @@ void main() {
         currentComp,
         currentGame,
         mockTipsViewModel,
-        database: mockDb,
-        logAnalyticsEvent: (_, _) async {},
-        writeTipLog: (_) async {
-          tipLogsWritten++;
-        },
-        writeAcknowledgementLimit: const Duration(milliseconds: 30),
+        dependencies: GameTipDependencies(
+          database: mockDb,
+          logAnalyticsEvent: (_, _) async {},
+          writeTipLog: (_) async {
+            tipLogsWritten++;
+          },
+          writeAcknowledgementLimit: const Duration(milliseconds: 30),
+        ),
       );
       await settleAsyncWork();
       final tip = Tip(
@@ -575,9 +579,11 @@ void main() {
         currentComp,
         currentGame,
         mockTipsViewModel,
-        database: mockDb,
-        logAnalyticsEvent: (_, _) async {},
-        writeTipLog: (_) async {},
+        dependencies: GameTipDependencies(
+          database: mockDb,
+          logAnalyticsEvent: (_, _) async {},
+          writeTipLog: (_) async {},
+        ),
       );
       await settleAsyncWork();
 
@@ -634,11 +640,13 @@ void main() {
           currentComp,
           currentGame,
           mockTipsViewModel,
-          database: mockDb,
-          logAnalyticsEvent: (_, _) async {},
-          writeTipLog: (_) async {},
-          writeAcknowledgementLimit: const Duration(milliseconds: 30),
-          unconfirmedTips: unconfirmed,
+          dependencies: GameTipDependencies(
+            database: mockDb,
+            logAnalyticsEvent: (_, _) async {},
+            writeTipLog: (_) async {},
+            writeAcknowledgementLimit: const Duration(milliseconds: 30),
+            unconfirmedTips: unconfirmed,
+          ),
         );
         await settleAsyncWork();
       });

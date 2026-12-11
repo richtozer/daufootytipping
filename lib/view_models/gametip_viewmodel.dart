@@ -33,6 +33,23 @@ typedef TipAnalyticsLogger = Future<void> Function(
 
 typedef TipLogWriter = Future<void> Function(Tip tip);
 
+/// Optional dependencies injected into [GameTipViewModel], primarily in tests.
+class GameTipDependencies {
+  const GameTipDependencies({
+    this.database,
+    this.logAnalyticsEvent,
+    this.writeTipLog,
+    this.writeAcknowledgementLimit = defaultWriteAcknowledgementLimit,
+    this.unconfirmedTips,
+  });
+
+  final DatabaseReference? database;
+  final TipAnalyticsLogger? logAnalyticsEvent;
+  final TipLogWriter? writeTipLog;
+  final Duration writeAcknowledgementLimit;
+  final UnconfirmedTipsService? unconfirmedTips;
+}
+
 // Helper class to structure historical matchup data for the UI
 class HistoricalMatchupUIData {
   final String year;
@@ -105,16 +122,13 @@ class GameTipViewModel extends ChangeNotifier {
     this._currentDAUComp,
     this.game,
     this.allTipsViewModel, {
-    DatabaseReference? database,
-    TipAnalyticsLogger? logAnalyticsEvent,
-    TipLogWriter? writeTipLog,
-    Duration writeAcknowledgementLimit = defaultWriteAcknowledgementLimit,
-    UnconfirmedTipsService? unconfirmedTips,
-  }) : _db = database ?? configuredDatabaseRef(),
-       _logAnalyticsEvent = logAnalyticsEvent ?? _defaultLogAnalyticsEvent,
-       _writeTipLog = writeTipLog,
-       _writeAcknowledgementLimit = writeAcknowledgementLimit,
-       _unconfirmedTips = unconfirmedTips,
+    GameTipDependencies dependencies = const GameTipDependencies(),
+  }) : _db = dependencies.database ?? configuredDatabaseRef(),
+       _logAnalyticsEvent =
+           dependencies.logAnalyticsEvent ?? _defaultLogAnalyticsEvent,
+       _writeTipLog = dependencies.writeTipLog,
+       _writeAcknowledgementLimit = dependencies.writeAcknowledgementLimit,
+       _unconfirmedTips = dependencies.unconfirmedTips,
        _gameState = game.gameState,
        _listensToGamesViewModel =
            _currentDAUComp.latestsCompletedRoundNumber() <

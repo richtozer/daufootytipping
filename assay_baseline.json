@@ -4,7 +4,6 @@
     {"seq": 1, "at": "2026-12-07T17:30:14Z", "added": 1389}
   ],
   "entries": [
-    {"fingerprint": "011345b5bc7b4165a374984fc881b0ec260556a8a53bf450f7d92dca6090869f", "rule": "max_parameters", "file": "lib/view_models/gametip_viewmodel.dart", "lineDigest": "992d8cb50e6fe851d7a32480b7d1f970954ad291a74585de0c4b027b135c6593", "ordinal": 0, "addedIn": 1},
     {"fingerprint": "6446f0f5f5e7021c1c26bf55b68d38ea1d3ce0b7c99593fdb4a705a570d66ea6", "rule": "avoid_late", "file": "lib/view_models/team_logos_viewmodel.dart", "lineDigest": "e8e9848f512289b8b9b40a4fc43a765dfa6043e2ff09928ee0194e99330fdcb4", "ordinal": 0, "addedIn": 1},
     {"fingerprint": "28aab65464c3d7bf9d3aa26ee596d901b7ffbe7ec025414f5042b18b793e737c", "rule": "avoid_late", "file": "lib/view_models/tippers_viewmodel.dart", "lineDigest": "3182d33aac3ca24ac8a229242f03245b9bb3698612775b9a20a32b57f3f5ce05", "ordinal": 0, "addedIn": 1},
     {"fingerprint": "24f9d685b116b31138de035bb6e62d016915254fbc9c95975f91e1f84784a468", "rule": "avoid_global_mutable_state", "file": "lib/widgets/app_backdrop.dart", "lineDigest": "9bddcfabf2d62d7396d01e0f369e00808863befbfdef0f5f974f8443993955ed", "ordinal": 0, "addedIn": 1},
