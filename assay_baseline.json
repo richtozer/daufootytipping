@@ -5,7 +5,6 @@
   ],
   "entries": [
     {"fingerprint": "2e570a8fe2c242c0cfd0d350fd3d11ebc74a9be1de5e6803143afaae01693650", "rule": "max_file_length", "file": "functions_dart/bin/server.dart", "lineDigest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "ordinal": 0, "addedIn": 1},
-    {"fingerprint": "6d4ea4d4c6adff4acdee58f021987014f08380c0b24824ceb34144f3c5099efc", "rule": "max_cyclomatic_complexity", "file": "functions_dart/lib/identity/mode_cli.dart", "lineDigest": "293bdc5f9a71e18e054f45a4d21f634e232a953e598bb948cfa23e9392d4ded0", "ordinal": 0, "addedIn": 1},
     {"fingerprint": "37460d21930438c8cd243d73e5868bae1bb0d8cd82121da4eb8553ba1b2177e0", "rule": "max_function_length", "file": "lib/pages/admin_daucomps/admin_daucomps_edit_rounds_table.dart", "lineDigest": "f8cadcafe6008759d180ec0061cf8f62401c4f6474844918c53a4e85d547de4d", "ordinal": 0, "addedIn": 1},
     {"fingerprint": "694ddad4a6f014ba4e5157a00a3de627e8176ef0fb9a970d40c7d9a95e7223ea", "rule": "max_function_length", "file": "lib/pages/admin_teams/admin_teams_edit.dart", "lineDigest": "f8cadcafe6008759d180ec0061cf8f62401c4f6474844918c53a4e85d547de4d", "ordinal": 0, "addedIn": 1},
     {"fingerprint": "02b51ee1c84ed8f6e1eb32181d3f53c39e352491f0ae495206bc3da1256349ee", "rule": "avoid_late", "file": "lib/pages/user_auth/app_root_navigator.dart", "lineDigest": "24cb049a0fc73eb80a7985306164a0397a5defeac826ba3557da817c66db4780", "ordinal": 0, "addedIn": 1},
