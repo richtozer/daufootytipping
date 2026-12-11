@@ -307,6 +307,65 @@ void main() {
       expect(snackBar.backgroundColor, Colors.red);
     });
 
+    testWidgets(
+      'shows progress while saving, says when the fixtures download, and '
+      'closes it before the page closes',
+      (tester) async {
+        final listeners = <VoidCallback>[];
+        when(() => pageDauCompsViewModel.addListener(any())).thenAnswer(
+          (invocation) => listeners.add(
+            invocation.positionalArguments.single as VoidCallback,
+          ),
+        );
+        final saving = Completer<DAUCompSaveResult>();
+        answerSave(() => saving.future);
+        await rename(tester);
+
+        saveAction(tester).onPressed?.call();
+        await tester.pump();
+        await tester.pump();
+
+        expect(find.text('Saving comp'), findsOneWidget);
+        expect(find.byType(LinearProgressIndicator), findsOneWidget);
+        expect(
+          find.text('Checking the fixture links and saving the comp...'),
+          findsOneWidget,
+        );
+
+        when(() => pageDauCompsViewModel.isDownloading).thenReturn(true);
+        for (final listener in List.of(listeners)) {
+          listener();
+        }
+        await tester.pump();
+        expect(
+          find.text('Downloading fixtures. This can take a minute or two...'),
+          findsOneWidget,
+        );
+
+        when(() => pageDauCompsViewModel.isDownloading).thenReturn(false);
+        saving.complete(const DAUCompSaveResult.saved('Saved it'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Saving comp'), findsNothing);
+        expect(find.byType(DAUCompsEditPage), findsNothing);
+        expect(find.text('home'), findsOneWidget);
+      },
+    );
+
+    testWidgets('a failed save closes the progress and keeps the page', (
+      tester,
+    ) async {
+      answerSave(() async => const DAUCompSaveResult.failed('No luck'));
+      await rename(tester);
+
+      saveAction(tester).onPressed?.call();
+      await tester.pumpAndSettle();
+
+      expect(find.text('Saving comp'), findsNothing);
+      expect(find.byType(DAUCompsEditPage), findsOneWidget);
+      expect(find.text('No luck'), findsOneWidget);
+    });
+
     testWidgets('a saved comp shows the message in green and closes', (
       tester,
     ) async {
@@ -437,6 +496,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Failed to update the DAU Comp record'), findsNothing);
+      expect(find.text('Saving comp'), findsNothing);
       expect(find.byType(DAUCompsEditPage), findsOneWidget);
       expect(canLeave(tester), isTrue);
     });

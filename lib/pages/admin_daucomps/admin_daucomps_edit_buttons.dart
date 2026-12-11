@@ -4,11 +4,11 @@ import 'dart:developer';
 import 'package:daufootytipping/constants/paths.dart' as p;
 import 'package:daufootytipping/services/configured_realtime_database.dart';
 import 'package:firebase_database/firebase_database.dart';
-import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:daufootytipping/models/daucomp.dart';
 import 'package:daufootytipping/models/league.dart';
+import 'package:daufootytipping/pages/admin_daucomps/admin_progress_dialog.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
 import 'package:daufootytipping/theme_data.dart';
 
@@ -32,7 +32,11 @@ Future<void> runAdminUpdates({
     'recalculateScoring=${selectedSteps.recalculateScoring}',
   );
 
-  final progressDialog = _ProgressDialog();
+  final progress = ValueNotifier(_preparingUpdate);
+  final progressDialog = AdminProgressDialog.following(
+    title: 'Running updates',
+    progress: progress,
+  );
   try {
     onDisableBack(true);
     await Future.delayed(const Duration(milliseconds: 100));
@@ -44,19 +48,13 @@ Future<void> runAdminUpdates({
       dauCompsViewModel,
       daucomp,
       selectedSteps,
-      progressDialog.progress,
+      progress,
     );
 
     if (!context.mounted) return;
     await progressDialog.close(context);
     if (!context.mounted || message == null) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        backgroundColor: Colors.green,
-        content: Text(message),
-        duration: const Duration(seconds: 4),
-      ),
-    );
+    _showOutcome(context, message, Colors.green, const Duration(seconds: 4));
   } catch (e, stackTrace) {
     log(
       'runAdminUpdates: admin update failed: $e',
@@ -66,22 +64,61 @@ Future<void> runAdminUpdates({
     if (!context.mounted) return;
     await progressDialog.close(context);
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        backgroundColor: Colors.orange,
-        content: Text(
-          _adminUpdateErrorMessage(e, selectedSteps.recalculateScoring),
-        ),
-        duration: const Duration(seconds: 6),
-      ),
+    _showOutcome(
+      context,
+      _adminUpdateErrorMessage(e, selectedSteps.recalculateScoring),
+      Colors.orange,
+      const Duration(seconds: 6),
     );
   } finally {
-    await progressDialog.dispose();
+    progress.dispose();
     if (context.mounted) {
       onDisableBack(false);
     }
   }
 }
+
+/// The dialog shown while a comp saves. Saving a new comp, or moving a date
+/// the fixtures depend on, downloads the fixtures, which can take a while, so
+/// the message says when that has started.
+AdminProgressDialog compSaveProgressDialog(
+  DAUCompsViewModel dauCompsViewModel,
+) {
+  return AdminProgressDialog(
+    title: 'Saving comp',
+    listenable: dauCompsViewModel,
+    progress: () => dauCompsViewModel.isDownloading
+        ? _downloadingFixtures
+        : _checkingAndSaving,
+  );
+}
+
+const _checkingAndSaving = AdminUpdateProgress(
+  'Checking the fixture links and saving the comp...',
+  null,
+);
+const _downloadingFixtures = AdminUpdateProgress(
+  'Downloading fixtures. This can take a minute or two...',
+  null,
+);
+
+/// Tells the admin how the update ended.
+void _showOutcome(
+  BuildContext context,
+  String message,
+  Color colour,
+  Duration duration,
+) {
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      backgroundColor: colour,
+      content: Text(message),
+      duration: duration,
+    ),
+  );
+}
+
+const _preparingUpdate = AdminUpdateProgress('Preparing admin update...', null);
 
 /// Asks which steps to run, unless a download is already running. Null when
 /// there is nothing to run, having told the admin why.
@@ -149,44 +186,6 @@ Future<String?> _runSteps(
   final scoringResult = await dauCompsViewModel.rescoreWithBackend(daucomp);
   log('runAdminUpdates: backend scoring update step completed.');
   return scoringResult;
-}
-
-/// The progress dialog shown while the steps run, and what it shows.
-class _ProgressDialog {
-  final ValueNotifier<AdminUpdateProgress> progress = ValueNotifier(
-    const AdminUpdateProgress('Preparing admin update...', null),
-  );
-  Future<void>? _closed;
-  bool _open = false;
-  bool _popRequested = false;
-
-  void show(BuildContext context) {
-    _open = true;
-    final closed = showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => _AdminUpdateProgressDialog(adminProgress: progress),
-    );
-    _closed = closed;
-    unawaited(closed);
-  }
-
-  /// Closes the dialog if it is open, and waits for it to go.
-  Future<void> close(BuildContext context) async {
-    if (!_open) return;
-    _open = false;
-    Navigator.of(context, rootNavigator: true).pop();
-    _popRequested = true;
-    await _closed?.catchError((_) {});
-  }
-
-  /// Waits for a closing dialog to go, then releases [progress].
-  Future<void> dispose() async {
-    if (_popRequested) {
-      await _closed?.catchError((_) {});
-    }
-    progress.dispose();
-  }
 }
 
 String _adminUpdateErrorMessage(Object error, bool wasScoringSelected) {
@@ -445,13 +444,6 @@ class AdminUpdateStepSelection {
   bool get hasAnyStep => downloadFixtures || recalculateScoring;
 }
 
-class AdminUpdateProgress {
-  final String message;
-  final double? value;
-
-  const AdminUpdateProgress(this.message, this.value);
-}
-
 /// Asks which manual repair steps to run: Run returns the choice, Cancel
 /// returns null.
 class _AdminUpdateStepsDialog extends StatefulWidget {
@@ -515,35 +507,6 @@ class _AdminUpdateStepsDialogState extends State<_AdminUpdateStepsDialog> {
           child: const Text('Run'),
         ),
       ],
-    );
-  }
-}
-
-class _AdminUpdateProgressDialog extends StatelessWidget {
-  final ValueListenable<AdminUpdateProgress> adminProgress;
-
-  const _AdminUpdateProgressDialog({required this.adminProgress});
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Running updates'),
-      content: ValueListenableBuilder<AdminUpdateProgress>(
-        valueListenable: adminProgress,
-        builder: (context, progress, _) {
-          return Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              LinearProgressIndicator(value: progress.value),
-              const SizedBox(height: 16),
-              Text(progress.message),
-              const SizedBox(height: 8),
-              const Text('Keep this screen open until the update completes.'),
-            ],
-          );
-        },
-      ),
     );
   }
 }

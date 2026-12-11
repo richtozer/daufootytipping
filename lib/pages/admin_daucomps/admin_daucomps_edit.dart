@@ -306,6 +306,7 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
     DAUCompsViewModel dauCompsViewModel,
     BuildContext context,
   ) async {
+    final progress = compSaveProgressDialog(dauCompsViewModel)..show(context);
     try {
       final nrlEndDate = _nrlRegularCompEndDateController.text;
       final aflEndDate = _aflRegularCompEndDateController.text;
@@ -321,7 +322,8 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
         currentRounds: dauCompsViewModel.selectedDAUComp?.daurounds ?? [],
         initialRoundStartOverrides: _initialRoundStartOverrides,
       );
-
+      if (!context.mounted) return;
+      await progress.close(context);
       if (!mounted) return;
 
       if (!result.success) {
@@ -348,6 +350,7 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
       }
     } on Exception catch (e) {
       log("Exception in _saveDAUComp UI layer: $e");
+      if (context.mounted) await progress.close(context);
       if (context.mounted) {
         await _showSaveFailed(context);
       }
