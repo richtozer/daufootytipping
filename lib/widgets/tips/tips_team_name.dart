@@ -177,75 +177,136 @@ class TipsStackedTeams extends StatelessWidget {
     final theme = appPanelTextTheme(context);
     final scaler = MediaQuery.textScalerOf(context);
     final direction = Directionality.of(context);
-    double textWidth(InlineSpan text) {
-      final painter = TextPainter(
-        text: text,
-        textScaler: scaler,
-        textDirection: direction,
-      );
-      setBadgeDimensions(painter);
-      painter.layout();
-      final width = painter.width;
-      painter.dispose();
-      return width;
-    }
-
     final markOnHome = TipsCardLayout.markOnHomeLine(
-      homeNameWidth: textWidth(home.text(theme)),
-      awayNameWidth: textWidth(away.text(theme)),
+      homeNameWidth: _measureTextWidth(home.text(theme), scaler, direction),
+      awayNameWidth: _measureTextWidth(away.text(theme), scaler, direction),
     );
     final iconSize = TipsCardLayout.scaledIconSize(scaler, theme);
     final mark = editable ? Icon(Icons.edit, size: iconSize) : const Text('V');
     final markWidth =
         (editable
             ? iconSize
-            : textWidth(
+            : _measureTextWidth(
                 TextSpan(text: 'V', style: DefaultTextStyle.of(context).style),
+                scaler,
+                direction,
               )) +
         kStackedMarkGap;
     final logoSize = TipsCardLayout.teamLogoSize(
       scaler,
       Theme.of(context).textTheme,
     );
-    TipsNameLine line(
-      TipsTeamDisplay team, {
-      required bool markBefore,
-      required bool markAfter,
-    }) {
-      final text = team.text(
-        theme,
-        highlight: appSelectionColor(context),
-        onHighlight: appOnSelectionColor(context),
-      );
-      return TipsNameLine(
-        text: text,
-        besideWidth:
-            8 +
-            (editable ? 0 : logoSize + kStackedLogoGap) +
-            (markBefore || markAfter ? markWidth : 0),
-        minHeight: editable ? 0 : logoSize,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              if (markBefore) ...[mark, const SizedBox(width: kStackedMarkGap)],
-              if (!editable) ...[
-                logo(team),
-                const SizedBox(width: kStackedLogoGap),
-              ],
-              Flexible(child: TipsTeamName(text)),
-              if (markAfter) ...[const SizedBox(width: kStackedMarkGap), mark],
-            ],
-          ),
-        ),
-      );
-    }
+    final style = _StackedLineStyle(
+      theme: theme,
+      highlight: appSelectionColor(context),
+      onHighlight: appOnSelectionColor(context),
+      mark: mark,
+      markWidth: markWidth,
+      logoSize: logoSize,
+    );
 
     return TipsNamesColumn(
-      home: line(home, markBefore: false, markAfter: markOnHome),
-      away: line(away, markBefore: !markOnHome, markAfter: false),
+      home: _buildLine(home, style, markBefore: false, markAfter: markOnHome),
+      away: _buildLine(away, style, markBefore: !markOnHome, markAfter: false),
+    );
+  }
+
+  TipsNameLine _buildLine(
+    TipsTeamDisplay team,
+    _StackedLineStyle style, {
+    required bool markBefore,
+    required bool markAfter,
+  }) {
+    final text = team.text(
+      style.theme,
+      highlight: style.highlight,
+      onHighlight: style.onHighlight,
+    );
+    return TipsNameLine(
+      text: text,
+      besideWidth:
+          8 +
+          (editable ? 0 : style.logoSize + kStackedLogoGap) +
+          (markBefore || markAfter ? style.markWidth : 0),
+      minHeight: editable ? 0 : style.logoSize,
+      child: _StackedTeamRow(
+        text: text,
+        mark: style.mark,
+        markBefore: markBefore,
+        markAfter: markAfter,
+        logo: editable ? null : logo(team),
+      ),
+    );
+  }
+}
+
+double _measureTextWidth(
+  InlineSpan text,
+  TextScaler scaler,
+  TextDirection direction,
+) {
+  final painter = TextPainter(
+    text: text,
+    textScaler: scaler,
+    textDirection: direction,
+  );
+  setBadgeDimensions(painter);
+  painter.layout();
+  final width = painter.width;
+  painter.dispose();
+  return width;
+}
+
+class _StackedLineStyle {
+  const _StackedLineStyle({
+    required this.theme,
+    required this.highlight,
+    required this.onHighlight,
+    required this.mark,
+    required this.markWidth,
+    required this.logoSize,
+  });
+
+  final TextTheme theme;
+  final Color highlight;
+  final Color onHighlight;
+  final Widget mark;
+  final double markWidth;
+  final double logoSize;
+}
+
+class _StackedTeamRow extends StatelessWidget {
+  const _StackedTeamRow({
+    required this.text,
+    required this.mark,
+    required this.markBefore,
+    required this.markAfter,
+    required this.logo,
+  });
+
+  final TextSpan text;
+  final Widget mark;
+  final bool markBefore;
+  final bool markAfter;
+  final Widget? logo;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          if (markBefore) ...[mark, const SizedBox(width: kStackedMarkGap)],
+          if (logo case final logoWidget?) ...[
+            logoWidget,
+            const SizedBox(width: kStackedLogoGap),
+          ],
+          Flexible(child: TipsTeamName(text)),
+          if (markAfter) ...[const SizedBox(width: kStackedMarkGap), mark],
+        ],
+      ),
     );
   }
 }
