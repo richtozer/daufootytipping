@@ -25,26 +25,30 @@ class DauCompRoundLinker {
   static const RoundsLinkingService _roundsLinking = RoundsLinkingService();
 
   /// Links [allRounds] with games from [gamesViewModel] for [selectedComp].
+  ///
+  /// Both are read afresh after each wait: a comp change while linking
+  /// replaces them.
   Future<DauCompRoundLinkResult> link({
     required List<DAURound> allRounds,
-    required DAUComp selectedComp,
-    required GamesViewModel gamesViewModel,
+    required DAUComp Function() selectedComp,
+    required GamesViewModel Function() gamesViewModel,
   }) async {
     for (final round in allRounds) {
-      round.games = await gamesViewModel.getGamesForRound(round);
+      round.games = await gamesViewModel().getGamesForRound(round);
     }
 
-    final allGames = await gamesViewModel.getGames();
+    final allGames = await gamesViewModel().getGames();
+    final comp = selectedComp();
     final unassignedGames = _roundsLinking.finalizeRoundsAndComputeUnassigned(
       rounds: allRounds,
       allGames: allGames,
-      nrlCutoff: selectedComp.nrlRegularCompEndDateUTC,
-      aflCutoff: selectedComp.aflRegularCompEndDateUTC,
+      nrlCutoff: comp.nrlRegularCompEndDateUTC,
+      aflCutoff: comp.aflRegularCompEndDateUTC,
     );
     final splitRoundGames = _roundsLinking.computeSplitRoundGames(
       rounds: allRounds,
-      nrlCutoff: selectedComp.nrlRegularCompEndDateUTC,
-      aflCutoff: selectedComp.aflRegularCompEndDateUTC,
+      nrlCutoff: comp.nrlRegularCompEndDateUTC,
+      aflCutoff: comp.aflRegularCompEndDateUTC,
     );
     log(
       'Unassigned games count: ${unassignedGames.length}, split round games count: ${splitRoundGames.length}',

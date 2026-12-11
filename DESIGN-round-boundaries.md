@@ -64,7 +64,7 @@ code first to show they fail.
 - `Game.getDAURound(comp)` uses the lookup. Delete `Game.isGameInRound` and
   `_isDateInRound`, and move the callers:
   - `lib/view_models/games_viewmodel.dart` (`getGamesForRound`)
-  - `functions_dart/bin/server.dart` (round linking before the badge count)
+  - `functions_dart/lib/app_badge_counts.dart` (round linking before the badge count)
   - `functions_dart/bin/demo_stats.dart`
 
 ### 2. Fixture import (`functions_dart/lib/fixture_download/fixture_downloader.dart`, `FixtureImportApplier`)

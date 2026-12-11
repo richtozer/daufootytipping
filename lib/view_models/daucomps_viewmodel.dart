@@ -253,7 +253,7 @@ class DAUCompsViewModel extends ChangeNotifier {
   Future<void> _initializeUserViewModels() async {
     _disposeChildViewModels();
     await _userVmInitializer.initialize(
-      selectedComp: _requireSelectedComp(),
+      selectedComp: () => _selectedDAUComp,
       initialLoadComplete: initialDAUCompLoadComplete,
       builders: DauCompUserVmBuilders(
         createGamesViewModel: (comp) => GamesViewModel(comp, this),
@@ -266,7 +266,7 @@ class DAUCompsViewModel extends ChangeNotifier {
     );
   }
 
-  Future<void> _attachUserViewModels(SelectionInitResult res) async {
+  void _attachUserViewModels(SelectionInitResult res) {
     if (di.isRegistered<StatsViewModel>()) {
       // Not awaited: it unregisters at once, and re-registering must follow.
       // ignore: unawaited_futures
@@ -406,8 +406,8 @@ class DAUCompsViewModel extends ChangeNotifier {
       _roundGamesCache.clear();
       final result = await _roundLinker.link(
         allRounds: allRounds,
-        selectedComp: _requireSelectedComp(),
-        gamesViewModel: _requireGamesViewModel(),
+        selectedComp: _requireSelectedComp,
+        gamesViewModel: _requireGamesViewModel,
       );
       unassignedGames = result.unassignedGames;
       splitRoundGames = result.splitRoundGames;

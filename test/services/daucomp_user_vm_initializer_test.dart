@@ -45,7 +45,7 @@ void main() {
           SelectionInitCoordinator(),
         );
         final future = initializer.initialize(
-          selectedComp: comp,
+          selectedComp: () => comp,
           initialLoadComplete: initialLoad.future,
           builders: DauCompUserVmBuilders(
             createGamesViewModel: (_) => gamesVm,
@@ -64,6 +64,57 @@ void main() {
         expect(result.statsViewModel, same(statsVm));
         expect(result.tipsViewModel, same(tipsVm));
         expect(attached, same(result));
+      },
+    );
+
+    test(
+      'builds the view models for the comp current after each wait',
+      () async {
+        final tippersVm = _MockTippersViewModel();
+        final initialLoad = Completer<void>();
+        final userLinked = Completer<void>();
+        when(() => tippersVm.isUserLinked).thenAnswer((_) => userLinked.future);
+        DAUComp compNamed(String name) => DAUComp(
+          dbkey: 'comp-2026',
+          name: name,
+          aflFixtureJsonURL: Uri.parse('https://example.com/afl'),
+          nrlFixtureJsonURL: Uri.parse('https://example.com/nrl'),
+          daurounds: const <DAURound>[],
+        );
+        var comp = compNamed('Before load');
+        final gamesComps = <DAUComp>[];
+        final tipsComps = <DAUComp>[];
+
+        const initializer = DauCompUserVmInitializer(
+          SelectionInitCoordinator(),
+        );
+        final future = initializer.initialize(
+          selectedComp: () => comp,
+          initialLoadComplete: initialLoad.future,
+          builders: DauCompUserVmBuilders(
+            createGamesViewModel: (selected) {
+              gamesComps.add(selected);
+              return _MockGamesViewModel();
+            },
+            tippers: () => tippersVm,
+            createStatsViewModel: (_, _) => _MockStatsViewModel(),
+            createTipsViewModel: (selected, _, _) {
+              tipsComps.add(selected);
+              return _MockTipsViewModel();
+            },
+          ),
+          onInitialized: (_) {},
+        );
+
+        comp = compNamed('After load');
+        initialLoad.complete();
+        await Future<void>.delayed(Duration.zero);
+        comp = compNamed('After link');
+        userLinked.complete();
+        await future;
+
+        expect(gamesComps.map((c) => c.name), ['After load']);
+        expect(tipsComps.map((c) => c.name), ['After link']);
       },
     );
   });

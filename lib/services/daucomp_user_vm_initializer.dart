@@ -34,17 +34,24 @@ class DauCompUserVmInitializer {
 
   final SelectionInitCoordinator _selectionInit;
 
-  /// Awaits [initialLoadComplete], initializes child view models for
-  /// [selectedComp] via [SelectionInitCoordinator], invokes [onInitialized]
-  /// before finishing the outer trace, and records startup trace events.
+  /// Awaits [initialLoadComplete], initializes child view models for the
+  /// comp [selectedComp] returns via [SelectionInitCoordinator], invokes
+  /// [onInitialized] before finishing the outer trace, and records startup
+  /// trace events.
+  ///
+  /// [selectedComp] is read afresh after each wait, since a comps snapshot can
+  /// replace the comp object meanwhile.
   Future<SelectionInitResult> initialize({
-    required DAUComp selectedComp,
+    required DAUComp? Function() selectedComp,
     required Future<void> initialLoadComplete,
     required DauCompUserVmBuilders builders,
     required void Function(SelectionInitResult result) onInitialized,
   }) {
-    final compArgs = <String, Object?>{
-      'compDbKey': selectedComp.dbkey ?? 'unknown',
+    DAUComp requireComp() =>
+        selectedComp() ??
+        (throw StateError('No comp is selected to build view models for'));
+    Map<String, Object?> compArgs() => <String, Object?>{
+      'compDbKey': selectedComp()?.dbkey ?? 'unknown',
     };
     return StartupProfiling.trackAsync(
       'startup.initialize_user_view_models',
@@ -53,10 +60,10 @@ class DauCompUserVmInitializer {
         final res = await StartupProfiling.trackAsync(
           'startup.selection_init_initialize_user',
           () => _selectionInit.initializeUser(
-            selectedComp: selectedComp,
+            selectedComp: requireComp(),
             createGamesViewModel: () => StartupProfiling.trackSync(
               'startup.create_games_view_model',
-              () => builders.createGamesViewModel(selectedComp),
+              () => builders.createGamesViewModel(requireComp()),
             ),
             awaitTippersReady: () async {
               // Do not block startup on loading the full tippers list.
@@ -72,22 +79,22 @@ class DauCompUserVmInitializer {
             createTipsViewModel: (gamesVm) => StartupProfiling.trackSync(
               'startup.create_tips_view_model',
               () => builders.createTipsViewModel(
-                selectedComp,
+                requireComp(),
                 gamesVm,
                 builders.tippers(),
               ),
             ),
           ),
-          arguments: compArgs,
+          arguments: compArgs(),
         );
         onInitialized(res);
         StartupProfiling.instant(
           'startup.user_view_models_ready',
-          arguments: compArgs,
+          arguments: compArgs(),
         );
         return res;
       },
-      arguments: compArgs,
+      arguments: compArgs(),
     );
   }
 }

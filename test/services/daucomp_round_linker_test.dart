@@ -59,13 +59,76 @@ void main() {
         const linker = DauCompRoundLinker();
         final result = await linker.link(
           allRounds: [round1],
-          selectedComp: comp,
-          gamesViewModel: gamesVm,
+          selectedComp: () => comp,
+          gamesViewModel: () => gamesVm,
         );
 
         expect(round1.games, [g1]);
         expect(result.unassignedGames.map((g) => g.dbkey), ['nrl-02-001']);
         expect(result.splitRoundGames, isEmpty);
+      },
+    );
+
+    test(
+      'reads the comp and games view model afresh after each wait',
+      () async {
+        final oldGamesVm = _MockGamesViewModel();
+        final newGamesVm = _MockGamesViewModel();
+        final nrlHome = Team(dbkey: 'nrl-h', name: 'NRL H', league: League.nrl);
+        final nrlAway = Team(dbkey: 'nrl-a', name: 'NRL A', league: League.nrl);
+        final lateGame = Game(
+          dbkey: 'nrl-20-001',
+          league: League.nrl,
+          homeTeam: nrlHome,
+          awayTeam: nrlAway,
+          location: 'Suncorp',
+          startTimeUTC: DateTime.utc(2026, 9, 1, 10),
+          fixtureRoundNumber: 20,
+          fixtureMatchNumber: 1,
+        );
+        final round1 = DAURound(
+          dAUroundNumber: 1,
+          firstGameKickOffUTC: DateTime.utc(2026, 3, 1, 0),
+          lastGameKickOffUTC: DateTime.utc(2026, 3, 1, 23),
+        );
+        final round2 = DAURound(
+          dAUroundNumber: 2,
+          firstGameKickOffUTC: DateTime.utc(2026, 3, 8, 0),
+          lastGameKickOffUTC: DateTime.utc(2026, 3, 8, 23),
+        );
+        DAUComp compEnding(DateTime? nrlEnd) => DAUComp(
+          dbkey: 'comp-2026',
+          name: 'Comp',
+          aflFixtureJsonURL: Uri.parse('https://example.com/afl'),
+          nrlFixtureJsonURL: Uri.parse('https://example.com/nrl'),
+          nrlRegularCompEndDateUTC: nrlEnd,
+          daurounds: [round1, round2],
+        );
+        var comp = compEnding(null);
+        var gamesVm = oldGamesVm;
+
+        when(() => oldGamesVm.getGamesForRound(round1)).thenAnswer((_) async {
+          // A comp change lands while the first round is loading.
+          gamesVm = newGamesVm;
+          comp = compEnding(DateTime.utc(2026, 8, 1));
+          return [];
+        });
+        when(() => newGamesVm.getGamesForRound(round2))
+            .thenAnswer((_) async => []);
+        when(() => newGamesVm.getGames()).thenAnswer((_) async => [lateGame]);
+
+        const linker = DauCompRoundLinker();
+        final result = await linker.link(
+          allRounds: [round1, round2],
+          selectedComp: () => comp,
+          gamesViewModel: () => gamesVm,
+        );
+
+        verify(() => newGamesVm.getGamesForRound(round2)).called(1);
+        verifyNever(() => oldGamesVm.getGamesForRound(round2));
+        verifyNever(() => oldGamesVm.getGames());
+        // Past the new comp's NRL cutoff, so not unassigned.
+        expect(result.unassignedGames, isEmpty);
       },
     );
   });
