@@ -163,10 +163,3 @@ Use a non-production test comp first if available.
    /Stats/<compKey>/scoring_idempotency_backend_v1/<eventId>
    /Stats/<compKey>/round_stats_backend_v1/<round>/<tipperId>
    ```
-
-5. Run the comparison tool against an emulator copy when validating at scale:
-
-   ```bash
-   npm run compare:backend-scoring -- --comp-key <compKey>
-   npm run compare:backend-scoring -- --comp-key <compKey> --type game-stats
-   ```
