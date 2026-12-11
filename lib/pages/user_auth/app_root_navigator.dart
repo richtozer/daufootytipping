@@ -48,29 +48,10 @@ class AppRootNavigator {
 
     // Until the next frame the route's animation stands in as already complete,
     // so it is the change to complete that is waited for, not the status now.
-    bool released = false;
-    late final AnimationStatusListener onStatus;
-    void release() {
-      if (released) {
-        return;
-      }
-      released = true;
-      animation.removeStatusListener(onStatus);
-      _releaseAfterNextFrame();
-    }
-
-    onStatus = (AnimationStatus status) {
-      if (status.isCompleted) {
-        release();
-      }
-    };
-    animation.addStatusListener(onStatus);
-    // A route that does not animate never reports a change.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (animation.isCompleted) {
-        release();
-      }
-    });
+    _RouteArrivalWatcher(
+      animation: animation,
+      onReleased: _releaseAfterNextFrame,
+    );
   }
 
   /// The removed routes are disposed in the frame after the new one finishes
@@ -78,5 +59,36 @@ class AppRootNavigator {
   void _releaseAfterNextFrame() {
     WidgetsBinding.instance.addPostFrameCallback((_) => _onOldRoutesGone());
     WidgetsBinding.instance.scheduleFrame();
+  }
+}
+
+class _RouteArrivalWatcher {
+  _RouteArrivalWatcher({required this.animation, required this.onReleased}) {
+    animation.addStatusListener(_onStatus);
+    // A route that does not animate never reports a change.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (animation.isCompleted) {
+        _release();
+      }
+    });
+  }
+
+  final Animation<double> animation;
+  final VoidCallback onReleased;
+  bool _released = false;
+
+  void _onStatus(AnimationStatus status) {
+    if (status.isCompleted) {
+      _release();
+    }
+  }
+
+  void _release() {
+    if (_released) {
+      return;
+    }
+    _released = true;
+    animation.removeStatusListener(_onStatus);
+    onReleased();
   }
 }
