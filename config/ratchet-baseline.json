@@ -1,12 +1,11 @@
 {
   "largeFiles": {
     "functions/src/backend_scoring.ts": 628,
-    "lib/view_models/daucomps_viewmodel.dart": 1159,
-    "lib/view_models/stats_viewmodel.dart": 1339
+    "lib/view_models/daucomps_viewmodel.dart": 1159
   },
   "counts": {
     "Provider widgets in lib": 12,
     "dynamic in lib": 35,
-    "service locator in view models": 38
+    "service locator in view models": 29
   }
 }

@@ -1,37 +1,36 @@
 import 'dart:async';
 import 'dart:developer';
 
-import 'package:daufootytipping/services/configured_realtime_database.dart';
-import 'package:daufootytipping/services/auth_aware_stream.dart';
-import 'package:daufootytipping/services/tipping_deadline.dart';
-import 'package:daufootytipping/services/crashlytics_error_classifier.dart';
-import 'package:daufootytipping/services/game_stats_read_retry.dart';
-import 'package:daufootytipping/services/live_score_history_entry.dart';
-import 'package:flutter/foundation.dart';
-import 'package:daufootytipping/models/scoring_gamestats.dart';
-import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
-import 'package:daufootytipping/models/crowdsourcedscore.dart';
-import 'package:daufootytipping/models/game.dart';
-import 'package:daufootytipping/models/scoring.dart';
-import 'package:daufootytipping/models/scoring_roundstats.dart';
+import 'package:daufootytipping/constants/paths.dart' as p;
 import 'package:daufootytipping/models/daucomp.dart';
 import 'package:daufootytipping/models/dauround.dart';
+import 'package:daufootytipping/models/game.dart';
+import 'package:daufootytipping/models/scoring_gamestats.dart';
 import 'package:daufootytipping/models/scoring_leaderboard.dart';
+import 'package:daufootytipping/models/scoring_roundstats.dart';
 import 'package:daufootytipping/models/scoring_roundwinners.dart';
 import 'package:daufootytipping/models/tip.dart';
 import 'package:daufootytipping/models/tipper.dart';
+import 'package:daufootytipping/services/auth_aware_stream.dart';
+import 'package:daufootytipping/services/configured_realtime_database.dart';
+import 'package:daufootytipping/services/game_stats_read_retry.dart';
+import 'package:daufootytipping/services/game_stats_store.dart';
+import 'package:daufootytipping/services/live_scores_controller.dart';
+import 'package:daufootytipping/services/round_stats_snapshot_parser.dart';
+import 'package:daufootytipping/services/stats_standings_calculator.dart'
+    as standings;
 import 'package:daufootytipping/view_models/games_viewmodel.dart';
 import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
 import 'package:firebase_database/firebase_database.dart';
-import 'package:watch_it/watch_it.dart';
-import 'package:daufootytipping/constants/paths.dart' as p;
+import 'package:flutter/foundation.dart';
 import 'package:synchronized/synchronized.dart';
-import 'package:daufootytipping/services/startup_app_check.dart';
+import 'package:watch_it/watch_it.dart';
+
+export 'package:daufootytipping/services/game_stats_store.dart'
+    show GameStatsLoadState;
 
 // Use shared root; keep versioned leaves local to file for clarity
 const String statsPathRootLocal = p.statsPathRoot;
-
-enum GameStatsLoadState { notRequested, loading, resolved }
 
 class StatsViewModel extends ChangeNotifier {
   final Map<int, Map<String, RoundStats>> _roundStatsByTipperDbKey = {};
@@ -39,21 +38,18 @@ class StatsViewModel extends ChangeNotifier {
   Map<int, Map<Tipper, RoundStats>> get allTipperRoundStats =>
       _allTipperRoundStats;
 
-  final List<Game> _gamesWithLiveScores = [];
-  final Map<String, List<CrowdSourcedScore>> _liveScoresByGameDbKey = {};
+  final LiveScoresController _liveScores;
+  final GameStatsStore _gameStatsStore;
 
   /// Whether any current scores are based on crowd-sourced live scores
   /// rather than official fixture scores.
-  bool get hasLiveScoresInUse => _gamesWithLiveScores.isNotEmpty;
+  bool get hasLiveScoresInUse => _liveScores.hasLiveScoresInUse;
 
   /// Games currently scored from crowd-sourced live data.
-  List<Game> get gamesWithLiveScores =>
-      List<Game>.unmodifiable(_gamesWithLiveScores);
+  List<Game> get gamesWithLiveScores => _liveScores.gamesWithLiveScores;
 
   final DatabaseReference _db;
-  final GameStatsReadRetry _gameStatsRetry;
   final Lock _gameStatsListenerLock = Lock();
-  final Lock _liveScoreReconcileLock = Lock();
   StreamSubscription<DatabaseEvent>? _liveScoresStream;
   StreamSubscription<DatabaseEvent>? _allRoundPointsStream;
   StreamSubscription<DatabaseEvent>? _gameStatsStream;
@@ -82,21 +78,63 @@ class StatsViewModel extends ChangeNotifier {
   int _roundWinnersSortColumnIndex = 0;
   bool _roundWinnersSortAscending = false;
 
-  GamesViewModel? gamesViewModel;
+  GamesViewModel? get gamesViewModel => _liveScores.gamesViewModel;
+  set gamesViewModel(GamesViewModel? value) =>
+      _liveScores.gamesViewModel = value;
 
   bool? _isSelectedTipperPaidUpMember;
+  final Stream<bool> Function() _signedIn;
+  Completer<void>? _updateLock;
 
-  // Constructor
-  StatsViewModel(
-    this.selectedDAUComp,
-    this.gamesViewModel, {
+  factory StatsViewModel(
+    DAUComp selectedDAUComp,
+    GamesViewModel? gamesViewModel, {
     DatabaseReference? database,
     bool autoInitialize = true,
     Stream<bool> Function()? signedIn,
     GameStatsReadRetry gameStatsRetry = const GameStatsReadRetry(),
-  }) : _db = database ?? configuredDatabaseRef(),
-       _signedIn = signedIn ?? firebaseSignedInStream,
-       _gameStatsRetry = gameStatsRetry {
+  }) {
+    final db = database ?? configuredDatabaseRef();
+    return StatsViewModel._internal(
+      selectedDAUComp,
+      gamesViewModel,
+      database: db,
+      autoInitialize: autoInitialize,
+      signedIn: signedIn ?? firebaseSignedInStream,
+      gameStatsRetry: gameStatsRetry,
+    );
+  }
+
+  StatsViewModel._internal(
+    this.selectedDAUComp,
+    GamesViewModel? gamesViewModel, {
+    required DatabaseReference database,
+    required bool autoInitialize,
+    required Stream<bool> Function() signedIn,
+    required GameStatsReadRetry gameStatsRetry,
+  }) : _db = database,
+       _signedIn = signedIn,
+       _liveScores = LiveScoresController(
+         database: database,
+         compDbKey: () =>
+             selectedDAUComp.dbkey ??
+             (throw StateError(
+               'StatsViewModel needs a comp with a database key',
+             )),
+         gamesViewModel: gamesViewModel,
+       ),
+       _gameStatsStore = GameStatsStore(
+         database: database,
+         compDbKey: () =>
+             selectedDAUComp.dbkey ??
+             (throw StateError(
+               'StatsViewModel needs a comp with a database key',
+             )),
+         retry: gameStatsRetry,
+       ) {
+    _liveScores.onNotify = _notifyIfNotDisposed;
+    _gameStatsStore.onNotify = _notifyIfNotDisposed;
+    _gameStatsStore.resolveSubKey = _resolveCohortSubKey;
     log('StatsViewModel(ALL TIPPERS) for comp: ${selectedDAUComp.dbkey}');
     log(
       'StatsViewModel scoring reads: backend=true '
@@ -108,17 +146,18 @@ class StatsViewModel extends ChangeNotifier {
     }
   }
 
-  final Stream<bool> Function() _signedIn;
+  void _notifyIfNotDisposed() {
+    if (!_disposed) {
+      notifyListeners();
+    }
+  }
 
   void _initialize() async {
-    // make sure the tippers viewmodel is initialized
+    // Make sure the tippers viewmodel is initialized before attaching listeners.
     await di<TippersViewModel>().initialLoadComplete;
     if (_disposed) {
       return;
     }
-
-    // add a listener for the tipper viewmodel, do a re-calculation of the leaderboards
-    // if the tippers change
 
     di<TippersViewModel>().addListener(_handleTippersUpdated);
     gamesViewModel?.addListener(_handleGamesUpdated);
@@ -152,7 +191,7 @@ class StatsViewModel extends ChangeNotifier {
               )
               .onValue,
         ).listen(
-          _handleEventLiveScores,
+          _liveScores.handleLiveScoresEvent,
           onError: (error) {
             log('StatsViewModel() Error listening to live scores: $error');
           },
@@ -161,19 +200,31 @@ class StatsViewModel extends ChangeNotifier {
     await _listenToGameStats();
   }
 
+  Future<bool> _resolveViewerPaidStatus() async {
+    await di<TippersViewModel>().isUserLinked;
+    final isPaid = di<TippersViewModel>().selectedTipper.paidForComp(
+      selectedDAUComp,
+    );
+    if (!_disposed) {
+      _isSelectedTipperPaidUpMember = isPaid;
+    }
+    return isPaid;
+  }
+
+  Future<String> _resolveCohortSubKey() async {
+    final isPaid = await _resolveViewerPaidStatus();
+    return isPaid ? 'paid' : 'free';
+  }
+
   Future<void> _listenToGameStats() {
     return _gameStatsListenerLock.synchronized(() async {
-      await di<TippersViewModel>().isUserLinked;
+      final isPaid = await _resolveViewerPaidStatus();
       if (_disposed) {
         return;
       }
 
-      final isPaid = di<TippersViewModel>().selectedTipper.paidForComp(
-        selectedDAUComp,
-      );
       final subKey = isPaid ? 'paid' : 'free';
       if (_gameStatsStream != null && _gameStatsListenerSubKey == subKey) {
-        _isSelectedTipperPaidUpMember = isPaid;
         return;
       }
 
@@ -190,12 +241,10 @@ class StatsViewModel extends ChangeNotifier {
       }
 
       if (cohortChanged) {
-        gamesStatsEntry.clear();
-        _gameStatsLoadStates.clear();
+        _gameStatsStore.clear();
         notifyListeners();
       }
 
-      _isSelectedTipperPaidUpMember = isPaid;
       _gameStatsListenerSubKey = subKey;
       _gameStatsStream =
           authAwareStream<DatabaseEvent>(
@@ -211,7 +260,7 @@ class StatsViewModel extends ChangeNotifier {
               if (_disposed) {
                 return;
               }
-              unawaited(_handleEventGameStats(event));
+              unawaited(_gameStatsStore.handleEvent(event));
             },
             onError: (Object error, StackTrace stackTrace) {
               log(
@@ -227,22 +276,10 @@ class StatsViewModel extends ChangeNotifier {
   Future<void> _handleEventRoundPoints(DatabaseEvent event) async {
     try {
       if (event.snapshot.exists) {
-        final dbData = _roundStatsRowsFromSnapshot(event.snapshot.value);
         // Retain rows by database key so they survive tipper snapshot ordering.
-        for (final row in dbData.entries) {
-          final roundIndex = row.key;
-          final roundPointsJson = row.value;
-          final roundPoints = <String, RoundStats>{};
-
-          for (final entry in roundPointsJson.entries) {
-            roundPoints[entry.key.toString()] = RoundStats.fromJson(
-              Map<String, Object?>.from(entry.value as Map<Object?, Object?>),
-              fallbackRoundNumber: roundIndex + 1,
-            );
-          }
-
-          _roundStatsByTipperDbKey[roundIndex] = roundPoints;
-        }
+        _roundStatsByTipperDbKey.addAll(
+          parseRoundStatsByTipperDbKey(event.snapshot.value),
+        );
         _relinkRoundStatsToCurrentTippers();
 
         log(
@@ -258,7 +295,6 @@ class StatsViewModel extends ChangeNotifier {
         _initialRoundPointsLoadCompleted.complete();
       }
 
-      // Update the leaderboard
       await _updateLeaderAndRoundAndRank();
     } catch (e, stackTrace) {
       log('Error listening to /$statsPathRootLocal/$_roundStatsReadRoot: $e');
@@ -267,53 +303,14 @@ class StatsViewModel extends ChangeNotifier {
       if (!_initialRoundPointsLoadCompleted.isCompleted) {
         _initialRoundPointsLoadCompleted.completeError(e, stackTrace);
       }
-      rethrow; // Re-throw the error
+      rethrow;
     }
-  }
-
-  Map<int, Map<Object?, Object?>> _roundStatsRowsFromSnapshot(Object? value) {
-    if (value is List) {
-      final rows = <int, Map<Object?, Object?>>{};
-      for (var index = 0; index < value.length; index++) {
-        final row = value[index];
-        if (row is Map) {
-          final roundIndex = index - 1;
-          if (roundIndex >= 0) {
-            rows[roundIndex] = Map<Object?, Object?>.from(row);
-          }
-        }
-      }
-      return rows;
-    }
-
-    if (value is Map) {
-      final rows = <int, Map<Object?, Object?>>{};
-      for (final entry in value.entries) {
-        final rawRoundKey = entry.key;
-        final roundNumber = rawRoundKey is int
-            ? rawRoundKey
-            : int.tryParse(rawRoundKey.toString());
-        final row = entry.value;
-        if (roundNumber == null || row is! Map) {
-          continue;
-        }
-        final roundIndex = roundNumber - 1;
-        if (roundIndex >= 0) {
-          rows[roundIndex] = Map<Object?, Object?>.from(row);
-        }
-      }
-      return rows;
-    }
-
-    return <int, Map<Object?, Object?>>{};
   }
 
   @visibleForTesting
   Future<void> handleRoundPointsEventForTest(DatabaseEvent event) {
     return _handleEventRoundPoints(event);
   }
-
-  Completer<void>? _updateLock;
 
   void _handleTippersUpdated() {
     _relinkRoundStatsToCurrentTippers();
@@ -322,30 +319,17 @@ class StatsViewModel extends ChangeNotifier {
   }
 
   void _handleGamesUpdated() {
-    if (_liveScoresByGameDbKey.isEmpty && _gamesWithLiveScores.isEmpty) {
+    if (!_liveScores.hasPendingOrActiveLiveScores) {
       return;
     }
-    unawaited(_reconcileLiveScoresWithCurrentGames());
+    unawaited(_liveScores.reconcileWithCurrentGames());
   }
 
   void _relinkRoundStatsToCurrentTippers() {
-    final currentTippersByDbKey = <String, Tipper>{
-      for (final tipper in di<TippersViewModel>().tippers)
-        if (tipper.dbkey != null) tipper.dbkey!: tipper,
-    };
-    final relinkedStats = <int, Map<Tipper, RoundStats>>{};
-
-    for (final roundEntry in _roundStatsByTipperDbKey.entries) {
-      final roundStats = <Tipper, RoundStats>{};
-      for (final tipperEntry in roundEntry.value.entries) {
-        final currentTipper = currentTippersByDbKey[tipperEntry.key];
-        if (currentTipper != null) {
-          roundStats[currentTipper] = tipperEntry.value;
-        }
-      }
-      relinkedStats[roundEntry.key] = roundStats;
-    }
-
+    final relinkedStats = relinkRoundStatsToCurrentTippers(
+      roundStatsByTipperDbKey: _roundStatsByTipperDbKey,
+      tippers: di<TippersViewModel>().tippers,
+    );
     _allTipperRoundStats
       ..clear()
       ..addAll(relinkedStats);
@@ -362,22 +346,36 @@ class StatsViewModel extends ChangeNotifier {
     _updateLock = Completer<void>();
 
     try {
-      await di<TippersViewModel>().isUserLinked;
+      await _resolveViewerPaidStatus();
 
       log(
         'StatsViewModel()._updateLeaderAndRoundAndRank() Updating leaderboard and round winners',
       );
-
-      _isSelectedTipperPaidUpMember = di<TippersViewModel>().selectedTipper
-          .paidForComp(selectedDAUComp);
-
       log(
         'StatsViewModel()._updateLeaderAndRoundAndRank() Tipper ${di<TippersViewModel>().selectedTipper.name} paid status is $_isSelectedTipperPaidUpMember',
       );
 
-      _updateLeaderboardForComp();
-      _updateRoundWinners();
-      _rankTippersPerRound();
+      final maxRoundNumber = selectedDAUComp.daurounds.length;
+      _compLeaderboard = standings.calculateCompLeaderboard(
+        allTipperRoundStats: _allTipperRoundStats,
+        maxRoundNumber: maxRoundNumber,
+        isInViewersCohort: _isInViewersCohort,
+      );
+      _roundWinners = standings.sortRoundWinners(
+        standings.calculateRoundWinners(
+          allTipperRoundStats: _allTipperRoundStats,
+          maxRoundNumber: maxRoundNumber,
+          isInViewersCohort: _isInViewersCohort,
+        ),
+        sortColumnIndex: _roundWinnersSortColumnIndex,
+        ascending: _roundWinnersSortAscending,
+      );
+      standings.applyRoundWinsToLeaderboard(_compLeaderboard, _roundWinners);
+      standings.rankTippersPerRound(
+        allTipperRoundStats: _allTipperRoundStats,
+        maxRoundNumber: maxRoundNumber,
+        isInViewersCohort: _isInViewersCohort,
+      );
       notifyListeners();
     } catch (e) {
       log('Error: $e');
@@ -388,328 +386,19 @@ class StatsViewModel extends ChangeNotifier {
     }
   }
 
-  Future<void> _handleEventLiveScores(DatabaseEvent event) async {
-    try {
-      final previousLiveScoreGameDbKeys = _liveScoresByGameDbKey.keys.toSet();
-      final nextLiveScoresByGameDbKey = <String, List<CrowdSourcedScore>>{};
-
-      if (event.snapshot.exists) {
-        final dbData = event.snapshot.value as Map<Object?, Object?>;
-
-        for (final entry in dbData.entries) {
-          final gameDbKey = entry.key as String;
-          final liveScoreEntry = Map<String, Object?>.from(entry.value as Map);
-          final currentLiveScore = liveScoreEntry['current'] is Map
-              ? Map<String, Object?>.from(liveScoreEntry['current'] as Map)
-              : liveScoreEntry;
-          final crowdSourcedScores = Scoring.fromJson(currentLiveScore)
-              .crowdSourcedScores;
-          if (crowdSourcedScores != null && crowdSourcedScores.isNotEmpty) {
-            nextLiveScoresByGameDbKey[gameDbKey] = crowdSourcedScores;
-          }
-        }
-      }
-
-      _liveScoresByGameDbKey
-        ..clear()
-        ..addAll(nextLiveScoresByGameDbKey);
-      await _reconcileLiveScoresWithCurrentGames(
-        previousLiveScoreGameDbKeys: previousLiveScoreGameDbKeys,
-      );
-    } catch (e) {
-      log(
-        'StatsViewModel._handleEventLiveScores() Error listening to /$statsPathRootLocal/live_scores: $e',
-      );
-      rethrow;
-    }
-  }
-
-  /// Puts the cached live score for [gameDbKey] on [game], or takes away one
-  /// no longer cached. A game with an official score keeps it and shows no
-  /// live score.
-  ({bool showsLiveScore, bool scoringChanged}) _applyCachedLiveScore(
-    String gameDbKey,
-    Game game,
-  ) {
-    final crowdSourcedScores = _liveScoresByGameDbKey[gameDbKey];
-    if (crowdSourcedScores == null) {
-      final hadLiveScore = game.scoring?.crowdSourcedScores != null;
-      if (hadLiveScore) {
-        game.scoring?.crowdSourcedScores = null;
-      }
-      return (showsLiveScore: false, scoringChanged: hadLiveScore);
-    }
-
-    if (_hasOfficialFixtureScores(game)) {
-      log(
-        'StatsViewModel._reconcileLiveScoresWithCurrentGames() Ignoring stale live score for game $gameDbKey because official fixture scores exist.',
-      );
-      return (showsLiveScore: false, scoringChanged: false);
-    }
-
-    var scoringChanged = false;
-    if (game.scoring == null) {
-      game.scoring = Scoring(crowdSourcedScores: crowdSourcedScores);
-      scoringChanged = true;
-    } else if (!identical(
-      game.scoring?.crowdSourcedScores,
-      crowdSourcedScores,
-    )) {
-      game.scoring?.crowdSourcedScores = crowdSourcedScores;
-      scoringChanged = true;
-    }
-    log(
-      'StatsViewModel._reconcileLiveScoresWithCurrentGames() Loaded live score for game ${game.dbkey}',
-    );
-    return (showsLiveScore: true, scoringChanged: scoringChanged);
-  }
-
-  Future<void> _reconcileLiveScoresWithCurrentGames({
-    Set<String> previousLiveScoreGameDbKeys = const <String>{},
-  }) {
-    return _liveScoreReconcileLock.synchronized(() async {
-      if (_disposed) {
-        return;
-      }
-
-      final gamesWithLiveScores = <Game>[];
-      var gameScoringChanged = false;
-      final gameDbKeys = <String>{
-        ...previousLiveScoreGameDbKeys,
-        ..._liveScoresByGameDbKey.keys,
-      };
-
-      for (final gameDbKey in gameDbKeys) {
-        final game = await gamesViewModel?.findGame(gameDbKey);
-        if (_disposed) {
-          return;
-        }
-        if (game == null) {
-          log(
-            'StatsViewModel._reconcileLiveScoresWithCurrentGames() Game $gameDbKey not found locally. Skipping live score entry.',
-          );
-          continue;
-        }
-
-        final applied = _applyCachedLiveScore(gameDbKey, game);
-        gameScoringChanged = gameScoringChanged || applied.scoringChanged;
-        if (applied.showsLiveScore) {
-          gamesWithLiveScores.add(game);
-        }
-      }
-
-      final gamesWithLiveScoresChanged = !listEquals(
-        _gamesWithLiveScores,
-        gamesWithLiveScores,
-      );
-      if (gamesWithLiveScoresChanged) {
-        _gamesWithLiveScores
-          ..clear()
-          ..addAll(gamesWithLiveScores);
-      }
-
-      if (gameScoringChanged) {
-        gamesViewModel?.liveScoresUpdated();
-      }
-      if (gameScoringChanged || gamesWithLiveScoresChanged) {
-        notifyListeners();
-      }
-    });
-  }
-
-  Future<void> _handleEventGameStats(DatabaseEvent event) async {
-    try {
-      if (!event.snapshot.exists) {
-        return;
-      }
-
-      final value = event.snapshot.value;
-      if (value is! Map) {
-        return;
-      }
-
-      bool changed = false;
-      for (final entry in value.entries) {
-        final gameDbKey = entry.key as String;
-        final gameStatsEntry = GameStatsEntry.fromJson(
-          Map<String, Object?>.from(entry.value as Map),
-        );
-        final previousEntry = gamesStatsEntry[gameDbKey];
-        if (!gameStatsEntry.hasCompleteStats &&
-            previousEntry?.hasCompleteStats == true) {
-          continue;
-        }
-        gamesStatsEntry[gameDbKey] = gameStatsEntry;
-        if (previousEntry != gameStatsEntry) {
-          changed = true;
-        }
-      }
-
-      if (changed) {
-        notifyListeners();
-      }
-    } catch (e) {
-      log(
-        'StatsViewModel._handleEventGameStats() Error listening to /$statsPathRootLocal/game_stats: $e',
-      );
-      rethrow;
-    }
+  @visibleForTesting
+  Future<void> handleGameStatsEventForTest(DatabaseEvent event) {
+    return _gameStatsStore.handleEvent(event);
   }
 
   @visibleForTesting
-  Future<void> handleGameStatsEventForTest(DatabaseEvent event) {
-    return _handleEventGameStats(event);
+  Future<void> handleLiveScoresEventForTest(DatabaseEvent event) {
+    return _liveScores.handleLiveScoresEvent(event);
   }
 
-  Map<Tipper, RoundStats> getRoundLeaderBoard(int roundNumber) {
-    Map<Tipper, RoundStats> roundLeaderboard = {};
-    assert(roundNumber != -1);
-    // A round nobody has tipped yet has no stats, even when a later one does.
-    final roundStats = _allTipperRoundStats[roundNumber - 1] ?? const {};
-    for (var tipperEntry in roundStats.entries) {
-      if (!_isInViewersCohort(tipperEntry.key)) {
-        continue;
-      }
-      roundLeaderboard[tipperEntry.key] = tipperEntry.value;
-    }
-
-    return roundLeaderboard;
-  }
-
-  final Map<String, GameStatsEntry> gamesStatsEntry = {};
-  final Map<String, GameStatsLoadState> _gameStatsLoadStates = {};
-
-  GameStatsEntry? gameStatsEntryFor(Game game) {
-    return gamesStatsEntry[game.dbkey];
-  }
-
-  GameStatsLoadState gameStatsLoadStateFor(Game game) {
-    return _gameStatsLoadStates[game.dbkey] ?? GameStatsLoadState.notRequested;
-  }
-
-  void getGamesStatsEntry(Game game, bool forceUpdate) {
-    final cached = gameStatsEntryFor(game);
-    if (!forceUpdate && cached?.hasCompleteStats == true) {
-      return;
-    }
-    final loadState = gameStatsLoadStateFor(game);
-    if (loadState == GameStatsLoadState.loading) {
-      return;
-    }
-
-    _gameStatsLoadStates[game.dbkey] = GameStatsLoadState.loading;
-    unawaited(_loadGamesStatsEntryAndNotify(game, forceUpdate));
-  }
-
-  Future<void> _loadGamesStatsEntryAndNotify(
-    Game game,
-    bool forceUpdate,
-  ) async {
-    try {
-      await _loadGamesStatsEntry(game, forceUpdate);
-    } finally {
-      _gameStatsLoadStates[game.dbkey] = GameStatsLoadState.resolved;
-      if (!_disposed) {
-        notifyListeners();
-      }
-    }
-  }
-
-  Future<GameStatsEntry?> _loadGamesStatsEntry(
-    Game game,
-    bool forceUpdate,
-  ) async {
-    // Fast path avoids rebuilding every card when it reappears during scroll.
-    final GameStatsEntry? cached = gameStatsEntryFor(game);
-    if (cached?.hasCompleteStats == true && !forceUpdate) {
-      return cached;
-    }
-
-    GameStatsEntry? dbEntry;
-    for (var attempt = 0; ; attempt++) {
-      try {
-        dbEntry = await _getGameStatsEntry(game);
-        break;
-      } catch (error, stackTrace) {
-        final isProtectedResourceError =
-            StartupAppCheckSupport.isRetryableProtectedResourceError(error);
-        final isTransientDisconnect =
-            CrashlyticsErrorClassifier.isTransientRealtimeDatabaseDisconnect(
-              error,
-            );
-        if (!isProtectedResourceError && !isTransientDisconnect) {
-          rethrow;
-        }
-
-        if (isProtectedResourceError) {
-          try {
-            await _gameStatsRetry.refreshProtectedResourceAccess();
-          } catch (refreshError, refreshStackTrace) {
-            log(
-              'Failed to refresh protected resource access while reading game stats for game: ${game.dbkey}',
-              error: refreshError,
-              stackTrace: refreshStackTrace,
-            );
-          }
-        }
-
-        if (attempt >= _gameStatsRetry.delays.length) {
-          log(
-            'Retryable Realtime Database error while reading game stats for game: ${game.dbkey}; retries exhausted.',
-            error: error,
-            stackTrace: stackTrace,
-          );
-          return gameStatsEntryFor(game);
-        }
-
-        final retryDelay = _gameStatsRetry.delays[attempt];
-        log(
-          'Retryable Realtime Database error while reading game stats for game: ${game.dbkey}; retrying in ${retryDelay.inMilliseconds}ms.',
-          error: error,
-          stackTrace: stackTrace,
-        );
-        await Future<void>.delayed(retryDelay);
-      }
-    }
-    final GameStatsEntry? previousEntry = gamesStatsEntry[game.dbkey];
-
-    if (dbEntry == null || !dbEntry.hasCompleteStats) {
-      return previousEntry?.hasCompleteStats == true ? previousEntry : null;
-    }
-
-    gamesStatsEntry[game.dbkey] = dbEntry;
-    return dbEntry;
-  }
-
-  Future<GameStatsEntry?> _getGameStatsEntry(Game game) async {
-    await di<TippersViewModel>().isUserLinked;
-
-    final isPaid = di<TippersViewModel>().selectedTipper.paidForComp(
-      selectedDAUComp,
-    );
-    _isSelectedTipperPaidUpMember = isPaid;
-
-    String subKey = isPaid ? 'paid' : 'free';
-    final gameStatsReference = _db
-        .child(statsPathRootLocal)
-        .child(_compDbKey)
-        .child(_gameStatsReadRoot)
-        .child(subKey)
-        .child(game.dbkey);
-    // The cohort's stats are listened to, so read the game's with readOnce.
-    final snapshot = await readOnce(gameStatsReference);
-
-    return _gameStatsEntryFromSnapshot(snapshot);
-  }
-
-  GameStatsEntry? _gameStatsEntryFromSnapshot(DataSnapshot snapshot) {
-    if (!snapshot.exists || snapshot.value is! Map) {
-      return null;
-    }
-
-    return GameStatsEntry.fromJson(
-      Map<String, Object?>.from(snapshot.value as Map),
-    );
+  @visibleForTesting
+  Future<void> reconcileLiveScoresWithCurrentGamesForTest() {
+    return _liveScores.reconcileWithCurrentGames();
   }
 
   /// Whether [tipper] is in the viewer's cohort: paid members are ranked
@@ -717,322 +406,66 @@ class StatsViewModel extends ChangeNotifier {
   bool _isInViewersCohort(Tipper tipper) =>
       _isSelectedTipperPaidUpMember == tipper.paidForComp(selectedDAUComp);
 
-  /// The top total in each round among the viewer's cohort, by round index.
-  Map<int, int> _maxPointsByRound() {
-    final maxRoundPoints = <int, int>{};
-    for (final roundEntry in _allTipperRoundStats.entries) {
-      for (final tipperEntry in roundEntry.value.entries) {
-        if (!_isInViewersCohort(tipperEntry.key)) {
-          continue;
-        }
-        final roundPoints = tipperEntry.value;
-        final totalPoints = roundPoints.aflPoints + roundPoints.nrlPoints;
-        final previousMax = maxRoundPoints[roundEntry.key];
-        if (previousMax == null || totalPoints > previousMax) {
-          maxRoundPoints[roundEntry.key] = totalPoints;
-        }
-      }
-    }
-    return maxRoundPoints;
-  }
-
-  void _updateRoundWinners() {
-    Map<int, List<RoundWinnerEntry>> roundWinners = {};
-    final maxRoundPoints = _maxPointsByRound();
-
-    // Identify the round winners
-    for (var roundEntry in _allTipperRoundStats.entries) {
-      int roundNumber = roundEntry.key;
-      // skip rounds in stats data that exceed the max round number - these are likely finals rounds
-      if (roundNumber + 1 >
-          (di<DAUCompsViewModel>().selectedDAUComp?.daurounds.length ?? 0)) {
-        continue;
-      }
-      Map<Tipper, RoundStats> tipperStats = roundEntry.value;
-
-      for (var tipperEntry in tipperStats.entries) {
-        Tipper tipper = tipperEntry.key;
-
-        if (!_isInViewersCohort(tipper)) {
-          continue;
-        }
-        RoundStats roundPoints = tipperEntry.value;
-        int totalPoints = roundPoints.aflPoints + roundPoints.nrlPoints;
-
-        if (totalPoints == maxRoundPoints[roundNumber] &&
-            (roundPoints.nrlMaxPoints + roundPoints.aflMaxPoints > 0)) {
-          (roundWinners[roundNumber] ??= []).add(
-            RoundWinnerEntry(
-              roundNumber: roundPoints.roundNumber,
-              tipper: tipper,
-              total: totalPoints,
-              nRL: roundPoints.nrlPoints,
-              aFL: roundPoints.aflPoints,
-              aflMargins: roundPoints.aflMarginTips,
-              aflUPS: roundPoints.aflMarginUPS,
-              nrlMargins: roundPoints.nrlMarginTips,
-              nrlUPS: roundPoints.nrlMarginUPS,
-            ),
-          );
-
-          if (_compLeaderboard.isNotEmpty) {
-            var leaderboardEntry = _compLeaderboard.firstWhere(
-              (element) => element.tipper == tipper,
-            );
-            leaderboardEntry.numRoundsWon++;
-          }
-        }
-      }
-    }
-
-    _roundWinners = roundWinners;
-    _applyRoundWinnersSort();
-  }
-
-  Map<Tipper, int> _calculateCumulativeRankUpToRound(int upToRoundNumber) {
-    Map<Tipper, int> cumulativePoints = {};
-
-    // Calculate cumulative points up to the specified round
-    for (var roundEntry in _allTipperRoundStats.entries) {
-      int roundIndex = roundEntry.key;
-
-      // Only include rounds up to the specified round number
-      if (roundIndex + 1 > upToRoundNumber) {
-        continue;
-      }
-
-      Map<Tipper, RoundStats> tipperStats = roundEntry.value;
-
-      for (var tipperEntry in tipperStats.entries) {
-        Tipper tipper = tipperEntry.key;
-        RoundStats roundPoints = tipperEntry.value;
-
-        if (!_isInViewersCohort(tipper)) {
-          continue;
-        }
-
-        cumulativePoints[tipper] =
-            (cumulativePoints[tipper] ?? 0) +
-            roundPoints.aflPoints +
-            roundPoints.nrlPoints;
-      }
-    }
-
-    final pointEntries = cumulativePoints.entries.toList()
-      ..sort((a, b) => b.value.compareTo(a.value));
-    final ranks = _competitionRanks([
-      for (final entry in pointEntries) entry.value,
-    ]);
-    return {
-      for (var i = 0; i < pointEntries.length; i++)
-        pointEntries[i].key: ranks[i],
-    };
-  }
-
-  int _latestScoredRoundNumber() {
-    final maxRoundNumber = selectedDAUComp.daurounds.length;
-    var latestRoundNumber = 0;
-
-    for (final roundEntry in _allTipperRoundStats.entries) {
-      final roundNumber = roundEntry.key + 1;
-      if (roundNumber > maxRoundNumber) {
-        continue;
-      }
-
-      final hasScoring = roundEntry.value.values.any(
-        (stats) =>
-            stats.aflMaxPoints > 0 ||
-            stats.nrlMaxPoints > 0 ||
-            stats.aflPoints != 0 ||
-            stats.nrlPoints != 0,
-      );
-      if (hasScoring && roundNumber > latestRoundNumber) {
-        latestRoundNumber = roundNumber;
-      }
-    }
-
-    return latestRoundNumber;
-  }
-
-  void _updateLeaderboardForComp() {
-    // Create a map to accumulate points for each tipper
-    Map<Tipper, LeaderboardEntry> leaderboardMap = {};
-
-    // Use the scoring data itself to identify the current ladder round. Round
-    // schedules can overlap the completion grace period, and backend snapshots
-    // can contain all-zero structural rows for future rounds.
-    final latestScoredRound = _latestScoredRoundNumber();
-    // A tip writes an all-zero round row; wait for a scored game (live too).
-    if (latestScoredRound == 0) {
-      _compLeaderboard = [];
-      return;
-    }
-    final previousRankRound = latestScoredRound - 1;
-
-    // Calculate previous round ranks if there are any completed rounds
-    Map<Tipper, int> previousRoundRanks = {};
-    if (previousRankRound > 0) {
-      previousRoundRanks = _calculateCumulativeRankUpToRound(previousRankRound);
-    }
-
-    // Calculate the leaderboard for the current comp
-    for (var roundEntry in _allTipperRoundStats.entries) {
-      int roundIndex = roundEntry.key;
-
-      // skip rounds in stats data that exceed the max round number - these are likely finals rounds
-      if (roundIndex + 1 >
-          (di<DAUCompsViewModel>().selectedDAUComp?.daurounds.length ?? 0)) {
-        continue;
-      }
-      Map<Tipper, RoundStats> tipperStats = roundEntry.value;
-
-      // Iterate over each tipper's stats for the round
-      for (var tipperEntry in tipperStats.entries) {
-        Tipper tipper = tipperEntry.key;
-        RoundStats roundPoints = tipperEntry.value;
-
-        if (!_isInViewersCohort(tipper)) {
-          continue;
-        }
-
-        // Initialize leaderboard entry if not already present
-        final entry = leaderboardMap.putIfAbsent(
-          tipper,
-          () => LeaderboardEntry(
-            rank: 0, // to be replaced later with actual rank calculation
-            tipper: tipper,
-            total: 0,
-            nRL: 0,
-            aFL: 0,
-            numRoundsWon: 0, // counted later from the round winners
-            aflMargins: 0,
-            aflUPS: 0,
-            nrlMargins: 0,
-            nrlUPS: 0,
-            previousRank: previousRoundRanks[tipper],
-          ),
-        );
-
-        // Update leaderboard entry with round points
-        entry.total += roundPoints.aflPoints + roundPoints.nrlPoints;
-        entry.nRL += roundPoints.nrlPoints;
-        entry.aFL += roundPoints.aflPoints;
-        entry.aflMargins += roundPoints.aflMarginTips;
-        entry.aflUPS += roundPoints.aflMarginUPS;
-        entry.nrlMargins += roundPoints.nrlMarginTips;
-        entry.nrlUPS += roundPoints.nrlMarginUPS;
-      }
-    }
-
-    _compLeaderboard = _rankedLeaderboard(leaderboardMap.values);
-  }
-
-  /// [entries] ranked by total, ties sharing a rank and listed by name, each
-  /// with its rank change since the round before.
-  static List<LeaderboardEntry> _rankedLeaderboard(
-    Iterable<LeaderboardEntry> entries,
-  ) {
-    final leaderboard = entries.toList()
-      ..sort((a, b) => b.total.compareTo(a.total));
-    final ranks = _competitionRanks([
-      for (final entry in leaderboard) entry.total,
-    ]);
-    for (var i = 0; i < leaderboard.length; i++) {
-      final entry = leaderboard[i]..rank = ranks[i];
-      if (entry.previousRank case final previousRank?) {
-        entry.rankChange = previousRank - ranks[i];
-      }
-    }
-    return leaderboard..sort(
-      (a, b) => a.rank != b.rank
-          ? a.rank.compareTo(b.rank)
-          : a.tipper.name.toLowerCase().compareTo(b.tipper.name.toLowerCase()),
+  Map<Tipper, RoundStats> getRoundLeaderBoard(int roundNumber) {
+    return standings.getRoundLeaderBoard(
+      allTipperRoundStats: _allTipperRoundStats,
+      roundNumber: roundNumber,
+      isInViewersCohort: _isInViewersCohort,
     );
   }
 
-  void sortRoundWinnersByRoundNumber(bool ascending) {
-    _roundWinnersSortColumnIndex = 0;
+  Map<String, GameStatsEntry> get gamesStatsEntry => _gameStatsStore.entries;
+
+  GameStatsEntry? gameStatsEntryFor(Game game) =>
+      _gameStatsStore.entryFor(game);
+
+  GameStatsLoadState gameStatsLoadStateFor(Game game) =>
+      _gameStatsStore.loadStateFor(game);
+
+  void getGamesStatsEntry(Game game, bool forceUpdate) =>
+      _gameStatsStore.requestEntry(game, forceUpdate);
+
+  void _setRoundWinnersSort(int columnIndex, bool ascending) {
+    _roundWinnersSortColumnIndex = columnIndex;
     _roundWinnersSortAscending = ascending;
-    _applyRoundWinnersSort();
+    _roundWinners = standings.sortRoundWinners(
+      _roundWinners,
+      sortColumnIndex: _roundWinnersSortColumnIndex,
+      ascending: _roundWinnersSortAscending,
+    );
   }
 
-  void sortRoundWinnersByWinner(bool ascending) {
-    _roundWinnersSortColumnIndex = 1;
-    _roundWinnersSortAscending = ascending;
-    _applyRoundWinnersSort();
-  }
+  void sortRoundWinnersByRoundNumber(bool ascending) =>
+      _setRoundWinnersSort(0, ascending);
 
-  void sortRoundWinnersByTotal(bool ascending) {
-    _roundWinnersSortColumnIndex = 2;
-    _roundWinnersSortAscending = ascending;
-    _applyRoundWinnersSort();
-  }
+  void sortRoundWinnersByWinner(bool ascending) =>
+      _setRoundWinnersSort(1, ascending);
+
+  void sortRoundWinnersByTotal(bool ascending) =>
+      _setRoundWinnersSort(2, ascending);
+
+  void sortRoundWinnersByNRL(bool ascending) =>
+      _setRoundWinnersSort(3, ascending);
+
+  void sortRoundWinnersByAFL(bool ascending) =>
+      _setRoundWinnersSort(4, ascending);
+
+  void sortRoundWinnersByMargins(bool ascending) =>
+      _setRoundWinnersSort(5, ascending);
+
+  void sortRoundWinnersByUPS(bool ascending) =>
+      _setRoundWinnersSort(6, ascending);
 
   List<RoundStats> getTipperRoundPointsForComp(Tipper tipper) {
     if (!_initialRoundPointsLoadCompleted.isCompleted) {
       return [];
     }
-
-    List<RoundStats> tipperRoundPoints = [];
-    for (var round in _allTipperRoundStats.entries) {
-      int roundNumber = round.key;
-
-      // skip rounds in stats data that exceed the max round number - these are likely finals rounds
-      if (roundNumber + 1 >
-          (di<DAUCompsViewModel>().selectedDAUComp?.daurounds.length ?? 0)) {
-        continue;
-      }
-      if (round.value[tipper] case final roundStats?) {
-        tipperRoundPoints.add(roundStats);
-      }
-    }
-
-    return tipperRoundPoints;
+    return standings.getTipperRoundPointsForComp(
+      allTipperRoundStats: _allTipperRoundStats,
+      tipper: tipper,
+      maxRoundNumber: selectedDAUComp.daurounds.length,
+    );
   }
-
-  Future<void> _addMultipleLiveScores(
-    Game game,
-    List<CrowdSourcedScore> crowdSourcedScores,
-  ) async {
-    if (crowdSourcedScores.isEmpty) return;
-
-    final oldScoring = game.scoring;
-    final scores = <CrowdSourcedScore>[
-      ...?oldScoring?.crowdSourcedScores,
-      ...crowdSourcedScores,
-    ];
-    game.scoring = oldScoring == null
-        ? Scoring(crowdSourcedScores: scores)
-        : oldScoring.copyWith(crowdSourcedScores: scores);
-
-    // When an updated team has more than three scores, drop its oldest.
-    for (final scoreTeam in {ScoringTeam.home, ScoringTeam.away}) {
-      if (!crowdSourcedScores.any((score) => score.scoreTeam == scoreTeam)) {
-        continue;
-      }
-      final teamScores = scores.where((score) => score.scoreTeam == scoreTeam);
-      if (teamScores.length <= 3) {
-        continue;
-      }
-      final oldestSubmittedTime = teamScores
-          .reduce(
-            (oldest, score) =>
-                oldest.submittedTimeUTC.isBefore(score.submittedTimeUTC)
-                ? oldest
-                : score,
-          )
-          .submittedTimeUTC;
-      scores.removeWhere(
-        (score) =>
-            score.scoreTeam == scoreTeam &&
-            score.submittedTimeUTC == oldestSubmittedTime,
-      );
-    }
-
-    await di<StatsViewModel>()._writeLiveScoreToDb(game, crowdSourcedScores);
-  }
-
-  final Lock _submitLock = Lock();
 
   Future<void> submitLiveScores({
     required Tip tip,
@@ -1040,149 +473,22 @@ class StatsViewModel extends ChangeNotifier {
     required String awayScore,
     required String originalHomeScore,
     required String originalAwayScore,
-  }) async {
-    await _submitLock.synchronized(() async {
-      if (tippingIsOpen(tip.game.startTimeUTC)) {
-        throw StateError(
-          'Live scoring is not open yet. Please try again in a moment.',
-        );
-      }
-      final currentHomeScore = tip.game.scoring?.currentScore(ScoringTeam.home);
-      final currentAwayScore = tip.game.scoring?.currentScore(ScoringTeam.away);
-      final homeScoreChanged = homeScore != originalHomeScore;
-      final awayScoreChanged = awayScore != originalAwayScore;
-
-      // Process BOTH scores in single atomic operation
-      List<CrowdSourcedScore> scoresToAdd = [];
-
-      final tipperDbKey =
-          tip.tipper.dbkey ??
-          (throw StateError('A live score needs a saved tipper.'));
-
-      void addScore(ScoringTeam scoreTeam, String score) {
-        scoresToAdd.add(
-          CrowdSourcedScore(
-            DateTime.now().toUtc(),
-            scoreTeam,
-            tipperDbKey,
-            int.parse(score),
-            false,
-          ),
-        );
-      }
-
-      if (homeScoreChanged) {
-        addScore(ScoringTeam.home, homeScore);
-      }
-
-      if (awayScoreChanged) {
-        addScore(ScoringTeam.away, awayScore);
-      }
-
-      if (scoresToAdd.isNotEmpty) {
-        if (!homeScoreChanged && currentHomeScore == null) {
-          addScore(ScoringTeam.home, homeScore);
-        }
-        if (!awayScoreChanged && currentAwayScore == null) {
-          addScore(ScoringTeam.away, awayScore);
-        }
-      }
-
-      // Add all scores atomically
-      await _addMultipleLiveScores(tip.game, scoresToAdd);
-
-      // Backend database triggers recalculate scoring from live score writes.
-    });
-  }
-
-  /// Records [submittedScores] for [game], one create-only entry each under the
-  /// game's `history`. That is all a client may write: the running score
-  /// (`current`) is built from the history by the server and arrives through the
-  /// live scores listener.
-  Future<void> _writeLiveScoreToDb(
-    Game game,
-    List<CrowdSourcedScore> submittedScores,
-  ) async {
-    if (!_gamesWithLiveScores.contains(game)) {
-      _gamesWithLiveScores.add(game);
-    }
-
-    final updates = <String, Object?>{
-      for (final score in submittedScores)
-        '${game.dbkey}/history/${liveScoreHistoryKey(score)}':
-            liveScoreHistoryEntry(score),
-    };
-
-    await _db
-        .child(statsPathRootLocal)
-        .child(_compDbKey)
-        .child(p.liveScoresBackendRoot)
-        .update(updates);
-    log(
-      'StatsViewModel._writeLiveScoreToDb() Wrote ${submittedScores.length} live score entries for game ${game.dbkey}',
+  }) {
+    return _liveScores.submitLiveScores(
+      tip: tip,
+      homeScore: homeScore,
+      awayScore: awayScore,
+      originalHomeScore: originalHomeScore,
+      originalAwayScore: originalAwayScore,
     );
   }
 
-  bool _hasOfficialFixtureScores(Game game) {
-    return game.scoring != null &&
-        game.scoring!.homeTeamScore != null &&
-        game.scoring!.awayTeamScore != null;
-  }
-
-  void _rankTippersPerRound() {
-    if (_allTipperRoundStats.isEmpty) {
-      return;
-    }
-
-    // Iterate over each round in stats
-    for (var roundEntry in _allTipperRoundStats.entries) {
-      int roundIndex = roundEntry.key;
-
-      // skip rounds in stats data that exceed the max round number - these are likely finals rounds
-      if (roundIndex + 1 >
-          (di<DAUCompsViewModel>().selectedDAUComp?.daurounds.length ?? 0)) {
-        continue;
-      }
-
-      final roundPoints = <({Tipper tipper, RoundStats stats, int points})>[];
-
-      Map<Tipper, RoundStats> tipperStats = roundEntry.value;
-
-      // Iterate over each tipper's stats for the round
-      for (var tipperEntry in tipperStats.entries) {
-        Tipper tipper = tipperEntry.key;
-
-        if (!_isInViewersCohort(tipper)) {
-          continue;
-        }
-        final stats = _allTipperRoundStats[roundIndex]?[tipper];
-        if (stats == null) {
-          continue;
-        }
-        roundPoints.add((
-          tipper: tipper,
-          stats: stats,
-          points: stats.aflPoints + stats.nrlPoints,
-        ));
-      }
-
-      roundPoints.sort((a, b) => b.points.compareTo(a.points));
-      final ranks = _competitionRanks([
-        for (final entry in roundPoints) entry.points,
-      ]);
-
-      for (var i = 0; i < roundPoints.length; i++) {
-        final (:tipper, :stats, points: _) = roundPoints[i];
-        final rank = ranks[i];
-        stats.rank = rank;
-
-        // A tipper with no stats for the previous round has no rank change.
-        if (_allTipperRoundStats[roundIndex - 1]?[tipper]
-            case final previousStats?) {
-          stats.rankChange = previousStats.rank - rank;
-        }
-      }
-    }
+  RoundStats getScoringRoundStats(DAURound dauRound, Tipper selectedTipper) {
+    return standings.getScoringRoundStats(
+      allTipperRoundStats: _allTipperRoundStats,
+      dauRound: dauRound,
+      selectedTipper: selectedTipper,
+    );
   }
 
   @override
@@ -1203,137 +509,8 @@ class StatsViewModel extends ChangeNotifier {
     _gameStatsStream = null;
     _roundStatsByTipperDbKey.clear();
     _allTipperRoundStats.clear();
-    _liveScoresByGameDbKey.clear();
-    _gamesWithLiveScores.clear();
+    _liveScores.dispose();
+    _gameStatsStore.dispose();
     super.dispose();
   }
-
-  @visibleForTesting
-  Future<void> handleLiveScoresEventForTest(DatabaseEvent event) {
-    return _handleEventLiveScores(event);
-  }
-
-  @visibleForTesting
-  Future<void> reconcileLiveScoresWithCurrentGamesForTest() {
-    return _reconcileLiveScoresWithCurrentGames();
-  }
-
-  void sortRoundWinnersByNRL(bool ascending) {
-    _roundWinnersSortColumnIndex = 3;
-    _roundWinnersSortAscending = ascending;
-    _applyRoundWinnersSort();
-  }
-
-  void sortRoundWinnersByAFL(bool ascending) {
-    _roundWinnersSortColumnIndex = 4;
-    _roundWinnersSortAscending = ascending;
-    _applyRoundWinnersSort();
-  }
-
-  void sortRoundWinnersByMargins(bool ascending) {
-    _roundWinnersSortColumnIndex = 5;
-    _roundWinnersSortAscending = ascending;
-    _applyRoundWinnersSort();
-  }
-
-  void sortRoundWinnersByUPS(bool ascending) {
-    _roundWinnersSortColumnIndex = 6;
-    _roundWinnersSortAscending = ascending;
-    _applyRoundWinnersSort();
-  }
-
-  void _applyRoundWinnersSort() {
-    var sortedEntries = _roundWinners.entries.toList()
-      ..sort(_compareRoundWinnerEntries);
-
-    _roundWinners = Map.fromEntries(sortedEntries);
-  }
-
-  int _compareRoundWinnerEntries(
-    MapEntry<int, List<RoundWinnerEntry>> a,
-    MapEntry<int, List<RoundWinnerEntry>> b,
-  ) {
-    final direction = _roundWinnersSortAscending ? 1 : -1;
-
-    switch (_roundWinnersSortColumnIndex) {
-      case 0:
-        return direction * a.key.compareTo(b.key);
-      case 1:
-        return direction *
-            a.value[0].tipper.name.toLowerCase().compareTo(
-              b.value[0].tipper.name.toLowerCase(),
-            );
-      case 2:
-        return direction * a.value[0].total.compareTo(b.value[0].total);
-      case 3:
-        return direction * a.value[0].nRL.compareTo(b.value[0].nRL);
-      case 4:
-        return direction * a.value[0].aFL.compareTo(b.value[0].aFL);
-      case 5:
-        return direction *
-            (a.value[0].aflMargins + a.value[0].nrlMargins).compareTo(
-              b.value[0].aflMargins + b.value[0].nrlMargins,
-            );
-      case 6:
-        return direction *
-            (a.value[0].aflUPS + a.value[0].nrlUPS).compareTo(
-              b.value[0].aflUPS + b.value[0].nrlUPS,
-            );
-      default:
-        return direction * a.key.compareTo(b.key);
-    }
-  }
-
-  RoundStats getScoringRoundStats(DAURound dauRound, Tipper selectedTipper) {
-    if (_allTipperRoundStats.isEmpty) {
-      return RoundStats(
-        roundNumber: 0,
-        aflPoints: 0,
-        nrlPoints: 0,
-        aflMaxPoints: 0,
-        nrlMaxPoints: 0,
-        aflMarginTips: 0,
-        nrlMarginTips: 0,
-        aflMarginUPS: 0,
-        nrlMarginUPS: 0,
-        aflTipsOutstanding: 0,
-        nrlTipsOutstanding: 0,
-        rank: 0,
-        rankChange: 0,
-      );
-    }
-
-    final roundStats =
-        _allTipperRoundStats[dauRound.dAUroundNumber - 1]?[selectedTipper];
-    if (roundStats != null) {
-      return roundStats;
-    }
-    return RoundStats(
-      roundNumber: dauRound.dAUroundNumber,
-      aflPoints: 0,
-      nrlPoints: 0,
-      aflMaxPoints: 0,
-      nrlMaxPoints: 0,
-      aflMarginTips: 0,
-      nrlMarginTips: 0,
-      aflMarginUPS: 0,
-      nrlMarginUPS: 0,
-      aflTipsOutstanding: 0,
-      nrlTipsOutstanding: 0,
-      rank: 0,
-      rankChange: 0,
-    );
-  }
-}
-
-/// Competition ranks for [totalsHighestFirst]: equal totals share a rank, and
-/// the next lower total takes the rank after all of them, as in 1, 1, 3.
-List<int> _competitionRanks(List<int> totalsHighestFirst) {
-  final ranks = <int>[];
-  for (var i = 0; i < totalsHighestFirst.length; i++) {
-    final tiesThePrevious =
-        i > 0 && totalsHighestFirst[i] == totalsHighestFirst[i - 1];
-    ranks.add(tiesThePrevious ? ranks[i - 1] : i + 1);
-  }
-  return ranks;
 }
