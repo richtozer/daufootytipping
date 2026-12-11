@@ -97,40 +97,69 @@ Future<T> runAdmitted<T>({
   Future<void> Function()? afterMarkerWritten,
   Duration writeSettleGrace = const Duration(seconds: 5),
 }) async {
-  int clock() => DateTime.now().millisecondsSinceEpoch;
-  final void Function(String line) write =
-      log ?? (String line) => stdout.writeln(line);
   final operationId = newOperationId();
-  final markerRef = database.ref('$inflightPath/$operationId');
+  final operation = _AdmittedOperation(
+    database: database,
+    markerRef: database.ref('$inflightPath/$operationId'),
+    operationId: operationId,
+    callable: callable,
+    write: log ?? (String line) => stdout.writeln(line),
+  );
 
-  try {
-    await markerRef.set(
-      InflightMarker(
-        operationId: operationId,
-        callable: callable,
-        startedAtMs: clock(),
-      ).toJson(),
-    );
-  } on Object catch (error) {
-    write(
-      '[identity] refused op=$operationId callable=$callable: marker not written ($error)',
-    );
-    // The write may still land after we gave up waiting. If it does, the
-    // marker belongs to nobody, so remove it once the write has finished.
-    _removeWhenSettled(
-      database,
-      markerRef,
-      operationId,
-      write,
-      mustBeConfirmed: false,
-    );
-    throw _tryAgain();
-  }
-  write('[identity] start op=$operationId callable=$callable');
+  await operation._writeMarker();
+  operation.write('[identity] start op=$operationId callable=$callable');
 
-  var outcome = 'ok';
   try {
     await afterMarkerWritten?.call();
+    await operation._readAndCheckMode();
+    return await body(Admission(operationId: operationId));
+  } on Object {
+    if (operation.outcome == 'ok') {
+      operation.outcome = 'error';
+    }
+    rethrow;
+  } finally {
+    await operation._settleAndClearMarker(operation.outcome, writeSettleGrace);
+  }
+}
+
+class _AdmittedOperation {
+  _AdmittedOperation({
+    required this.database,
+    required this.markerRef,
+    required this.operationId,
+    required this.callable,
+    required this.write,
+  });
+
+  final RestDatabase database;
+  final RestDatabaseReference markerRef;
+  final String operationId;
+  final String callable;
+  final void Function(String line) write;
+  String outcome = 'ok';
+
+  Future<void> _writeMarker() async {
+    try {
+      await markerRef.set(
+        InflightMarker(
+          operationId: operationId,
+          callable: callable,
+          startedAtMs: DateTime.now().millisecondsSinceEpoch,
+        ).toJson(),
+      );
+    } on Object catch (error) {
+      write(
+        '[identity] refused op=$operationId callable=$callable: marker not written ($error)',
+      );
+      // The write may still land after we gave up waiting. If it does, the
+      // marker belongs to nobody, so remove it once the write has finished.
+      _removeWhenSettled(mustBeConfirmed: false);
+      throw _tryAgain();
+    }
+  }
+
+  Future<void> _readAndCheckMode() async {
     final ServerModeConfig config;
     try {
       config = await readServerMode(database);
@@ -145,33 +174,26 @@ Future<T> runAdmitted<T>({
       outcome = 'refused';
       rethrow;
     }
-    return await body(Admission(operationId: operationId));
-  } on Object {
-    if (outcome == 'ok') {
-      outcome = 'error';
-    }
-    rethrow;
-  } finally {
+  }
+
+  Future<void> _settleAndClearMarker(
+    String finalOutcome,
+    Duration writeSettleGrace,
+  ) async {
     final settled = await database.writes.settled(timeout: writeSettleGrace);
     final uncertain = database.writes.uncertainCount;
     write(
-      '[identity] end op=$operationId callable=$callable outcome=$outcome '
+      '[identity] end op=$operationId callable=$callable outcome=$finalOutcome '
       'writesSettled=$settled uncertainWrites=$uncertain',
     );
     if (settled && uncertain == 0) {
-      await _removeMarker(markerRef, operationId, write);
+      await _removeMarker();
     } else if (!settled) {
       write(
         '[identity] marker kept op=$operationId: '
         '${database.writes.pendingCount} write(s) still unsettled',
       );
-      _removeWhenSettled(
-        database,
-        markerRef,
-        operationId,
-        write,
-        mustBeConfirmed: true,
-      );
+      _removeWhenSettled(mustBeConfirmed: true);
     } else {
       write(
         '[identity] marker kept op=$operationId: $uncertain write(s) ended '
@@ -179,53 +201,45 @@ Future<T> runAdmitted<T>({
       );
     }
   }
-}
 
-/// Removes the marker in the background once every write on [database] has
-/// finished, and, if [mustBeConfirmed], only if none of them ended without a
-/// known outcome. Never throws. If the process ends first, the marker stays, and
-/// the drain reports it as stale.
-void _removeWhenSettled(
-  RestDatabase database,
-  RestDatabaseReference markerRef,
-  String operationId,
-  void Function(String line) write, {
-  required bool mustBeConfirmed,
-}) {
-  unawaited(() async {
-    try {
-      final settled = await database.writes.settled(timeout: staleMarkerAfter);
-      if (!settled) {
-        return;
-      }
-      if (mustBeConfirmed && database.writes.uncertainCount > 0) {
-        write(
-          '[identity] marker kept op=$operationId: '
-          '${database.writes.uncertainCount} write(s) ended without a '
-          'confirmed outcome',
+  /// Removes the marker in the background once every write on [database] has
+  /// finished, and, if [mustBeConfirmed], only if none of them ended without a
+  /// known outcome. Never throws. If the process ends first, the marker stays,
+  /// and the drain reports it as stale.
+  void _removeWhenSettled({required bool mustBeConfirmed}) {
+    unawaited(() async {
+      try {
+        final settled = await database.writes.settled(
+          timeout: staleMarkerAfter,
         );
-        return;
+        if (!settled) {
+          return;
+        }
+        if (mustBeConfirmed && database.writes.uncertainCount > 0) {
+          write(
+            '[identity] marker kept op=$operationId: '
+            '${database.writes.uncertainCount} write(s) ended without a '
+            'confirmed outcome',
+          );
+          return;
+        }
+        await _removeMarker();
+        write('[identity] marker cleared op=$operationId: writes settled');
+      } on Object catch (error) {
+        write('[identity] marker not cleared op=$operationId: $error');
       }
-      await _removeMarker(markerRef, operationId, write);
-      write('[identity] marker cleared op=$operationId: writes settled');
-    } on Object catch (error) {
-      write('[identity] marker not cleared op=$operationId: $error');
-    }
-  }());
-}
+    }());
+  }
 
-Future<void> _removeMarker(
-  RestDatabaseReference markerRef,
-  String operationId,
-  void Function(String line) write,
-) async {
-  for (var attempt = 1; attempt <= 2; attempt++) {
-    try {
-      await markerRef.remove();
-      return;
-    } on Object catch (error) {
-      if (attempt == 2) {
-        write('[identity] marker left behind op=$operationId: $error');
+  Future<void> _removeMarker() async {
+    for (var attempt = 1; attempt <= 2; attempt++) {
+      try {
+        await markerRef.remove();
+        return;
+      } on Object catch (error) {
+        if (attempt == 2) {
+          write('[identity] marker left behind op=$operationId: $error');
+        }
       }
     }
   }
