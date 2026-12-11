@@ -5,16 +5,18 @@ import 'package:test/test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:firebase_dart/database.dart';
 import 'package:dau_shared/dau_shared.dart';
+import 'package:dart_functions/admin_actions.dart';
+import 'package:dart_functions/app_badge_counts.dart';
 import 'package:dart_functions/comp_records.dart';
 import 'package:dart_functions/errors.dart';
 import 'package:dart_functions/fixture_download/fixture_downloader.dart';
 import 'package:dart_functions/fixture_url_guard.dart';
 import 'package:dart_functions/rtdb/rest_database.dart';
+import 'package:dart_functions/runtime_config.dart';
 import 'package:dart_functions/scoring/round_rebuild.dart';
 import 'package:dart_functions/scoring/scoring_command_claim.dart';
 import 'package:dart_functions/scoring/scoring_commands.dart';
 import 'package:firebase_functions/firebase_functions.dart' show Request;
-import '../bin/server.dart';
 
 class MockDatabase extends Mock implements RestDatabase {}
 
@@ -295,6 +297,75 @@ void main() {
           },
         ),
         'http://localhost:5001/project-one/us-central1/backend-scoring-command',
+      );
+    });
+
+    test('resolveProjectId checks standard env keys before falling back', () {
+      expect(
+        resolveProjectId(environment: {'GCLOUD_PROJECT': 'gcloud-proj'}),
+        'gcloud-proj',
+      );
+      expect(
+        resolveProjectId(environment: {'GOOGLE_CLOUD_PROJECT': 'google-proj'}),
+        'google-proj',
+      );
+      expect(
+        resolveProjectId(environment: {'GCP_PROJECT': 'gcp-proj'}),
+        'gcp-proj',
+      );
+      expect(
+        resolveProjectId(environment: {'FIREBASE_PROJECT': 'fb-proj'}),
+        'fb-proj',
+      );
+      expect(resolveProjectId(environment: {}), 'dau-footy-tipping-f8a42');
+    });
+
+    test('isRunningInFirebaseFunctionsEmulator recognizes truthy flags', () {
+      expect(isRunningInFirebaseFunctionsEmulator(environment: {}), isFalse);
+      expect(
+        isRunningInFirebaseFunctionsEmulator(
+          environment: {'FUNCTIONS_EMULATOR': ''},
+        ),
+        isFalse,
+      );
+      expect(
+        isRunningInFirebaseFunctionsEmulator(
+          environment: {'FUNCTIONS_EMULATOR': 'false'},
+        ),
+        isFalse,
+      );
+      expect(
+        isRunningInFirebaseFunctionsEmulator(
+          environment: {'FUNCTIONS_EMULATOR': '0'},
+        ),
+        isFalse,
+      );
+      expect(
+        isRunningInFirebaseFunctionsEmulator(
+          environment: {'FUNCTIONS_EMULATOR': 'true'},
+        ),
+        isTrue,
+      );
+    });
+
+    test('resolveLocalDartFunctionUrl returns null outside emulator', () {
+      expect(
+        resolveLocalDartFunctionUrl(
+          'backend-scoring-command',
+          environment: {'FUNCTIONS_EMULATOR': 'false'},
+        ),
+        isNull,
+      );
+      expect(
+        resolveLocalDartFunctionUrl(
+          'app-badge-count',
+          environment: {
+            'FUNCTIONS_EMULATOR': 'true',
+            'FUNCTIONS_EMULATOR_ORIGIN': 'https://127.0.0.1:9999///',
+            'FUNCTIONS_REGION': 'australia-southeast1',
+          },
+        ),
+        'https://127.0.0.1:9999/dau-footy-tipping-f8a42/australia-southeast1/app-badge-count',
       );
     });
 
