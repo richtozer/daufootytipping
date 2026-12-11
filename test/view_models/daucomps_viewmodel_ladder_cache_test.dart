@@ -14,6 +14,7 @@ import 'package:daufootytipping/view_models/games_viewmodel.dart';
 import 'package:daufootytipping/view_models/teams_viewmodel.dart';
 
 class MockGamesViewModel extends Mock implements GamesViewModel {}
+
 class MockTeamsViewModel extends Mock implements TeamsViewModel {}
 
 void main() {
@@ -23,20 +24,28 @@ void main() {
     late MockTeamsViewModel mockTeamsVM;
 
     // Simple team helpers
-    Team t(String key) => Team(dbkey: key, name: key.toUpperCase(), league: League.nrl);
+    Team t(String key) =>
+        Team(dbkey: key, name: key.toUpperCase(), league: League.nrl);
 
     // Create a finished game in a given round
-    Game g(String key, Team h, Team a, int round, DateTime start, int home, int away) => Game(
-          dbkey: key,
-          league: League.nrl,
-          homeTeam: h,
-          awayTeam: a,
-          location: 'X',
-          startTimeUTC: start.toUtc(),
-          fixtureRoundNumber: round,
-          fixtureMatchNumber: 1,
-          scoring: Scoring(homeTeamScore: home, awayTeamScore: away),
-        );
+    Game g(
+      String key,
+      Team h,
+      Team a,
+      int round,
+      DateTime start,
+      (int, int) score,
+    ) => Game(
+      dbkey: key,
+      league: League.nrl,
+      homeTeam: h,
+      awayTeam: a,
+      location: 'X',
+      startTimeUTC: start.toUtc(),
+      fixtureRoundNumber: round,
+      fixtureMatchNumber: 1,
+      scoring: Scoring(homeTeamScore: score.$1, awayTeamScore: score.$2),
+    );
 
     setUp(() {
       vm = DAUCompsViewModel(null, false, skipInit: true);
@@ -70,14 +79,32 @@ void main() {
       // 3 completed rounds, all games >3h in the past
       final games = <Game>[
         // Round 1
-        g('nrl-01-001', a, b, 1, now.subtract(const Duration(hours: 24)), 12, 8),
-        g('nrl-01-002', c, d, 1, now.subtract(const Duration(hours: 23)), 10, 20),
+        g('nrl-01-001', a, b, 1, now.subtract(const Duration(hours: 24)), (
+          12,
+          8,
+        )),
+        g('nrl-01-002', c, d, 1, now.subtract(const Duration(hours: 23)), (
+          10,
+          20,
+        )),
         // Round 2
-        g('nrl-02-001', a, c, 2, now.subtract(const Duration(hours: 22)), 18, 6),
-        g('nrl-02-002', b, d, 2, now.subtract(const Duration(hours: 21)), 7, 9),
+        g('nrl-02-001', a, c, 2, now.subtract(const Duration(hours: 22)), (
+          18,
+          6,
+        )),
+        g('nrl-02-002', b, d, 2, now.subtract(const Duration(hours: 21)), (
+          7,
+          9,
+        )),
         // Round 3
-        g('nrl-03-001', a, d, 3, now.subtract(const Duration(hours: 20)), 14, 14), // draw
-        g('nrl-03-002', b, c, 3, now.subtract(const Duration(hours: 19)), 3, 2),
+        g('nrl-03-001', a, d, 3, now.subtract(const Duration(hours: 20)), (
+          14,
+          14,
+        )), // draw
+        g('nrl-03-002', b, c, 3, now.subtract(const Duration(hours: 19)), (
+          3,
+          2,
+        )),
       ];
 
       when(() => mockGamesVM.getGames()).thenAnswer((_) async => games);
@@ -101,12 +128,30 @@ void main() {
       final teams = [a, b, cT, dT];
 
       final games = <Game>[
-        g('nrl-01-001', a, b, 1, now.subtract(const Duration(hours: 24)), 1, 0),
-        g('nrl-01-002', cT, dT, 1, now.subtract(const Duration(hours: 23)), 2, 3),
-        g('nrl-02-001', a, cT, 2, now.subtract(const Duration(hours: 22)), 4, 1),
-        g('nrl-02-002', b, dT, 2, now.subtract(const Duration(hours: 21)), 1, 2),
-        g('nrl-03-001', a, dT, 3, now.subtract(const Duration(hours: 20)), 2, 2),
-        g('nrl-03-002', b, cT, 3, now.subtract(const Duration(hours: 19)), 2, 1),
+        g('nrl-01-001', a, b, 1, now.subtract(const Duration(hours: 24)), (
+          1,
+          0,
+        )),
+        g('nrl-01-002', cT, dT, 1, now.subtract(const Duration(hours: 23)), (
+          2,
+          3,
+        )),
+        g('nrl-02-001', a, cT, 2, now.subtract(const Duration(hours: 22)), (
+          4,
+          1,
+        )),
+        g('nrl-02-002', b, dT, 2, now.subtract(const Duration(hours: 21)), (
+          1,
+          2,
+        )),
+        g('nrl-03-001', a, dT, 3, now.subtract(const Duration(hours: 20)), (
+          2,
+          2,
+        )),
+        g('nrl-03-002', b, cT, 3, now.subtract(const Duration(hours: 19)), (
+          2,
+          1,
+        )),
       ];
 
       when(() => mockGamesVM.getGames()).thenAnswer((_) async => games);
@@ -129,7 +174,10 @@ void main() {
       final b = t('nrl-b');
       final teams = [a, b];
       final games = <Game>[
-        g('nrl-01-001', a, b, 1, now.subtract(const Duration(hours: 24)), 12, 8),
+        g('nrl-01-001', a, b, 1, now.subtract(const Duration(hours: 24)), (
+          12,
+          8,
+        )),
       ];
 
       when(() => mockGamesVM.getGames()).thenAnswer((_) async => games);
@@ -144,7 +192,10 @@ void main() {
       expect(vm.leagueLadderRevision.value, 0);
 
       games.add(
-        g('nrl-02-002', b, a, 2, now.subtract(const Duration(hours: 20)), 6, 10),
+        g('nrl-02-002', b, a, 2, now.subtract(const Duration(hours: 20)), (
+          6,
+          10,
+        )),
       );
       vm.gamesViewModelUpdatedForTest();
       expect(vm.leagueLadderRevision.value, 1);
@@ -168,21 +219,57 @@ void main() {
       final teams = [a, b, cT, dT];
 
       final comp1Games = <Game>[
-        g('nrl-01-001', a, b, 1, now.subtract(const Duration(hours: 24)), 1, 0),
-        g('nrl-01-002', cT, dT, 1, now.subtract(const Duration(hours: 23)), 2, 3),
-        g('nrl-02-001', a, cT, 2, now.subtract(const Duration(hours: 22)), 4, 1),
-        g('nrl-02-002', b, dT, 2, now.subtract(const Duration(hours: 21)), 1, 2),
-        g('nrl-03-001', a, dT, 3, now.subtract(const Duration(hours: 20)), 2, 2),
-        g('nrl-03-002', b, cT, 3, now.subtract(const Duration(hours: 19)), 2, 1),
+        g('nrl-01-001', a, b, 1, now.subtract(const Duration(hours: 24)), (
+          1,
+          0,
+        )),
+        g('nrl-01-002', cT, dT, 1, now.subtract(const Duration(hours: 23)), (
+          2,
+          3,
+        )),
+        g('nrl-02-001', a, cT, 2, now.subtract(const Duration(hours: 22)), (
+          4,
+          1,
+        )),
+        g('nrl-02-002', b, dT, 2, now.subtract(const Duration(hours: 21)), (
+          1,
+          2,
+        )),
+        g('nrl-03-001', a, dT, 3, now.subtract(const Duration(hours: 20)), (
+          2,
+          2,
+        )),
+        g('nrl-03-002', b, cT, 3, now.subtract(const Duration(hours: 19)), (
+          2,
+          1,
+        )),
       ];
 
       final comp2Games = <Game>[
-        g('nrl-01-001', b, a, 1, now.subtract(const Duration(hours: 24)), 3, 0),
-        g('nrl-01-002', dT, cT, 1, now.subtract(const Duration(hours: 23)), 6, 1),
-        g('nrl-02-001', b, dT, 2, now.subtract(const Duration(hours: 22)), 2, 0),
-        g('nrl-02-002', a, cT, 2, now.subtract(const Duration(hours: 21)), 1, 3),
-        g('nrl-03-001', b, cT, 3, now.subtract(const Duration(hours: 20)), 4, 2),
-        g('nrl-03-002', a, dT, 3, now.subtract(const Duration(hours: 19)), 0, 5),
+        g('nrl-01-001', b, a, 1, now.subtract(const Duration(hours: 24)), (
+          3,
+          0,
+        )),
+        g('nrl-01-002', dT, cT, 1, now.subtract(const Duration(hours: 23)), (
+          6,
+          1,
+        )),
+        g('nrl-02-001', b, dT, 2, now.subtract(const Duration(hours: 22)), (
+          2,
+          0,
+        )),
+        g('nrl-02-002', a, cT, 2, now.subtract(const Duration(hours: 21)), (
+          1,
+          3,
+        )),
+        g('nrl-03-001', b, cT, 3, now.subtract(const Duration(hours: 20)), (
+          4,
+          2,
+        )),
+        g('nrl-03-002', a, dT, 3, now.subtract(const Duration(hours: 19)), (
+          0,
+          5,
+        )),
       ];
 
       when(() => mockTeamsVM.groupedTeams).thenReturn({'nrl': teams});
@@ -219,12 +306,30 @@ void main() {
       final teams = [a, b, cT, dT];
 
       final games = <Game>[
-        g('nrl-01-001', a, b, 1, now.subtract(const Duration(hours: 24)), 1, 0),
-        g('nrl-01-002', cT, dT, 1, now.subtract(const Duration(hours: 23)), 2, 3),
-        g('nrl-02-001', a, cT, 2, now.subtract(const Duration(hours: 22)), 4, 1),
-        g('nrl-02-002', b, dT, 2, now.subtract(const Duration(hours: 21)), 1, 2),
-        g('nrl-03-001', a, dT, 3, now.subtract(const Duration(hours: 20)), 2, 2),
-        g('nrl-03-002', b, cT, 3, now.subtract(const Duration(hours: 19)), 2, 1),
+        g('nrl-01-001', a, b, 1, now.subtract(const Duration(hours: 24)), (
+          1,
+          0,
+        )),
+        g('nrl-01-002', cT, dT, 1, now.subtract(const Duration(hours: 23)), (
+          2,
+          3,
+        )),
+        g('nrl-02-001', a, cT, 2, now.subtract(const Duration(hours: 22)), (
+          4,
+          1,
+        )),
+        g('nrl-02-002', b, dT, 2, now.subtract(const Duration(hours: 21)), (
+          1,
+          2,
+        )),
+        g('nrl-03-001', a, dT, 3, now.subtract(const Duration(hours: 20)), (
+          2,
+          2,
+        )),
+        g('nrl-03-002', b, cT, 3, now.subtract(const Duration(hours: 19)), (
+          2,
+          1,
+        )),
       ];
 
       when(() => mockGamesVM.getGames()).thenAnswer((_) async => games);
@@ -233,42 +338,66 @@ void main() {
       final l1 = await vm.getOrCalculateLeagueLadder(League.nrl);
       expect(l1, isNotNull);
 
-      final l2 = await vm.getOrCalculateLeagueLadder(League.nrl, forceRecalculate: true);
+      final l2 = await vm.getOrCalculateLeagueLadder(
+        League.nrl,
+        forceRecalculate: true,
+      );
       expect(l2, isNotNull);
       // First call + forced recompute => 2 total calls
       verify(() => mockGamesVM.getGames()).called(2);
     });
 
-    test('reuses in-flight ladder calculation for concurrent callers', () async {
-      final now = DateTime.now().toUtc();
-      final a = t('nrl-a');
-      final b = t('nrl-b');
-      final cT = t('nrl-c');
-      final dT = t('nrl-d');
-      final teams = [a, b, cT, dT];
-      final games = <Game>[
-        g('nrl-01-001', a, b, 1, now.subtract(const Duration(hours: 24)), 1, 0),
-        g('nrl-01-002', cT, dT, 1, now.subtract(const Duration(hours: 23)), 2, 3),
-        g('nrl-02-001', a, cT, 2, now.subtract(const Duration(hours: 22)), 4, 1),
-        g('nrl-02-002', b, dT, 2, now.subtract(const Duration(hours: 21)), 1, 2),
-        g('nrl-03-001', a, dT, 3, now.subtract(const Duration(hours: 20)), 2, 2),
-        g('nrl-03-002', b, cT, 3, now.subtract(const Duration(hours: 19)), 2, 1),
-      ];
-      final completer = Completer<List<Game>>();
+    test(
+      'reuses in-flight ladder calculation for concurrent callers',
+      () async {
+        final now = DateTime.now().toUtc();
+        final a = t('nrl-a');
+        final b = t('nrl-b');
+        final cT = t('nrl-c');
+        final dT = t('nrl-d');
+        final teams = [a, b, cT, dT];
+        final games = <Game>[
+          g('nrl-01-001', a, b, 1, now.subtract(const Duration(hours: 24)), (
+            1,
+            0,
+          )),
+          g('nrl-01-002', cT, dT, 1, now.subtract(const Duration(hours: 23)), (
+            2,
+            3,
+          )),
+          g('nrl-02-001', a, cT, 2, now.subtract(const Duration(hours: 22)), (
+            4,
+            1,
+          )),
+          g('nrl-02-002', b, dT, 2, now.subtract(const Duration(hours: 21)), (
+            1,
+            2,
+          )),
+          g('nrl-03-001', a, dT, 3, now.subtract(const Duration(hours: 20)), (
+            2,
+            2,
+          )),
+          g('nrl-03-002', b, cT, 3, now.subtract(const Duration(hours: 19)), (
+            2,
+            1,
+          )),
+        ];
+        final completer = Completer<List<Game>>();
 
-      when(() => mockTeamsVM.groupedTeams).thenReturn({'nrl': teams});
-      when(() => mockGamesVM.getGames()).thenAnswer((_) => completer.future);
+        when(() => mockTeamsVM.groupedTeams).thenReturn({'nrl': teams});
+        when(() => mockGamesVM.getGames()).thenAnswer((_) => completer.future);
 
-      final future1 = vm.getOrCalculateLeagueLadder(League.nrl);
-      final future2 = vm.getOrCalculateLeagueLadder(League.nrl);
+        final future1 = vm.getOrCalculateLeagueLadder(League.nrl);
+        final future2 = vm.getOrCalculateLeagueLadder(League.nrl);
 
-      completer.complete(games);
+        completer.complete(games);
 
-      final results = await Future.wait([future1, future2]);
-      expect(results[0], isNotNull);
-      expect(results[1], same(results[0]));
-      verify(() => mockGamesVM.getGames()).called(1);
-    });
+        final results = await Future.wait([future1, future2]);
+        expect(results[0], isNotNull);
+        expect(results[1], same(results[0]));
+        verify(() => mockGamesVM.getGames()).called(1);
+      },
+    );
 
     test('returns null if there are no completed rounds yet', () async {
       final now = DateTime.now().toUtc();
@@ -278,7 +407,10 @@ void main() {
 
       // No rounds completed yet because the only round is still within the grace window.
       final games = <Game>[
-        g('nrl-01-001', a, b, 1, now.subtract(const Duration(hours: 2)), 10, 8),
+        g('nrl-01-001', a, b, 1, now.subtract(const Duration(hours: 2)), (
+          10,
+          8,
+        )),
       ];
 
       when(() => mockGamesVM.getGames()).thenAnswer((_) async => games);
@@ -299,7 +431,8 @@ void main() {
     test('returns null when selectedDAUComp is null', () async {
       // New instance without selected comp
       final vm2 = DAUCompsViewModel(null, false, skipInit: true);
-      vm2.gamesViewModel = mockGamesVM; // even if set, method should early-return
+      vm2.gamesViewModel =
+          mockGamesVM; // even if set, method should early-return
 
       final ladder = await vm2.getOrCalculateLeagueLadder(League.nrl);
       expect(ladder, isNull);
@@ -327,7 +460,10 @@ void main() {
       final a = t('nrl-a');
       final b = t('nrl-b');
       final games = <Game>[
-        g('nrl-01-001', a, b, 1, now.subtract(const Duration(hours: 24)), 1, 0),
+        g('nrl-01-001', a, b, 1, now.subtract(const Duration(hours: 24)), (
+          1,
+          0,
+        )),
       ];
       final firstLoad = Completer<List<Game>>();
       var getGamesCalls = 0;
@@ -359,52 +495,64 @@ void main() {
       expect(await vm.getOrCalculateLeagueLadder(League.nrl), isNotNull);
       expect(getGamesCalls, 2);
     });
-    test('an AFL ladder leaves out games after the AFL regular season ends',
-        () async {
-      final now = DateTime.now().toUtc();
-      Team aflTeam(String key) =>
-          Team(dbkey: key, name: key.toUpperCase(), league: League.afl);
-      final a = aflTeam('afl-a');
-      final b = aflTeam('afl-b');
-      Game aflGame(String key, DateTime start, int home, int away) => Game(
-            dbkey: key,
-            league: League.afl,
-            homeTeam: a,
-            awayTeam: b,
-            location: 'X',
-            startTimeUTC: start,
-            fixtureRoundNumber: 1,
-            fixtureMatchNumber: 1,
-            scoring: Scoring(homeTeamScore: home, awayTeamScore: away),
-          );
-      final cutoff = now.subtract(const Duration(days: 2));
-      vm.setSelectedCompForTest(
-        DAUComp(
-          dbkey: 'c',
-          name: 'Comp',
-          aflFixtureJsonURL: Uri.parse('https://afl'),
-          nrlFixtureJsonURL: Uri.parse('https://nrl'),
-          daurounds: <DAURound>[],
-          aflRegularCompEndDateUTC: cutoff,
-        ),
-      );
-      vm.gamesViewModel = mockGamesVM;
-      when(() => mockTeamsVM.groupedTeams).thenReturn({
-        'afl': [a, b],
-      });
-      when(() => mockGamesVM.getGames()).thenAnswer(
-        (_) async => [
-          aflGame('afl-01-001', cutoff.subtract(const Duration(days: 1)), 80, 60),
-          aflGame('afl-02-001', now.subtract(const Duration(days: 1)), 60, 80),
-        ],
-      );
+    test(
+      'an AFL ladder leaves out games after the AFL regular season ends',
+      () async {
+        final now = DateTime.now().toUtc();
+        Team aflTeam(String key) =>
+            Team(dbkey: key, name: key.toUpperCase(), league: League.afl);
+        final a = aflTeam('afl-a');
+        final b = aflTeam('afl-b');
+        Game aflGame(String key, DateTime start, int home, int away) => Game(
+          dbkey: key,
+          league: League.afl,
+          homeTeam: a,
+          awayTeam: b,
+          location: 'X',
+          startTimeUTC: start,
+          fixtureRoundNumber: 1,
+          fixtureMatchNumber: 1,
+          scoring: Scoring(homeTeamScore: home, awayTeamScore: away),
+        );
+        final cutoff = now.subtract(const Duration(days: 2));
+        vm.setSelectedCompForTest(
+          DAUComp(
+            dbkey: 'c',
+            name: 'Comp',
+            aflFixtureJsonURL: Uri.parse('https://afl'),
+            nrlFixtureJsonURL: Uri.parse('https://nrl'),
+            daurounds: <DAURound>[],
+            aflRegularCompEndDateUTC: cutoff,
+          ),
+        );
+        vm.gamesViewModel = mockGamesVM;
+        when(() => mockTeamsVM.groupedTeams).thenReturn({
+          'afl': [a, b],
+        });
+        when(() => mockGamesVM.getGames()).thenAnswer(
+          (_) async => [
+            aflGame(
+              'afl-01-001',
+              cutoff.subtract(const Duration(days: 1)),
+              80,
+              60,
+            ),
+            aflGame(
+              'afl-02-001',
+              now.subtract(const Duration(days: 1)),
+              60,
+              80,
+            ),
+          ],
+        );
 
-      final ladder = await vm.getOrCalculateLeagueLadder(League.afl);
+        final ladder = await vm.getOrCalculateLeagueLadder(League.afl);
 
-      expect(
-        ladder?.teams.map((team) => (team.dbkey, team.played, team.won)),
-        [('afl-a', 1, 1), ('afl-b', 1, 0)],
-      );
-    });
+        expect(
+          ladder?.teams.map((team) => (team.dbkey, team.played, team.won)),
+          [('afl-a', 1, 1), ('afl-b', 1, 0)],
+        );
+      },
+    );
   });
 }
