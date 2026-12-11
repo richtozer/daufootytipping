@@ -23,7 +23,7 @@ class TeamLogosViewModel extends ChangeNotifier {
   }
 
   final TeamLogosSource _source;
-  late final StreamSubscription<Object?> _subscription;
+  StreamSubscription<Object?>? _subscription;
   Map<String, String> _svgByTeamKey = const {};
 
   static Stream<Object?> _databaseSource() => authAwareStream<DatabaseEvent>(
@@ -69,7 +69,7 @@ class TeamLogosViewModel extends ChangeNotifier {
 
   @override
   void dispose() {
-    unawaited(_subscription.cancel());
+    unawaited(_subscription?.cancel());
     super.dispose();
   }
 }
