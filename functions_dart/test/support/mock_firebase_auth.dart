@@ -155,21 +155,19 @@ String mintIdToken({
   String? email,
   bool emailVerified = true,
   String provider = 'password',
-  int? exp,
-  int? iat,
-  String? projectId,
+  ({int? exp, int? iat, String? projectId})? overrides,
 }) {
   const kid = mockCertKid;
   final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-  final project = projectId ?? mockProjectId;
+  final project = overrides?.projectId ?? mockProjectId;
   final payload = <String, Object?>{
     'iss': 'https://securetoken.google.com/$project',
     'aud': project,
     'auth_time': now,
     'uid': uid,
     'sub': uid,
-    'iat': iat ?? now,
-    'exp': exp ?? (now + 3600),
+    'iat': overrides?.iat ?? now,
+    'exp': overrides?.exp ?? (now + 3600),
     'email': ?email,
     if (email != null) 'email_verified': emailVerified,
     'firebase': <String, Object?>{

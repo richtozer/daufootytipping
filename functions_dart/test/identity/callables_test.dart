@@ -283,8 +283,7 @@ void main() {
             idToken: mintIdToken(
               uid: _uidA,
               email: 'pat@example.com',
-              exp: now - 3600,
-              iat: now - 7200,
+              overrides: (exp: now - 3600, iat: now - 7200, projectId: null),
             ),
           );
           expect(reply.status, 401);
@@ -298,7 +297,11 @@ void main() {
             idToken: mintIdToken(
               uid: _uidA,
               email: 'pat@example.com',
-              projectId: 'some-other-project',
+              overrides: (
+                exp: null,
+                iat: null,
+                projectId: 'some-other-project',
+              ),
             ),
           );
           expect(reply.status, 401);
