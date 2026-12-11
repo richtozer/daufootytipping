@@ -85,8 +85,7 @@ Future<void> _waitUntilRealtimeDatabaseConnected(
   required Duration timeout,
 }) async {
   final Completer<void> connected = Completer<void>();
-  late final StreamSubscription<DatabaseEvent> subscription;
-  subscription = database
+  final StreamSubscription<DatabaseEvent> subscription = database
       .ref('.info/connected')
       .onValue
       .listen(
