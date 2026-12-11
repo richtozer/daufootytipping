@@ -42,7 +42,9 @@ class ScoringCalculator {
         continue;
       }
 
-      int marginTip = (tip.tip == GameResult.a || tip.tip == GameResult.e) ? 1 : 0;
+      int marginTip = (tip.tip == GameResult.a || tip.tip == GameResult.e)
+          ? 1
+          : 0;
       if (game.league == League.afl) {
         stats.aflMarginTips += marginTip;
       } else {
@@ -51,10 +53,19 @@ class ScoringCalculator {
 
       // Using the time-injected game state evaluator
       final gameStatus = game.getGameState(now);
-      if (gameStatus != GameState.notStarted && gameStatus != GameState.startingSoon) {
+      if (gameStatus != GameState.notStarted &&
+          gameStatus != GameState.startingSoon) {
         final result = game.calculatedResult;
-        int points = Scoring.getTipPointsCalculated(game.league, result, tip.tip);
-        int maxPoints = Scoring.getTipPointsCalculated(game.league, result, result);
+        int points = Scoring.getTipPointsCalculated(
+          game.league,
+          result,
+          tip.tip,
+        );
+        int maxPoints = Scoring.getTipPointsCalculated(
+          game.league,
+          result,
+          result,
+        );
 
         if (game.league == League.afl) {
           stats.aflPoints += points;
@@ -103,11 +114,13 @@ class ScoringCalculator {
     }
 
     final gameStatsEntry = GameStatsEntry(
-      percentageTippedHomeMargin: 0.0,
-      percentageTippedHome: 0.0,
-      percentageTippedDraw: 0.0,
-      percentageTippedAway: 0.0,
-      percentageTippedAwayMargin: 0.0,
+      percentages: const TipPercentages(
+        homeMargin: 0.0,
+        home: 0.0,
+        draw: 0.0,
+        away: 0.0,
+        awayMargin: 0.0,
+      ),
     );
 
     int totalTippers = cohortTippers.length;
@@ -123,19 +136,24 @@ class ScoringCalculator {
         double val = totalTippersTipped / totalTippers;
         switch (gameResult) {
           case GameResult.a:
-            gameStatsEntry.percentageTippedHomeMargin = gameStatsEntry.reducePrecision(val);
+            gameStatsEntry.percentageTippedHomeMargin = gameStatsEntry
+                .reducePrecision(val);
             break;
           case GameResult.b:
-            gameStatsEntry.percentageTippedHome = gameStatsEntry.reducePrecision(val);
+            gameStatsEntry.percentageTippedHome = gameStatsEntry
+                .reducePrecision(val);
             break;
           case GameResult.c:
-            gameStatsEntry.percentageTippedDraw = gameStatsEntry.reducePrecision(val);
+            gameStatsEntry.percentageTippedDraw = gameStatsEntry
+                .reducePrecision(val);
             break;
           case GameResult.d:
-            gameStatsEntry.percentageTippedAway = gameStatsEntry.reducePrecision(val);
+            gameStatsEntry.percentageTippedAway = gameStatsEntry
+                .reducePrecision(val);
             break;
           case GameResult.e:
-            gameStatsEntry.percentageTippedAwayMargin = gameStatsEntry.reducePrecision(val);
+            gameStatsEntry.percentageTippedAwayMargin = gameStatsEntry
+                .reducePrecision(val);
             break;
           case GameResult.z:
             break;
@@ -150,7 +168,9 @@ class ScoringCalculator {
     } else {
       gameStatsEntry.averagePoints = 0.0;
     }
-    gameStatsEntry.averagePointsTipCount = tipsForCohort.where((tip) => tip != null).length;
+    gameStatsEntry.averagePointsTipCount = tipsForCohort
+        .where((tip) => tip != null)
+        .length;
 
     return gameStatsEntry;
   }

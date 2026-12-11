@@ -202,9 +202,7 @@ void main() {
 
   test('percentages stay null until every value has arrived', () {
     final partial = GameStatsEntry(
-      percentageTippedHomeMargin: 1.8,
-      percentageTippedHome: 42.1,
-      percentageTippedDraw: 0.0,
+      percentages: const TipPercentages(homeMargin: 1.8, home: 42.1, draw: 0.0),
     );
     expect(
       _display(_game(startTimeUTC: past), gameStatsEntry: partial).percentages,
@@ -213,11 +211,13 @@ void main() {
 
     // Stored as fractions; the card renders whole numbers.
     final complete = GameStatsEntry(
-      percentageTippedHomeMargin: 0.018,
-      percentageTippedHome: 0.421,
-      percentageTippedDraw: 0.0,
-      percentageTippedAway: 0.544,
-      percentageTippedAwayMargin: 0.017,
+      percentages: const TipPercentages(
+        homeMargin: 0.018,
+        home: 0.421,
+        draw: 0.0,
+        away: 0.544,
+        awayMargin: 0.017,
+      ),
     );
     expect(
       _display(_game(startTimeUTC: past), gameStatsEntry: complete).percentages,
@@ -322,11 +322,13 @@ void main() {
 
   group('while tipping is still open after kickoff (the grace period)', () {
     final complete = GameStatsEntry(
-      percentageTippedHomeMargin: 0.018,
-      percentageTippedHome: 0.421,
-      percentageTippedDraw: 0.0,
-      percentageTippedAway: 0.544,
-      percentageTippedAwayMargin: 0.017,
+      percentages: const TipPercentages(
+        homeMargin: 0.018,
+        home: 0.421,
+        draw: 0.0,
+        away: 0.544,
+        awayMargin: 0.017,
+      ),
     );
     DateTime startedSecondsAgo(int seconds) =>
         DateTime.now().toUtc().subtract(Duration(seconds: seconds));

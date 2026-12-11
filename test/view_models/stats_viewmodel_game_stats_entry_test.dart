@@ -528,11 +528,13 @@ void main() {
 
     await readStarted.future;
     viewModel.gamesStatsEntry[completedGame.dbkey] = GameStatsEntry(
-      percentageTippedHomeMargin: 0,
-      percentageTippedHome: 1,
-      percentageTippedDraw: 0,
-      percentageTippedAway: 0,
-      percentageTippedAwayMargin: 0,
+      percentages: const TipPercentages(
+        homeMargin: 0,
+        home: 1,
+        draw: 0,
+        away: 0,
+        awayMargin: 0,
+      ),
       averagePoints: 1.25,
       averagePointsTipCount: 1,
     );
@@ -557,11 +559,13 @@ void main() {
         autoInitialize: false,
       );
       viewModel.gamesStatsEntry[game.dbkey] = GameStatsEntry(
-        percentageTippedHomeMargin: 0,
-        percentageTippedHome: 1,
-        percentageTippedDraw: 0,
-        percentageTippedAway: 0,
-        percentageTippedAwayMargin: 0,
+        percentages: const TipPercentages(
+          homeMargin: 0,
+          home: 1,
+          draw: 0,
+          away: 0,
+          awayMargin: 0,
+        ),
         averagePoints: 1.0,
         averagePointsTipCount: 1,
       );

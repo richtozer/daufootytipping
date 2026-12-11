@@ -358,11 +358,13 @@ void main() {
     expect(percentCard.activePanel, TipsPanel.percentages);
 
     gameStatsEntry = GameStatsEntry(
-      percentageTippedHomeMargin: 0.035,
-      percentageTippedHome: 0.772,
-      percentageTippedDraw: 0,
-      percentageTippedAway: 0.193,
-      percentageTippedAwayMargin: 0,
+      percentages: const TipPercentages(
+        homeMargin: 0.035,
+        home: 0.772,
+        draw: 0,
+        away: 0.193,
+        awayMargin: 0,
+      ),
       averagePoints: 1.25,
       averagePointsTipCount: 57,
     );
@@ -390,11 +392,13 @@ void main() {
       var loadState = GameStatsLoadState.notRequested;
       late VoidCallback statsListener;
       final directEntry = GameStatsEntry(
-        percentageTippedHomeMargin: 0.035,
-        percentageTippedHome: 0.772,
-        percentageTippedDraw: 0,
-        percentageTippedAway: 0.193,
-        percentageTippedAwayMargin: 0,
+        percentages: const TipPercentages(
+          homeMargin: 0.035,
+          home: 0.772,
+          draw: 0,
+          away: 0.193,
+          awayMargin: 0,
+        ),
         averagePoints: 1.25,
         averagePointsTipCount: 57,
       );
