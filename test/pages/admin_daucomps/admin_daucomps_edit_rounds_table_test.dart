@@ -133,6 +133,59 @@ void main() {
     expect(formatRoundDateTime(fridayUtc), 'Fri 6/3');
     expect(formatRoundDateTime(localConvertedToUtc), 'Thu 5/3');
   });
+
+  testWidgets('renders all column headers and round game counts', (
+    tester,
+  ) async {
+    final round =
+        _buildRound(
+            3,
+            DateTime.utc(2026, 3, 19, 8, 0),
+            DateTime.utc(2026, 3, 22, 6, 30),
+          )
+          ..nrlGameCount = 8
+          ..aflGameCount = 9;
+    await pumpTable(tester, round);
+
+    expect(find.text('#'), findsOneWidget);
+    expect(find.text('Round Start (UTC)'), findsOneWidget);
+    expect(find.text('NRL'), findsOneWidget);
+    expect(find.text('AFL'), findsOneWidget);
+    expect(find.text('3'), findsOneWidget);
+    expect(find.text('8'), findsOneWidget);
+    expect(find.text('9'), findsOneWidget);
+  });
+
+  testWidgets('marks start date bold only when admin override is set', (
+    tester,
+  ) async {
+    final defaultRound = _buildRound(
+      1,
+      DateTime.utc(2026, 3, 5, 8, 0),
+      DateTime.utc(2026, 3, 8, 6, 30),
+    );
+    await pumpTable(tester, defaultRound);
+    expect(
+      tester
+          .widget<DateTimePickerField>(find.byKey(const ValueKey('start-1')))
+          .isBold,
+      isFalse,
+    );
+
+    final overrideRound = _buildRound(
+      1,
+      DateTime.utc(2026, 3, 5, 8, 0),
+      DateTime.utc(2026, 3, 8, 6, 30),
+    )..adminOverrideRoundStartDate = DateTime.utc(2026, 3, 4, 0, 0);
+    await pumpTable(tester, overrideRound);
+    expect(
+      tester
+          .widget<DateTimePickerField>(find.byKey(const ValueKey('start-1')))
+          .isBold,
+      isTrue,
+    );
+    expect(fieldText(tester, 'start-1'), 'Wed 4/3');
+  });
 }
 
 DAURound _buildRound(int number, DateTime start, DateTime end) {
