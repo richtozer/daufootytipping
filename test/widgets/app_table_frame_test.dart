@@ -1,4 +1,5 @@
 import 'package:daufootytipping/widgets/app_table/app_table.dart';
+import 'package:daufootytipping/widgets/empty_state_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -108,5 +109,86 @@ void main() {
       greaterThanOrEqualTo(tester.getRect(find.byKey(_headingKey)).bottom),
     );
     expect(_rowsPosition(tester).pixels, 600);
+  });
+
+  group('on a wide pane, what sits with the table keeps to its rails', () {
+    const cardKey = Key('frame-card');
+
+    Future<void> pumpFramed(
+      WidgetTester tester,
+      Size viewSize, {
+      required List<AppRow> rows,
+    }) async {
+      tester.view.physicalSize = viewSize;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(fontFamily: 'Roboto'),
+          home: Scaffold(
+            body: AppTableFrame(
+              heading: const SizedBox(
+                key: _headingKey,
+                width: double.infinity,
+                height: 40,
+              ),
+              columns: tableColumns,
+              rows: rows,
+              banner: const AppTableRailed(
+                gutter: 8,
+                child: SizedBox(
+                  key: _bannerKey,
+                  width: double.infinity,
+                  height: 40,
+                ),
+              ),
+              table: rows.isEmpty
+                  ? const EmptyStateCard(
+                      key: cardKey,
+                      title: 'Ladder coming soon',
+                      message: 'Standings will appear once Round 1 is done.',
+                    )
+                  : Padding(
+                      padding: const EdgeInsets.all(5),
+                      child: AppTable(columns: tableColumns, rows: rows),
+                    ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    void expectSameRails(WidgetTester tester, Finder finder) {
+      final heading = tester.getRect(find.byKey(_headingKey));
+      final rect = tester.getRect(finder);
+      expect(rect.left, moreOrLessEquals(heading.left, epsilon: 0.5));
+      expect(rect.right, moreOrLessEquals(heading.right, epsilon: 0.5));
+    }
+
+    testWidgets('a card standing in for the rows, in portrait', (tester) async {
+      await pumpFramed(tester, const Size(1400, 2000), rows: const []);
+      expectSameRails(tester, find.byType(Card));
+      expectSameRails(tester, find.byKey(_bannerKey));
+    });
+
+    testWidgets('a card standing in for the rows, in landscape', (
+      tester,
+    ) async {
+      await pumpFramed(tester, const Size(2000, 1400), rows: const []);
+      final heading = tester.getRect(find.byKey(_headingKey));
+      final card = tester.getRect(find.byType(Card));
+      final banner = tester.getRect(find.byKey(_bannerKey));
+      expect(card.left, greaterThan(heading.right));
+      expect(banner.left, moreOrLessEquals(card.left, epsilon: 0.5));
+      expect(banner.right, moreOrLessEquals(card.right, epsilon: 0.5));
+      expect(card.width, lessThan(1000));
+    });
+
+    testWidgets('a banner over the rows', (tester) async {
+      await pumpFramed(tester, const Size(1400, 2000), rows: tableRows());
+      expectSameRails(tester, find.byKey(_bannerKey));
+    });
   });
 }

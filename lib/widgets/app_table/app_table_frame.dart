@@ -203,11 +203,17 @@ class _AppTableFrameState extends State<AppTableFrame> {
           // is left, and the pair is centred together. Left to fill, a narrow
           // table drifted into the middle of the space and read as unrelated
           // to the rail describing it.
+          final double band = _contentWidth(
+            context,
+            rest - _horizontalPadding * 2,
+          );
           final double content = math.min(
             rest,
-            _contentWidth(context, rest - _horizontalPadding * 2) +
-                _lane +
-                _horizontalPadding * 2,
+            band + _lane + _horizontalPadding * 2,
+          );
+          final double railed = math.max(
+            1.0,
+            math.min(band, content - _lane - _horizontalPadding * 2),
           );
           const EdgeInsets railPadding = EdgeInsets.fromLTRB(16, 8, 8, 8);
           return Align(
@@ -232,21 +238,29 @@ class _AppTableFrameState extends State<AppTableFrame> {
                           )
                         : Padding(padding: railPadding, child: widget.heading),
                   ),
-                  Expanded(child: tableArea),
+                  Expanded(
+                    child: AppTableRails(
+                      width: railed,
+                      lane: _lane,
+                      child: tableArea,
+                    ),
+                  ),
                 ],
               ),
             ),
           );
         }
+        final double headingWidth = _headingWidth(context, pane);
+        final Widget railedArea = AppTableRails(
+          width: headingWidth,
+          lane: _lane,
+          child: tableArea,
+        );
         return Column(
           mainAxisSize: widget.fill ? MainAxisSize.max : MainAxisSize.min,
           children: [
-            _Railed(
-              width: _headingWidth(context, pane),
-              lane: _lane,
-              child: widget.heading,
-            ),
-            if (widget.fill) Expanded(child: tableArea) else tableArea,
+            _Railed(width: headingWidth, lane: _lane, child: widget.heading),
+            if (widget.fill) Expanded(child: railedArea) else railedArea,
           ],
         );
       },
@@ -329,6 +343,67 @@ class _Railed extends StatelessWidget {
       child: Align(
         alignment: AlignmentDirectional.topCenter,
         child: SizedBox(width: width, child: child),
+      ),
+    );
+  }
+}
+
+/// The band a framed table's rows are drawn in, for what sits with the table
+/// rather than in it: a banner above the rows, or a card standing in for them
+/// while there are none. Without it they spanned the pane while the heading
+/// above kept to the rows' width.
+class AppTableRails extends InheritedWidget {
+  const AppTableRails({
+    super.key,
+    required this.width,
+    required this.lane,
+    required super.child,
+  });
+
+  /// The width of the band the rows are drawn in.
+  final double width;
+
+  /// The room kept to the right of the rows for their scrollbar.
+  final double lane;
+
+  /// The rails of the nearest frame, or null outside one.
+  static AppTableRails? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<AppTableRails>();
+
+  @override
+  bool updateShouldNotify(AppTableRails oldWidget) =>
+      width != oldWidget.width || lane != oldWidget.lane;
+}
+
+/// Holds [child] to the rails of the frame it is in, centred where the rows
+/// are. Outside a frame it keeps [gutter] clear on either side instead.
+class AppTableRailed extends StatelessWidget {
+  const AppTableRailed({super.key, required this.gutter, required this.child});
+
+  /// The space either side of [child] where there is no frame to align to.
+  final double gutter;
+
+  /// What is held to the rails.
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final rails = AppTableRails.maybeOf(context);
+    if (rails == null) {
+      return Padding(
+        padding: EdgeInsets.symmetric(horizontal: gutter),
+        child: child,
+      );
+    }
+    return Padding(
+      padding: EdgeInsets.only(right: rails.lane),
+      child: Align(
+        alignment: Alignment.topCenter,
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: rails.width),
+          child: child,
+        ),
       ),
     );
   }

@@ -6,6 +6,7 @@ import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
 import 'package:daufootytipping/view_models/stats_viewmodel.dart';
 import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
 import 'package:daufootytipping/theme_data.dart';
+import 'package:daufootytipping/widgets/app_table/app_table_frame.dart';
 import 'package:flutter/material.dart';
 import 'package:watch_it/watch_it.dart';
 
@@ -36,8 +37,8 @@ class LiveScoresWarningCard extends StatelessWidget with WatchItMixin {
         : Colors.amber.shade900;
     final warningIconColor = iconColorFor(context);
 
-    return Card(
-      margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+    final Widget card = Card(
+      margin: const EdgeInsets.symmetric(vertical: 4),
       color: warningBackgroundColor,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(kCardCornerRadius),
@@ -69,6 +70,8 @@ class LiveScoresWarningCard extends StatelessWidget with WatchItMixin {
         ),
       ),
     );
+    // Inside a table frame it keeps to the rows' width, as the heading does.
+    return AppTableRailed(gutter: 8, child: card);
   }
 
   static Color iconColorFor(BuildContext context) {
