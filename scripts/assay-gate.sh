@@ -33,6 +33,8 @@ report_dir=".dart_tool/assay/reports"
 mkdir -p "$report_dir"
 gate_json="$report_dir/gate-script.json"
 assets_json="$report_dir/assets-script.json"
+# A report left by an earlier run must not be read as this run's.
+rm -f "$gate_json" "$assets_json"
 
 gate_args=("$@")
 shared_args=()
@@ -40,8 +42,12 @@ while (($#)); do
   case "$1" in
     --reporter=* | --color=*) shared_args+=("$1") ;;
     --reporter | --color)
-      shared_args+=("$1" "${2-}")
-      shift
+      # A flag with no value is passed on alone, for assay to reject.
+      shared_args+=("$1")
+      if (($# > 1)); then
+        shared_args+=("$2")
+        shift
+      fi
       ;;
   esac
   shift
@@ -55,9 +61,14 @@ fi
 
 gate_status=0
 "$pub_bin/assay" gate "${gate_args[@]}" --reporter "json:$gate_json" || gate_status=$?
+if [[ ! -s "$gate_json" ]]; then
+  # The gate stopped before judging anything (a usage or configuration error).
+  exit "$gate_status"
+fi
 "$pub_bin/assay" assets "${shared_args[@]}" --reporter "json:$assets_json"
 
-python3 - "$gate_json" "$assets_json" <<'PY'
+findings_status=0
+python3 - "$gate_json" "$assets_json" <<'PY' || findings_status=$?
 import json
 import sys
 
@@ -74,4 +85,8 @@ for kind, count in failed.items():
 sys.exit(1 if failed else 0)
 PY
 
-exit "$gate_status"
+# The gate's own exit code wins, so a usage or crash code is not hidden.
+if ((gate_status != 0)); then
+  exit "$gate_status"
+fi
+exit "$findings_status"
