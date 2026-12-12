@@ -149,6 +149,9 @@ assay's rules, the SDK lints and the compiler — in place of `flutter analyze` 
 before assay's analyzer plugin finishes checking the root Flutter package), with no baseline.
 - Advisory violations fail the gate as blocking ones do (`assay.gate.fail_on_advisory` in
   `analysis_options.yaml`).
+- The script also fails on any finding of assay's cross-file checks (duplicated code, unused code,
+  files and localization entries, unnecessary nullable parameters), project-file checks (the Android
+  and iOS config) and asset checks, which assay itself reports without failing.
 - A suppression (`// ignore: <rule>`) needs a plain comment beside it giving the reason; assay's
   `suppression_requires_justification` rule fails one without.
 - The ratchet still applies: assay has no rule for service locator calls or Provider widgets, and its
