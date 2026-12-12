@@ -7,7 +7,10 @@ class DauCompsApplyResult {
   final List<DAUComp> comps;
   final Set<String> compKeysNeedingRelink; // replacement or rounds changed
 
-  const DauCompsApplyResult({required this.comps, required this.compKeysNeedingRelink});
+  const DauCompsApplyResult({
+    required this.comps,
+    required this.compKeysNeedingRelink,
+  });
 }
 
 class DauCompsSnapshotApplier {
@@ -21,7 +24,10 @@ class DauCompsSnapshotApplier {
     String combinedRoundsPath = p.combinedRoundsPath,
   }) {
     if (databaseValue.isEmpty) {
-      return const DauCompsApplyResult(comps: <DAUComp>[], compKeysNeedingRelink: <String>{});
+      return const DauCompsApplyResult(
+        comps: <DAUComp>[],
+        compKeysNeedingRelink: <String>{},
+      );
     }
 
     final existing = <String, DAUComp>{
@@ -36,8 +42,11 @@ class DauCompsSnapshotApplier {
       processed.add(dbKey);
 
       // Build comparison object from DB
-      final dbRounds = _parser.parseRounds(json, combinedRoundsPath: combinedRoundsPath);
-      final dbComp = DAUComp.fromJson(Map<String, dynamic>.from(json as Map), dbKey, dbRounds);
+      final dbRounds = _parser.parseRounds(
+        json,
+        combinedRoundsPath: combinedRoundsPath,
+      );
+      final dbComp = DAUComp.fromJson(Map.from(json as Map), dbKey, dbRounds);
       _parser.applyCutoffFilter(dbComp);
 
       if (existing[dbKey] case final existingComp?) {
@@ -56,16 +65,18 @@ class DauCompsSnapshotApplier {
     }
 
     // Remove comps not present in DB
-    final toRemove = existing.keys.where((k) => !processed.contains(k)).toList();
-    for (final k in toRemove) {
-      existing.remove(k);
-    }
+    existing.removeWhere((dbKey, _) => !processed.contains(dbKey));
 
-    return DauCompsApplyResult(comps: existing.values.toList(), compKeysNeedingRelink: relink);
+    return DauCompsApplyResult(
+      comps: existing.values.toList(),
+      compKeysNeedingRelink: relink,
+    );
   }
 
   bool _finalFieldsChanged(DAUComp a, DAUComp b) {
-    return a.name != b.name || a.aflFixtureJsonURL != b.aflFixtureJsonURL || a.nrlFixtureJsonURL != b.nrlFixtureJsonURL;
+    return a.name != b.name ||
+        a.aflFixtureJsonURL != b.aflFixtureJsonURL ||
+        a.nrlFixtureJsonURL != b.nrlFixtureJsonURL;
   }
 
   bool _updateMutableAndRounds(DAUComp target, DAUComp source) {
@@ -78,8 +89,10 @@ class DauCompsSnapshotApplier {
       target.nrlRegularCompEndDateUTC = source.nrlRegularCompEndDateUTC;
       changed = true;
     }
-    if (target.lastFixtureUpdateTimestampUTC != source.lastFixtureUpdateTimestampUTC) {
-      target.lastFixtureUpdateTimestampUTC = source.lastFixtureUpdateTimestampUTC;
+    if (target.lastFixtureUpdateTimestampUTC !=
+        source.lastFixtureUpdateTimestampUTC) {
+      target.lastFixtureUpdateTimestampUTC =
+          source.lastFixtureUpdateTimestampUTC;
       changed = true;
     }
 
@@ -89,8 +102,12 @@ class DauCompsSnapshotApplier {
 
   bool _updateRounds(DAUComp existingComp, List<DAURound> databaseRounds) {
     bool roundsChanged = false;
-    final existingRoundsMap = {for (final r in existingComp.daurounds) r.dAUroundNumber: r};
-    final databaseRoundsMap = {for (final r in databaseRounds) r.dAUroundNumber: r};
+    final existingRoundsMap = {
+      for (final r in existingComp.daurounds) r.dAUroundNumber: r,
+    };
+    final databaseRoundsMap = {
+      for (final r in databaseRounds) r.dAUroundNumber: r,
+    };
 
     for (final dbRound in databaseRounds) {
       final n = dbRound.dAUroundNumber;
@@ -104,21 +121,26 @@ class DauCompsSnapshotApplier {
       }
     }
 
-    final toRemove = existingComp.daurounds.where((r) => !databaseRoundsMap.containsKey(r.dAUroundNumber)).toList();
+    final toRemove = existingComp.daurounds
+        .where((r) => !databaseRoundsMap.containsKey(r.dAUroundNumber))
+        .toList();
     for (final r in toRemove) {
       existingComp.daurounds.remove(r);
       roundsChanged = true;
     }
 
     if (roundsChanged) {
-      existingComp.daurounds.sort((a, b) => a.dAUroundNumber.compareTo(b.dAUroundNumber));
+      existingComp.daurounds.sort(
+        (a, b) => a.dAUroundNumber.compareTo(b.dAUroundNumber),
+      );
     }
     return roundsChanged;
   }
 
   bool _updateSingleRound(DAURound existingRound, DAURound databaseRound) {
     bool changed = false;
-    if (existingRound.firstGameKickOffUTC != databaseRound.firstGameKickOffUTC) {
+    if (existingRound.firstGameKickOffUTC !=
+        databaseRound.firstGameKickOffUTC) {
       existingRound.firstGameKickOffUTC = databaseRound.firstGameKickOffUTC;
       changed = true;
     }
@@ -135,4 +157,3 @@ class DauCompsSnapshotApplier {
     return changed;
   }
 }
-

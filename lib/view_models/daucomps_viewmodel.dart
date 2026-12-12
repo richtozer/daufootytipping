@@ -34,7 +34,7 @@ import 'package:watch_it/watch_it.dart';
 
 class DAUCompsViewModel extends ChangeNotifier {
   List<DAUComp> _daucomps = [];
-  List<DAUComp> get daucomps => _daucomps;
+  List<DAUComp> get daucomps => UnmodifiableListView(_daucomps);
   StreamSubscription<DatabaseEvent>? _daucompsStream;
 
   final String? _initDAUCompDbKey; // this is the comp to init with. typically the active comp, but can be any comp when in admin mode
@@ -46,11 +46,11 @@ class DAUCompsViewModel extends ChangeNotifier {
   DAUComp? get selectedDAUComp =>
       _selectedDAUComp; // this is the comp that folks are currently viewing
 
-  final Completer<void> _initialDAUCompLoadCompleter = Completer<void>();
+  final Completer<void> _initialDAUCompLoadCompleter = Completer();
   Future<void> get initialDAUCompLoadComplete =>
       _initialDAUCompLoadCompleter.future;
 
-  final Completer<void> _otherViewModels = Completer<void>();
+  final Completer<void> _otherViewModels = Completer();
   Future<void> get otherViewModelsLoadComplete => _otherViewModels.future;
 
   bool _isDownloading = false;
@@ -134,7 +134,7 @@ class DAUCompsViewModel extends ChangeNotifier {
   }
 
   /// Completes when the comp this view model started with is shown.
-  final Completer<void> _initDone = Completer<void>();
+  final Completer<void> _initDone = Completer();
 
   @visibleForTesting
   void setSelectedCompForTest(DAUComp comp) {

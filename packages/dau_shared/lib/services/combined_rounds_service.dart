@@ -48,7 +48,7 @@ class CombinedRoundsService {
             }
             return startTimeCompare;
           });
-    return List<Map<String, Object>?>.of(sorted);
+    return List.of(sorted);
   }
 
   List<Map<String, dynamic>> fixOverlappingLeagueGameGroups(

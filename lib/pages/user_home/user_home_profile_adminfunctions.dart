@@ -21,13 +21,13 @@ class AdminFunctionsWidget extends StatelessWidget with WatchItMixin {
       child: Padding(
         padding: const EdgeInsets.all(12.0),
         child: Column(
+          spacing: 8,
           children: [
             const Text(
               textAlign: TextAlign.center,
               style: TextStyle(fontWeight: .normal),
               'Only admins can see these options: ',
             ),
-            const SizedBox(height: 8),
             // Buttons flow into rows where there is width and stack where
             // there is not, rather than always running down the page.
             Wrap(

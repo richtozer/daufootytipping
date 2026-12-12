@@ -149,6 +149,9 @@ assay's rules, the SDK lints and the compiler — in place of `flutter analyze` 
 before assay's analyzer plugin finishes checking the root Flutter package), with no baseline.
 - Advisory violations fail the gate as blocking ones do (`assay.gate.fail_on_advisory` in
   `analysis_options.yaml`).
+- `analysis_options.yaml` adopts assay's `strict` preset, then switches off what the code does not
+  meet yet (the strict language modes, some SDK lints and assay rules) and keeps the `recommended`
+  size limits. Switching one of those back on means clearing its findings first.
 - The script also fails on any finding of assay's cross-file checks (duplicated code, unused code,
   files and localization entries, unnecessary nullable parameters), project-file checks (the Android
   and iOS config) and asset checks, which assay itself reports without failing.

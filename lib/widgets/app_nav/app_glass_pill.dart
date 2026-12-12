@@ -121,6 +121,7 @@ class _PillTabContent extends StatelessWidget {
       opacity: destination.enabled ? 1 : 0.4,
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
+        spacing: kGlassIconLabelGap,
         children: [
           // Every icon gets the same slot, so a destination whose icon
           // carries a badge does not push its label out of line.
@@ -133,7 +134,6 @@ class _PillTabContent extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(height: kGlassIconLabelGap),
           // Grows with the system text size, up to a limit the tab
           // can hold, and on a tight line height. The tab's height
           // is fixed to keep the footprint small.
