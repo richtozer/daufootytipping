@@ -147,6 +147,8 @@ with the client version currently on `main`.
 The analysis gate is `scripts/assay-gate.sh`, which runs `assay gate` (https://assay-docs.vercel.app) —
 assay's rules, the SDK lints and the compiler — in place of `flutter analyze` (which can exit
 before assay's analyzer plugin finishes checking the root Flutter package), with no baseline.
+- Advisory violations fail the gate as blocking ones do (`assay.gate.fail_on_advisory` in
+  `analysis_options.yaml`).
 - A suppression (`// ignore: <rule>`) needs a plain comment beside it giving the reason; assay's
   `suppression_requires_justification` rule fails one without.
 - The ratchet still applies: assay has no rule for service locator calls or Provider widgets, and its

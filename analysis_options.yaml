@@ -29,6 +29,12 @@ analyzer:
     - macos/**
     - linux/**
 
+# Advisory violations fail the gate as blocking ones do. Reported but passing,
+# they were missed by agents that read only the gate's exit code.
+assay:
+  gate:
+    fail_on_advisory: true
+
 linter:
   # The lint rules applied to this project can be customized in the
   # section below to disable rules from the `package:flutter_lints/flutter.yaml`
