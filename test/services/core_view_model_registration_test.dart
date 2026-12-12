@@ -33,7 +33,7 @@ void main() {
     locator = GetIt.asNewInstance()..allowReassignment = true;
     registration = CoreViewModelRegistration(locator);
     tippersCreated = 0;
-    compsCreatedFor = <String>[];
+    compsCreatedFor = [];
   });
 
   test('a change of active comp keeps both view models and switches the '

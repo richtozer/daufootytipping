@@ -11,13 +11,10 @@ class StartupProfiling {
     defaultValue: false,
   );
 
-  static final Map<String, Stopwatch> _stopwatches = <String, Stopwatch>{};
-  static final Map<String, TimelineTask> _tasks = <String, TimelineTask>{};
+  static final Map<String, Stopwatch> _stopwatches = {};
+  static final Map<String, TimelineTask> _tasks = {};
 
-  static void start(
-    String phase, {
-    Map<String, Object?> arguments = const <String, Object?>{},
-  }) {
+  static void start(String phase, {Map<String, Object?> arguments = const {}}) {
     if (!enabled) {
       return;
     }
@@ -26,10 +23,7 @@ class StartupProfiling {
     _tasks[phase] = TimelineTask()..start(phase, arguments: arguments);
   }
 
-  static void end(
-    String phase, {
-    Map<String, Object?> arguments = const <String, Object?>{},
-  }) {
+  static void end(String phase, {Map<String, Object?> arguments = const {}}) {
     if (!enabled) {
       return;
     }
@@ -58,7 +52,7 @@ class StartupProfiling {
   static Future<T> trackAsync<T>(
     String phase,
     Future<T> Function() body, {
-    Map<String, Object?> arguments = const <String, Object?>{},
+    Map<String, Object?> arguments = const {},
   }) async {
     if (!enabled) {
       return body();
@@ -85,7 +79,7 @@ class StartupProfiling {
 
   static void instant(
     String name, {
-    Map<String, Object?> arguments = const <String, Object?>{},
+    Map<String, Object?> arguments = const {},
   }) {
     if (!enabled) {
       return;

@@ -79,7 +79,7 @@ List<TipperRecord> findCandidates(
   String email,
 ) {
   final wanted = normaliseEmail(email);
-  return <TipperRecord>[
+  return [
     for (final record in records)
       if (record.matchesEmail(wanted)) record,
   ];

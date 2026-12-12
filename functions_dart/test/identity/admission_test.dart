@@ -25,7 +25,7 @@ void main() {
 
     setUp(() async {
       await clearEmulatorDatabase(database);
-      log = <String>[];
+      log = [];
     });
 
     Future<void> setMode(String mode) =>
@@ -369,7 +369,7 @@ void main() {
     setUp(() async {
       await clearEmulatorDatabase(database);
       await database.ref(identityModePath).update({'mode': 'final'});
-      log = <String>[];
+      log = [];
     });
 
     test(

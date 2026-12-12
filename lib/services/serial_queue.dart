@@ -8,7 +8,7 @@ import 'dart:async';
 /// An action that fails reports its failure to its own caller only; the actions
 /// after it still run.
 class SerialQueue {
-  Future<void> _tail = Future<void>.value();
+  Future<void> _tail = Future.value();
 
   /// Runs [action] after every action asked for before it has finished.
   Future<T> run<T>(Future<T> Function() action) {

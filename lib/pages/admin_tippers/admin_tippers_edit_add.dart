@@ -51,7 +51,7 @@ class TipperAdminEditPage extends StatefulWidget {
 }
 
 class _FormEditTipperState extends State<TipperAdminEditPage> {
-  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+  final GlobalKey<FormState> _formKey = GlobalKey();
   late TextEditingController _tipperNameController;
   late TextEditingController _tipperEmailController;
   late TextEditingController _tipperLogonController;

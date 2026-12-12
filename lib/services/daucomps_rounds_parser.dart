@@ -14,10 +14,7 @@ class DaucompsRoundsParser {
     if (combinedRounds != null) {
       for (var i = 0; i < combinedRounds.length; i++) {
         daurounds.add(
-          DAURound.fromJson(
-            Map<String, dynamic>.from(combinedRounds[i] as Map),
-            i + 1,
-          ),
+          DAURound.fromJson(Map.from(combinedRounds[i] as Map), i + 1),
         );
       }
     }
@@ -39,6 +36,8 @@ class DaucompsRoundsParser {
   void applyCutoffFilter(DAUComp comp) {
     final greaterEndDate = computeGreaterEndDate(comp);
     if (greaterEndDate == null) return;
-    comp.daurounds.removeWhere((round) => round.getRoundStartDate().isAfter(greaterEndDate));
+    comp.daurounds.removeWhere(
+      (round) => round.getRoundStartDate().isAfter(greaterEndDate),
+    );
   }
 }

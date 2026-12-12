@@ -10,7 +10,7 @@ Map<int, Map<Object?, Object?>> parseRoundStatsRowsFromSnapshot(Object? value) {
   if (value is Map) {
     return _parseMapRows(value);
   }
-  return <int, Map<Object?, Object?>>{};
+  return {};
 }
 
 Map<int, Map<Object?, Object?>> _parseListRows(List<Object?> value) {
@@ -19,7 +19,7 @@ Map<int, Map<Object?, Object?>> _parseListRows(List<Object?> value) {
     final row = value[index];
     final roundIndex = index - 1;
     if (row is Map && roundIndex >= 0) {
-      rows[roundIndex] = Map<Object?, Object?>.from(row);
+      rows[roundIndex] = Map.from(row);
     }
   }
   return rows;
@@ -38,7 +38,7 @@ Map<int, Map<Object?, Object?>> _parseMapRows(Map<Object?, Object?> value) {
     }
     final roundIndex = roundNumber - 1;
     if (roundIndex >= 0) {
-      rows[roundIndex] = Map<Object?, Object?>.from(row);
+      rows[roundIndex] = Map.from(row);
     }
   }
   return rows;

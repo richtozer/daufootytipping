@@ -30,9 +30,9 @@ class GamesViewModel extends ChangeNotifier {
   final DatabaseReference _db;
   final Stream<bool> Function() _signedIn;
   StreamSubscription<DatabaseEvent>? _gamesStream;
-  Future<void> _gamesSnapshotProcessing = Future<void>.value();
+  Future<void> _gamesSnapshotProcessing = Future.value();
 
-  final Completer<void> _initialLoadCompleter = Completer<void>();
+  final Completer<void> _initialLoadCompleter = Completer();
   Future<void> get initialLoadComplete => _initialLoadCompleter.future;
 
   DAUComp selectedDAUComp;

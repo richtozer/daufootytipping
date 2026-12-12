@@ -98,7 +98,7 @@ class ConfigViewModel extends ChangeNotifier {
     return loadedValue;
   }
 
-  Completer<void> _initialLoadCompleter = Completer<void>();
+  Completer<void> _initialLoadCompleter = Completer();
 
   Future<void> get initialLoadComplete => _initialLoadCompleter.future;
   bool get hasRequiredBootstrapConfig =>
@@ -134,7 +134,7 @@ class ConfigViewModel extends ChangeNotifier {
       _identityFunctionsUrlPattern = null;
     }
 
-    _initialLoadCompleter = Completer<void>();
+    _initialLoadCompleter = Completer();
     _listenToConfigChanges();
     _armInitialLoadTimeout(_initialLoadCompleter);
   }

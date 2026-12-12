@@ -145,7 +145,7 @@ class MalformedInflightError extends StateError {
 /// means no marker; any other value that is not a map is an error.
 List<InflightMarker> parseInflight(Object? raw) {
   if (raw == null) {
-    return const <InflightMarker>[];
+    return const [];
   }
   if (raw is! Map) {
     throw MalformedInflightError(raw);
@@ -171,7 +171,7 @@ Future<ServerModeConfig> setIdentityMode(
     'changedBy': changedBy,
   };
   await store.updateIdentityNode(fields);
-  await store.appendModeLog(nowMs, <String, Object?>{
+  await store.appendModeLog(nowMs, {
     'from': previous.mode.wire,
     'to': mode.wire,
     'changedBy': changedBy,

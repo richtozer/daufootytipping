@@ -25,10 +25,10 @@ void main() {
 
   setUp(() {
     final db = _Database();
-    events = StreamController<DatabaseEvent>.broadcast();
+    events = StreamController.broadcast();
     when(() => db.onValue).thenAnswer((_) => events.stream);
     config = ConfigViewModel(db: db);
-    navigator = GlobalKey<NavigatorState>();
+    navigator = GlobalKey();
     controls = AppControlsViewModel();
   });
 

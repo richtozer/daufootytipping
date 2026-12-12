@@ -31,7 +31,8 @@ class TipsChoicePanel extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(8, 0, 8, 0),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
-                children: [children[0], const SizedBox(width: 8), children[1]],
+                spacing: 8,
+                children: [children[0], children[1]],
               ),
             ),
             Row(
@@ -40,7 +41,8 @@ class TipsChoicePanel extends StatelessWidget {
             ),
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
-              children: [children[3], const SizedBox(width: 8), children[4]],
+              spacing: 8,
+              children: [children[3], children[4]],
             ),
           ],
         ),
@@ -52,12 +54,8 @@ class TipsChoicePanel extends StatelessWidget {
           child: Center(
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                for (var index = 0; index < children.length; index++) ...[
-                  if (index > 0) const SizedBox(width: 8),
-                  children[index],
-                ],
-              ],
+              spacing: 8,
+              children: children,
             ),
           ),
         ),

@@ -81,12 +81,13 @@ void main() {
           baseURLOverride: 'not-a-url',
           rescoreURLProvider: () => 'https://rescore.example.com',
         ),
-        callableFactory: (functionName, configuredURL, {required timeout}) {
-          calledFunction = functionName;
-          calledUrl = configuredURL;
-          calledTimeout = timeout;
-          return callable;
-        },
+        callableFactory:
+            (functionName, {required configuredURL, required timeout}) {
+              calledFunction = functionName;
+              calledUrl = configuredURL;
+              calledTimeout = timeout;
+              return callable;
+            },
       );
 
       final message = await functions.rescore('comp-2026');
@@ -134,11 +135,12 @@ void main() {
             baseURLOverride: 'not-a-url',
             baseURLProvider: () => 'https://fixture.example.com',
           ),
-          callableFactory: (functionName, configuredURL, {required timeout}) {
-            calledFunction = functionName;
-            calledTimeout = timeout;
-            return callable;
-          },
+          callableFactory:
+              (functionName, {required configuredURL, required timeout}) {
+                calledFunction = functionName;
+                calledTimeout = timeout;
+                return callable;
+              },
         );
 
         final message = await functions.downloadFixtures(
@@ -188,7 +190,8 @@ void main() {
             baseURLOverride: 'not-a-url',
             checkFixtureUrlURLProvider: () => 'https://check.example.com',
           ),
-          callableFactory: (_, _, {required timeout}) => callable,
+          callableFactory: (_, {required configuredURL, required timeout}) =>
+              callable,
         );
 
         when(() => result.data).thenReturn({'active': true});

@@ -25,18 +25,18 @@ class CreateIntent {
 List<String> createIntentKeys(Object? intent, String field) {
   final value = intent is Map ? intent[field] : null;
   if (value is List) {
-    return <String>[
+    return [
       for (final key in value)
         if (key is String && key.isNotEmpty) key,
     ];
   }
   if (value is Map) {
-    return <String>[
+    return [
       for (final key in value.values)
         if (key is String && key.isNotEmpty) key,
     ];
   }
-  return const <String>[];
+  return const [];
 }
 
 List<String> _union(List<String> existing, String key) =>
@@ -71,11 +71,11 @@ Future<CreateIntent> claimCreateIntent(
         createIntentKeys(current, 'logonKeys'),
         logonKey,
       );
-      staleAlias = <String>[
+      staleAlias = [
         for (final key in aliasKeys)
           if (key != aliasKey) key,
       ];
-      staleLogon = <String>[
+      staleLogon = [
         for (final key in logonKeys)
           if (key != logonKey) key,
       ];
@@ -90,8 +90,8 @@ Future<CreateIntent> claimCreateIntent(
       };
     }
     tipperId = freshId;
-    staleAlias = <String>[];
-    staleLogon = <String>[];
+    staleAlias = [];
+    staleLogon = [];
     return <String, Object?>{
       'tipperId': freshId,
       'createdAtMs': nowMs,

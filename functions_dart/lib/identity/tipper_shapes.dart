@@ -14,7 +14,7 @@ Map<String, Object?> newPrivateRecord({
   required String authuid,
   required String email,
   required int nowMs,
-}) => <String, Object?>{
+}) => {
   'authuid': authuid,
   'tipperRole': TipperRole.tipper.name,
   'email': email,
@@ -29,4 +29,4 @@ Map<String, Object?> newPrivateRecord({
 Map<String, Object?> newPublicRecord({
   required String name,
   String? photoUrl,
-}) => <String, Object?>{'name': name, 'photoURL': ?photoUrl};
+}) => {'name': name, 'photoURL': ?photoUrl};

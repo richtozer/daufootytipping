@@ -50,7 +50,7 @@ class DauCompUserVmInitializer {
     DAUComp requireComp() =>
         selectedComp() ??
         (throw StateError('No comp is selected to build view models for'));
-    Map<String, Object?> compArgs() => <String, Object?>{
+    Map<String, Object?> compArgs() => {
       'compDbKey': selectedComp()?.dbkey ?? 'unknown',
     };
     return StartupProfiling.trackAsync(

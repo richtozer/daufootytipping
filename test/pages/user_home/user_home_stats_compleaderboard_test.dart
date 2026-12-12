@@ -139,7 +139,7 @@ void main() {
         rows: table(tester).rows,
         textScaler: MediaQuery.textScalerOf(context),
         cellStyle: body,
-        headingStyle: body.copyWith(fontWeight: FontWeight.w700),
+        headingStyle: body.copyWith(fontWeight: .w700),
       ),
       width: tester.getSize(find.byType(AppTable)).width,
     );

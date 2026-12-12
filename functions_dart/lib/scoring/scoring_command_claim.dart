@@ -48,7 +48,7 @@ class BackendScoringCommandResult {
   final String message;
 
   /// The result as the endpoint's response body.
-  Map<String, dynamic> toJson() => <String, dynamic>{
+  Map<String, dynamic> toJson() => {
     'status': status,
     'skipped': skipped,
     'commandId': commandId,
@@ -240,7 +240,7 @@ RestDatabaseReference _idempotencyRef(
 );
 
 BackendScoringIdempotencyRecord _recordFrom(Map<Object?, Object?> value) =>
-    BackendScoringIdempotencyRecord.fromJson(Map<String, dynamic>.from(value));
+    BackendScoringIdempotencyRecord.fromJson(Map.from(value));
 
 /// Why a command whose record is [existing] is skipped, or null when it runs.
 String? _skipReason(BackendScoringIdempotencyRecord existing, DateTime now) {

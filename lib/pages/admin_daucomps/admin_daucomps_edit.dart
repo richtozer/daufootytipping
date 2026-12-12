@@ -68,7 +68,7 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
   late final TextEditingController _nrlRegularCompEndDateController;
   late final TextEditingController _aflRegularCompEndDateController;
 
-  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+  final GlobalKey<FormState> _formKey = GlobalKey();
   final RoundsLinkingService _roundsLinking = const RoundsLinkingService();
   late final Map<int, DateTime?> _initialRoundStartOverrides;
   late String _lastValidNrlCutoffText;
@@ -100,7 +100,7 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
         (_) => _refreshRunUpdatesAction(),
       ),
     );
-    _initialRoundStartOverrides = <int, DateTime?>{
+    _initialRoundStartOverrides = {
       if (widget.daucomp != null)
         for (final r in widget.daucomp!.daurounds)
           r.dAUroundNumber: r.adminOverrideRoundStartDate,

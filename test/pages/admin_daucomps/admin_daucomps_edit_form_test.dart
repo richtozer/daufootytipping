@@ -113,9 +113,9 @@ void main() {
       aflUrl = TextEditingController();
       nrlCutoff = TextEditingController(text: '2027-01-01');
       aflCutoff = TextEditingController(text: '2027-01-02');
-      formKey = GlobalKey<FormState>();
+      formKey = GlobalKey();
       interactions = 0;
-      activeChanges = <bool>[];
+      activeChanges = [];
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(

@@ -26,7 +26,7 @@ class InflightMarker {
   final int? startedAtMs;
 
   /// The stored form.
-  Map<String, Object?> toJson() => <String, Object?>{
+  Map<String, Object?> toJson() => {
     'callable': callable,
     'startedAtMs': startedAtMs,
   };

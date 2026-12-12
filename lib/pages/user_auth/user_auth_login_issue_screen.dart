@@ -184,9 +184,9 @@ class _GetHelpButton extends StatelessWidget {
         child: const Row(
           mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
+          spacing: 4,
           children: [
             Icon(Icons.help_outline),
-            SizedBox(width: 4),
             Text(LoginIssueScreen.getHelpLabel),
           ],
         ),

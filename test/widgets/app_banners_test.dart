@@ -92,7 +92,7 @@ void main() {
   /// narrow column in the middle of it.
   Future<void> openPageInWideWindow(
     WidgetTester tester, {
-    EdgeInsets controlsRoom = EdgeInsets.zero,
+    EdgeInsets controlsRoom = .zero,
   }) async {
     tester.view.physicalSize = const Size(1200, 800);
     tester.view.devicePixelRatio = 1;

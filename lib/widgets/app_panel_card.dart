@@ -46,7 +46,7 @@ class AppHeaderCard extends StatelessWidget {
   /// The text style for the header's main text.
   static const TextStyle textStyle = TextStyle(
     color: Colors.white70,
-    fontWeight: FontWeight.bold,
+    fontWeight: .bold,
   );
 
   @override

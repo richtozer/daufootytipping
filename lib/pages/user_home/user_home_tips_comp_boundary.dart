@@ -76,12 +76,12 @@ class _CompBoundaryCard extends StatelessWidget {
       child: Padding(
         padding: EdgeInsets.fromLTRB(18.0, 10.0, 18.0, 10.0 + bottomRoom),
         child: Row(
+          spacing: 16,
           children: [
             SizedBox(
               width: iconSize + 8,
               child: Center(child: AppIcon(size: iconSize, borderRadius: 12)),
             ),
-            const SizedBox(width: 16),
             Expanded(
               child: body == null
                   ? Text(
@@ -95,6 +95,7 @@ class _CompBoundaryCard extends StatelessWidget {
                   : Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: 6,
                       children: [
                         Text(
                           title,
@@ -106,7 +107,6 @@ class _CompBoundaryCard extends StatelessWidget {
                           softWrap: true,
                           textAlign: TextAlign.center,
                         ),
-                        const SizedBox(height: 6),
                         Flexible(
                           child: Text(
                             body!,

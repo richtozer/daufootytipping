@@ -123,7 +123,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   late final AppResumeRefreshCoordinator _resumeRefreshCoordinator;
   late final ConnectionLossMonitor _connectionLossMonitor;
   final AppControlsViewModel _appControlsViewModel = AppControlsViewModel();
-  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
+  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey();
   final RetiredViewModels _retiredViewModels = RetiredViewModels(di);
   late final AppControlsObserver _appControlsObserver = AppControlsObserver(
     _appControlsViewModel,

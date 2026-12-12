@@ -12,7 +12,7 @@ import 'package:dau_shared/dau_shared.dart';
 Map<String, Object?> mergeTipperRecords(
   Map<Object?, Object?> publicRecord,
   Object? privateRecord,
-) => <String, Object?>{
+) => {
   for (final entry in publicRecord.entries)
     if (!tipperPrivateFieldNames.contains(entry.key.toString()))
       entry.key.toString(): entry.value,
@@ -102,7 +102,7 @@ List<DAUComp> _paidComps(Object? compsParticipatedIn) {
   } else if (compsParticipatedIn is Map<Object?, Object?>) {
     rawCompKeys = compsParticipatedIn.values;
   } else {
-    return const <DAUComp>[];
+    return const [];
   }
 
   final comps = <DAUComp>[];

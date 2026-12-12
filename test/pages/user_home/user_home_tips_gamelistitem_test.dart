@@ -95,7 +95,7 @@ void main() {
     mockDauCompsViewModel = MockDAUCompsViewModel();
     mockGameTipViewModel = MockGameTipViewModel();
     mockTipsViewModel = MockTipsViewModel();
-    ladderRevision = ValueNotifier<int>(0);
+    ladderRevision = ValueNotifier(0);
 
     final homeTeam = Team(dbkey: 'nrl-home', name: 'Home', league: League.nrl);
     final awayTeam = Team(dbkey: 'nrl-away', name: 'Away', league: League.nrl);

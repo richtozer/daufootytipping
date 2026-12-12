@@ -192,7 +192,7 @@ void main() {
 
   /// The app as main.dart builds it: the floating controls above the
   /// Navigator, which is where the tab pill is drawn.
-  Widget appHosting({EdgeInsets padding = EdgeInsets.zero}) {
+  Widget appHosting({EdgeInsets padding = .zero}) {
     final observer = AppControlsObserver(appControlsViewModel);
     return MaterialApp(
       navigatorObservers: [observer],
@@ -210,7 +210,7 @@ void main() {
 
   Future<TipsTabState> pumpHome(
     WidgetTester tester, {
-    EdgeInsets padding = EdgeInsets.zero,
+    EdgeInsets padding = .zero,
   }) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
@@ -272,9 +272,7 @@ void main() {
         tester.getTopLeft(find.byType(CustomScrollView)).dy +
         MediaQuery.paddingOf(tester.element(find.byType(TipsTab))).top;
     for (final element in find.byType(RoundLeagueHeaderListTile).evaluate()) {
-      final top = (element.renderObject as RenderBox).localToGlobal(
-        Offset.zero,
-      );
+      final top = (element.renderObject as RenderBox).localToGlobal(.zero);
       if ((top.dy - listTop - 4).abs() < 0.5) return element;
     }
     return null;
@@ -551,12 +549,12 @@ void main() {
 
     final viewport =
         tester.view.physicalSize.height / tester.view.devicePixelRatio;
-    expect(await moveBy(LogicalKeyboardKey.arrowDown), closeTo(100, 0.5));
-    expect(await moveBy(LogicalKeyboardKey.arrowUp), closeTo(-100, 0.5));
-    expect(await moveBy(LogicalKeyboardKey.space), closeTo(300, 0.5));
-    expect(await moveBy(LogicalKeyboardKey.pageDown), closeTo(viewport, 0.5));
-    expect(await moveBy(LogicalKeyboardKey.pageUp), closeTo(-viewport, 0.5));
-    expect(await moveBy(LogicalKeyboardKey.keyA), 0);
+    expect(await moveBy(.arrowDown), closeTo(100, 0.5));
+    expect(await moveBy(.arrowUp), closeTo(-100, 0.5));
+    expect(await moveBy(.space), closeTo(300, 0.5));
+    expect(await moveBy(.pageDown), closeTo(viewport, 0.5));
+    expect(await moveBy(.pageUp), closeTo(-viewport, 0.5));
+    expect(await moveBy(.keyA), 0);
   });
 
   testWidgets('new tips for the tipper start a new list at its target', (
@@ -1204,7 +1202,7 @@ void main() {
     testWidgets(
       'is reported when the server refuses it while the app is open',
       (tester) async {
-        SharedPreferences.setMockInitialValues(<String, Object>{});
+        SharedPreferences.setMockInitialValues({});
         final service = UnconfirmedTipsService();
         di.registerSingleton<UnconfirmedTipsService>(service);
         await pumpHome(tester);
@@ -1237,7 +1235,7 @@ void main() {
       UnconfirmedTip queued, {
       Tip? shown,
     }) {
-      SharedPreferences.setMockInitialValues(<String, Object>{
+      SharedPreferences.setMockInitialValues({
         UnconfirmedTipsService.storageKey: jsonEncode(<Object?>[
           queued.toJson(),
         ]),

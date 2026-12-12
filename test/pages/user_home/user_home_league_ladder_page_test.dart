@@ -76,7 +76,7 @@ void main() {
     di.allowReassignment = true;
 
     dauCompsViewModel = MockDAUCompsViewModel();
-    ladderRevision = ValueNotifier<int>(0);
+    ladderRevision = ValueNotifier(0);
     currentLadder = ladder('Original Leader', 'Original Runner-up');
 
     final selectedComp = DAUComp(
@@ -152,7 +152,7 @@ void main() {
         rows: table(tester).rows,
         textScaler: MediaQuery.textScalerOf(context),
         cellStyle: body,
-        headingStyle: body.copyWith(fontWeight: FontWeight.w700),
+        headingStyle: body.copyWith(fontWeight: .w700),
       ),
       width: tester.getSize(find.byType(AppTable).first).width,
       frozenLeading: 2,

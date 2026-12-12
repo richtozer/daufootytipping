@@ -140,15 +140,12 @@ class _TextMeasurer {
   final Map<(String, TextStyle, double), Size> _sizes = {};
 
   /// The size of [value] in [style], wrapped at [maxWidth].
-  Size size(
-    String value,
-    TextStyle style, [
-    double maxWidth = double.infinity,
-  ]) => _sizes.putIfAbsent((value, style, maxWidth), () {
-    _painter.text = TextSpan(text: value, style: style);
-    _painter.layout(maxWidth: math.max(1, maxWidth));
-    return _painter.size;
-  });
+  Size size(String value, TextStyle style, [double maxWidth = .infinity]) =>
+      _sizes.putIfAbsent((value, style, maxWidth), () {
+        _painter.text = TextSpan(text: value, style: style);
+        _painter.layout(maxWidth: math.max(1, maxWidth));
+        return _painter.size;
+      });
 
   void dispose() => _painter.dispose();
 }

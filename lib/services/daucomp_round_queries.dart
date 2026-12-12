@@ -138,9 +138,9 @@ int appBadgeOutstandingTipsCount({
 /// every game's kickoff time.
 List<DateTime> kickoffTimesForRounds(List<DAURound>? rounds) {
   if (rounds == null) {
-    return const <DateTime>[];
+    return const [];
   }
-  return <DateTime>[
+  return [
     for (final round in rounds) ...<DateTime>[
       round.getRoundStartDate().subtract(
         OutstandingTipsCalculator.appBadgeActivationLeadTime,

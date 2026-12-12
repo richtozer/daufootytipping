@@ -1,3 +1,4 @@
+import 'package:collection/collection.dart';
 import 'package:daufootytipping/models/daucomp.dart';
 import 'package:daufootytipping/models/dauround.dart';
 import 'package:daufootytipping/models/game.dart';
@@ -195,9 +196,10 @@ class CompEditCheck {
       if (startError != null) {
         return startError;
       }
+      // workingRounds was built from currentRounds, so the round is there.
       workingRounds
-              .firstWhere((r) => r.dAUroundNumber == round.dAUroundNumber)
-              .adminOverrideRoundStartDate =
+              .firstWhereOrNull((r) => r.dAUroundNumber == round.dAUroundNumber)
+              ?.adminOverrideRoundStartDate =
           round.adminOverrideRoundStartDate;
     }
     return null;

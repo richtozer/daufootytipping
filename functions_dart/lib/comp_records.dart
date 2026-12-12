@@ -38,9 +38,7 @@ List<DAURound> _deserializeCombinedRounds(Map<String, dynamic> compRaw) {
     for (var i = 0; i < rawRounds.length; i++) {
       final roundRaw = rawRounds[i];
       if (roundRaw is Map) {
-        rounds.add(
-          DAURound.fromJson(Map<String, dynamic>.from(roundRaw), i + 1),
-        );
+        rounds.add(DAURound.fromJson(Map.from(roundRaw), i + 1));
       }
     }
   } else if (rawRounds is Map) {
@@ -48,7 +46,7 @@ List<DAURound> _deserializeCombinedRounds(Map<String, dynamic> compRaw) {
       if (value is Map) {
         rounds.add(
           DAURound.fromJson(
-            Map<String, dynamic>.from(value),
+            Map.from(value),
             (int.tryParse(key.toString()) ?? 0) + 1,
           ),
         );

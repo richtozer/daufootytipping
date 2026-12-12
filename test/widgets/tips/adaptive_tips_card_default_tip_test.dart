@@ -38,7 +38,7 @@ void main() {
     );
     final layout = TipsCardLayout.measure(
       width: 390,
-      textScaler: TextScaler.noScaling,
+      textScaler: .noScaling,
       textTheme: theme.textTheme,
       textDirection: TextDirection.ltr,
       cards: [card.content(theme.textTheme)],

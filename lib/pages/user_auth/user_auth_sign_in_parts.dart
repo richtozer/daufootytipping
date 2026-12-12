@@ -62,8 +62,7 @@ class SignInColours {
   final Color primary;
 
   /// Underlined, for the page's text links.
-  TextStyle get link =>
-      TextStyle(color: body, decoration: TextDecoration.underline);
+  TextStyle get link => TextStyle(color: body, decoration: .underline);
 
   /// The decoration of a field hinting [hint].
   InputDecoration inputDecoration(String hint) => InputDecoration(
@@ -137,6 +136,8 @@ class GoogleSignInButton extends StatelessWidget {
                 width: _fontSize,
                 height: _fontSize,
                 filterQuality: FilterQuality.high,
+                // The button's text names Google; the logo is decoration.
+                excludeFromSemantics: true,
                 errorBuilder: (context, error, stackTrace) =>
                     const _GoogleLetter(),
               ),
@@ -148,7 +149,7 @@ class GoogleSignInButton extends StatelessWidget {
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: _fontSize,
-                fontWeight: FontWeight.w500,
+                fontWeight: .w500,
                 color: _grey,
               ),
               overflow: TextOverflow.ellipsis,
@@ -173,7 +174,7 @@ class _GoogleLetter extends StatelessWidget {
       'G',
       style: TextStyle(
         fontSize: GoogleSignInButton._fontSize * 0.75,
-        fontWeight: FontWeight.w700,
+        fontWeight: .w700,
         color: Color(0xFF4285F4),
       ),
     ),
@@ -241,11 +242,8 @@ class SocialSignInButtons extends StatelessWidget {
     final bool appleFirst = defaultTargetPlatform == TargetPlatform.iOS;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        appleFirst ? apple : google,
-        const SizedBox(height: 8),
-        appleFirst ? google : apple,
-      ],
+      spacing: 8,
+      children: [appleFirst ? apple : google, appleFirst ? google : apple],
     );
   }
 }
@@ -321,7 +319,7 @@ class ViewStatsLink extends StatelessWidget {
       onPressed: enabled ? () => _signInAnonymously(context) : null,
       child: Text(
         'Tap here to view Stats',
-        style: TextStyle(decoration: TextDecoration.underline, color: colour),
+        style: TextStyle(decoration: .underline, color: colour),
       ),
     ),
   );

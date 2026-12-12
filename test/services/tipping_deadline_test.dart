@@ -52,9 +52,9 @@ void main() {
 
   group('judged by the server clock', () {
     Future<ServerClock> clockAhead(Duration offset) async {
-      final clock = ServerClock(Stream<Duration>.value(offset));
+      final clock = ServerClock(Stream.value(offset));
       di.registerSingleton<ServerClock>(clock);
-      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(.zero);
       return clock;
     }
 
@@ -113,7 +113,7 @@ void main() {
       expect(clock.offset, Duration.zero);
 
       offsets.add(const Duration(milliseconds: 1500));
-      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(.zero);
 
       expect(clock.offset, const Duration(milliseconds: 1500));
       final Duration drift =

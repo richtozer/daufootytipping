@@ -7,7 +7,7 @@ import 'package:email_validator/email_validator.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
-const TextStyle _labelStyle = TextStyle(fontWeight: FontWeight.bold);
+const TextStyle _labelStyle = TextStyle(fontWeight: .bold);
 
 /// A bold label beside a field that fills the rest of the row.
 class TipperFieldRow extends StatelessWidget {
@@ -17,7 +17,7 @@ class TipperFieldRow extends StatelessWidget {
     required this.label,
     required this.field,
     this.gap = 8,
-    this.trailing = const <Widget>[],
+    this.trailing = const [],
   });
 
   /// The field's name, in bold.
@@ -220,10 +220,10 @@ class TipperReadOnlyField extends StatelessWidget {
     controller: controller,
     decoration: InputDecoration(
       hintText: hintText,
-      border: InputBorder.none,
-      enabledBorder: InputBorder.none,
-      focusedBorder: InputBorder.none,
-      disabledBorder: InputBorder.none,
+      border: .none,
+      enabledBorder: .none,
+      focusedBorder: .none,
+      disabledBorder: .none,
     ),
   );
 }

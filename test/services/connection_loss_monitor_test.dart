@@ -28,7 +28,7 @@ void main() {
   late int notifications;
 
   setUp(() {
-    connection = StreamController<bool?>.broadcast();
+    connection = StreamController.broadcast();
     monitor = ConnectionLossMonitor(
       connectionStates: connection.stream,
       threshold: threshold,
@@ -42,7 +42,7 @@ void main() {
     await connection.close();
   });
 
-  Future<void> pause(Duration duration) => Future<void>.delayed(duration);
+  Future<void> pause(Duration duration) => Future.delayed(duration);
 
   test('shows nothing while the connection is up', () async {
     connection.add(true);
@@ -80,7 +80,7 @@ void main() {
     expect(monitor.noticeVisible, isTrue);
 
     connection.add(true);
-    await pause(Duration.zero);
+    await pause(.zero);
 
     expect(monitor.noticeVisible, isFalse);
   });
@@ -184,7 +184,7 @@ void main() {
       monitor.dismiss();
 
       connection.add(true);
-      await pause(Duration.zero);
+      await pause(.zero);
       connection.add(false);
       await pause(afterThreshold);
 
@@ -217,7 +217,7 @@ void main() {
         expect(monitor.connectionLost, isTrue);
 
         connection.add(true);
-        await pause(Duration.zero);
+        await pause(.zero);
         expect(monitor.connectionLost, isFalse);
       },
     );
@@ -267,7 +267,7 @@ void main() {
       final afterShown = notifications;
 
       connection.add(true);
-      await pause(Duration.zero);
+      await pause(.zero);
 
       expect(notifications, afterShown + 1);
     });
@@ -320,7 +320,7 @@ void main() {
       monitor.persistentSurfaceHidden();
 
       connection.add(true);
-      await pause(Duration.zero);
+      await pause(.zero);
       connection.add(false);
       await pause(afterThreshold);
 
@@ -363,7 +363,7 @@ void main() {
 
     setUp(() {
       analytics = RecordingAnalytics();
-      own = StreamController<bool?>.broadcast();
+      own = StreamController.broadcast();
       now = DateTime.utc(2026, 10, 20, 12);
       reporting = ConnectionLossMonitor(
         connectionStates: own.stream,
@@ -411,7 +411,7 @@ void main() {
         now = now.add(const Duration(seconds: 95));
 
         own.add(true);
-        await pause(Duration.zero);
+        await pause(.zero);
 
         expect(analytics.events.map((event) => event.name), [
           'connection_lost_notice_shown',
@@ -442,7 +442,7 @@ void main() {
         await pause(afterThreshold);
         reporting.dismiss();
         own.add(true);
-        await pause(Duration.zero);
+        await pause(.zero);
 
         expect(analytics.events.map((event) => event.name), [
           'connection_lost_notice_shown',
@@ -460,7 +460,7 @@ void main() {
       await pause(afterThreshold);
       own.add(true);
       own.add(true);
-      await pause(Duration.zero);
+      await pause(.zero);
 
       expect(analytics.events.map((event) => event.name), [
         'connection_lost_notice_shown',
@@ -476,7 +476,7 @@ void main() {
         reporting.setForeground(false);
         own.add(true);
         reporting.setForeground(true);
-        await pause(Duration.zero);
+        await pause(.zero);
 
         expect(analytics.events.map((event) => event.name), [
           'connection_lost_notice_shown',
@@ -491,7 +491,7 @@ void main() {
 
       expect(reporting.noticeVisible, isTrue);
       own.add(true);
-      await pause(Duration.zero);
+      await pause(.zero);
       expect(reporting.noticeVisible, isFalse);
     });
 
@@ -559,7 +559,7 @@ void main() {
     // A notify after dispose would assert inside the timer and fail the test.
     await pause(afterThreshold);
     own.add(true);
-    await pause(Duration.zero);
+    await pause(.zero);
 
     expect(own.hasListener, isFalse, reason: 'it unsubscribed');
     await own.close();
@@ -569,7 +569,7 @@ void main() {
     'stream error counts as disconnected and shows notice after threshold',
     () async {
       connection.add(true);
-      await pause(Duration.zero);
+      await pause(.zero);
 
       connection.addError(StateError('stream error'));
       await pause(afterThreshold);

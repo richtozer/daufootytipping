@@ -30,7 +30,7 @@ void main() {
 
   setUp(() {
     identity = _MockIdentityService();
-    waits = <Duration>[];
+    waits = [];
     registrar = DeviceTokenRegistrar(
       identity: identity,
       retryDelays: const [Duration(seconds: 5), Duration(seconds: 30)],

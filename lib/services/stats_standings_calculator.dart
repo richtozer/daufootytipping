@@ -17,7 +17,7 @@ List<LeaderboardEntry> calculateCompLeaderboard({
   );
   // A tip writes an all-zero round row; wait for a scored game (live too).
   if (latestScoredRound == 0) {
-    return <LeaderboardEntry>[];
+    return [];
   }
 
   final previousRankRound = latestScoredRound - 1;
@@ -350,7 +350,7 @@ Map<int, List<RoundWinnerEntry>> sortRoundWinners(
         ascending: ascending,
       ),
     );
-  return Map<int, List<RoundWinnerEntry>>.fromEntries(sortedEntries);
+  return Map.fromEntries(sortedEntries);
 }
 
 int _compareRoundWinnerEntries(

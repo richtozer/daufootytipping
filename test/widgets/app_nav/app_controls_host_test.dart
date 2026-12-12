@@ -42,11 +42,7 @@ void main() {
     child: const Scaffold(body: Text('home')),
   );
 
-  Widget app(
-    Widget home, {
-    EdgeInsets viewInsets = EdgeInsets.zero,
-    Widget? notice,
-  }) {
+  Widget app(Widget home, {EdgeInsets viewInsets = .zero, Widget? notice}) {
     return MaterialApp(
       navigatorObservers: [observer],
       builder: (context, child) => MediaQuery(

@@ -72,7 +72,7 @@ void main() {
       fixtureRoundNumber: 1,
       fixtureMatchNumber: 1,
     );
-    round.games = <Game>[game];
+    round.games = [game];
 
     when(() => database.child(any())).thenReturn(database);
 
@@ -95,190 +95,204 @@ void main() {
     await di.reset();
   });
 
-  test('backend round stats map keys are converted to zero-based indexes', () async {
-    final viewModel = StatsViewModel(
-      comp,
-      gamesViewModel,
-      database: database,
-      autoInitialize: false,
-    );
+  test(
+    'backend round stats map keys are converted to zero-based indexes',
+    () async {
+      final viewModel = StatsViewModel(
+        comp,
+        gamesViewModel,
+        database: database,
+        autoInitialize: false,
+      );
 
-    await viewModel.handleRoundPointsEventForTest(
-      _databaseEvent(
-        _snapshot(
-          exists: true,
-          value: <String, Object?>{
-            '1': <String, Object?>{
-              'tipper-1': RoundStats(
-                roundNumber: 1,
-                aflPoints: 2,
-                aflMaxPoints: 4,
-                aflMarginTips: 1,
-                aflMarginUPS: 0,
-                nrlPoints: 6,
-                nrlMaxPoints: 8,
-                nrlMarginTips: 2,
-                nrlMarginUPS: 1,
-                rank: 1,
-                rankChange: 0,
-                nrlTipsOutstanding: 0,
-                aflTipsOutstanding: 0,
-              ).toJson(),
+      await viewModel.handleRoundPointsEventForTest(
+        _databaseEvent(
+          _snapshot(
+            exists: true,
+            value: <String, Object?>{
+              '1': <String, Object?>{
+                'tipper-1': RoundStats(
+                  roundNumber: 1,
+                  aflPoints: 2,
+                  aflMaxPoints: 4,
+                  aflMarginTips: 1,
+                  aflMarginUPS: 0,
+                  nrlPoints: 6,
+                  nrlMaxPoints: 8,
+                  nrlMarginTips: 2,
+                  nrlMarginUPS: 1,
+                  rank: 1,
+                  rankChange: 0,
+                  nrlTipsOutstanding: 0,
+                  aflTipsOutstanding: 0,
+                ).toJson(),
+              },
             },
-          },
+          ),
         ),
-      ),
-    );
+      );
 
-    expect(viewModel.allTipperRoundStats, contains(0));
-    expect(viewModel.allTipperRoundStats, isNot(contains(1)));
+      expect(viewModel.allTipperRoundStats, contains(0));
+      expect(viewModel.allTipperRoundStats, isNot(contains(1)));
 
-    final roundStats = viewModel.getScoringRoundStats(round, alice);
-    expect(roundStats.aflPoints, 2);
-    expect(roundStats.nrlPoints, 6);
+      final roundStats = viewModel.getScoringRoundStats(round, alice);
+      expect(roundStats.aflPoints, 2);
+      expect(roundStats.nrlPoints, 6);
 
-    viewModel.dispose();
-  });
+      viewModel.dispose();
+    },
+  );
 
-  test('backend round stats list keys are converted to zero-based indexes', () async {
-    final roundTwo = DAURound(
-      dAUroundNumber: 2,
-      firstGameKickOffUTC: DateTime.utc(2030, 1, 8),
-      lastGameKickOffUTC: DateTime.utc(2030, 1, 9),
-    );
-    comp.daurounds = <DAURound>[round, roundTwo];
+  test(
+    'backend round stats list keys are converted to zero-based indexes',
+    () async {
+      final roundTwo = DAURound(
+        dAUroundNumber: 2,
+        firstGameKickOffUTC: DateTime.utc(2030, 1, 8),
+        lastGameKickOffUTC: DateTime.utc(2030, 1, 9),
+      );
+      comp.daurounds = [round, roundTwo];
 
-    final viewModel = StatsViewModel(
-      comp,
-      gamesViewModel,
-      database: database,
-      autoInitialize: false,
-    );
+      final viewModel = StatsViewModel(
+        comp,
+        gamesViewModel,
+        database: database,
+        autoInitialize: false,
+      );
 
-    await viewModel.handleRoundPointsEventForTest(
-      _databaseEvent(
-        _snapshot(
-          exists: true,
-          value: <Object?>[
-            null,
-            <String, Object?>{
-              'tipper-1': RoundStats(
-                roundNumber: 1,
-                aflPoints: 2,
-                aflMaxPoints: 4,
-                aflMarginTips: 1,
-                aflMarginUPS: 0,
-                nrlPoints: 6,
-                nrlMaxPoints: 8,
-                nrlMarginTips: 2,
-                nrlMarginUPS: 1,
-                rank: 1,
-                rankChange: 0,
-                nrlTipsOutstanding: 0,
-                aflTipsOutstanding: 0,
-              ).toJson(),
+      await viewModel.handleRoundPointsEventForTest(
+        _databaseEvent(
+          _snapshot(
+            exists: true,
+            value: <Object?>[
+              null,
+              <String, Object?>{
+                'tipper-1': RoundStats(
+                  roundNumber: 1,
+                  aflPoints: 2,
+                  aflMaxPoints: 4,
+                  aflMarginTips: 1,
+                  aflMarginUPS: 0,
+                  nrlPoints: 6,
+                  nrlMaxPoints: 8,
+                  nrlMarginTips: 2,
+                  nrlMarginUPS: 1,
+                  rank: 1,
+                  rankChange: 0,
+                  nrlTipsOutstanding: 0,
+                  aflTipsOutstanding: 0,
+                ).toJson(),
+              },
+              <String, Object?>{
+                'tipper-1': RoundStats(
+                  roundNumber: 2,
+                  aflPoints: 4,
+                  aflMaxPoints: 6,
+                  aflMarginTips: 1,
+                  aflMarginUPS: 1,
+                  nrlPoints: 8,
+                  nrlMaxPoints: 10,
+                  nrlMarginTips: 2,
+                  nrlMarginUPS: 2,
+                  rank: 1,
+                  rankChange: 0,
+                  nrlTipsOutstanding: 0,
+                  aflTipsOutstanding: 0,
+                ).toJson(),
+              },
+            ],
+          ),
+        ),
+      );
+
+      expect(viewModel.allTipperRoundStats, contains(0));
+      expect(viewModel.allTipperRoundStats, contains(1));
+      expect(viewModel.allTipperRoundStats, isNot(contains(2)));
+
+      final roundOneStats = viewModel.getScoringRoundStats(round, alice);
+      final roundTwoStats = viewModel.getScoringRoundStats(roundTwo, alice);
+      expect(roundOneStats.roundNumber, 1);
+      expect(roundOneStats.aflPoints, 2);
+      expect(roundTwoStats.roundNumber, 2);
+      expect(roundTwoStats.aflPoints, 4);
+
+      viewModel.dispose();
+    },
+  );
+
+  test(
+    'a round with no stats for a tipper gives zero stats and no history entry',
+    () async {
+      final roundTwo = DAURound(
+        dAUroundNumber: 2,
+        firstGameKickOffUTC: DateTime.utc(2030, 1, 8),
+        lastGameKickOffUTC: DateTime.utc(2030, 1, 9),
+      );
+      comp.daurounds = [round, roundTwo];
+      final bob = Tipper(
+        dbkey: 'tipper-2',
+        authuid: 'auth-2',
+        email: 'bob@example.com',
+        name: 'Bob',
+        tipperRole: TipperRole.tipper,
+        compsPaidFor: <DAUComp>[comp],
+      );
+      final viewModel = StatsViewModel(
+        comp,
+        gamesViewModel,
+        database: database,
+        autoInitialize: false,
+      );
+
+      await viewModel.handleRoundPointsEventForTest(
+        _databaseEvent(
+          _snapshot(
+            exists: true,
+            value: <String, Object?>{
+              '1': <String, Object?>{'tipper-1': _roundStatsJson(aflPoints: 2)},
             },
-            <String, Object?>{
-              'tipper-1': RoundStats(
-                roundNumber: 2,
-                aflPoints: 4,
-                aflMaxPoints: 6,
-                aflMarginTips: 1,
-                aflMarginUPS: 1,
-                nrlPoints: 8,
-                nrlMaxPoints: 10,
-                nrlMarginTips: 2,
-                nrlMarginUPS: 2,
-                rank: 1,
-                rankChange: 0,
-                nrlTipsOutstanding: 0,
-                aflTipsOutstanding: 0,
-              ).toJson(),
-            },
-          ],
+          ),
         ),
-      ),
-    );
+      );
 
-    expect(viewModel.allTipperRoundStats, contains(0));
-    expect(viewModel.allTipperRoundStats, contains(1));
-    expect(viewModel.allTipperRoundStats, isNot(contains(2)));
+      final roundTwoStats = viewModel.getScoringRoundStats(roundTwo, alice);
+      expect(roundTwoStats.roundNumber, 2);
+      expect(roundTwoStats.aflPoints, 0);
+      expect(roundTwoStats.rank, 0);
+      final bobRoundOneStats = viewModel.getScoringRoundStats(round, bob);
+      expect(bobRoundOneStats.roundNumber, 1);
+      expect(bobRoundOneStats.aflPoints, 0);
+      expect(
+        viewModel
+            .getTipperRoundPointsForComp(alice)
+            .map((stats) => stats.aflPoints),
+        <int>[2],
+      );
+      expect(viewModel.getTipperRoundPointsForComp(bob), isEmpty);
 
-    final roundOneStats = viewModel.getScoringRoundStats(round, alice);
-    final roundTwoStats = viewModel.getScoringRoundStats(roundTwo, alice);
-    expect(roundOneStats.roundNumber, 1);
-    expect(roundOneStats.aflPoints, 2);
-    expect(roundTwoStats.roundNumber, 2);
-    expect(roundTwoStats.aflPoints, 4);
+      viewModel.dispose();
+    },
+  );
 
-    viewModel.dispose();
-  });
+  test(
+    'round stats that are neither a list nor a map load as no rounds',
+    () async {
+      final viewModel = StatsViewModel(
+        comp,
+        gamesViewModel,
+        database: database,
+        autoInitialize: false,
+      );
 
-  test('a round with no stats for a tipper gives zero stats and no history entry', () async {
-    final roundTwo = DAURound(
-      dAUroundNumber: 2,
-      firstGameKickOffUTC: DateTime.utc(2030, 1, 8),
-      lastGameKickOffUTC: DateTime.utc(2030, 1, 9),
-    );
-    comp.daurounds = <DAURound>[round, roundTwo];
-    final bob = Tipper(
-      dbkey: 'tipper-2',
-      authuid: 'auth-2',
-      email: 'bob@example.com',
-      name: 'Bob',
-      tipperRole: TipperRole.tipper,
-      compsPaidFor: <DAUComp>[comp],
-    );
-    final viewModel = StatsViewModel(
-      comp,
-      gamesViewModel,
-      database: database,
-      autoInitialize: false,
-    );
+      await viewModel.handleRoundPointsEventForTest(
+        _databaseEvent(_snapshot(exists: true, value: 'not round stats')),
+      );
 
-    await viewModel.handleRoundPointsEventForTest(
-      _databaseEvent(
-        _snapshot(
-          exists: true,
-          value: <String, Object?>{
-            '1': <String, Object?>{'tipper-1': _roundStatsJson(aflPoints: 2)},
-          },
-        ),
-      ),
-    );
+      expect(viewModel.allTipperRoundStats, isEmpty);
 
-    final roundTwoStats = viewModel.getScoringRoundStats(roundTwo, alice);
-    expect(roundTwoStats.roundNumber, 2);
-    expect(roundTwoStats.aflPoints, 0);
-    expect(roundTwoStats.rank, 0);
-    final bobRoundOneStats = viewModel.getScoringRoundStats(round, bob);
-    expect(bobRoundOneStats.roundNumber, 1);
-    expect(bobRoundOneStats.aflPoints, 0);
-    expect(
-      viewModel.getTipperRoundPointsForComp(alice).map((stats) => stats.aflPoints),
-      <int>[2],
-    );
-    expect(viewModel.getTipperRoundPointsForComp(bob), isEmpty);
-
-    viewModel.dispose();
-  });
-
-  test('round stats that are neither a list nor a map load as no rounds', () async {
-    final viewModel = StatsViewModel(
-      comp,
-      gamesViewModel,
-      database: database,
-      autoInitialize: false,
-    );
-
-    await viewModel.handleRoundPointsEventForTest(
-      _databaseEvent(_snapshot(exists: true, value: 'not round stats')),
-    );
-
-    expect(viewModel.allTipperRoundStats, isEmpty);
-
-    viewModel.dispose();
-  });
+      viewModel.dispose();
+    },
+  );
 }
 
 Map<String, Object?> _roundStatsJson({required int aflPoints}) {
@@ -305,10 +319,7 @@ MockDatabaseEvent _databaseEvent(DataSnapshot snapshot) {
   return event;
 }
 
-MockDataSnapshot _snapshot({
-  required bool exists,
-  required Object value,
-}) {
+MockDataSnapshot _snapshot({required bool exists, required Object value}) {
   final snapshot = MockDataSnapshot();
   when(() => snapshot.exists).thenReturn(exists);
   when(() => snapshot.value).thenReturn(value);

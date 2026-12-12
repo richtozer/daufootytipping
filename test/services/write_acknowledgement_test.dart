@@ -60,7 +60,7 @@ void main() {
         expect(lateErrors, isEmpty);
 
         write.completeError(StateError('rejected after the limit'));
-        await Future<void>.delayed(Duration.zero);
+        await Future<void>.delayed(.zero);
 
         expect(lateErrors.single, isA<StateError>());
       },
@@ -78,7 +78,7 @@ void main() {
         },
       );
       write.complete();
-      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(.zero);
 
       expect(lateErrors, isEmpty);
     });

@@ -35,7 +35,7 @@ Future<AtomicUpdateResult> _runAtomicUpdate(
     return AtomicUpdateResult(applied: false, value: currentValue);
   }
   if (onWrite != null && next is Map) {
-    onWrite(Map<String, dynamic>.from(next));
+    onWrite(Map.from(next));
   }
   return AtomicUpdateResult(applied: true, value: next);
 }

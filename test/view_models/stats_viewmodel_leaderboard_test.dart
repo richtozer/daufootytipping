@@ -111,7 +111,7 @@ void main() {
       signedIn: () => Stream.value(true),
       database: database,
     );
-    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(.zero);
     await viewModel.handleRoundPointsEventForTest(
       _roundPointsEvent({
         '1': {

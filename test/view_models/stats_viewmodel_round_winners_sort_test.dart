@@ -153,7 +153,7 @@ void main() {
     'calculates comp rank change from round 22 while round 23 is underway',
     () async {
       final now = DateTime.now().toUtc();
-      comp.daurounds = List<DAURound>.generate(23, (index) {
+      comp.daurounds = List.generate(23, (index) {
         final roundNumber = index + 1;
         final isCurrentRound = roundNumber == 23;
         return DAURound(
@@ -256,7 +256,7 @@ void main() {
     'compares the latest scored round with the previous overlapping round',
     () async {
       final now = DateTime.now().toUtc();
-      comp.daurounds = List<DAURound>.generate(23, (index) {
+      comp.daurounds = List.generate(23, (index) {
         final roundNumber = index + 1;
         return DAURound(
           dAUroundNumber: roundNumber,
@@ -324,7 +324,7 @@ void main() {
     'ignores unscored structural tail rounds when calculating rank change',
     () async {
       final now = DateTime.now().toUtc();
-      comp.daurounds = List<DAURound>.generate(26, (index) {
+      comp.daurounds = List.generate(26, (index) {
         final roundNumber = index + 1;
         return DAURound(
           dAUroundNumber: roundNumber,
@@ -531,7 +531,7 @@ void main() {
 }
 
 Future<void> _settleBackgroundStats() async {
-  await Future<void>.delayed(Duration.zero);
+  await Future<void>.delayed(.zero);
 }
 
 MockDatabaseEvent _databaseEvent(DataSnapshot snapshot) {
@@ -551,7 +551,7 @@ List<Object?> _roundPointsPayload({
   required int roundOneWinnerTotal,
   required int roundTwoWinnerTotal,
 }) {
-  return <Object?>[
+  return [
     // Backend round keys are one-based, so list index 0 is unused.
     null,
     <String, Map<String, int>>{

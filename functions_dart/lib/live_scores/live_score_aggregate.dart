@@ -108,7 +108,7 @@ class LiveScoreEntry implements Comparable<LiveScoreEntry> {
 
   /// The entry as the snapshot's `crowdSourcedScores` carries it: the client's
   /// own `CrowdSourcedScore.toJson()` shape, which the scoring worker parses.
-  Map<String, Object?> toJson() => <String, Object?>{
+  Map<String, Object?> toJson() => {
     'submittedTimeUTC': DateTime.fromMicrosecondsSinceEpoch(
       micros,
       isUtc: true,
@@ -221,7 +221,7 @@ List<String> liveScoreDifferences(
   Map<String, Object?> expected,
 ) {
   if (actual is! Map) {
-    return <String>['no current snapshot'];
+    return ['no current snapshot'];
   }
   final differences = <String>[];
   for (final field in const <String>[

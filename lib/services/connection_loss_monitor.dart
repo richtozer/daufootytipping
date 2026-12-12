@@ -122,7 +122,7 @@ class ConnectionLossMonitor extends ChangeNotifier {
     }
     _dismissed = true;
     notifyListeners();
-    _report(noticeDismissedEvent, <String, Object>{
+    _report(noticeDismissedEvent, {
       'visible_seconds': _secondsSince(_shownAt),
       'by': by,
     });
@@ -134,9 +134,7 @@ class ConnectionLossMonitor extends ChangeNotifier {
       _timer?.cancel();
       _timer = null;
       if (_connected && _shownThisOutage) {
-        _report(restoredEvent, <String, Object>{
-          'outage_seconds': _secondsSince(_downSince),
-        });
+        _report(restoredEvent, {'outage_seconds': _secondsSince(_downSince)});
       }
       if (_connected) {
         _dismissed = false;
@@ -163,7 +161,7 @@ class ConnectionLossMonitor extends ChangeNotifier {
           _dismissed = true;
         }
         _setConnectionLost(true);
-        _report(noticeShownEvent, <String, Object>{
+        _report(noticeShownEvent, {
           'down_seconds': _secondsSince(_downSince),
           'surface': onSurface ? _latestSurface : 'banner',
         });

@@ -405,13 +405,13 @@ class _MatchupsTableBody extends StatelessWidget {
         padding: const EdgeInsets.all(16.0),
         child: Center(
           child: Column(
+            spacing: 8,
             children: [
               Text(
                 'Error loading historical data: $error',
                 style: const TextStyle(color: Colors.red),
                 textAlign: TextAlign.center,
               ),
-              const SizedBox(height: 8),
               ElevatedButton(onPressed: onRetry, child: const Text('Retry')),
             ],
           ),

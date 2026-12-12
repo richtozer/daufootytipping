@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:developer';
 
 import 'package:daufootytipping/constants/paths.dart' as p;
@@ -33,7 +34,7 @@ class StatsViewModel extends ChangeNotifier {
   final Map<int, Map<String, RoundStats>> _roundStatsByTipperDbKey = {};
   final Map<int, Map<Tipper, RoundStats>> _allTipperRoundStats = {};
   Map<int, Map<Tipper, RoundStats>> get allTipperRoundStats =>
-      _allTipperRoundStats;
+      UnmodifiableMapView(_allTipperRoundStats);
 
   final LiveScoresController _liveScores;
   final GameStatsStore _gameStatsStore;
@@ -70,10 +71,12 @@ class StatsViewModel extends ChangeNotifier {
   final Completer<void> _initialRoundPointsLoadCompleted = Completer();
 
   List<LeaderboardEntry> _compLeaderboard = [];
-  List<LeaderboardEntry> get compLeaderboard => _compLeaderboard;
+  List<LeaderboardEntry> get compLeaderboard =>
+      UnmodifiableListView(_compLeaderboard);
 
   Map<int, List<RoundWinnerEntry>> _roundWinners = {};
-  Map<int, List<RoundWinnerEntry>> get roundWinners => _roundWinners;
+  Map<int, List<RoundWinnerEntry>> get roundWinners =>
+      UnmodifiableMapView(_roundWinners);
   int _roundWinnersSortColumnIndex = 0;
   bool _roundWinnersSortAscending = false;
 

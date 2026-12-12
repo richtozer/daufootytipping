@@ -150,10 +150,7 @@ class _RoundSummary extends StatelessWidget {
         children: [
           KickoffCountdown(kickoffDate: games.first.startTimeUTC),
           Text(
-            style: const TextStyle(
-              color: Colors.white70,
-              fontWeight: FontWeight.bold,
-            ),
+            style: const TextStyle(color: Colors.white70, fontWeight: .bold),
             'Your Margins: $marginTipsSubmitted',
             softWrap: false,
             overflow: TextOverflow.ellipsis,
@@ -195,7 +192,7 @@ class _RoundStatsLine extends StatelessWidget {
 
   static const TextStyle _style = TextStyle(
     color: Colors.white70,
-    fontWeight: FontWeight.bold,
+    fontWeight: .bold,
   );
 
   @override
@@ -310,7 +307,7 @@ class _LeagueLogo extends StatelessWidget {
                     textStyle: const TextStyle(
                       color: Colors.white,
                       fontSize: 12,
-                      fontWeight: FontWeight.w700,
+                      fontWeight: .w700,
                     ),
                     child: logo,
                   )
@@ -342,16 +339,12 @@ class _RoundLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     final label = Text(
       'Round',
-      style: TextStyle(color: colour, fontWeight: FontWeight.bold),
+      style: TextStyle(color: colour, fontWeight: .bold),
       overflow: TextOverflow.ellipsis,
     );
     final number = Text(
       '$roundNumber',
-      style: TextStyle(
-        color: colour,
-        fontWeight: FontWeight.bold,
-        fontSize: 30,
-      ),
+      style: TextStyle(color: colour, fontWeight: .bold, fontSize: 30),
       overflow: TextOverflow.ellipsis,
     );
     return ConstrainedBox(

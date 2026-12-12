@@ -3,7 +3,7 @@ import 'package:flutter/widgets.dart';
 class AppResumeRefreshCoordinator {
   AppResumeRefreshCoordinator({
     required Future<void> Function() refresh,
-    Duration resumeDelay = Duration.zero,
+    Duration resumeDelay = .zero,
     List<Duration> retryDelays = const [],
     bool Function(Object error)? shouldRetry,
     void Function(Object error, StackTrace stackTrace)? onError,
@@ -43,7 +43,7 @@ class AppResumeRefreshCoordinator {
     _refreshInProgress = true;
     try {
       await Future<void>.delayed(_resumeDelay);
-      for (var attempt = 0;; attempt++) {
+      for (var attempt = 0; ; attempt++) {
         try {
           await _refresh();
           return;

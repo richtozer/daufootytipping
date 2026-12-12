@@ -153,7 +153,7 @@ void main() {
     await runZonedGuarded(() async {
       viewModel.getGamesStatsEntry(game, false);
       await readAttempted.future;
-      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(.zero);
     }, (error, _) => uncaughtErrors.add(error));
 
     expect(uncaughtErrors, isEmpty);
@@ -424,7 +424,7 @@ void main() {
       viewModel.getGamesStatsEntry(completedGame, false);
 
       await staleZeroRead.future;
-      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(.zero);
 
       expect(viewModel.gameStatsEntryFor(completedGame)?.averagePoints, 0.0);
       verifyNever(() => database.runTransaction(any()));
@@ -540,7 +540,7 @@ void main() {
       averagePointsTipCount: 1,
     );
     completeRead.complete(_event(exists: false, value: null));
-    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(.zero);
 
     expect(viewModel.gameStatsEntryFor(completedGame)?.averagePoints, 1.25);
     verifyNever(() => database.runTransaction(any()));

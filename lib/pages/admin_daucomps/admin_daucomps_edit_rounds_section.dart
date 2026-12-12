@@ -56,7 +56,7 @@ class _RoundsHeading extends StatelessWidget {
         const Flexible(
           child: Text(
             'Counts of games grouped by DAU round:',
-            style: TextStyle(fontWeight: FontWeight.bold),
+            style: TextStyle(fontWeight: .bold),
           ),
         ),
         IconButton(

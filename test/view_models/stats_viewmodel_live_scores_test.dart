@@ -95,7 +95,7 @@ void main() {
       },
     ];
 
-    return <String, Object?>{
+    return {
       'current': <String, Object?>{
         'homeInterimScore': homeScore,
         'awayInterimScore': awayScore,
@@ -158,7 +158,7 @@ void main() {
       fixtureMatchNumber: 26,
       score: (home: null, away: null),
     );
-    comp.daurounds = <DAURound>[
+    comp.daurounds = [
       DAURound(
         dAUroundNumber: 4,
         firstGameKickOffUTC: DateTime.utc(2026, 3, 26),
@@ -894,6 +894,6 @@ MockDataSnapshot _snapshot({required bool exists, required Object value}) {
 
 Future<void> _settleAsyncWork() async {
   for (var i = 0; i < 6; i++) {
-    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(.zero);
   }
 }

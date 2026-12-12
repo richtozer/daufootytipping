@@ -10,13 +10,12 @@ import 'package:firebase_database/firebase_database.dart';
 /// are all the rules let a client choose. The running score for the game
 /// (`current`) is built from these entries by the server, and a client cannot
 /// write it.
-Map<String, Object?> liveScoreHistoryEntry(CrowdSourcedScore score) =>
-    <String, Object?>{
-      'tipperID': score.tipperID,
-      'scoreTeam': score.scoreTeam.name,
-      'interimScore': score.interimScore,
-      't': ServerValue.timestamp,
-    };
+Map<String, Object?> liveScoreHistoryEntry(CrowdSourcedScore score) => {
+  'tipperID': score.tipperID,
+  'scoreTeam': score.scoreTeam.name,
+  'interimScore': score.interimScore,
+  't': ServerValue.timestamp,
+};
 
 /// The key of [score]'s entry under the game's `history`. It only has to be
 /// unique: entries are create-only, and the server orders them by `t`, not by

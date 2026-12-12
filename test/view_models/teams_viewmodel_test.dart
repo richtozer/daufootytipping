@@ -31,7 +31,7 @@ void main() {
   setUp(() async {
     database = _MockDatabaseReference();
     final teamsReference = _MockDatabaseReference();
-    teamEvents = StreamController<DatabaseEvent>();
+    teamEvents = StreamController();
     when(() => database.child(p.teamsPathRoot)).thenReturn(teamsReference);
     when(() => teamsReference.onValue).thenAnswer((_) => teamEvents.stream);
     when(() => database.update(any())).thenAnswer((_) async {});

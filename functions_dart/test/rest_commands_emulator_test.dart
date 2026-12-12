@@ -15,7 +15,7 @@ const String _comp = 'comp2026';
 const String _tipper = 'tipper-1';
 const String _game = 'nrl-01-001';
 
-Map<String, Object?> _compRecord() => <String, Object?>{
+Map<String, Object?> _compRecord() => {
   'name': 'Comp 2026',
   'aflFixtureJsonURL': 'https://example.com/afl.json',
   'nrlFixtureJsonURL': 'https://example.com/nrl.json',
@@ -27,7 +27,7 @@ Map<String, Object?> _compRecord() => <String, Object?>{
   ],
 };
 
-Map<String, Object?> _fixtureGame() => <String, Object?>{
+Map<String, Object?> _fixtureGame() => {
   'RoundNumber': 1,
   'MatchNumber': 1,
   'HomeTeam': 'Broncos',
@@ -64,7 +64,7 @@ BackendScoringCommand _command(
   String? gameKey,
   int? roundNumber,
   String? tipperId,
-}) => BackendScoringCommand.fromJson(<String, dynamic>{
+}) => BackendScoringCommand.fromJson({
   'commandType': commandType,
   'compKey': _comp,
   'tipperId': ?tipperId,
@@ -76,17 +76,16 @@ BackendScoringCommand _command(
   'commandId': 'event_$commandType',
 });
 
-BackendScoringCommand _tipWritten() =>
-    BackendScoringCommand.fromJson(<String, dynamic>{
-      'commandType': 'tipWritten',
-      'compKey': _comp,
-      'tipperId': _tipper,
-      'gameKey': _game,
-      'sourceEventId': 'event-1',
-      'sourcePath': '${paths.tipsPathRoot}/$_comp/$_tipper/$_game',
-      'scopeKey': 'comp:$_comp/game:$_game/tipper:$_tipper',
-      'commandId': 'event_1',
-    });
+BackendScoringCommand _tipWritten() => BackendScoringCommand.fromJson({
+  'commandType': 'tipWritten',
+  'compKey': _comp,
+  'tipperId': _tipper,
+  'gameKey': _game,
+  'sourceEventId': 'event-1',
+  'sourcePath': '${paths.tipsPathRoot}/$_comp/$_tipper/$_game',
+  'scopeKey': 'comp:$_comp/game:$_game/tipper:$_tipper',
+  'commandId': 'event_1',
+});
 
 /// The scoring and fixture commands on the production REST client, against the
 /// emulator: the idempotency and lock transactions, and the multi-path update.

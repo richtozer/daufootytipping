@@ -46,7 +46,7 @@ class _FakeDatabase {
 
   Future<void> emitPrivate(Object? value) async {
     privateRecords.add(_FakeEvent(value));
-    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(.zero);
   }
 }
 
@@ -78,7 +78,7 @@ void main() {
     String? email,
     String? logon,
     String? loggedOn,
-  }) => <String, Object?>{
+  }) => {
     'authuid': 'uid-x',
     'tipperRole': ?role,
     'email': ?email,
@@ -108,7 +108,7 @@ void main() {
     viewModel.setLinkedTippersForTest(signedIn(role));
     viewModel.syncAdminPrivateListenerForTest();
     // The listener opens once the sign-in event has been delivered.
-    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(.zero);
   }
 
   group('an administrator reads every private record', () {
@@ -218,7 +218,7 @@ void main() {
         ),
       );
       viewModel.syncAdminPrivateListenerForTest();
-      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(.zero);
 
       expect(database.requestedPaths, isEmpty);
     });
@@ -240,7 +240,7 @@ void main() {
         viewModel.tippers.firstWhere((t) => t.dbkey == 't-alice').email,
         isNull,
       );
-      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(.zero);
       expect(database.privateRecords.hasListener, isFalse);
     });
   });

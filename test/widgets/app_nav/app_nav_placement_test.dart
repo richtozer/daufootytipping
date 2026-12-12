@@ -11,10 +11,8 @@ void main() {
     const tabletLandscape = Size(1180, 820);
     const desktopWindow = Size(1440, 900);
 
-    AppNavPlacement placement(
-      Size size, [
-      EdgeInsets padding = EdgeInsets.zero,
-    ]) => appNavPlacement(size: size, displayPadding: padding);
+    AppNavPlacement placement(Size size, [EdgeInsets padding = .zero]) =>
+        appNavPlacement(size: size, displayPadding: padding);
 
     test('a phone in portrait keeps the pill along the bottom', () {
       expect(placement(phonePortrait), AppNavPlacement.bottom);

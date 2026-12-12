@@ -36,7 +36,7 @@ Game _buildGame({required String dbKey, int? homeScore, int? awayScore}) {
 }
 
 Map<String, Object?> _liveScoreJson(int homeScore, int awayScore) {
-  return <String, Object?>{
+  return {
     'current': <String, Object?>{
       'homeInterimScore': homeScore,
       'awayInterimScore': awayScore,

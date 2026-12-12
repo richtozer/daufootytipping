@@ -53,7 +53,7 @@ class ClaimMove {
   final String toValue;
   final int startedAtMs;
 
-  Map<String, Object?> toJson() => <String, Object?>{
+  Map<String, Object?> toJson() => {
     'kind': kind.name,
     'fromKey': ?fromKey,
     'toKey': toKey,

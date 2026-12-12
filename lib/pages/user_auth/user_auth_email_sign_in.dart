@@ -211,11 +211,7 @@ class _BackToSignInLink extends StatelessWidget {
         onTap: onTap,
         child: Text(
           'Back to sign in',
-          style: TextStyle(
-            fontSize: 13,
-            color: colour,
-            decoration: TextDecoration.underline,
-          ),
+          style: TextStyle(fontSize: 13, color: colour, decoration: .underline),
         ),
       ),
     ),
@@ -248,7 +244,7 @@ class _EmailSignInFields extends StatelessWidget {
       children: [
         TextField(
           controller: emailController,
-          keyboardType: TextInputType.emailAddress,
+          keyboardType: .emailAddress,
           autocorrect: false,
           enableSuggestions: false,
           textCapitalization: TextCapitalization.none,

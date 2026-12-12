@@ -146,7 +146,7 @@ class LinkedTipperResolver {
     required IdentityReads reads,
     required IdentityService identity,
     required Future<List<DAUComp>> Function(List compKeys) resolveComps,
-    List<Duration> retryDelays = const <Duration>[
+    List<Duration> retryDelays = const [
       Duration(milliseconds: 500),
       Duration(seconds: 1),
       Duration(seconds: 2),

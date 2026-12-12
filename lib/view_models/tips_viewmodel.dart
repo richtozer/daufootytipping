@@ -274,7 +274,7 @@ class TipsViewModel extends ChangeNotifier {
         await _loadTipsFrom(snapshot);
       } else {
         log('TipsViewModel._handleEvent() No tips found in realtime database');
-        _listOfTips = <Tip?>[];
+        _listOfTips = [];
       }
     } finally {
       _tipsByGameAndTipper = null;
@@ -564,7 +564,7 @@ class TipsViewModel extends ChangeNotifier {
 
   @visibleForTesting
   void setTipsForTest(List<Tip?> tips) {
-    _listOfTips = List<Tip?>.of(tips);
+    _listOfTips = List.of(tips);
     _tipsByGameAndTipper = null;
     _completeInitialLoadIfNeeded();
   }

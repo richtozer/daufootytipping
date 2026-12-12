@@ -16,11 +16,12 @@ class TeamsViewModel extends ChangeNotifier {
   final Stream<bool> Function() _signedIn;
   DatabaseReference get _db => _database ?? configuredDatabaseRef();
   StreamSubscription<DatabaseEvent>? _teamsStream;
-  final Completer<void> _initialLoadCompleter = Completer<void>();
+  final Completer<void> _initialLoadCompleter = Completer();
   Map<String, List<Team>> _groupedTeams = {};
 
-  List<Team> get teams => _teams;
-  Map<String, List<Team>> get groupedTeams => _groupedTeams;
+  List<Team> get teams => UnmodifiableListView(_teams);
+  Map<String, List<Team>> get groupedTeams =>
+      UnmodifiableMapView(_groupedTeams);
   Future<void> get initialLoadComplete => _initialLoadCompleter.future;
 
   /// Listens to the teams. Tests pass [database] and [signedIn]; the app uses

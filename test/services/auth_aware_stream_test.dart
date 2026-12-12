@@ -91,7 +91,7 @@ class _KeepsDelivering implements StreamSubscription<int> {
   Future<E> asFuture<E>([E? futureValue]) => _inner.asFuture(futureValue);
 }
 
-Future<void> settle() => Future<void>.delayed(Duration.zero);
+Future<void> settle() => Future.delayed(.zero);
 
 void main() {
   late StreamController<bool> auth;
@@ -112,11 +112,11 @@ void main() {
   }
 
   setUp(() {
-    auth = StreamController<bool>();
+    auth = StreamController();
     source = _Source();
-    reported = <Object>[];
-    received = <int>[];
-    receivedErrors = <Object>[];
+    reported = [];
+    received = [];
+    receivedErrors = [];
   });
 
   tearDown(() async {
@@ -318,7 +318,7 @@ void main() {
         open: () {
           // Breaks the Stream contract on purpose: emits inside listen().
           late final StreamController<int> eager;
-          eager = StreamController<int>.broadcast(
+          eager = StreamController.broadcast(
             sync: true,
             onListen: () => eager.add(3),
           );
@@ -351,7 +351,7 @@ void main() {
           }
           // Breaks the Stream contract on purpose: ends inside listen().
           late final StreamController<int> eager;
-          eager = StreamController<int>.broadcast(
+          eager = StreamController.broadcast(
             sync: true,
             onListen: () => end(eager),
           );

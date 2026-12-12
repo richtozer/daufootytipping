@@ -43,7 +43,7 @@ void main() {
   });
 
   setUp(() {
-    SharedPreferences.setMockInitialValues(<String, Object>{});
+    SharedPreferences.setMockInitialValues({});
     cache = CachedTipperStore();
     resolver = _MockResolver();
     service = TipperLinkService(resolver: resolver, cache: cache);
@@ -87,11 +87,11 @@ void main() {
     );
 
     test('a corrupt copy is nothing, not a crash', () async {
-      SharedPreferences.setMockInitialValues(<String, Object>{
+      SharedPreferences.setMockInitialValues({
         CachedTipperStore.cachedTipperKey: '{not json',
       });
       expect(await CachedTipperStore().load('uidA'), isNull);
-      SharedPreferences.setMockInitialValues(<String, Object>{
+      SharedPreferences.setMockInitialValues({
         CachedTipperStore.cachedTipperKey: jsonEncode(<String, Object?>{
           'authuid': 'uidA',
         }),
@@ -100,7 +100,7 @@ void main() {
     });
 
     test('a stored guest is not returned', () async {
-      SharedPreferences.setMockInitialValues(<String, Object>{
+      SharedPreferences.setMockInitialValues({
         CachedTipperStore.cachedTipperKey: jsonEncode(
           _tipper(key: null, guest: true).toCacheJson(),
         ),

@@ -108,7 +108,7 @@ void main() {
 
         comp = compNamed('After load');
         initialLoad.complete();
-        await Future<void>.delayed(Duration.zero);
+        await Future<void>.delayed(.zero);
         comp = compNamed('After link');
         userLinked.complete();
         await future;

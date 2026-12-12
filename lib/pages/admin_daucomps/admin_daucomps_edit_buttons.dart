@@ -253,11 +253,9 @@ class FixtureDownloadStatusBanner extends StatelessWidget {
           );
         }
 
-        final status = FixtureDownloadStatus.fromJson(
-          Map<String, dynamic>.from(value),
-        );
+        final status = FixtureDownloadStatus.fromJson(Map.from(value));
         final now = DateTime.now().toUtc();
-        final (icon, color, title, subtitle) = status.describe(now);
+        final (:icon, :color, :title, :subtitle) = status.describe(now);
         return _FixtureDownloadStatusCard(
           icon: icon,
           color: color,
@@ -296,9 +294,9 @@ class _FixtureDownloadStatusCard extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 8,
         children: [
           Icon(icon, size: 18, color: color),
-          const SizedBox(width: 8),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -308,7 +306,7 @@ class _FixtureDownloadStatusCard extends StatelessWidget {
                   title,
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: color,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: .w700,
                   ),
                 ),
                 if (subtitle != null) ...[
@@ -359,45 +357,49 @@ class FixtureDownloadStatus {
     );
   }
 
-  (IconData, Color, String, String?) describe(DateTime now) {
+  ({IconData icon, Color color, String title, String? subtitle}) describe(
+    DateTime now,
+  ) {
     final effectiveState = state?.toLowerCase();
     final checkedAgo = _relativeTime(now, lastCheckedAt);
     final appliedAgo = _relativeTime(now, lastAppliedAt);
 
     return switch (effectiveState) {
       'downloading' => (
-        Icons.downloading_outlined,
-        Colors.blue,
-        'Fixture download in progress',
-        message ?? 'The backend is currently applying fixture updates.',
+        icon: Icons.downloading_outlined,
+        color: Colors.blue,
+        title: 'Fixture download in progress',
+        subtitle:
+            message ?? 'The backend is currently applying fixture updates.',
       ),
       'nothing_to_do' => (
-        Icons.info_outline,
-        Colors.grey,
-        'Nothing to do',
-        checkedAgo == null
+        icon: Icons.info_outline,
+        color: Colors.grey,
+        title: 'Nothing to do',
+        subtitle: checkedAgo == null
             ? message ?? 'The last scheduler run found no fixture changes.'
             : 'The last scheduler run found no fixture changes. Last checked $checkedAgo.',
       ),
       'applied' => (
-        Icons.cloud_done_outlined,
-        Colors.green,
-        'Fixture changes applied',
-        appliedAgo == null
+        icon: Icons.cloud_done_outlined,
+        color: Colors.green,
+        title: 'Fixture changes applied',
+        subtitle: appliedAgo == null
             ? message ?? 'The latest fixture changes were applied.'
             : 'Fixture changes last applied $appliedAgo.',
       ),
       'failed' => (
-        Icons.error_outline,
-        Colors.red,
-        'Fixture download failed',
-        error ?? message ?? 'The latest fixture download attempt failed.',
+        icon: Icons.error_outline,
+        color: Colors.red,
+        title: 'Fixture download failed',
+        subtitle:
+            error ?? message ?? 'The latest fixture download attempt failed.',
       ),
       _ => (
-        Icons.info_outline,
-        Colors.grey,
-        'Fixture status',
-        message ?? 'Waiting for the next scheduler run.',
+        icon: Icons.info_outline,
+        color: Colors.grey,
+        title: 'Fixture status',
+        subtitle: message ?? 'Waiting for the next scheduler run.',
       ),
     };
   }

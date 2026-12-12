@@ -50,8 +50,8 @@ void main() {
     roundStatsRoot = MockDatabaseReference();
     liveScoresRoot = MockDatabaseReference();
     tippersViewModel = MockTippersViewModel();
-    freeStatsEvents = StreamController<DatabaseEvent>.broadcast();
-    paidStatsEvents = StreamController<DatabaseEvent>.broadcast();
+    freeStatsEvents = StreamController.broadcast();
+    paidStatsEvents = StreamController.broadcast();
 
     const compKey = 'comp-1';
     comp = DAUComp(
@@ -214,6 +214,6 @@ Tipper _tipper({required DAUComp? paidFor}) {
 
 Future<void> _settleAsyncWork() async {
   for (var i = 0; i < 6; i++) {
-    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(.zero);
   }
 }

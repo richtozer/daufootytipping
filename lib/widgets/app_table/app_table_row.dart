@@ -483,9 +483,9 @@ class _CellText extends StatelessWidget {
     final leading = cell.leading;
     if (leading == null) return lines;
     return Row(
+      spacing: 8,
       children: [
         SizedBox.fromSize(size: cell.leadingSize, child: leading),
-        const SizedBox(width: 8),
         Expanded(child: lines),
       ],
     );

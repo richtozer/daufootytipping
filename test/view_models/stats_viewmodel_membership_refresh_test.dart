@@ -62,13 +62,10 @@ void main() {
     when(() => tippersViewModel.initialLoadComplete).thenAnswer((_) async {});
     when(() => tippersViewModel.isUserLinked).thenAnswer((_) async {});
     when(() => tippersViewModel.selectedTipper).thenReturn(viewer);
-    when(() => tippersViewModel.tippers).thenReturn(<Tipper>[
-      viewer,
-      originalTipper,
-    ]);
-    when(() => tippersViewModel.findTipper('new-tipper')).thenAnswer(
-      (_) async => originalTipper,
-    );
+    when(() => tippersViewModel.tippers)
+        .thenReturn(<Tipper>[viewer, originalTipper]);
+    when(() => tippersViewModel.findTipper('new-tipper'))
+        .thenAnswer((_) async => originalTipper);
     when(() => tippersViewModel.addListener(any())).thenAnswer((invocation) {
       tippersListener = invocation.positionalArguments.single as VoidCallback;
     });
@@ -81,97 +78,96 @@ void main() {
     await di.reset();
   });
 
-  test('moves existing stats into paid cohort when tipper becomes paid', () async {
-    final viewModel = StatsViewModel(
-      comp,
-      gamesViewModel,
-      signedIn: () => Stream.value(true), database: database,
-    );
-    await Future<void>.delayed(Duration.zero);
+  test(
+    'moves existing stats into paid cohort when tipper becomes paid',
+    () async {
+      final viewModel = StatsViewModel(
+        comp,
+        gamesViewModel,
+        signedIn: () => Stream.value(true),
+        database: database,
+      );
+      await Future<void>.delayed(.zero);
 
-    await viewModel.handleRoundPointsEventForTest(_roundPointsEvent());
-    expect(viewModel.compLeaderboard, isEmpty);
+      await viewModel.handleRoundPointsEventForTest(_roundPointsEvent());
+      expect(viewModel.compLeaderboard, isEmpty);
 
-    final paidTipper = _tipper('new-tipper', paidFor: comp);
-    when(() => tippersViewModel.tippers).thenReturn(<Tipper>[
-      viewer,
-      paidTipper,
-    ]);
+      final paidTipper = _tipper('new-tipper', paidFor: comp);
+      when(() => tippersViewModel.tippers)
+          .thenReturn(<Tipper>[viewer, paidTipper]);
 
-    tippersListener();
-    await Future<void>.delayed(Duration.zero);
+      tippersListener();
+      await Future<void>.delayed(.zero);
 
-    expect(
-      viewModel.compLeaderboard.map((entry) => entry.tipper),
-      contains(same(paidTipper)),
-    );
+      expect(
+        viewModel.compLeaderboard.map((entry) => entry.tipper),
+        contains(same(paidTipper)),
+      );
 
-    viewModel.dispose();
-  });
+      viewModel.dispose();
+    },
+  );
 
-  test('moves existing stats into free cohort when tipper becomes free', () async {
-    viewer = _tipper('viewer');
-    originalTipper = _tipper('new-tipper', paidFor: comp);
-    when(() => tippersViewModel.selectedTipper).thenReturn(viewer);
-    when(() => tippersViewModel.tippers).thenReturn(<Tipper>[
-      viewer,
-      originalTipper,
-    ]);
-    when(() => tippersViewModel.findTipper('new-tipper')).thenAnswer(
-      (_) async => originalTipper,
-    );
+  test(
+    'moves existing stats into free cohort when tipper becomes free',
+    () async {
+      viewer = _tipper('viewer');
+      originalTipper = _tipper('new-tipper', paidFor: comp);
+      when(() => tippersViewModel.selectedTipper).thenReturn(viewer);
+      when(() => tippersViewModel.tippers)
+          .thenReturn(<Tipper>[viewer, originalTipper]);
+      when(() => tippersViewModel.findTipper('new-tipper'))
+          .thenAnswer((_) async => originalTipper);
 
-    final viewModel = StatsViewModel(
-      comp,
-      gamesViewModel,
-      signedIn: () => Stream.value(true), database: database,
-    );
-    await Future<void>.delayed(Duration.zero);
+      final viewModel = StatsViewModel(
+        comp,
+        gamesViewModel,
+        signedIn: () => Stream.value(true),
+        database: database,
+      );
+      await Future<void>.delayed(.zero);
 
-    await viewModel.handleRoundPointsEventForTest(_roundPointsEvent());
-    expect(viewModel.compLeaderboard, isEmpty);
+      await viewModel.handleRoundPointsEventForTest(_roundPointsEvent());
+      expect(viewModel.compLeaderboard, isEmpty);
 
-    final freeTipper = _tipper('new-tipper');
-    when(() => tippersViewModel.tippers).thenReturn(<Tipper>[
-      viewer,
-      freeTipper,
-    ]);
+      final freeTipper = _tipper('new-tipper');
+      when(() => tippersViewModel.tippers)
+          .thenReturn(<Tipper>[viewer, freeTipper]);
 
-    tippersListener();
-    await Future<void>.delayed(Duration.zero);
+      tippersListener();
+      await Future<void>.delayed(.zero);
 
-    expect(
-      viewModel.compLeaderboard.map((entry) => entry.tipper),
-      contains(same(freeTipper)),
-    );
+      expect(
+        viewModel.compLeaderboard.map((entry) => entry.tipper),
+        contains(same(freeTipper)),
+      );
 
-    viewModel.dispose();
-  });
+      viewModel.dispose();
+    },
+  );
 
   test('keeps stats that arrive before a new tipper snapshot', () async {
     when(() => tippersViewModel.tippers).thenReturn(<Tipper>[viewer]);
-    when(() => tippersViewModel.findTipper('new-tipper')).thenAnswer(
-      (_) async => null,
-    );
+    when(() => tippersViewModel.findTipper('new-tipper'))
+        .thenAnswer((_) async => null);
 
     final viewModel = StatsViewModel(
       comp,
       gamesViewModel,
-      signedIn: () => Stream.value(true), database: database,
+      signedIn: () => Stream.value(true),
+      database: database,
     );
-    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(.zero);
 
     await viewModel.handleRoundPointsEventForTest(_roundPointsEvent());
     expect(viewModel.compLeaderboard, isEmpty);
 
     final paidTipper = _tipper('new-tipper', paidFor: comp);
-    when(() => tippersViewModel.tippers).thenReturn(<Tipper>[
-      viewer,
-      paidTipper,
-    ]);
+    when(() => tippersViewModel.tippers)
+        .thenReturn(<Tipper>[viewer, paidTipper]);
 
     tippersListener();
-    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(.zero);
 
     expect(
       viewModel.compLeaderboard.map((entry) => entry.tipper),

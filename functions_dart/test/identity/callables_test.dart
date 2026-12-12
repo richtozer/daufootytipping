@@ -31,7 +31,7 @@ const String _adminUid = 'uidAdmin000000000000000000001';
 const String _token = 'dXYZ:APA91bExample-0001_aaaaaaaaaaaaaaaa';
 
 /// Every identity callable and a request body that is valid for it.
-final Map<String, Object?> _validBodies = <String, Object?>{
+final Map<String, Object?> _validBodies = {
   linkOrCreateTipperEndpoint: <String, Object?>{},
   updateTipperAliasEndpoint: <String, Object?>{'alias': 'Patricia'},
   registerDeviceTokenEndpoint: <String, Object?>{'token': _token},
@@ -54,10 +54,8 @@ class _Reply {
   final int status;
   final Map<String, Object?> body;
 
-  Map<String, Object?> get result =>
-      Map<String, Object?>.from(body['result'] as Map);
-  Map<String, Object?> get error =>
-      Map<String, Object?>.from(body['error'] as Map);
+  Map<String, Object?> get result => Map.from(body['result'] as Map);
+  Map<String, Object?> get error => Map.from(body['error'] as Map);
   String get errorStatus => '${error['status']}';
 
   /// The identity reason carried in the error's ErrorInfo detail, if any.
@@ -75,7 +73,7 @@ class _Reply {
 
 /// Stands in for stdout and keeps the lines written to it.
 class _CapturedStdout implements Stdout {
-  final List<String> lines = <String>[];
+  final List<String> lines = [];
 
   @override
   void writeln([Object? object = '']) => lines.add('$object');
@@ -154,9 +152,7 @@ void main() {
     );
     return _Reply(
       response.statusCode,
-      Map<String, Object?>.from(
-        jsonDecode(await response.readAsString()) as Map,
-      ),
+      Map.from(jsonDecode(await response.readAsString()) as Map),
     );
   });
 

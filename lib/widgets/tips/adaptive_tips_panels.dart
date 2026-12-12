@@ -68,7 +68,7 @@ class TipsMatchup extends StatelessWidget {
         editable: editable,
         logo: logo,
       ),
-      _ => TipsNamesColumn(
+      TipsCardMode.standard => TipsNamesColumn(
         home: TipsNameLine.padded(name(data.home)),
         away: TipsNameLine.padded(name(data.away)),
         between: middle,
@@ -375,6 +375,7 @@ class _PercentageLabel extends StatelessWidget {
     final percentages = data.percentages;
     return Column(
       mainAxisSize: MainAxisSize.min,
+      spacing: 2,
       children: [
         if (data.loading)
           const SizedBox(
@@ -394,7 +395,6 @@ class _PercentageLabel extends StatelessWidget {
             ),
             textAlign: TextAlign.center,
           ),
-        const SizedBox(height: 2),
         Text(
           data.label(option),
           style: theme.textTheme.labelSmall?.copyWith(

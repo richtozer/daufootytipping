@@ -53,7 +53,7 @@ void main() {
     bob = _tipper('t2', name: 'Bob');
     charlie = _tipper('t3', name: 'charlie');
     outsider = _tipper('t4', name: 'outsider');
-    viewerCohort = <Tipper>{alice, bob, charlie};
+    viewerCohort = {alice, bob, charlie};
   });
 
   group('calculateCompLeaderboard', () {

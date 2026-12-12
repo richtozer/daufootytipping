@@ -49,7 +49,7 @@ class FirebaseDeletableAccount implements DeletableAccount {
   }
 
   /// What Firebase Auth reports when the person closes the sign-in sheet.
-  static const Set<String> _cancelledCodes = <String>{
+  static const Set<String> _cancelledCodes = {
     'web-context-canceled',
     'web-context-cancelled',
     'canceled',

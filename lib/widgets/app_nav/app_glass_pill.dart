@@ -154,7 +154,7 @@ class _PillTabContent extends StatelessWidget {
                     fontSize: horizontal
                         ? kGlassHorizontalLabelSize
                         : kGlassSideLabelSize,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: .w600,
                     letterSpacing: spacing,
                     height: kGlassLabelLineHeight,
                   ),

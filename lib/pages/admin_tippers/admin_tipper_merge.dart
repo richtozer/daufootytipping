@@ -43,7 +43,7 @@ class _AdminTipperMergeEditPageState extends State<AdminTipperMergeEditPage> {
     final String? sourceKey = source.dbkey;
     final String? targetKey = target.dbkey;
     if (sourceKey == null || targetKey == null) {
-      return Future<AdminMergeTippersResult>.error(
+      return Future.error(
         StateError('both tippers need a record key to be merged'),
       );
     }
@@ -194,18 +194,16 @@ class _AdminTipperMergeEditPageState extends State<AdminTipperMergeEditPage> {
           child: Padding(
             padding: const EdgeInsets.all(16.0),
             child: Column(
+              spacing: 16,
               children: [
                 const _MergeWarning(),
-                const SizedBox(height: 16),
                 const Text('Select the target tipper to merge to:'),
-                const SizedBox(height: 16),
                 _TipperChoice(
                   source: source,
                   target: target,
                   targets: _targetsFor(source),
                   onChanged: _merging ? null : _chooseTarget,
                 ),
-                const SizedBox(height: 16),
                 if (target != null && source != null)
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -220,7 +218,6 @@ class _AdminTipperMergeEditPageState extends State<AdminTipperMergeEditPage> {
                       const SizedBox(height: 16),
                     ],
                   ),
-                const SizedBox(height: 16),
                 _MergeButton(
                   merging: _merging,
                   onPressed: _canMerge && !_merging
@@ -305,17 +302,17 @@ class _TipperChoice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
+      spacing: 16,
       children: [
         Row(
           children: [
             const Text('Source: '),
             Text(
               source?.name ?? 'No source tipper selected',
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w300),
+              style: const TextStyle(fontSize: 16, fontWeight: .w300),
             ),
           ],
         ),
-        const SizedBox(height: 16),
         Row(
           children: [
             const Text('Target: '),
@@ -356,9 +353,9 @@ class _LoginSection extends StatelessWidget {
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 8,
       children: [
         const Text('The logon email change:'),
-        const SizedBox(height: 8),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
           children: [

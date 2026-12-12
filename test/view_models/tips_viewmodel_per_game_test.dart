@@ -65,15 +65,15 @@ class _FakeTipsDatabase {
   final controllers = <String, StreamController<DatabaseEvent>>{};
 
   Future<void> emit(String path, Object? value) async {
-    await Future<void>.delayed(Duration.zero); // wait for the auth event
+    await Future<void>.delayed(.zero); // wait for the auth event
     _controllerAt(controllers, path).add(_event(value));
-    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(.zero);
   }
 
   Future<void> fail(String path) async {
-    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(.zero);
     _controllerAt(controllers, path).addError(Exception('permission-denied'));
-    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(.zero);
   }
 }
 
@@ -154,7 +154,7 @@ void main() {
         await database.emit(path, null);
         await tips.initialLoadCompleted;
         auth.add(false);
-        await Future<void>.delayed(Duration.zero);
+        await Future<void>.delayed(.zero);
         expect(database.controllers[path]?.hasListener, isFalse);
         auth.add(true);
         await database.emit(path, null);
@@ -172,7 +172,7 @@ void main() {
       await database.emit(tipPath(started), {'r': 'b', 't': 1700000000});
       await loaded;
       auth.add(false);
-      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(.zero);
       expect(database.controllers[tipPath(started)]?.hasListener, isFalse);
       auth.add(true);
       await database.emit(tipPath(started), {'r': 'd', 't': 1700000001});
@@ -440,7 +440,7 @@ void main() {
       await loaded;
 
       tips.dispose();
-      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(.zero);
       expect(database.controllers[tipPath(started)]?.hasListener, isFalse);
       expect(database.controllers[tipPath(alsoStarted)]?.hasListener, isFalse);
     });

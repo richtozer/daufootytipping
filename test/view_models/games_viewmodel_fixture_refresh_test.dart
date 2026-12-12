@@ -46,9 +46,9 @@ void main() {
   late Team awayTeam;
 
   Future<void> settleAsyncWork() async {
-    await Future<void>.delayed(Duration.zero);
-    await Future<void>.delayed(Duration.zero);
-    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(.zero);
+    await Future<void>.delayed(.zero);
+    await Future<void>.delayed(.zero);
   }
 
   Map<String, Object?> gameJson({
@@ -57,7 +57,7 @@ void main() {
     String dateUtc = '2026-04-06 18:00:00Z',
     int matchNumber = 1,
   }) {
-    return <String, Object?>{
+    return {
       'AwayTeam': 'Away',
       'AwayTeamScore': awayScore,
       'DateUtc': dateUtc,
@@ -83,7 +83,7 @@ void main() {
 
     rootDb = MockDatabaseReference();
     gamesRef = MockDatabaseReference();
-    gamesController = StreamController<DatabaseEvent>.broadcast();
+    gamesController = StreamController.broadcast();
     dauCompsViewModel = MockDAUCompsViewModel();
     teamsViewModel = MockTeamsViewModel();
 

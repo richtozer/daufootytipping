@@ -11,7 +11,7 @@ class RetiredViewModels {
   RetiredViewModels(this._locator);
 
   final GetIt _locator;
-  final List<_Retired> _retired = <_Retired>[];
+  final List<_Retired> _retired = [];
 
   /// Remembers the registered [T] for disposal, if one has been created.
   void retire<T extends ChangeNotifier>() {

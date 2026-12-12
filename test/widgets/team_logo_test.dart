@@ -28,7 +28,7 @@ void main() {
     late StreamController<Object?> values;
 
     setUp(() {
-      values = StreamController<Object?>();
+      values = StreamController();
       di.registerSingleton<TeamLogosViewModel>(
         TeamLogosViewModel(source: () => values.stream),
       );

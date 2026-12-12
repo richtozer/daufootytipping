@@ -71,7 +71,7 @@ class _LiveScoringModalState extends State<LiveScoringModal> {
                 Text(
                   'Enter final or\ninterim score',
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
+                  style: TextStyle(fontSize: 20, fontWeight: .w900),
                 ),
               ],
             ),
@@ -85,10 +85,7 @@ class _LiveScoringModalState extends State<LiveScoringModal> {
           activeField: activeScoreField,
           onChoose: _choose,
         ),
-        const Text(
-          'Enter score:',
-          style: TextStyle(fontWeight: FontWeight.w900),
-        ),
+        const Text('Enter score:', style: TextStyle(fontWeight: .w900)),
         _Keypad(
           onDigit: _onDigit,
           backspaceReady: activeScoreField != null,
@@ -248,7 +245,7 @@ class _KeypadButton extends StatelessWidget {
         },
         child: Text(
           digit,
-          style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w900),
+          style: const TextStyle(fontSize: 26, fontWeight: .w900),
         ),
       ),
     );
@@ -356,10 +353,7 @@ class _ScoreButton extends StatelessWidget {
               child: Text(
                 score,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 26,
-                  fontWeight: FontWeight.w900,
-                ),
+                style: const TextStyle(fontSize: 26, fontWeight: .w900),
               ),
             ),
           ],

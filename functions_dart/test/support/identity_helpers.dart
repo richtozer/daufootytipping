@@ -44,7 +44,7 @@ class SeedExtras {
 
 /// Builds the database a test starts from.
 class IdentitySeed {
-  final Map<String, Object?> data = <String, Object?>{
+  final Map<String, Object?> data = {
     'AppConfig': {'createLinkedTipper': true},
   };
 

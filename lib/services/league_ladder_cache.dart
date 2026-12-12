@@ -21,7 +21,7 @@ class LeagueLadderCache {
 
   /// Monotonically increasing counter bumped whenever game updates invalidate
   /// cached ladders so listeners can rebuild.
-  final ValueNotifier<int> revision = ValueNotifier<int>(0);
+  final ValueNotifier<int> revision = ValueNotifier(0);
 
   /// Clears cached ladders, in-flight lookups, and availability for [league],
   /// or for all leagues when [league] is null.

@@ -24,7 +24,7 @@ class AdminFunctionsWidget extends StatelessWidget with WatchItMixin {
           children: [
             const Text(
               textAlign: TextAlign.center,
-              style: TextStyle(fontWeight: FontWeight.normal),
+              style: TextStyle(fontWeight: .normal),
               'Only admins can see these options: ',
             ),
             const SizedBox(height: 8),

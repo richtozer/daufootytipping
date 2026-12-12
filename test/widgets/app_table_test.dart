@@ -418,7 +418,7 @@ void main() {
       await _pumpTable(tester, rows: tableRows(onTap: () {}), frozen: 2);
       var taps = 0;
       void count(SemanticsNode node) {
-        if (node.getSemanticsData().hasAction(SemanticsAction.tap)) taps++;
+        if (node.getSemanticsData().hasAction(.tap)) taps++;
         node.visitChildren((child) {
           count(child);
           return true;

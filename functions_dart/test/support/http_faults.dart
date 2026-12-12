@@ -46,7 +46,7 @@ class HoldRequests extends http.BaseClient {
 
   final http.Client _inner;
   final bool Function(http.BaseRequest request) _hold;
-  final Completer<void> _open = Completer<void>();
+  final Completer<void> _open = Completer();
 
   void open() => _open.complete();
 

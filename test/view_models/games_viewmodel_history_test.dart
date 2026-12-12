@@ -43,7 +43,7 @@ void main() {
     'HomeTeam': home,
     'AwayTeam': away,
     'DateUtc':
-        '2025-03-${(dayOfMarch ?? round + 1).toString().padLeft(2, '0')}T09:00:00Z',
+        '2025-03-${(dayOfMarch ?? (round + 1)).toString().padLeft(2, '0')}T09:00:00Z',
     'RoundNumber': round,
     'MatchNumber': 1,
     'Location': 'Ground',
@@ -76,7 +76,7 @@ void main() {
     final snapshot = _MockDataSnapshot();
     when(() => snapshot.exists).thenReturn(true);
     when(() => snapshot.value).thenAnswer((_) => storedGames);
-    storedGames = <Object?, Object?>{
+    storedGames = {
       'nrl-01-001': gameJson(
         'Broncos',
         'Storm',
@@ -202,7 +202,7 @@ void main() {
   );
 
   test('a comp whose games cannot all be read gives no history', () async {
-    storedGames = <Object?, Object?>{
+    storedGames = {
       'nrl-01-001': gameJson(
         'Broncos',
         'Storm',

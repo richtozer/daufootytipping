@@ -72,9 +72,9 @@ void main() {
     }
 
     Future<void> settleAsyncWork() async {
-      await Future<void>.delayed(Duration.zero);
-      await Future<void>.delayed(Duration.zero);
-      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(.zero);
+      await Future<void>.delayed(.zero);
+      await Future<void>.delayed(.zero);
     }
 
     setUpAll(() {
@@ -617,7 +617,7 @@ void main() {
       );
 
       setUp(() async {
-        SharedPreferences.setMockInitialValues(<String, Object>{});
+        SharedPreferences.setMockInitialValues({});
         unconfirmed = UnconfirmedTipsService();
         currentGame = buildGame(
           startTimeUTC: DateTime.now().toUtc().add(const Duration(hours: 4)),
@@ -633,7 +633,7 @@ void main() {
         when(() => tippersViewModel.inGodMode).thenReturn(false);
         di.registerSingleton<DAUCompsViewModel>(dauCompsViewModel);
         di.registerSingleton<TippersViewModel>(tippersViewModel);
-        serverAnswer = Completer<void>();
+        serverAnswer = Completer();
         when(() => mockDb.update(any())).thenAnswer((_) => serverAnswer.future);
         vm = GameTipViewModel(
           tipper,

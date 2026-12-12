@@ -29,7 +29,7 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> with RestorationMixin {
   final DAUCompsViewModel _dauCompsViewModel = di<DAUCompsViewModel>();
   final TippersViewModel _tippersViewModel = di<TippersViewModel>();
-  final GlobalKey<TipsTabState> _tipsTabKey = GlobalKey<TipsTabState>();
+  final GlobalKey<TipsTabState> _tipsTabKey = GlobalKey();
   final UnconfirmedTipsService? _unconfirmedTips =
       di.isRegistered<UnconfirmedTipsService>()
       ? di<UnconfirmedTipsService>()
@@ -320,7 +320,7 @@ class _HomePageState extends State<HomePage> with RestorationMixin {
             textStyle: const TextStyle(
               color: Colors.white,
               fontSize: 12,
-              fontWeight: FontWeight.w700,
+              fontWeight: .w700,
             ),
             child: tipsTabIcon,
           )

@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 /// Notes each route that replaces another.
 class _ReplaceObserver extends NavigatorObserver {
-  final List<Route<Object?>> replacements = <Route<Object?>>[];
+  final List<Route<Object?>> replacements = [];
 
   @override
   void didReplace({Route<Object?>? newRoute, Route<Object?>? oldRoute}) {

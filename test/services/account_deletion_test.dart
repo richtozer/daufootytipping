@@ -16,8 +16,8 @@ class _FakeAccount implements DeletableAccount {
   DateTime? lastSignInTime;
 
   /// What each call does, in turn; once the list is empty the call succeeds.
-  final List<Object?> reauthenticateOutcomes = <Object?>[];
-  final List<Object?> deleteOutcomes = <Object?>[];
+  final List<Object?> reauthenticateOutcomes = [];
+  final List<Object?> deleteOutcomes = [];
 
   @override
   Future<void> reauthenticate() async {
@@ -75,8 +75,8 @@ void main() {
   );
 
   setUp(() {
-    events = <String>[];
-    tokenOutcomes = <Object?>[];
+    events = [];
+    tokenOutcomes = [];
     identity = _MockIdentityService();
     when(() => identity.unlinkMyAccount()).thenAnswer((_) async {
       events.add('unlink');

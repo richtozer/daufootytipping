@@ -111,7 +111,7 @@ class LiveScoresWarningCard extends StatelessWidget with WatchItMixin {
                           ' - '
                           '${game.scoring?.currentScore(ScoringTeam.away) ?? 0}'
                           '  ${game.awayTeam.name}',
-                          style: const TextStyle(fontWeight: FontWeight.w500),
+                          style: const TextStyle(fontWeight: .w500),
                         ),
                       ),
                       const Icon(Icons.edit, size: 16),

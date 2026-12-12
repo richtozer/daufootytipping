@@ -64,7 +64,7 @@ void main() {
       final refresh = restartRealtimeDatabaseConnection().then(
         (_) => refreshCompleted = true,
       );
-      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(.zero);
 
       expect(refreshCompleted, isFalse);
       connectionEvents.add(connectedEvent);
@@ -100,10 +100,10 @@ void main() {
     var refreshCompleted = false;
     final refresh = restartRealtimeDatabaseConnection(database: mockDatabase)
         .then((_) => refreshCompleted = true);
-    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(.zero);
 
     connectionEvents.add(falseEvent);
-    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(.zero);
     expect(refreshCompleted, isFalse);
 
     connectionEvents.add(trueEvent);
@@ -127,7 +127,7 @@ void main() {
           .thenAnswer((_) => connectionEvents.stream);
 
       final future = restartRealtimeDatabaseConnection(database: mockDatabase);
-      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(.zero);
       connectionEvents.addError(StateError('stream failed'));
 
       await expectLater(future, throwsStateError);
@@ -148,7 +148,7 @@ void main() {
     await expectLater(
       restartRealtimeDatabaseConnection(
         database: mockDatabase,
-        connectionTimeout: Duration.zero,
+        connectionTimeout: .zero,
       ),
       throwsA(isA<TimeoutException>()),
     );

@@ -11,7 +11,7 @@ const _body = TextStyle(fontFamily: 'Roboto', fontSize: 14);
 const _heading = TextStyle(
   fontFamily: 'Roboto',
   fontSize: 14,
-  fontWeight: FontWeight.w700,
+  fontWeight: .w700,
 );
 
 AppTableLayout measure(
@@ -215,7 +215,7 @@ void main() {
       () => measure(360, rows: const [AppRow(cells: [])]),
       throwsArgumentError,
     );
-    expect(() => measure(double.infinity), throwsArgumentError);
+    expect(() => measure(.infinity), throwsArgumentError);
   });
 
   test('a frozen count outside the columns is refused', () {
@@ -243,8 +243,8 @@ void main() {
       ),
     ];
     for (final size in const [
-      Size(double.infinity, 10),
-      Size(10, double.nan),
+      Size(.infinity, 10),
+      Size(10, .nan),
       Size(-1, 10),
       Size(10, -1),
     ]) {
@@ -281,7 +281,7 @@ void main() {
     final metrics = AppTableMetrics.extract(
       columns: tableColumns,
       rows: rows,
-      textScaler: TextScaler.noScaling,
+      textScaler: .noScaling,
       headingStyle: _heading,
       cellStyle: _body,
     );
@@ -323,9 +323,7 @@ void main() {
     expect(identical(reset, get(scale: 1.5)), isFalse);
     final restyled = get(body: _body.copyWith(fontSize: 18));
     expect(restyled.content[0], greaterThan(original.content[0]));
-    final headingChanged = get(
-      heading: _heading.copyWith(fontWeight: FontWeight.w900),
-    );
+    final headingChanged = get(heading: _heading.copyWith(fontWeight: .w900));
     expect(identical(headingChanged, restyled), isFalse);
     expect(
       identical(headingChanged, get(direction: TextDirection.rtl)),

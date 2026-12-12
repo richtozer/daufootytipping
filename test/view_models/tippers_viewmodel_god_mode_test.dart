@@ -48,7 +48,7 @@ void main() {
           godModeTipper,
           refreshSelectedTipperViewModels: () => refreshCompleter.future,
         );
-        await Future<void>.delayed(Duration.zero);
+        await Future<void>.delayed(.zero);
 
         expect(viewModel.selectedTipper, same(godModeTipper));
         expect(notificationCount, 0);

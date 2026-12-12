@@ -74,7 +74,7 @@ void main() {
       awaitMessagingRegistration: true,
     );
 
-    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(.zero);
     expect(vm.isUserLinkedCompletedForTest, isFalse);
     expect(vm.selectedTipper.paidForComp(comp), isFalse);
 

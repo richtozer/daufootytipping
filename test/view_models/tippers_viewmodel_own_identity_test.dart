@@ -42,9 +42,7 @@ void main() {
   Tipper fromThePublicList({
     String name = 'Alice',
     List<DAUComp> comps = const [],
-  }) =>
-      Tipper.fromJson(<String, dynamic>{'name': name}, 't1')
-        ..compsPaidFor = comps;
+  }) => Tipper.fromJson({'name': name}, 't1')..compsPaidFor = comps;
 
   setUpAll(() {
     registerFallbackValue(_FakeTipper());
@@ -132,7 +130,7 @@ void main() {
       signedIn: () => const Stream<bool>.empty(),
     );
     vm.setLinkedTippersForTest(own());
-    final other = Tipper.fromJson(<String, dynamic>{'name': 'Bob'}, 't2');
+    final other = Tipper.fromJson({'name': 'Bob'}, 't2');
     vm.applyTippersSnapshotForTest([fromThePublicList(), other]);
 
     await vm.changeSelectedTipperAfterRefresh(
@@ -158,7 +156,7 @@ void main() {
     vm.setLinkedTippersForTest(own());
     vm.applyTippersSnapshotForTest([
       fromThePublicList(),
-      Tipper.fromJson(<String, dynamic>{'name': 'Bob'}, 't2'),
+      Tipper.fromJson({'name': 'Bob'}, 't2'),
     ]);
 
     expect((await vm.findTipperByUid('uidA'))?.dbkey, 't1');

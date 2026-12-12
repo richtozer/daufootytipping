@@ -40,9 +40,9 @@ class EmptyStateCard extends StatelessWidget {
         padding: const EdgeInsets.all(12),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 12,
           children: [
             Icon(Icons.info_outline, color: foregroundColor, size: 22),
-            const SizedBox(width: 12),
             Expanded(
               child: _EmptyStateWords(
                 title: title,
@@ -90,15 +90,15 @@ class _EmptyStateWords extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
+      spacing: 2,
       children: [
         Text(
           title,
           style: theme.textTheme.titleSmall?.copyWith(
             color: colour,
-            fontWeight: FontWeight.w700,
+            fontWeight: .w700,
           ),
         ),
-        const SizedBox(height: 2),
         Text(
           message,
           style: theme.textTheme.bodyMedium?.copyWith(color: colour),

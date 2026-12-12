@@ -69,7 +69,7 @@ class TipsCardMeasurement {
 
   double get _trophyGrowth => math.max(0.0, _trophySize - 18);
 
-  Size _span(TextSpan text, [double maxWidth = double.infinity]) {
+  Size _span(TextSpan text, [double maxWidth = .infinity]) {
     final key = (text, maxWidth);
     final cached = _measured[key];
     if (cached != null) return cached;
@@ -86,11 +86,8 @@ class TipsCardMeasurement {
     return size;
   }
 
-  Size _text(
-    String text,
-    TextStyle style, [
-    double maxWidth = double.infinity,
-  ]) => _span(TextSpan(text: text, style: style), maxWidth);
+  Size _text(String text, TextStyle style, [double maxWidth = .infinity]) =>
+      _span(TextSpan(text: text, style: style), maxWidth);
 
   /// The layout that fits these cards at this width.
   TipsCardLayout layout() {
@@ -101,7 +98,7 @@ class TipsCardMeasurement {
     final matchupWidth = switch (mode) {
       TipsCardMode.wide => teams.inline,
       TipsCardMode.compact => teams.compact,
-      _ => teams.scaled,
+      TipsCardMode.standard || TipsCardMode.stacked => teams.scaled,
     };
     final carouselWidth = mode == TipsCardMode.stacked
         ? _width - 8

@@ -17,7 +17,7 @@ void main() {
   late ConnectionLossMonitor monitor;
 
   setUp(() {
-    connection = StreamController<bool?>.broadcast();
+    connection = StreamController.broadcast();
     monitor = ConnectionLossMonitor(
       connectionStates: connection.stream,
       threshold: const Duration(milliseconds: 20),
@@ -33,7 +33,7 @@ void main() {
     WidgetTester tester, {
     ThemeData? theme,
     double width = 400,
-    TextScaler textScaler = TextScaler.noScaling,
+    TextScaler textScaler = .noScaling,
   }) {
     // A stretch column, as the Profile page's cards sit in, beside a panel card
     // to compare widths with.

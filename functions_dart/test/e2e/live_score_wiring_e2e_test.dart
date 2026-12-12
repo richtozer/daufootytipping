@@ -53,9 +53,9 @@ class _AggregatorLog {
   List<String> verbs(String comp) {
     final file = File(_path);
     if (!file.existsSync()) {
-      return const <String>[];
+      return const [];
     }
-    return <String>[
+    return [
       for (final match in _line.allMatches(file.readAsStringSync()))
         if (match.group(2) == comp)
           match.group(1) ?? fail('No verb in the live score log match'),
@@ -217,25 +217,24 @@ void main() {
 
   Future<http.Response> post(
     Object? body, {
-    Map<String, String> headers = const <String, String>{},
+    Map<String, String> headers = const {},
   }) => http.post(
     workerUrl,
     headers: <String, String>{'Content-Type': 'application/json', ...headers},
     body: jsonEncode(body),
   );
 
-  Map<String, Object?> historyCommand({String? gameKey = _game}) =>
-      <String, Object?>{
-        'command': <String, Object?>{
-          'commandType': 'liveScoreHistoryWritten',
-          'compKey': compKey(),
-          'gameKey': ?gameKey,
-          'sourceEventId': 'direct-call-$testNumber',
-          'sourcePath': '${livePath()}/history',
-          'scopeKey': 'comp:${compKey()}/game:$_game',
-          'commandId': 'direct_call_$testNumber',
-        },
-      };
+  Map<String, Object?> historyCommand({String? gameKey = _game}) => {
+    'command': <String, Object?>{
+      'commandType': 'liveScoreHistoryWritten',
+      'compKey': compKey(),
+      'gameKey': ?gameKey,
+      'sourceEventId': 'direct-call-$testNumber',
+      'sourcePath': '${livePath()}/history',
+      'scopeKey': 'comp:${compKey()}/game:$_game',
+      'commandId': 'direct_call_$testNumber',
+    },
+  };
 
   setUp(() async {
     testNumber += 1;

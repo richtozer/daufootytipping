@@ -109,7 +109,7 @@ void main() {
       AppBackdrop.setRandomForTest(math.Random(5));
       final first = AppBackdrop.viewportFor(const Size(1200, 800));
 
-      expect(AppBackdrop.viewportFor(Size.zero), first);
+      expect(AppBackdrop.viewportFor(.zero), first);
     });
   });
 

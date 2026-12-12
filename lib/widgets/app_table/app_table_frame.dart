@@ -32,7 +32,7 @@ class AppTableHeading extends StatelessWidget {
     final theme = Theme.of(context);
     final Widget titleText = Text(
       title,
-      style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+      style: theme.textTheme.titleLarge?.copyWith(fontWeight: .bold),
     );
     final String? subtitleText = subtitle;
     final String? descriptionText = description;
@@ -46,9 +46,9 @@ class AppTableHeading extends StatelessWidget {
             if (sideBySide)
               Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
+                spacing: 12,
                 children: [
                   leading,
-                  const SizedBox(width: 12),
                   Expanded(child: titleText),
                 ],
               )
@@ -171,7 +171,7 @@ class _AppTableFrameState extends State<AppTableFrame> {
       columns: widget.columns,
       rows: widget.rows,
       textScaler: MediaQuery.textScalerOf(context),
-      headingStyle: body.copyWith(fontWeight: FontWeight.w700),
+      headingStyle: body.copyWith(fontWeight: .w700),
       cellStyle: body,
       direction: Directionality.of(context),
     );

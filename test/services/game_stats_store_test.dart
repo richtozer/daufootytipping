@@ -28,16 +28,15 @@ Game _buildGame(String dbKey) => Game(
   fixtureMatchNumber: 1,
 );
 
-Map<String, Object?> _completeStatsJson({double avg = 1.5}) =>
-    <String, Object?>{
-      'pctTipA': 0.1,
-      'pctTipB': 0.6,
-      'pctTipC': 0.0,
-      'pctTipD': 0.3,
-      'pctTipE': 0.0,
-      'avgScore': avg,
-      'avgScoreTipCount': 10,
-    };
+Map<String, Object?> _completeStatsJson({double avg = 1.5}) => {
+  'pctTipA': 0.1,
+  'pctTipB': 0.6,
+  'pctTipC': 0.0,
+  'pctTipD': 0.3,
+  'pctTipE': 0.0,
+  'avgScore': avg,
+  'avgScoreTipCount': 10,
+};
 
 DatabaseEvent _event({required bool exists, required Object value}) {
   final snapshot = _MockDataSnapshot();
@@ -118,13 +117,13 @@ void main() {
       store.requestEntry(game, false);
 
       expect(store.loadStateFor(game), GameStatsLoadState.loading);
-      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(.zero);
       verify(() => db.once()).called(1);
 
       readResult.complete(
         _event(exists: true, value: _completeStatsJson(avg: 2.25)),
       );
-      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(.zero);
 
       expect(store.loadStateFor(game), GameStatsLoadState.resolved);
       expect(store.entryFor(game)?.averagePoints, 2.25);

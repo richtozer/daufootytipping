@@ -97,7 +97,7 @@ class _BoldText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      Text(text, style: const TextStyle(fontWeight: FontWeight.bold));
+      Text(text, style: const TextStyle(fontWeight: .bold));
 }
 
 /// The comp's name, with the active switch before it for an existing comp.

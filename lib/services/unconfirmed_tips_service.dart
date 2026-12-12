@@ -51,7 +51,7 @@ class UnconfirmedTip {
   final int deadlineUtcMs;
   final int queuedAtUtcMs;
 
-  Map<String, Object?> toJson() => <String, Object?>{
+  Map<String, Object?> toJson() => {
     'compKey': compKey,
     'tipperKey': tipperKey,
     'gameKey': gameKey,
@@ -135,8 +135,7 @@ class UnconfirmedTipsService extends ChangeNotifier {
 
   final Future<SharedPreferences> Function() _preferences;
   final DateTime Function() _clock;
-  final List<({String message, bool confirmed})> _notices =
-      <({String message, bool confirmed})>[];
+  final List<({String message, bool confirmed})> _notices = [];
   StreamSubscription<bool?>? _connectionSubscription;
 
   /// Whether the database reports a live connection. Without a source of
@@ -148,7 +147,7 @@ class UnconfirmedTipsService extends ChangeNotifier {
   Timer? _settleTimer;
 
   /// What the user should be told, oldest first, until [takeNotices].
-  List<String> get notices => <String>[
+  List<String> get notices => [
     for (final ({String message, bool confirmed}) notice in _notices)
       notice.message,
   ];
@@ -361,7 +360,7 @@ class UnconfirmedTipsService extends ChangeNotifier {
           .millisecondsSinceEpoch;
       return <UnconfirmedTip>[
         for (final Object? entry in jsonDecode(text) as List<Object?>)
-          if (UnconfirmedTip.fromJson(Map<String, Object?>.from(entry as Map))
+          if (UnconfirmedTip.fromJson(Map.from(entry as Map))
               case final UnconfirmedTip tip when tip.queuedAtUtcMs >= oldestMs)
             tip,
       ];

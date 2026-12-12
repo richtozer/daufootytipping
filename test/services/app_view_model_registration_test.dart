@@ -26,7 +26,7 @@ void main() {
 
   setUp(() async {
     await di.reset();
-    configEvents = StreamController<DatabaseEvent>.broadcast();
+    configEvents = StreamController.broadcast();
     final configRef = _MockDatabaseReference();
     when(() => configRef.onValue).thenAnswer((_) => configEvents.stream);
     config = ConfigViewModel(
@@ -46,7 +46,7 @@ void main() {
 
     registerAppViewModels(config);
     configEvents.add(
-      _configEvent(<String, Object?>{
+      _configEvent({
         p.currentDAUCompKey: 'comp-2026',
         p.createLinkedTipperKey: true,
         tipGracePeriodSecondsKey: _adminGracePeriodSeconds,

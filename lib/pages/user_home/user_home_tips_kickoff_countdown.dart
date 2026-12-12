@@ -64,7 +64,7 @@ class KickoffCountdownState extends State<KickoffCountdown> {
       softWrap: false,
       style: TextStyle(
         color: countdownText.contains('days') ? Colors.white70 : Colors.orange,
-        fontWeight: FontWeight.bold,
+        fontWeight: .bold,
       ),
     );
   }

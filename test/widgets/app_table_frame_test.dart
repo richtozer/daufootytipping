@@ -27,11 +27,7 @@ Future<void> _pumpFrame(
           rows: rows,
           table: AppTable(columns: tableColumns, rows: rows),
           banner: withBanner
-              ? const SizedBox(
-                  key: _bannerKey,
-                  width: double.infinity,
-                  height: 40,
-                )
+              ? const SizedBox(key: _bannerKey, width: .infinity, height: 40)
               : null,
         ),
       ),
@@ -130,18 +126,14 @@ void main() {
             body: AppTableFrame(
               heading: const SizedBox(
                 key: _headingKey,
-                width: double.infinity,
+                width: .infinity,
                 height: 40,
               ),
               columns: tableColumns,
               rows: rows,
               banner: const AppTableRailed(
                 gutter: 8,
-                child: SizedBox(
-                  key: _bannerKey,
-                  width: double.infinity,
-                  height: 40,
-                ),
+                child: SizedBox(key: _bannerKey, width: .infinity, height: 40),
               ),
               table: rows.isEmpty
                   ? const EmptyStateCard(

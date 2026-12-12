@@ -24,7 +24,7 @@ void main() {
       root = MockDatabaseReference();
       when(() => database.ref()).thenReturn(root);
       ConfiguredRealtimeDatabase.configure(database);
-      serverAnswer = Completer<void>();
+      serverAnswer = Completer();
       when(() => root.update(any())).thenAnswer((_) => serverAnswer.future);
       viewModel = TippersViewModel(skipInit: true);
       viewModel.applyTippersSnapshotForTest(const []);
@@ -72,7 +72,7 @@ void main() {
 
         // The write is still the database's to deliver; a late answer is harmless.
         serverAnswer.complete();
-        await Future<void>.delayed(Duration.zero);
+        await Future<void>.delayed(.zero);
       },
     );
 

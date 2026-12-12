@@ -4,7 +4,6 @@ import 'package:daufootytipping/widgets/tips/tips_choice_panel.dart';
 import 'package:daufootytipping/widgets/tips/tips_card_layout.dart';
 import 'package:flex_color_scheme/flex_color_scheme.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/adaptive_tips_prototype.dart';
@@ -39,7 +38,7 @@ void main() {
     final card = samples.last.content(_theme.textTheme);
     TipsCardLayout measure(List<String> labels) => TipsCardLayout.measure(
       width: 1280,
-      textScaler: TextScaler.noScaling,
+      textScaler: .noScaling,
       textTheme: _theme.textTheme,
       textDirection: TextDirection.ltr,
       cards: [
@@ -525,8 +524,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.sendKeyEvent(.tab);
+    await tester.sendKeyEvent(.arrowRight);
     await tester.pumpAndSettle();
     expect(panel, TipsPanel.info);
     expect(tester.takeException(), isNull);

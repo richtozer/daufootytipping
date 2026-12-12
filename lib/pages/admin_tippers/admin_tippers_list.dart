@@ -246,7 +246,7 @@ class _TippersAdminPageState extends State<TippersAdminPage> {
                     ? tipper.name
                     : '${tipper.name}\n${_status(tipper)}',
                 maxLines: 2,
-                laterLinesStyle: const TextStyle(fontWeight: FontWeight.bold),
+                laterLinesStyle: const TextStyle(fontWeight: .bold),
                 leadingSize: const Size.square(_avatarSize),
                 leading: _ListAvatar(tipper, radius: _avatarSize / 2),
                 semanticLabel: _status(tipper) == null

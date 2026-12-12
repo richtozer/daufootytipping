@@ -118,7 +118,7 @@ void main() {
       int round = 1,
       int match = 1,
     }) {
-      return <String, dynamic>{
+      return {
         'RoundNumber': round,
         'MatchNumber': match,
         'HomeTeam': 'Knights',

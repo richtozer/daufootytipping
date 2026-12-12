@@ -39,8 +39,7 @@ class LiveScoresController {
   bool get hasLiveScoresInUse => _gamesWithLiveScores.isNotEmpty;
 
   /// Games currently scored from crowd-sourced live data.
-  List<Game> get gamesWithLiveScores =>
-      List<Game>.unmodifiable(_gamesWithLiveScores);
+  List<Game> get gamesWithLiveScores => List.unmodifiable(_gamesWithLiveScores);
 
   /// Whether any live score entries are cached or currently attached to games.
   bool get hasPendingOrActiveLiveScores =>
@@ -85,7 +84,7 @@ class LiveScoresController {
   /// Reapplies cached live scores onto the current [GamesViewModel] instances
   /// and removes stale live scores when official scores exist or entries vanish.
   Future<void> reconcileWithCurrentGames({
-    Set<String> previousLiveScoreGameDbKeys = const <String>{},
+    Set<String> previousLiveScoreGameDbKeys = const {},
   }) {
     return _liveScoreReconcileLock.synchronized(() async {
       if (_disposed) {

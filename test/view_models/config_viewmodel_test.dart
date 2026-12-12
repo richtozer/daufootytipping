@@ -18,7 +18,7 @@ void main() {
 
   setUp(() {
     mockDb = MockDatabaseReference();
-    controller = StreamController<DatabaseEvent>.broadcast();
+    controller = StreamController.broadcast();
     when(() => mockDb.onValue).thenAnswer((_) => controller.stream);
   });
 
@@ -50,7 +50,7 @@ void main() {
         ),
       );
 
-      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(.zero);
 
       expect(viewModel.activeDAUComp, 'comp-2026');
       expect(viewModel.createLinkedTipper, isNull);
@@ -87,7 +87,7 @@ void main() {
         ),
       );
 
-      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(.zero);
 
       controller.add(
         _databaseEvent(
@@ -446,7 +446,7 @@ void main() {
         ),
       );
 
-      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(.zero);
 
       expect(viewModel.activeDAUComp, isNull);
       expect(viewModel.createLinkedTipper, isNull);
