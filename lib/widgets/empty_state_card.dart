@@ -44,25 +44,10 @@ class EmptyStateCard extends StatelessWidget {
             Icon(Icons.info_outline, color: foregroundColor, size: 22),
             const SizedBox(width: 12),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    title,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      color: foregroundColor,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    message,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: foregroundColor,
-                    ),
-                  ),
-                ],
+              child: _EmptyStateWords(
+                title: title,
+                message: message,
+                colour: foregroundColor,
               ),
             ),
           ],
@@ -78,6 +63,47 @@ class EmptyStateCard extends StatelessWidget {
         padding: const EdgeInsets.only(top: 24, bottom: 8),
         child: AppTableRailed(gutter: 16, child: card),
       ),
+    );
+  }
+}
+
+/// The card's title over its message.
+class _EmptyStateWords extends StatelessWidget {
+  const _EmptyStateWords({
+    required this.title,
+    required this.message,
+    required this.colour,
+  });
+
+  /// What is coming.
+  final String title;
+
+  /// When it will appear.
+  final String message;
+
+  /// The card's text colour.
+  final Color colour;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          title,
+          style: theme.textTheme.titleSmall?.copyWith(
+            color: colour,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          message,
+          style: theme.textTheme.bodyMedium?.copyWith(color: colour),
+        ),
+      ],
     );
   }
 }
