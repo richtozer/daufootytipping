@@ -9,8 +9,9 @@ import 'package:dau_shared/constants/paths.dart' as paths;
 import 'package:dau_shared/dau_shared.dart';
 
 /// How long a started command holds off a duplicate. A record older than this
-/// was left by a run that died, and is claimed again.
-const Duration _backendIdempotencyTtl = Duration(hours: 24);
+/// was left by a run that died, and is claimed again. It is a little over the
+/// worker's 300-second timeout, so a retried event soon runs again.
+const Duration _backendIdempotencyTtl = Duration(minutes: 10);
 
 /// What a scoring command did, as the worker's endpoint reports it.
 class BackendScoringCommandResult {

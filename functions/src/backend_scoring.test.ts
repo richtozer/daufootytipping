@@ -16,7 +16,11 @@ import {
   handleLiveScoreWrittenBackendScoringWrite,
   handleOfficialScoreWrittenBackendScoringWrite,
   handleTipWrittenBackendScoringWrite,
+  liveScoreHistoryWrittenBackendScoring,
+  liveScoreWrittenBackendScoring,
+  officialScoreWrittenBackendScoring,
   resolveBackendScoringCommandUrl,
+  tipWrittenBackendScoring,
 } from "./backend_scoring";
 
 class FakeSnapshot implements TipWriteSnapshotLike {
@@ -324,6 +328,55 @@ test("handleTipWrittenBackendScoringWrite throws on retryable worker failures", 
     ),
     /worker responded with 500/,
   );
+});
+
+test("a worker at its instance limit (429) fails the event so it is retried", async () => {
+  const fetchImpl: BackendScoringFetchLike = async () => ({
+    ok: false,
+    status: 429,
+    async text() {
+      return "rate exceeded";
+    },
+  });
+
+  await assert.rejects(
+    handleTipWrittenBackendScoringWrite(
+      createChange(null, {tip: "home"}),
+      {
+        eventId: "event-429",
+        params: {
+          compKey: "comp2026",
+          tipperId: "tipper-1",
+          gameKey: "nrl-01-001",
+        },
+      },
+      {
+        fetchImpl,
+        commandUrl: "https://backend.example.com/backendScoringCommand",
+        commandSecret: "secret-123",
+        logger: new FakeLogger(),
+      },
+    ),
+    /worker responded with 429/,
+  );
+});
+
+test("every scoring trigger is deployed with retries and the worker's timeout", () => {
+  // The SDK needs a database URL to describe a database trigger.
+  process.env.FIREBASE_CONFIG ??= JSON.stringify({
+    databaseURL: "https://example-default-rtdb.firebaseio.com",
+  });
+  const triggers = {
+    tipWrittenBackendScoring,
+    officialScoreWrittenBackendScoring,
+    liveScoreWrittenBackendScoring,
+    liveScoreHistoryWrittenBackendScoring,
+  };
+  for (const [name, trigger] of Object.entries(triggers)) {
+    const endpoint = trigger.__endpoint;
+    assert.equal(endpoint.eventTrigger?.retry, true, `${name} retries`);
+    assert.equal(endpoint.timeoutSeconds, 300, `${name} timeout`);
+  }
 });
 
 test("handleOfficialScoreWrittenBackendScoringWrite posts a compact command payload", async () => {

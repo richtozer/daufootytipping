@@ -5,13 +5,11 @@ export type BackendScoringCommandType =
   | "tipWritten"
   | "officialScoreWritten"
   | "liveScoreWritten"
-  | "liveScoreHistoryWritten"
-  | "adminRescore";
+  | "liveScoreHistoryWritten";
 
 export interface BackendScoringCommandPayload {
   commandType: BackendScoringCommandType;
   compKey: string;
-  roundNumber?: number;
   tipperId?: string;
   gameKey?: string;
   sourceEventId: string;
@@ -33,14 +31,6 @@ export interface TipWriteChangeLike {
 export interface TipWriteContextLike {
   eventId: string;
   params: Record<string, string | undefined>;
-}
-
-export interface BackendScoringDatabaseLike {
-  ref(path: string): BackendScoringDatabaseReferenceLike;
-}
-
-export interface BackendScoringDatabaseReferenceLike {
-  once(eventType: "value"): Promise<{ val(): unknown }>;
 }
 
 export interface BackendScoringFetchResponseLike {
@@ -72,8 +62,6 @@ export interface TipWrittenBackendScoringDependencies {
   environment?: Record<string, string | undefined>;
 }
 
-type BackendScoringDispatchOutcome = "success" | "permanentFailure";
-
 const COMMAND_URL_ENV_KEY = "BACKEND_SCORING_COMMAND_URL";
 const COMMAND_SECRET_ENV_KEY = "BACKEND_SCORING_COMMAND_SECRET";
 
@@ -91,7 +79,12 @@ const LIVE_SCORE_HISTORY_TRIGGER_PATH =
   `${STATS_PATH_ROOT}/{compKey}/${LIVE_SCORES_BACKEND_ROOT}/{gameKey}/` +
   `${LIVE_SCORE_HISTORY_KEY}/{entryKey}`;
 const BACKEND_SCORING_REGION = "asia-southeast1";
-const backendScoringFunctions = functions.region(BACKEND_SCORING_REGION);
+// Retries redeliver an event the worker failed (5xx, 429, network). The worker
+// is safe to replay: a completed command is skipped. The timeout matches the
+// worker's, so a slow run is not abandoned and retried while still running.
+const backendScoringFunctions = functions
+  .runWith({failurePolicy: true, timeoutSeconds: 300})
+  .region(BACKEND_SCORING_REGION);
 const backendScoringDatabase = backendScoringFunctions.database;
 
 export const tipWrittenBackendScoring = backendScoringDatabase
@@ -292,10 +285,7 @@ export async function handleTipWrittenBackendScoringWrite(
     context.eventId,
   );
 
-  const outcome = await dispatchBackendScoringCommand(command, deps);
-  if (outcome === "permanentFailure") {
-    return;
-  }
+  await dispatchBackendScoringCommand(command, deps);
 }
 
 export async function handleOfficialScoreWrittenBackendScoringWrite(
@@ -321,10 +311,7 @@ export async function handleOfficialScoreWrittenBackendScoringWrite(
     context.eventId,
   );
 
-  const outcome = await dispatchBackendScoringCommand(command, deps);
-  if (outcome === "permanentFailure") {
-    return;
-  }
+  await dispatchBackendScoringCommand(command, deps);
 }
 
 /**
@@ -358,10 +345,7 @@ export async function handleLiveScoreWrittenBackendScoringWrite(
     context.eventId,
   );
 
-  const outcome = await dispatchBackendScoringCommand(command, deps);
-  if (outcome === "permanentFailure") {
-    return;
-  }
+  await dispatchBackendScoringCommand(command, deps);
 }
 
 /**
@@ -509,7 +493,7 @@ function extractOfficialScores(
 async function dispatchBackendScoringCommand(
   command: BackendScoringCommandPayload,
   deps: TipWrittenBackendScoringDependencies,
-): Promise<BackendScoringDispatchOutcome> {
+): Promise<void> {
   const logger = deps.logger ?? functions.logger;
   const environment = deps.environment ?? process.env;
   const commandUrl = resolveBackendScoringCommandUrl(
@@ -520,7 +504,7 @@ async function dispatchBackendScoringCommand(
     logger.error(
       "backendScoring command: missing command URL configuration",
     );
-    return "permanentFailure";
+    return;
   }
 
   const commandSecret = resolveBackendScoringCommandSecret(
@@ -531,13 +515,13 @@ async function dispatchBackendScoringCommand(
     logger.error(
       "backendScoring command: missing command secret configuration",
     );
-    return "permanentFailure";
+    return;
   }
 
   const fetchImpl = deps.fetchImpl ?? globalThis.fetch?.bind(globalThis);
   if (fetchImpl == null) {
     logger.error("backendScoring command: fetch is not available");
-    return "permanentFailure";
+    return;
   }
 
   const response = await fetchImpl(commandUrl, {
@@ -552,7 +536,7 @@ async function dispatchBackendScoringCommand(
   });
 
   if (response.ok) {
-    return "success";
+    return;
   }
 
   const responseText = await response.text().catch(() => "");
@@ -560,12 +544,12 @@ async function dispatchBackendScoringCommand(
     `backendScoring command: worker responded with ${response.status}: ` +
     responseText;
 
-  if (response.status >= 500) {
+  // 429: the worker is at its instance limit, so a retry can succeed.
+  if (response.status >= 500 || response.status === 429) {
     throw new Error(message);
   }
 
   logger.warn(message);
-  return "permanentFailure";
 }
 
 export function resolveBackendScoringCommandUrl(

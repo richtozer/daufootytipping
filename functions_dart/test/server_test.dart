@@ -2887,7 +2887,8 @@ void main() {
                       fail('No started idempotency record'))['expiresAt']
                   as String,
             ).toUtc(),
-            DateTime.parse('2026-01-04T12:00:00Z'),
+            // The worker's 300-second timeout plus a margin.
+            DateTime.parse('2026-01-03T12:10:00Z'),
           );
 
           verifyNever(() => mockOtherRoundStatsRef.set(any()));

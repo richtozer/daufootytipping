@@ -111,6 +111,15 @@ gcloud run services get-iam-policy <name> --project dau-footy-tipping-f8a42 --re
 gcloud run services add-iam-policy-binding <name> --project dau-footy-tipping-f8a42 --region asia-southeast1 --member=allUsers --role=roles/run.invoker
 ```
 
+## Retries
+
+The four TypeScript scoring triggers are deployed with retries on. When the Dart
+worker answers 5xx or 429, or cannot be reached, Firebase delivers the event again,
+for up to 7 days. Replays are safe: the worker skips a command it already completed,
+and a run that died stops blocking its command after 10 minutes. A 4xx other than
+429 is logged and not retried. An event that keeps failing shows as repeated errors
+in the function's logs; after the cause is fixed, an admin rescore puts the comp right.
+
 ## Live-score aggregator (`liveScoreHistoryWrittenBackendScoring`)
 
 A second TypeScript trigger, `liveScoreHistoryWrittenBackendScoring`, fires on
