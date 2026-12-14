@@ -391,11 +391,18 @@ async function dispatchBackendScoringCommand(
     }),
   });
 
+  const responseText = await response.text().catch(() => "");
   if (response.ok) {
+    // The worker skips a command another run has claimed and not finished. If
+    // that run died, this event is its only retry, so it must not end here.
+    if (isInProgressSkip(responseText)) {
+      throw new Error(
+        `backendScoring command ${command.commandId} still in progress`,
+      );
+    }
     return;
   }
 
-  const responseText = await response.text().catch(() => "");
   const message =
     `backendScoring command: worker responded with ${response.status}: ` +
     responseText;
@@ -406,6 +413,21 @@ async function dispatchBackendScoringCommand(
   }
 
   logger.warn(message);
+}
+
+/**
+ * Whether the worker skipped the command because a run of it is in progress.
+ *
+ * @param {string} responseText The worker's response body.
+ * @return {boolean} True for a skip of a started, unfinished command.
+ */
+function isInProgressSkip(responseText: string): boolean {
+  try {
+    const result = JSON.parse(responseText) as Record<string, unknown> | null;
+    return result?.skipped === true && result.status === "started";
+  } catch {
+    return false;
+  }
 }
 
 export function resolveBackendScoringCommandUrl(
@@ -439,8 +461,7 @@ function stringifySnapshot(value: unknown): string {
 }
 
 /**
- * Reads the secret shared with the Dart worker. It is used exactly as stored,
- * as the worker reads it, so a stray space cannot make the two disagree.
+ * Reads the secret shared with the Dart worker and the fixture download.
  *
  * @param {Record<string, string|undefined>} environment Environment to read.
  * @return {string|null} The secret, or null when it is not set.

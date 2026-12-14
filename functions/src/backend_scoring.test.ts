@@ -327,39 +327,64 @@ test("tipWritten: handle throws on retryable worker failures", async () => {
   );
 });
 
-test("a worker at its instance limit (429) fails the event so it is retried", async () => {
+/**
+ * Posts one tip write to a worker that answers with [status] and [body].
+ *
+ * @param {number} status The worker's HTTP status.
+ * @param {string} body The worker's response body.
+ * @return {Promise<void>} What the handler returns or throws.
+ */
+function postTipWriteTo(status: number, body: string): Promise<void> {
   const fetchImpl: BackendScoringFetchLike = async () => ({
-    ok: false,
-    status: 429,
+    ok: status >= 200 && status < 300,
+    status,
     async text() {
-      return "rate exceeded";
+      return body;
     },
   });
+  return handleBackendScoringWrite(
+    "tipWritten",
+    createChange(null, {tip: "home"}),
+    {
+      eventId: "event-1",
+      params: {
+        compKey: "comp2026",
+        tipperId: "tipper-1",
+        gameKey: "nrl-01-001",
+      },
+    },
+    {
+      fetchImpl,
+      commandUrl: "https://backend.example.com/backendScoringCommand",
+      commandSecret: "secret-123",
+      logger: new FakeLogger(),
+    },
+  );
+}
 
+test("a worker at its instance limit (429) fails the event so it is retried", async () => {
   await assert.rejects(
-    handleBackendScoringWrite(
-      "tipWritten",
-      createChange(null, {tip: "home"}),
-      {
-        eventId: "event-429",
-        params: {
-          compKey: "comp2026",
-          tipperId: "tipper-1",
-          gameKey: "nrl-01-001",
-        },
-      },
-      {
-        fetchImpl,
-        commandUrl: "https://backend.example.com/backendScoringCommand",
-        commandSecret: "secret-123",
-        logger: new FakeLogger(),
-      },
-    ),
+    postTipWriteTo(429, "rate exceeded"),
     /worker responded with 429/,
   );
 });
 
-test("every scoring trigger is deployed with retries and the worker's timeout", () => {
+test("a rejected command (4xx) is logged, not retried", async () => {
+  await postTipWriteTo(403, "forbidden");
+});
+
+test("a command still in progress after a dead run is retried, not taken as done", async () => {
+  await assert.rejects(
+    postTipWriteTo(200, JSON.stringify({status: "started", skipped: true})),
+    /still in progress/,
+  );
+});
+
+test("a replay of a completed command is done", async () => {
+  await postTipWriteTo(200, JSON.stringify({status: "completed", skipped: true}));
+});
+
+test("every scoring trigger watches its path in its region, with retries and the worker's timeout", () => {
   // The SDK needs a database URL to describe a database trigger.
   process.env.FIREBASE_CONFIG ??= JSON.stringify({
     databaseURL: "https://example-default-rtdb.firebaseio.com",
@@ -370,10 +395,25 @@ test("every scoring trigger is deployed with retries and the worker's timeout", 
     liveScoreWrittenBackendScoring,
     liveScoreHistoryWrittenBackendScoring,
   };
+  const watched = {
+    tipWrittenBackendScoring: "AllTips/{compKey}/{tipperId}/{gameKey}",
+    officialScoreWrittenBackendScoring: "DAUCompsGames/{compKey}/{gameKey}",
+    liveScoreWrittenBackendScoring:
+      "Stats/{compKey}/live_scores_backend_v1/{gameKey}/current",
+    liveScoreHistoryWrittenBackendScoring:
+      "Stats/{compKey}/live_scores_backend_v1/{gameKey}/history/{entryKey}",
+  };
   for (const [name, trigger] of Object.entries(triggers)) {
     const endpoint = trigger.__endpoint;
     assert.equal(endpoint.eventTrigger?.retry, true, `${name} retries`);
     assert.equal(endpoint.timeoutSeconds, 300, `${name} timeout`);
+    assert.deepEqual(endpoint.region, ["asia-southeast1"], `${name} region`);
+    assert.match(
+      String(endpoint.eventTrigger?.eventFilters?.resource),
+      new RegExp(`/refs/${watched[name as keyof typeof watched]
+        .replace(/[{}]/g, "\\$&")}$`),
+      `${name} path`,
+    );
   }
 });
 
