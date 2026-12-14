@@ -12,66 +12,29 @@ import 'package:watch_it/watch_it.dart';
 
 /// Amber warning card displayed on stats pages when leaderboard scores
 /// include crowd-sourced live data instead of official fixture results.
-class LiveScoresWarningCard extends StatelessWidget with WatchItMixin {
-  LiveScoresWarningCard({super.key});
+class LiveScoresWarningCard extends StatelessWidget {
+  const LiveScoresWarningCard({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDarkMode = theme.brightness == Brightness.dark;
-    final bool hasLiveScores = di.isRegistered<StatsViewModel>()
-        ? watchIt<StatsViewModel>().hasLiveScoresInUse
-        : false;
-
-    if (!hasLiveScores) return const SizedBox.shrink();
-
-    final int liveScoreCount = di<StatsViewModel>().gamesWithLiveScores.length;
-    final warningBackgroundColor = isDarkMode
-        ? Colors.amber.shade900
-        : Colors.amber.shade50;
-    final warningBorderColor = isDarkMode
-        ? Colors.amber.shade700
-        : Colors.amber.shade300;
-    final warningForegroundColor = isDarkMode
-        ? Colors.amber.shade100
-        : Colors.amber.shade900;
-    final warningIconColor = iconColorFor(context);
-
-    final Widget card = Card(
-      margin: const EdgeInsets.symmetric(vertical: 4),
-      color: warningBackgroundColor,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(kCardCornerRadius),
-        side: BorderSide(color: warningBorderColor),
-      ),
-      child: InkWell(
-        onTap: () => showLiveScoreDetails(context),
-        borderRadius: BorderRadius.circular(kCardCornerRadius),
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Row(
-            children: [
-              Icon(Icons.warning_amber_rounded, color: warningIconColor),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  'Stats may include in-progress or incorrect live scores for '
-                  '$liveScoreCount ${liveScoreCount == 1 ? 'game' : 'games'} '
-                  '— final results may differ.',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: warningForegroundColor,
-                    fontSize: 13,
-                  ),
-                ),
-              ),
-              Icon(Icons.info, color: warningIconColor),
-            ],
-          ),
-        ),
-      ),
+    if (!di.isRegistered<DAUCompsViewModel>()) {
+      return const SizedBox.shrink();
+    }
+    return ListenableBuilder(
+      listenable: di<DAUCompsViewModel>(),
+      builder: (context, _) {
+        if (!di.isRegistered<StatsViewModel>()) {
+          return const SizedBox.shrink();
+        }
+        final stats = di<StatsViewModel>();
+        if (!stats.hasLiveScoresInUse) {
+          return const SizedBox.shrink();
+        }
+        return _LiveScoresWarningBanner(
+          liveScoreCount: stats.gamesWithLiveScores.length,
+        );
+      },
     );
-    // Inside a table frame it keeps to the rows' width, as the heading does.
-    return AppTableRailed(gutter: 8, child: card);
   }
 
   static Color iconColorFor(BuildContext context) {
@@ -154,5 +117,64 @@ class LiveScoresWarningCard extends StatelessWidget with WatchItMixin {
       isScrollControlled: true,
       builder: (context) => LiveScoringModal(tip),
     );
+  }
+}
+
+/// Renders the live-scores warning card for [liveScoreCount] games.
+class _LiveScoresWarningBanner extends StatelessWidget {
+  const _LiveScoresWarningBanner({required this.liveScoreCount});
+
+  final int liveScoreCount;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDarkMode = theme.brightness == Brightness.dark;
+    final warningBackgroundColor = isDarkMode
+        ? Colors.amber.shade900
+        : Colors.amber.shade50;
+    final warningBorderColor = isDarkMode
+        ? Colors.amber.shade700
+        : Colors.amber.shade300;
+    final warningForegroundColor = isDarkMode
+        ? Colors.amber.shade100
+        : Colors.amber.shade900;
+    final warningIconColor = LiveScoresWarningCard.iconColorFor(context);
+
+    final Widget card = Card(
+      margin: const EdgeInsets.symmetric(vertical: 4),
+      color: warningBackgroundColor,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(kCardCornerRadius),
+        side: BorderSide(color: warningBorderColor),
+      ),
+      child: InkWell(
+        onTap: () => LiveScoresWarningCard.showLiveScoreDetails(context),
+        borderRadius: BorderRadius.circular(kCardCornerRadius),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            children: [
+              Icon(Icons.warning_amber_rounded, color: warningIconColor),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  'Stats may include in-progress or incorrect live scores for '
+                  '$liveScoreCount ${liveScoreCount == 1 ? 'game' : 'games'} '
+                  '— final results may differ.',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: warningForegroundColor,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+              Icon(Icons.info, color: warningIconColor),
+            ],
+          ),
+        ),
+      ),
+    );
+    // Inside a table frame it keeps to the rows' width, as the heading does.
+    return AppTableRailed(gutter: 8, child: card);
   }
 }

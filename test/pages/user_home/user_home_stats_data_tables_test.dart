@@ -627,9 +627,9 @@ void main() {
     await _pumpRound(tester, width: 680, page: const StatRoundWinners());
     AppTable table() => tester.widget<AppTable>(find.byType(AppTable));
     final original = table().rows;
-    final listeners = verify(() => env.statsViewModel.addListener(captureAny()))
-        .captured
-        .cast<VoidCallback>();
+    final listeners = verify(
+      () => env.dauCompsViewModel.addListener(captureAny()),
+    ).captured.cast<VoidCallback>();
     void notify() {
       for (final listener in listeners) {
         listener();
@@ -751,6 +751,77 @@ void main() {
     expect(find.byType(AppTable), findsNothing);
     expect(find.text('Round Winners'), findsOneWidget);
   });
+
+  testWidgets(
+    'a comp change shows the new comp\'s round winners and live scores card',
+    (tester) async {
+      final listeners = <VoidCallback>[];
+      when(() => env.dauCompsViewModel.addListener(any())).thenAnswer(
+        (invocation) =>
+            listeners.add(invocation.positionalArguments.first as VoidCallback),
+      );
+      Tipper winnerTipper(String name) => Tipper(
+        dbkey: 'winner-$name',
+        compsPaidFor: const [],
+        authuid: 'auth-$name',
+        email: '$name@example.com',
+        name: name,
+        tipperRole: TipperRole.tipper,
+      );
+      RoundWinnerEntry winner(String name) => RoundWinnerEntry(
+        roundNumber: 1,
+        tipper: winnerTipper(name),
+        total: 10,
+        nRL: 6,
+        aFL: 4,
+        aflMargins: 0,
+        nrlMargins: 0,
+        aflUPS: 0,
+        nrlUPS: 0,
+      );
+      when(() => env.statsViewModel.roundWinners).thenReturn({
+        1: [winner('Old Winner')],
+      });
+      when(() => env.statsViewModel.hasLiveScoresInUse).thenReturn(false);
+      when(() => env.statsViewModel.gamesWithLiveScores).thenReturn(const []);
+
+      await _pumpRound(tester, page: const StatRoundWinners());
+      expect(find.text('Old Winner'), findsOneWidget);
+      expect(find.textContaining('live scores'), findsNothing);
+
+      final liveGame = Game(
+        dbkey: 'nrl-01-001',
+        league: League.nrl,
+        homeTeam: env.homeTeam,
+        awayTeam: env.awayTeam,
+        location: 'Stadium',
+        startTimeUTC: DateTime.utc(2026, 3, 1),
+        fixtureRoundNumber: 1,
+        fixtureMatchNumber: 1,
+      );
+      final newStats = MockStatsViewModel();
+      when(() => newStats.addListener(any())).thenAnswer((_) {});
+      when(() => newStats.removeListener(any())).thenAnswer((_) {});
+      when(() => newStats.sortRoundWinnersByRoundNumber(any()))
+          .thenAnswer((_) {});
+      when(() => newStats.roundWinners).thenReturn({
+        1: [winner('New Winner')],
+      });
+      when(() => newStats.hasLiveScoresInUse).thenReturn(true);
+      when(() => newStats.gamesWithLiveScores).thenReturn([liveGame]);
+
+      await di.unregister<StatsViewModel>();
+      di.registerSingleton<StatsViewModel>(newStats);
+      for (final listener in List<VoidCallback>.of(listeners)) {
+        listener();
+      }
+      await tester.pump();
+
+      expect(find.text('New Winner'), findsOneWidget);
+      expect(find.text('Old Winner'), findsNothing);
+      expect(find.textContaining('live scores for 1 game'), findsOneWidget);
+    },
+  );
 
   _registerGoldenTests('missing tips', (tester, width, scale) async {
     _populateMissing(env);

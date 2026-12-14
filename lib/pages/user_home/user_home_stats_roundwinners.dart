@@ -2,6 +2,7 @@ import 'package:daufootytipping/theme_data.dart';
 import 'package:daufootytipping/widgets/app_table/app_table.dart';
 import 'package:flutter/foundation.dart';
 import 'package:daufootytipping/models/scoring_roundwinners.dart';
+import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
 import 'package:daufootytipping/view_models/stats_viewmodel.dart';
 import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
 import 'package:daufootytipping/pages/user_home/user_home_avatar.dart';
@@ -22,7 +23,9 @@ class StatRoundWinners extends StatefulWidget {
 }
 
 class _StatRoundWinnersState extends State<StatRoundWinners> {
-  late StatsViewModel statsViewModel;
+  /// Passes on every stats change, and swaps in a new stats view model when
+  /// the comp changes, so the table always reads the current one.
+  final DAUCompsViewModel _dauCompsViewModel = di<DAUCompsViewModel>();
   bool isAscending = false;
   int? sortColumnIndex = 0;
 
@@ -39,7 +42,7 @@ class _StatRoundWinnersState extends State<StatRoundWinners> {
   List<Object?> _renderedValues = const [];
   List<AppRow> _rows = const [];
 
-  List<AppRow> _tableRows(BuildContext context) {
+  List<AppRow> _tableRows(BuildContext context, StatsViewModel statsViewModel) {
     final selected = di<TippersViewModel>().selectedTipper;
     final highlight = appSelectionColor(context);
     // Rounds alternate between the table's own pale-green surface and a
@@ -112,22 +115,23 @@ class _StatRoundWinnersState extends State<StatRoundWinners> {
   @override
   void initState() {
     super.initState();
-    statsViewModel = di<StatsViewModel>();
     onSort(0, false);
   }
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: statsViewModel,
-      builder: (context, _) {
-        return Scaffold(
-          body: AppUnderControlsArea(
-            child: AppTableFrame(
+    return Scaffold(
+      body: AppUnderControlsArea(
+        child: ListenableBuilder(
+          listenable: _dauCompsViewModel,
+          builder: (context, _) {
+            final statsViewModel = di<StatsViewModel>();
+            final rows = _tableRows(context, statsViewModel);
+            return AppTableFrame(
               columns: columns,
-              rows: _tableRows(context),
+              rows: rows,
               frozenLeading: 2,
-              banner: LiveScoresWarningCard(),
+              banner: const LiveScoresWarningCard(),
               heading: const AppTableHeading(
                 leading: Hero(
                   tag: 'person',
@@ -145,7 +149,7 @@ class _StatRoundWinnersState extends State<StatRoundWinners> {
                       padding: const EdgeInsets.all(5.0),
                       child: AppTable(
                         columns: columns,
-                        rows: _tableRows(context),
+                        rows: rows,
                         frozenLeading: 2,
                         sort: AppSort(
                           column: sortColumnIndex ?? 0,
@@ -154,10 +158,10 @@ class _StatRoundWinnersState extends State<StatRoundWinners> {
                         onSort: onSort,
                       ),
                     ),
-            ),
-          ),
-        );
-      },
+            );
+          },
+        ),
+      ),
     );
   }
 
@@ -169,6 +173,7 @@ class _StatRoundWinnersState extends State<StatRoundWinners> {
   }
 
   void onSort(int columnIndex, bool ascending) {
+    final statsViewModel = di<StatsViewModel>();
     switch (columnIndex) {
       case 0:
         // sort by round number
