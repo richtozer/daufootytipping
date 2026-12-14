@@ -254,22 +254,6 @@ void main() {
     verify(() => pageDauCompsViewModel.linkGamesWithRounds(any())).called(1);
   });
 
-  testWidgets('a recount that fails after a round start says so', (
-    tester,
-  ) async {
-    when(() => pageDauCompsViewModel.linkGamesWithRounds(any()))
-        .thenAnswer((_) async => throw Exception('offline'));
-    await openPage(tester, viewedComp);
-    tester
-        .widget<AdminDaucompsEditRoundsTable>(
-          find.byType(AdminDaucompsEditRoundsTable),
-        )
-        .onRoundDateChanged(viewedRound, DateTime.utc(2024, 3, 13));
-    await tester.pump();
-
-    expect(find.text(kRecountGamesFailed), findsOneWidget);
-  });
-
   testWidgets('the information button explains the round start dates', (
     tester,
   ) async {
@@ -314,6 +298,16 @@ void main() {
     expect(find.byType(DAUCompsEditPage), findsNothing);
   });
 
+  testWidgets('Back on a half-filled new comp asks first', (tester) async {
+    when(() => pageDauCompsViewModel.selectedDAUComp).thenReturn(null);
+    await openPage(tester, null);
+    await tester.enterText(find.byType(TextFormField).first, 'New Comp');
+    await tester.pump();
+
+    expect(saveAction(tester).onPressed, isNull);
+    expect(canLeave(tester), isFalse);
+  });
+
   group('Save', () {
     Future<void> rename(WidgetTester tester) async {
       await openPage(tester, viewedComp);
@@ -344,13 +338,17 @@ void main() {
 
       expect(saveAction(tester).onPressed, isNull);
       expect(canLeave(tester), isFalse);
+      await tester.tap(find.byIcon(Icons.arrow_back), warnIfMissed: false);
+      await tester.pump();
+      expect(find.text('Discard'), findsNothing);
 
       saving.complete(const DAUCompSaveResult.failed('No luck'));
       await tester.pump();
       await tester.pump();
 
+      // The edit failed to save, so Back still asks before dropping it.
       expect(saveAction(tester).onPressed, isNull);
-      expect(canLeave(tester), isTrue);
+      expect(canLeave(tester), isFalse);
       final snackBar = tester.widget<SnackBar>(find.byType(SnackBar));
       expect(snackBar.backgroundColor, Colors.red);
     });
@@ -469,6 +467,7 @@ void main() {
 
       expect(find.text('Failed to update the DAU Comp record'), findsNothing);
       expect(find.byType(DAUCompsEditPage), findsNothing);
+      verifyNever(() => configViewModel.setConfigCurrentDAUComp(any()));
     });
 
     testWidgets('saving a comp marked active makes it the active comp', (
@@ -563,7 +562,7 @@ void main() {
       expect(find.text('Failed to update the DAU Comp record'), findsNothing);
       expect(find.text('Saving comp'), findsNothing);
       expect(find.byType(DAUCompsEditPage), findsOneWidget);
-      expect(canLeave(tester), isTrue);
+      expect(canLeave(tester), isFalse);
     });
   });
 }

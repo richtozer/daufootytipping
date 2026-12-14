@@ -19,10 +19,6 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:watch_it/watch_it.dart';
 
-/// Shown when re-linking games to rounds after a round start edit fails.
-const String kRecountGamesFailed =
-    'Could not recount the games in each round. Reopen the comp to see them.';
-
 @visibleForTesting
 DAUCompsViewModel createAdminDauCompsViewModel({
   required String? compKey,
@@ -61,6 +57,10 @@ class DAUCompsEditPage extends StatefulWidget {
 
 class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
   bool disableSaves = true;
+
+  /// Whether anything differs from the saved comp. Back asks first while it
+  /// does, even when Save is off, as after a failed save.
+  bool _hasUnsavedEdits = false;
   bool disableBack = false;
   bool _localActiveCompState = false;
   late final DAUCompsViewModel _pageDauCompsViewModel;
@@ -238,17 +238,26 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
     return games;
   }
 
+  /// Works out whether anything differs from the saved comp, and whether it
+  /// can be saved: a new comp needs its name and both fixture links first.
   void _updateSaveButtonState() {
-    bool shouldEnableSave;
-    if (widget.daucomp == null) {
-      shouldEnableSave =
-          _daucompNameController.text.isNotEmpty &&
-          _daucompAflJsonURLController.text.isNotEmpty &&
-          _daucompNrlJsonURLController.text.isNotEmpty;
+    final comp = widget.daucomp;
+    final textFields = [
+      _daucompNameController,
+      _daucompAflJsonURLController,
+      _daucompNrlJsonURLController,
+      _nrlRegularCompEndDateController,
+      _aflRegularCompEndDateController,
+    ];
+    final bool hasEdits;
+    final bool canSave;
+    if (comp == null) {
+      hasEdits =
+          _localActiveCompState || textFields.any((c) => c.text.isNotEmpty);
+      canSave = textFields.take(3).every((c) => c.text.isNotEmpty);
     } else {
       final rounds =
-          _pageDauCompsViewModel.selectedDAUComp?.daurounds ??
-          widget.daucomp!.daurounds;
+          _pageDauCompsViewModel.selectedDAUComp?.daurounds ?? comp.daurounds;
       final roundStartsChanged = rounds.any(
         (r) => !r.getRoundStartDate().isAtSameMomentAs(
           r.roundStartDateWithOverride(
@@ -256,25 +265,27 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
           ),
         ),
       );
-      shouldEnableSave =
-          (_daucompNameController.text != widget.daucomp!.name ||
-              _daucompAflJsonURLController.text !=
-                  widget.daucomp!.aflFixtureJsonURL.toString() ||
-              _daucompNrlJsonURLController.text !=
-                  widget.daucomp!.nrlFixtureJsonURL.toString() ||
-              _nrlRegularCompEndDateController.text !=
-                  _endDateText(widget.daucomp?.nrlRegularCompEndDateUTC) ||
-              _aflRegularCompEndDateController.text !=
-                  _endDateText(widget.daucomp?.aflRegularCompEndDateUTC) ||
-              roundStartsChanged) ||
-          (_localActiveCompState != _isSavedActive);
+      final savedText = [
+        comp.name,
+        comp.aflFixtureJsonURL.toString(),
+        comp.nrlFixtureJsonURL.toString(),
+        _endDateText(comp.nrlRegularCompEndDateUTC),
+        _endDateText(comp.aflRegularCompEndDateUTC),
+      ];
+      hasEdits =
+          roundStartsChanged ||
+          _localActiveCompState != _isSavedActive ||
+          textFields.indexed.any(
+            (field) => field.$2.text != savedText[field.$1],
+          );
+      canSave = hasEdits;
     }
 
-    if (disableSaves != !shouldEnableSave) {
-      setState(() {
-        disableSaves = !shouldEnableSave;
-      });
-    }
+    if (disableSaves == !canSave && _hasUnsavedEdits == hasEdits) return;
+    setState(() {
+      disableSaves = !canSave;
+      _hasUnsavedEdits = hasEdits;
+    });
   }
 
   /// Validates the form and saves it, holding Back until the save ends.
@@ -424,16 +435,21 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
     }
     setState(() => round.adminOverrideRoundStartDate = newDate);
     _updateSaveButtonState();
-    unawaited(_recalculateGameCounts(context, dauCompsViewModel));
+    // Re-link the games so the round counts follow the new start. The view
+    // model logs and absorbs its own errors.
+    final rounds = dauCompsViewModel.selectedDAUComp?.daurounds ?? const [];
+    if (rounds.isNotEmpty) {
+      unawaited(dauCompsViewModel.linkGamesWithRounds(rounds));
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    // Back is the floating control's maybePop, which stops here while a save
-    // or an admin update is running and asks before it lets go.
+    // Back is the floating control's maybePop. It leaves at once only when
+    // nothing is running and nothing is unsaved; with unsaved edits it asks
+    // first, and while a save or an admin update runs it waits.
     return PopScope(
-      // Leaves at once only when idle with nothing to save.
-      canPop: !disableBack && disableSaves,
+      canPop: !disableBack && !_hasUnsavedEdits,
       onPopInvokedWithResult: (didPop, result) =>
           _confirmDiscardChanges(didPop),
       child: AppAdminPage(
@@ -569,27 +585,5 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
         ],
       ),
     );
-  }
-
-  /// Links the games to the rounds again after a round start moved, so the
-  /// game counts follow, and says so when that fails.
-  Future<void> _recalculateGameCounts(
-    BuildContext context,
-    DAUCompsViewModel dauCompsViewModel,
-  ) async {
-    final rounds = dauCompsViewModel.selectedDAUComp?.daurounds ?? const [];
-    if (rounds.isEmpty) return;
-    try {
-      await dauCompsViewModel.linkGamesWithRounds(rounds);
-    } on Exception catch (e) {
-      log('Linking games to rounds failed: $e');
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(kRecountGamesFailed),
-          backgroundColor: Colors.red,
-        ),
-      );
-    }
   }
 }
