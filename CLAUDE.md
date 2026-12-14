@@ -63,11 +63,11 @@ ConfigViewModel (root)
 
 GameTipViewModel
 ├── TipsViewModel (+ its dependencies)
-├── StatsViewModel (via di<TippersViewModel>())
+├── StatsViewModel (via di<DAUCompsViewModel>())
 └── DAUCompsViewModel
 ```
 
-Service locator (watch_it) registration order: Config → DAUComps → Tippers (Games, Tips, and Stats live on DAUCompsViewModel)
+Service locator (watch_it) registration order: Config → Tippers → DAUComps (Games, Tips, and Stats live on DAUCompsViewModel)
 
 ### Development Commands
 ```bash

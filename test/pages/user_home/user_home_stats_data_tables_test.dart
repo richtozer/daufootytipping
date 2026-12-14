@@ -662,6 +662,86 @@ void main() {
   });
 
   testWidgets(
+    'winners refresh after sorting keeps sort column, reorders rows and re-bands',
+    (tester) async {
+      final listeners = <VoidCallback>[];
+      when(() => env.dauCompsViewModel.addListener(any())).thenAnswer(
+        (invocation) =>
+            listeners.add(invocation.positionalArguments.first as VoidCallback),
+      );
+      Tipper winnerTipper(String name) => Tipper(
+        dbkey: 'winner-$name',
+        compsPaidFor: const [],
+        authuid: 'auth-$name',
+        email: '$name@example.com',
+        name: name,
+        tipperRole: TipperRole.tipper,
+      );
+      RoundWinnerEntry winner(int round, Tipper tipper, int total) =>
+          RoundWinnerEntry(
+            roundNumber: round,
+            tipper: tipper,
+            total: total,
+            nRL: total ~/ 2,
+            aFL: total - (total ~/ 2),
+            aflMargins: 0,
+            nrlMargins: 0,
+            aflUPS: 0,
+            nrlUPS: 0,
+          );
+      final alice = winnerTipper('Alice');
+      final bob = winnerTipper('Bob');
+      final carol = winnerTipper('Carol');
+      final dave = winnerTipper('Dave');
+      var winners = <int, List<RoundWinnerEntry>>{
+        1: [winner(1, alice, 8)],
+        2: [winner(2, bob, 10)],
+        3: [winner(3, carol, 12)],
+      };
+      when(() => env.statsViewModel.roundWinners).thenAnswer((_) => winners);
+
+      await _pumpRound(tester, width: 680, page: const StatRoundWinners());
+      AppTable table() => tester.widget<AppTable>(find.byType(AppTable));
+      final band = Theme.of(tester.element(find.byType(AppTable)))
+          .colorScheme
+          .surfaceContainerHigh;
+
+      sortOf(table())(2, true);
+      await tester.pump();
+      expect((table().sort?.column, table().sort?.ascending), (2, true));
+      expect(
+        table().rows.map((r) => (r.cells.first.text, r.cells[1].text)).toList(),
+        [('1', 'Alice'), ('2', 'Bob'), ('3', 'Carol')],
+      );
+      expect(table().rows.map((r) => r.colour).toList(), [
+        Colors.transparent,
+        band,
+        Colors.transparent,
+      ]);
+
+      winners = {
+        1: [winner(1, alice, 20)],
+        2: [winner(2, bob, 10), winner(2, dave, 10)],
+      };
+      for (final listener in List<VoidCallback>.of(listeners)) {
+        listener();
+      }
+      await tester.pump();
+
+      expect((table().sort?.column, table().sort?.ascending), (2, true));
+      expect(
+        table().rows.map((r) => (r.cells.first.text, r.cells[1].text)).toList(),
+        [('2', 'Bob'), ('2', 'Dave'), ('1', 'Alice')],
+      );
+      expect(table().rows.map((r) => r.colour).toList(), [
+        Colors.transparent,
+        Colors.transparent,
+        band,
+      ]);
+    },
+  );
+
+  testWidgets(
     'winners band rounds in pale green and mark the tipper in selection green',
     (tester) async {
       final other = _populateRound(env).keys
@@ -1070,6 +1150,40 @@ void main() {
     await tester.pump();
     expect(table().rows, isEmpty);
   });
+
+  testWidgets(
+    'round points rebuilds row navigation when tipper metadata changes with same key',
+    (tester) async {
+      _populatePoints(env);
+      await _pumpRound(
+        tester,
+        page: StatRoundPointsForTipper(env.selectedTipper),
+      );
+      AppTable table() => tester.widget<AppTable>(find.byType(AppTable));
+      final initialRows = table().rows;
+
+      final refreshedTipper = Tipper(
+        dbkey: env.selectedTipper.dbkey,
+        compsPaidFor: env.selectedTipper.compsPaidFor,
+        authuid: env.selectedTipper.authuid,
+        email: env.selectedTipper.email,
+        name: 'Refreshed Tipper',
+        photoURL: '',
+        tipperRole: env.selectedTipper.tipperRole,
+      );
+      await _pumpRound(tester, page: StatRoundPointsForTipper(refreshedTipper));
+      expect(identical(initialRows, table().rows), isFalse);
+
+      tapOf(table().rows.first)();
+      await tester.pumpAndSettle();
+      final pushed = tester.widget<StatRoundGameScoresForTipper>(
+        find.byType(StatRoundGameScoresForTipper),
+      );
+      expect(pushed.statsTipper.name, 'Refreshed Tipper');
+      expect(pushed.statsTipper.photoURL, '');
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('round points freeze the round and clear the scrollbar', (
     tester,

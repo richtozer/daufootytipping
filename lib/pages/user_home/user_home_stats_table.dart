@@ -57,12 +57,19 @@ class StatsTable<T> extends StatefulWidget {
     this.showBanner = false,
     this.frozenLeading = 1,
     this.bandBy,
-  });
+  }) : assert(
+         columns.length == sortKeys.length,
+         'sortKeys must have one entry per column',
+       );
 
   /// Column definitions rendered by [AppTable].
   final List<AppColumn> columns;
 
-  /// Sort key extractors indexed by column; `null` leaves a column unsortable.
+  /// Sort key extractors indexed by column.
+  ///
+  /// Whether a column heading can be tapped comes from [AppColumn.sortable];
+  /// a `null` extractor here falls straight through to [tieBreakKeys] if that
+  /// column becomes the active sort.
   final List<Comparable<Object> Function(T)?> sortKeys;
 
   /// Ascending tie-break keys evaluated in order after the active sort column.
@@ -74,8 +81,10 @@ class StatsTable<T> extends StatefulWidget {
   /// Returns the entries to sort and render for the active [StatsViewModel].
   final List<T> Function(StatsViewModel stats) entries;
 
-  /// Primitive/value snapshot of what a row shows, used to preserve row-list
-  /// identity across unchanged notifications and resizes.
+  /// Snapshot of everything a row displays and passes to its callbacks (such as
+  /// `onTap`), used to preserve row-list identity across unchanged notifications
+  /// and resizes while rebuilding whenever visible values or interaction inputs
+  /// change.
   final List<Object?> Function(T entry) shownValues;
 
   /// Builds an [AppRow] for a sorted [entry]. When [bandBy] is set, returning a
@@ -143,6 +152,11 @@ class _StatsTableState<T> extends State<StatsTable<T>> {
   }
 
   List<AppRow> _tableRows(BuildContext context, List<T> sorted) {
+    if (sorted.isEmpty) {
+      _renderedValues = const [];
+      _rows = const [];
+      return _rows;
+    }
     final selectedTipper = di<TippersViewModel>().selectedTipper;
     final highlight = appSelectionColor(context);
     final bandBy = widget.bandBy;

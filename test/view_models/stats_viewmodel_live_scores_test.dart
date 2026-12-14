@@ -530,7 +530,6 @@ void main() {
         database: rootDb,
         autoInitialize: false,
       );
-      di.registerSingleton<StatsViewModel>(viewModel);
 
       await viewModel.handleLiveScoresEventForTest(
         _databaseEvent(
@@ -606,7 +605,6 @@ void main() {
           database: rootDb,
           autoInitialize: false,
         );
-        di.registerSingleton<StatsViewModel>(viewModel);
         final write = viewModel.submitLiveScores(
           tip: Tip(
             game: game,
@@ -639,7 +637,6 @@ void main() {
       database: rootDb,
       autoInitialize: false,
     );
-    di.registerSingleton<StatsViewModel>(viewModel);
 
     await viewModel.submitLiveScores(
       tip: Tip(
@@ -677,7 +674,6 @@ void main() {
       database: rootDb,
       autoInitialize: false,
     );
-    di.registerSingleton<StatsViewModel>(viewModel);
 
     await viewModel.submitLiveScores(
       tip: Tip(
@@ -719,7 +715,6 @@ void main() {
         database: rootDb,
         autoInitialize: false,
       );
-      di.registerSingleton<StatsViewModel>(viewModel);
     });
 
     tearDown(() => viewModel.dispose());

@@ -40,39 +40,57 @@ class LiveScoresWarningCard extends StatelessWidget {
   }
 
   static Future<void> showLiveScoreDetails(BuildContext context) async {
+    final dauCompsVM = di<DAUCompsViewModel>();
+    final compKey = dauCompsVM.selectedDAUComp?.dbkey;
     final games =
-        di<DAUCompsViewModel>().statsViewModel?.gamesWithLiveScores ??
-        const <Game>[];
+        dauCompsVM.statsViewModel?.gamesWithLiveScores ?? const <Game>[];
+
     final Game? selectedGame = await showDialog<Game>(
       context: context,
       builder: (_) => _LiveScoreGamesDialog(games: games),
     );
+    if (selectedGame == null || !context.mounted) return;
+    if (_compChangedBeforeOpen(context, dauCompsVM, compKey)) return;
 
-    if (selectedGame != null && context.mounted) {
-      await _openLiveScoringModal(context, selectedGame);
-      if (context.mounted &&
-          (di<DAUCompsViewModel>().statsViewModel?.hasLiveScoresInUse ??
-              false)) {
-        await showLiveScoreDetails(context);
-      }
+    await _openLiveScoringModal(context, selectedGame, compKey: compKey);
+    if (context.mounted &&
+        dauCompsVM.selectedDAUComp?.dbkey == compKey &&
+        (dauCompsVM.statsViewModel?.hasLiveScoresInUse ?? false)) {
+      await showLiveScoreDetails(context);
     }
   }
 
   static Future<void> _openLiveScoringModal(
     BuildContext context,
-    Game game,
-  ) async {
+    Game game, {
+    required String? compKey,
+  }) async {
     final dauCompsVM = di<DAUCompsViewModel>();
     final tipsVM = dauCompsVM.selectedTipperTipsViewModel;
     if (tipsVM == null) return;
     final tipper = di<TippersViewModel>().selectedTipper;
     final Tip? tip = await tipsVM.findTip(game, tipper);
     if (tip == null || !context.mounted) return;
-    await showModalBottomSheet(
+    if (_compChangedBeforeOpen(context, dauCompsVM, compKey)) return;
+    await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      builder: (context) => LiveScoringModal(tip),
+      builder: (context) => LiveScoringModal(tip, compKey: compKey),
     );
+  }
+
+  static bool _compChangedBeforeOpen(
+    BuildContext context,
+    DAUCompsViewModel dauCompsVM,
+    String? compKey,
+  ) {
+    if (dauCompsVM.selectedDAUComp?.dbkey == compKey) return false;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Competition changed — live score update cancelled.'),
+      ),
+    );
+    return true;
   }
 }
 

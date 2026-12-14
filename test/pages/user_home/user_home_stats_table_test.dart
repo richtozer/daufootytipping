@@ -236,25 +236,80 @@ void main() {
       (tipper: dave, round: 3, points: 5),
     ];
 
-    for (final arriving in [tiedRows, tiedRows.reversed.toList()]) {
-      await tester.pumpWidget(inApp(buildSubject(entries: (_) => arriving)));
+    for (final (index, arriving) in [
+      tiedRows,
+      tiedRows.reversed.toList(),
+    ].indexed) {
+      await tester.pumpWidget(
+        inApp(
+          KeyedSubtree(
+            key: ValueKey(index),
+            child: buildSubject(entries: (_) => arriving),
+          ),
+        ),
+      );
       await tester.pumpAndSettle();
 
       // Points descending: round 1 (bob < Carol), round 2 (Alice), then Dave.
+      expect(
+        (table(tester).sort?.column, table(tester).sort?.ascending),
+        (2, false),
+      );
       expect(names(tester), ['bob', 'Carol', 'Alice', 'Dave']);
 
       final onSort = table(tester).onSort ?? fail('Table should be sortable');
       onSort(2, true);
       await tester.pump();
       // Points ascending: Dave first, ties still ordered by round then name.
+      expect(
+        (table(tester).sort?.column, table(tester).sort?.ascending),
+        (2, true),
+      );
       expect(names(tester), ['Dave', 'bob', 'Carol', 'Alice']);
 
       // Non-sortable column falls straight through to tieBreakKeys.
       onSort(3, false);
       await tester.pump();
+      expect(
+        (table(tester).sort?.column, table(tester).sort?.ascending),
+        (3, false),
+      );
       expect(names(tester), ['bob', 'Carol', 'Alice', 'Dave']);
     }
   });
+
+  testWidgets(
+    'empty table skips selectedTipper lookup across populated -> null -> populated',
+    (tester) async {
+      final rows = <_RowData>[
+        (tipper: alice, round: 1, points: 5),
+        (tipper: bob, round: 2, points: 10),
+      ];
+
+      await tester.pumpWidget(inApp(buildSubject(entries: (_) => rows)));
+      await tester.pumpAndSettle();
+      expect(names(tester), ['bob', 'Alice']);
+
+      when(() => comps.statsViewModel).thenReturn(null);
+      when(() => tippers.selectedTipper)
+          .thenThrow(StateError('No tipper selected'));
+      notifyComps();
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('No stats'), findsOneWidget);
+      expect(table(tester).rows, isEmpty);
+
+      when(() => tippers.selectedTipper).thenReturn(alice);
+      when(() => comps.statsViewModel).thenReturn(stats);
+      notifyComps();
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Test Table'), findsOneWidget);
+      expect(names(tester), ['bob', 'Alice']);
+    },
+  );
 
   testWidgets(
     'bands by key in any sort order while keeping explicit highlights',

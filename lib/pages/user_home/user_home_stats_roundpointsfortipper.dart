@@ -68,6 +68,8 @@ class StatRoundPointsForTipper extends StatelessWidget {
     final point = row.point;
     return [
       statsTipper,
+      statsTipper.name,
+      statsTipper.photoURL,
       row.seasonTotal,
       point.roundNumber,
       point.rank,

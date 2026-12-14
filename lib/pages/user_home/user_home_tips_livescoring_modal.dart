@@ -22,13 +22,18 @@ String liveScoreSaveFailureMessage(Object error) {
 class LiveScoringModal extends StatefulWidget {
   final Tip tip;
 
-  const LiveScoringModal(this.tip, {super.key});
+  /// Key of the competition [tip] belongs to; defaults to the currently
+  /// selected competition when mounted.
+  final String? compKey;
+
+  const LiveScoringModal(this.tip, {this.compKey, super.key});
 
   @override
   State<LiveScoringModal> createState() => _LiveScoringModalState();
 }
 
 class _LiveScoringModalState extends State<LiveScoringModal> {
+  late final String? _compKey;
   late String homeScore;
   late String awayScore;
   late String originalHomeScore;
@@ -44,6 +49,11 @@ class _LiveScoringModalState extends State<LiveScoringModal> {
   @override
   void initState() {
     super.initState();
+    _compKey =
+        widget.compKey ??
+        (di.isRegistered<DAUCompsViewModel>()
+            ? di<DAUCompsViewModel>().selectedDAUComp?.dbkey
+            : null);
     homeScore = (widget.tip.game.scoring?.currentScore(ScoringTeam.home) ?? 0)
         .toString();
     awayScore = (widget.tip.game.scoring?.currentScore(ScoringTeam.away) ?? 0)
@@ -111,11 +121,24 @@ class _LiveScoringModalState extends State<LiveScoringModal> {
 
   /// Saves the scores and closes the modal, or says why they were not saved.
   Future<void> _submit() async {
+    final comps = di<DAUCompsViewModel>();
+    if (comps.selectedDAUComp?.dbkey != _compKey) {
+      if (mounted) {
+        final messenger = ScaffoldMessenger.of(context);
+        Navigator.pop(context);
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text('Competition changed — live score was not saved.'),
+          ),
+        );
+      }
+      return;
+    }
     setState(() {
       isSubmitting = true;
     });
     try {
-      final stats = di<DAUCompsViewModel>().statsViewModel;
+      final stats = comps.statsViewModel;
       if (stats == null) {
         throw StateError('No stats view model available.');
       }

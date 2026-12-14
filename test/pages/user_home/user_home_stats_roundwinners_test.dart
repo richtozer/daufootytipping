@@ -31,17 +31,18 @@ typedef _Line = ({
   int nrlUps,
 });
 
-// Ties tell each column's (round, name) tie-break apart:
-// - Round 1: Alice and bob tie (name tie-break puts Alice before bob).
-// - Total 10: r1 Alice, r1 bob, r2 Carol (round tie-break puts r1 before r2).
-// - NRL 5: r1 Alice, r2 Carol.
-// - AFL 5: r1 bob, r2 Carol.
-// - Margins 2: r1 Alice, r1 bob, r2 Carol.
-// - UPS 1: r1 Alice, r3 Dave.
+// Ties tell (round, name) apart from name-only tie-breaking:
+// - Round 1 ties ('mia' < 'Zed' case-insensitively) vs Round 2 ('Alice'):
+//   round order beats alphabetical across rounds (mia, Zed before Alice).
+// - Total 10: r1 mia, r1 Zed, r2 Alice.
+// - NRL 5: r1 Zed, r2 Alice.
+// - AFL 5: r1 Zed, r2 Alice.
+// - Margins 2: r1 mia, r1 Zed, r2 Alice.
+// - UPS 1: r1 Zed, r3 bob.
 const List<_Line> _lines = [
   (
     round: 3,
-    name: 'Dave',
+    name: 'bob',
     nrl: 2,
     afl: 2,
     aflMargins: 0,
@@ -51,7 +52,7 @@ const List<_Line> _lines = [
   ),
   (
     round: 2,
-    name: 'Carol',
+    name: 'Alice',
     nrl: 5,
     afl: 5,
     aflMargins: 1,
@@ -61,23 +62,23 @@ const List<_Line> _lines = [
   ),
   (
     round: 1,
-    name: 'bob',
-    nrl: 3,
-    afl: 5,
-    aflMargins: 2,
-    nrlMargins: 0,
-    aflUps: 0,
-    nrlUps: 0,
-  ),
-  (
-    round: 1,
-    name: 'Alice',
+    name: 'Zed',
     nrl: 5,
-    afl: 3,
+    afl: 5,
     aflMargins: 1,
     nrlMargins: 1,
     aflUps: 0,
     nrlUps: 1,
+  ),
+  (
+    round: 1,
+    name: 'mia',
+    nrl: 3,
+    afl: 7,
+    aflMargins: 2,
+    nrlMargins: 0,
+    aflUps: 0,
+    nrlUps: 0,
   ),
 ];
 
@@ -147,25 +148,25 @@ void main() {
 
   // Expected (round, winner) pairs for all 7 columns ascending & descending.
   const sorts = <(int, bool, List<(String, String)>)>[
-    (0, true, [('1', 'Alice'), ('1', 'bob'), ('2', 'Carol'), ('3', 'Dave')]),
-    (0, false, [('3', 'Dave'), ('2', 'Carol'), ('1', 'Alice'), ('1', 'bob')]),
-    (1, true, [('1', 'Alice'), ('1', 'bob'), ('2', 'Carol'), ('3', 'Dave')]),
-    (1, false, [('3', 'Dave'), ('2', 'Carol'), ('1', 'bob'), ('1', 'Alice')]),
-    // Total: Dave=4, Alice=8, bob=8 (r1), Carol=10 (r2).
-    (2, true, [('3', 'Dave'), ('1', 'Alice'), ('1', 'bob'), ('2', 'Carol')]),
-    (2, false, [('2', 'Carol'), ('1', 'Alice'), ('1', 'bob'), ('3', 'Dave')]),
-    // NRL: Dave=2, bob=3, Alice=5 (r1), Carol=5 (r2).
-    (3, true, [('3', 'Dave'), ('1', 'bob'), ('1', 'Alice'), ('2', 'Carol')]),
-    (3, false, [('1', 'Alice'), ('2', 'Carol'), ('1', 'bob'), ('3', 'Dave')]),
-    // AFL: Dave=2, Alice=3, bob=5 (r1), Carol=5 (r2).
-    (4, true, [('3', 'Dave'), ('1', 'Alice'), ('1', 'bob'), ('2', 'Carol')]),
-    (4, false, [('1', 'bob'), ('2', 'Carol'), ('1', 'Alice'), ('3', 'Dave')]),
-    // Margins: Dave=0, Alice=2 (r1), bob=2 (r1), Carol=2 (r2).
-    (5, true, [('3', 'Dave'), ('1', 'Alice'), ('1', 'bob'), ('2', 'Carol')]),
-    (5, false, [('1', 'Alice'), ('1', 'bob'), ('2', 'Carol'), ('3', 'Dave')]),
-    // UPS: bob=0, Alice=1 (r1), Dave=1 (r3), Carol=3.
-    (6, true, [('1', 'bob'), ('1', 'Alice'), ('3', 'Dave'), ('2', 'Carol')]),
-    (6, false, [('2', 'Carol'), ('1', 'Alice'), ('3', 'Dave'), ('1', 'bob')]),
+    (0, true, [('1', 'mia'), ('1', 'Zed'), ('2', 'Alice'), ('3', 'bob')]),
+    (0, false, [('3', 'bob'), ('2', 'Alice'), ('1', 'mia'), ('1', 'Zed')]),
+    (1, true, [('2', 'Alice'), ('3', 'bob'), ('1', 'mia'), ('1', 'Zed')]),
+    (1, false, [('1', 'Zed'), ('1', 'mia'), ('3', 'bob'), ('2', 'Alice')]),
+    // Total: bob=4, mia=10 (r1), Zed=10 (r1), Alice=10 (r2).
+    (2, true, [('3', 'bob'), ('1', 'mia'), ('1', 'Zed'), ('2', 'Alice')]),
+    (2, false, [('1', 'mia'), ('1', 'Zed'), ('2', 'Alice'), ('3', 'bob')]),
+    // NRL: bob=2, mia=3, Zed=5 (r1), Alice=5 (r2).
+    (3, true, [('3', 'bob'), ('1', 'mia'), ('1', 'Zed'), ('2', 'Alice')]),
+    (3, false, [('1', 'Zed'), ('2', 'Alice'), ('1', 'mia'), ('3', 'bob')]),
+    // AFL: bob=2, Zed=5 (r1), Alice=5 (r2), mia=7.
+    (4, true, [('3', 'bob'), ('1', 'Zed'), ('2', 'Alice'), ('1', 'mia')]),
+    (4, false, [('1', 'mia'), ('1', 'Zed'), ('2', 'Alice'), ('3', 'bob')]),
+    // Margins: bob=0, mia=2 (r1), Zed=2 (r1), Alice=2 (r2).
+    (5, true, [('3', 'bob'), ('1', 'mia'), ('1', 'Zed'), ('2', 'Alice')]),
+    (5, false, [('1', 'mia'), ('1', 'Zed'), ('2', 'Alice'), ('3', 'bob')]),
+    // UPS: mia=0, Zed=1 (r1), bob=1 (r3), Alice=3.
+    (6, true, [('1', 'mia'), ('1', 'Zed'), ('3', 'bob'), ('2', 'Alice')]),
+    (6, false, [('2', 'Alice'), ('1', 'Zed'), ('3', 'bob'), ('1', 'mia')]),
   ];
 
   for (final (column, ascending, expected) in sorts) {
