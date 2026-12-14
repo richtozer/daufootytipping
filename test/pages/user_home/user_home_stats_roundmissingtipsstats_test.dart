@@ -105,75 +105,33 @@ void main() {
 
   testWidgets('opens with the most tips needed first', (tester) async {
     await pumpPage(tester);
-    expect(names(tester), ['Dave', 'carol', 'bob', 'Alice', 'Eve']);
+    expect(names(tester), ['carol', 'Dave', 'Alice', 'bob', 'Eve']);
     expect(table(tester).sort?.column, 1);
     expect(table(tester).sort?.ascending, isFalse);
   });
 
-  // Each sort runs from names A to Z and from Z to A. No column breaks ties,
-  // so tied tippers stay in the order they were, which differs between the
-  // two starts.
-  const sorts = <(int, bool, List<String>, List<String>)>[
-    (
-      0,
-      true,
-      ['Alice', 'bob', 'carol', 'Dave', 'Eve'],
-      ['Alice', 'bob', 'carol', 'Dave', 'Eve'],
-    ),
-    (
-      0,
-      false,
-      ['Eve', 'Dave', 'carol', 'bob', 'Alice'],
-      ['Eve', 'Dave', 'carol', 'bob', 'Alice'],
-    ),
-    (
-      1,
-      true,
-      ['Alice', 'bob', 'Eve', 'carol', 'Dave'],
-      ['Eve', 'bob', 'Alice', 'Dave', 'carol'],
-    ),
-    (
-      1,
-      false,
-      ['carol', 'Dave', 'Alice', 'bob', 'Eve'],
-      ['Dave', 'carol', 'Eve', 'bob', 'Alice'],
-    ),
-    (
-      2,
-      true,
-      ['carol', 'Eve', 'Alice', 'Dave', 'bob'],
-      ['Eve', 'carol', 'Dave', 'Alice', 'bob'],
-    ),
-    (
-      2,
-      false,
-      ['bob', 'Alice', 'Dave', 'carol', 'Eve'],
-      ['bob', 'Dave', 'Alice', 'Eve', 'carol'],
-    ),
-    (
-      3,
-      true,
-      ['bob', 'Alice', 'Dave', 'Eve', 'carol'],
-      ['bob', 'Alice', 'Eve', 'Dave', 'carol'],
-    ),
-    (
-      3,
-      false,
-      ['carol', 'Dave', 'Eve', 'Alice', 'bob'],
-      ['carol', 'Eve', 'Dave', 'Alice', 'bob'],
-    ),
+  // Each sort runs on the tippers as listed and reversed, and comes out the
+  // same from both: every column breaks ties by name from A to Z.
+  const sorts = <(int, bool, List<String>)>[
+    (0, true, ['Alice', 'bob', 'carol', 'Dave', 'Eve']),
+    (0, false, ['Eve', 'Dave', 'carol', 'bob', 'Alice']),
+    (1, true, ['Alice', 'bob', 'Eve', 'carol', 'Dave']),
+    (1, false, ['carol', 'Dave', 'Alice', 'bob', 'Eve']),
+    (2, true, ['carol', 'Eve', 'Alice', 'Dave', 'bob']),
+    (2, false, ['bob', 'Alice', 'Dave', 'carol', 'Eve']),
+    (3, true, ['bob', 'Alice', 'Dave', 'Eve', 'carol']),
+    (3, false, ['carol', 'Dave', 'Eve', 'Alice', 'bob']),
   ];
-  for (final (column, ascending, fromAToZ, fromZToA) in sorts) {
-    for (final (namesAscending, expected) in [
-      (true, fromAToZ),
-      (false, fromZToA),
+  for (final (column, ascending, expected) in sorts) {
+    for (final (order, lines) in [
+      ('as listed', _lines),
+      ('reversed', _lines.reversed.toList()),
     ]) {
-      final start = namesAscending ? 'A to Z' : 'Z to A';
       testWidgets(
-        'column $column ${ascending ? 'up' : 'down'} from $start sorts $expected',
+        'column $column ${ascending ? 'up' : 'down'} with tippers $order sorts $expected',
         (tester) async {
+          board = lines;
           await pumpPage(tester);
-          await sortBy(tester, 0, namesAscending);
           await sortBy(tester, column, ascending);
           expect(names(tester), expected);
           expect(table(tester).sort?.column, column);
@@ -207,7 +165,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(home: Center(child: row.cells.first.leading)),
     );
-    expect(tester.widget<Hero>(find.byType(Hero)).tag, '3-key-Dave');
+    expect(tester.widget<Hero>(find.byType(Hero)).tag, '3-key-carol');
     expect(tester.getSize(find.byType(CircleAvatar)), const Size(30, 30));
   });
 }

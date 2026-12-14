@@ -235,6 +235,15 @@ void main() {
               : keys[column - 1](ordered[i - 1])
                     .compareTo(keys[column - 1](ordered[i]));
           expect(ascending ? comparison <= 0 : comparison >= 0, isTrue);
+          // Ties go by name from A to Z, whichever way the column runs.
+          if (comparison == 0) {
+            expect(
+              ordered[i - 1].tipper.name.toLowerCase().compareTo(
+                ordered[i].tipper.name.toLowerCase(),
+              ),
+              lessThanOrEqualTo(0),
+            );
+          }
         }
         expect(table(tester).sort?.column, column);
         expect(table(tester).sort?.ascending, ascending);

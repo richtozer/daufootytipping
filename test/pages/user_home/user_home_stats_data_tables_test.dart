@@ -924,15 +924,37 @@ void main() {
     notify();
     await tester.pump();
     expect(table().rows.first.cells[3].text, '99');
-    for (var column = 0; column < 8; column++) {
-      sortOf(table())(column, true);
-      await tester.pump();
-      notify();
-      await tester.pump();
+    void expectSortedBy(int column, bool ascending) {
       final values = table().rows
           .map((row) => int.parse(textOf(row.cells[column])))
           .toList();
-      expect(values, orderedEquals(List.of(values)..sort()));
+      final sorted = List.of(values)..sort();
+      expect(values, orderedEquals(ascending ? sorted : sorted.reversed));
+      // Ties go by round, first to last, whatever order the rounds arrive in.
+      final rounds = table().rows
+          .map((row) => int.parse(textOf(row.cells.first)))
+          .toList();
+      for (var i = 1; i < values.length; i++) {
+        if (values[i - 1] == values[i]) {
+          expect(rounds[i - 1], lessThan(rounds[i]));
+        }
+      }
+    }
+
+    for (final arriving in [points, points.reversed.toList()]) {
+      when(
+        () =>
+            env.statsViewModel.getTipperRoundPointsForComp(env.selectedTipper),
+      ).thenAnswer((_) => List.of(arriving));
+      notify();
+      await tester.pump();
+      for (var column = 0; column < 8; column++) {
+        for (final ascending in [true, false]) {
+          sortOf(table())(column, ascending);
+          await tester.pump();
+          expectSortedBy(column, ascending);
+        }
+      }
     }
     // Latest round first again: its season total is every round's points.
     sortOf(table())(0, false);

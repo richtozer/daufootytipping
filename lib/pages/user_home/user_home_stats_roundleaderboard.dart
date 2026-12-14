@@ -26,11 +26,10 @@ class StatRoundLeaderboard extends StatefulWidget {
 }
 
 class _StatRoundLeaderboardState extends State<StatRoundLeaderboard> {
-  late StatsViewModel statsViewModel;
-  Map<Tipper, RoundStats> roundLeaderboard = {};
+  final StatsViewModel statsViewModel = di<StatsViewModel>();
 
   bool isAscending = true;
-  int? sortColumnIndex = 1;
+  int sortColumnIndex = 1;
 
   static const columns = [
     AppColumn.text('Name', sortable: true),
@@ -48,13 +47,13 @@ class _StatRoundLeaderboardState extends State<StatRoundLeaderboard> {
   List<AppRow> _rows = const [];
 
   // Preserve list identity through resize/rebuild so AppTable reuses metrics.
-  List<AppRow> _tableRows(BuildContext context) {
+  List<AppRow> _tableRows(BuildContext context, List<_Entry> leaderboard) {
     final selectedTipper = di<TippersViewModel>().selectedTipper;
     final highlight = appSelectionColor(context);
     // Snapshot primitives: StatsViewModel may update existing model objects.
     final values = <Object?>[
       widget.roundNumberToDisplay,
-      for (final entry in roundLeaderboard.entries) ..._shownValues(entry),
+      for (final entry in leaderboard) ..._shownValues(entry),
     ];
     if (listEquals(_renderedValues, values) &&
         _renderedTipper == selectedTipper &&
@@ -65,7 +64,7 @@ class _StatRoundLeaderboardState extends State<StatRoundLeaderboard> {
     _renderedTipper = selectedTipper;
     _renderedHighlight = highlight;
     _rows = [
-      for (final entry in roundLeaderboard.entries)
+      for (final entry in leaderboard)
         _tableRow(
           context,
           entry,
@@ -128,72 +127,51 @@ class _StatRoundLeaderboardState extends State<StatRoundLeaderboard> {
     );
   }
 
-  @override
-  void didUpdateWidget(covariant StatRoundLeaderboard oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.roundNumberToDisplay != widget.roundNumberToDisplay) {
-      _loadLeaderboard();
-    }
-  }
-
-  @override
-  void initState() {
-    super.initState();
-
-    statsViewModel = di<StatsViewModel>();
-    statsViewModel.addListener(_handleLeaderboardChanged);
-    _loadLeaderboard();
-  }
-
-  @override
-  void dispose() {
-    statsViewModel.removeListener(_handleLeaderboardChanged);
-    super.dispose();
-  }
-
-  void _handleLeaderboardChanged() {
-    if (!mounted) return;
-    setState(_loadLeaderboard);
-  }
-
-  void _loadLeaderboard() {
-    roundLeaderboard = statsViewModel.getRoundLeaderBoard(
-      widget.roundNumberToDisplay,
-    );
-    _sortLeaderboard(sortColumnIndex ?? 1, isAscending);
+  /// The round's tippers, in the order the chosen column sorts them.
+  List<_Entry> _sortedLeaderboard() {
+    final entries = statsViewModel
+        .getRoundLeaderBoard(widget.roundNumberToDisplay)
+        .entries
+        .toList();
+    return entries..sort(_comparator(sortColumnIndex, isAscending));
   }
 
   @override
   Widget build(BuildContext context) {
-    final rows = _tableRows(context);
     return Scaffold(
       body: AppUnderControlsArea(
-        child: AppTableFrame(
-          columns: columns,
-          rows: rows,
-          frozenLeading: 1,
-          banner: LiveScoresWarningCard(),
-          heading: AppTableHeading(
-            leading: const Hero(
-              tag: 'one_two_three',
-              child: Icon(Icons.onetwothree, size: 50),
-            ),
-            title: 'Round ${widget.roundNumberToDisplay} Leaderboard',
-            description: 'Tap a row to see the tips for that tipper. Tap column headings to sort.',
-          ),
-          table: Padding(
-            padding: const EdgeInsets.all(5.0),
-            child: AppTable(
+        child: ListenableBuilder(
+          listenable: statsViewModel,
+          builder: (context, _) {
+            final rows = _tableRows(context, _sortedLeaderboard());
+            return AppTableFrame(
               columns: columns,
               rows: rows,
               frozenLeading: 1,
-              sort: AppSort(
-                column: sortColumnIndex ?? 1,
-                ascending: isAscending,
+              banner: LiveScoresWarningCard(),
+              heading: AppTableHeading(
+                leading: const Hero(
+                  tag: 'one_two_three',
+                  child: Icon(Icons.onetwothree, size: 50),
+                ),
+                title: 'Round ${widget.roundNumberToDisplay} Leaderboard',
+                description: 'Tap a row to see the tips for that tipper. Tap column headings to sort.',
               ),
-              onSort: onSort,
-            ),
-          ),
+              table: Padding(
+                padding: const EdgeInsets.all(5.0),
+                child: AppTable(
+                  columns: columns,
+                  rows: rows,
+                  frozenLeading: 1,
+                  sort: AppSort(
+                    column: sortColumnIndex,
+                    ascending: isAscending,
+                  ),
+                  onSort: onSort,
+                ),
+              ),
+            );
+          },
         ),
       ),
     );
@@ -202,13 +180,15 @@ class _StatRoundLeaderboardState extends State<StatRoundLeaderboard> {
   static int _byName(_Entry a, _Entry b) =>
       a.key.name.toLowerCase().compareTo(b.key.name.toLowerCase());
 
-  /// How [columnIndex] orders the rows, or null for a column that does not
-  /// sort. Only rank, and NRL, break ties: rank by name in its own
-  /// direction, NRL by name from A to Z either way.
-  static Comparator<_Entry>? _comparator(int columnIndex, bool ascending) {
+  /// How [columnIndex] orders the rows. Rank and Total break ties by name in
+  /// their own direction; every other column by name from A to Z, so tied
+  /// tippers keep their places as live scores come in.
+  static Comparator<_Entry> _comparator(int columnIndex, bool ascending) {
     int directed(int order) => ascending ? order : -order;
-    Comparator<_Entry> by(int Function(RoundStats) key) =>
-        (a, b) => directed(key(a.value).compareTo(key(b.value)));
+    Comparator<_Entry> by(int Function(RoundStats) key) => (a, b) {
+      final order = directed(key(a.value).compareTo(key(b.value)));
+      return order != 0 ? order : _byName(a, b);
+    };
     switch (columnIndex) {
       case 0:
         return (a, b) => directed(_byName(a, b));
@@ -225,11 +205,7 @@ class _StatRoundLeaderboardState extends State<StatRoundLeaderboard> {
           return byRank ? byRankThenName : -byRankThenName;
         };
       case 3:
-        final byNrl = by((stats) => stats.nrlPoints);
-        return (a, b) {
-          final order = byNrl(a, b);
-          return order != 0 ? order : _byName(a, b);
-        };
+        return by((stats) => stats.nrlPoints);
       case 4:
         return by((stats) => stats.aflPoints);
       case 5:
@@ -237,20 +213,12 @@ class _StatRoundLeaderboardState extends State<StatRoundLeaderboard> {
       case 6:
         return by((stats) => stats.aflMarginUPS + stats.nrlMarginUPS);
     }
-    return null;
-  }
-
-  void _sortLeaderboard(int columnIndex, bool ascending) {
-    final comparator = _comparator(columnIndex, ascending);
-    if (comparator == null) return;
-    roundLeaderboard = Map.fromEntries(
-      roundLeaderboard.entries.toList()..sort(comparator),
-    );
+    // The navigation column does not sort.
+    return _byName;
   }
 
   void onSort(int columnIndex, bool ascending) {
     setState(() {
-      _sortLeaderboard(columnIndex, ascending);
       sortColumnIndex = columnIndex;
       isAscending = ascending;
     });

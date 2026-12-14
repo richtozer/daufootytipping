@@ -27,8 +27,7 @@ class StatCompLeaderboard extends StatefulWidget {
 }
 
 class _StatCompLeaderboardState extends State<StatCompLeaderboard> {
-  late StatsViewModel statsViewModel;
-  List<LeaderboardEntry> sortedLeaderboard = [];
+  final StatsViewModel statsViewModel = di<StatsViewModel>();
   bool isAscending = true;
   int sortColumnIndex = 1;
 
@@ -47,7 +46,12 @@ class _StatCompLeaderboardState extends State<StatCompLeaderboard> {
   List<Object?> _renderedValues = const [];
   List<AppRow> _rows = const [];
 
-  List<AppRow> _tableRows(BuildContext context, String dbkey, Color colour) {
+  List<AppRow> _tableRows(
+    BuildContext context,
+    List<LeaderboardEntry> leaderboard,
+    String dbkey,
+    Color colour,
+  ) {
     final style =
         Theme.of(context).textTheme.bodyMedium ?? const TextStyle(fontSize: 14);
     final scaler = MediaQuery.textScalerOf(context);
@@ -60,12 +64,12 @@ class _StatCompLeaderboardState extends State<StatCompLeaderboard> {
       style,
       scaler,
       direction,
-      for (final entry in sortedLeaderboard) ..._shownValues(entry),
+      for (final entry in leaderboard) ..._shownValues(entry),
     ];
     if (listEquals(_renderedValues, values)) return _rows;
     _renderedValues = values;
     _rows = [
-      for (final entry in sortedLeaderboard)
+      for (final entry in leaderboard)
         AppRow(
           key: ValueKey(entry.tipper.dbkey),
           colour: entry.tipper.dbkey == dbkey ? colour : Colors.transparent,
@@ -159,30 +163,6 @@ class _StatCompLeaderboardState extends State<StatCompLeaderboard> {
     );
   }
 
-  @override
-  void initState() {
-    super.initState();
-    statsViewModel = di<StatsViewModel>();
-    statsViewModel.addListener(_handleLeaderboardChanged);
-    _refreshLeaderboard();
-  }
-
-  @override
-  void dispose() {
-    statsViewModel.removeListener(_handleLeaderboardChanged);
-    super.dispose();
-  }
-
-  void _handleLeaderboardChanged() {
-    if (!mounted) return;
-    setState(_refreshLeaderboard);
-  }
-
-  void _refreshLeaderboard() {
-    sortedLeaderboard = List.of(statsViewModel.compLeaderboard);
-    _sortLeaderboard(sortColumnIndex, isAscending);
-  }
-
   /// What each column sorts by. Change is plain: its first tap still shows
   /// the biggest gains first, but the column asks for that by starting
   /// descending rather than by sorting backwards, which left the arrow
@@ -199,56 +179,73 @@ class _StatCompLeaderboardState extends State<StatCompLeaderboard> {
     (entry) => entry.aflUPS + entry.nrlUPS,
   ];
 
-  void _sortLeaderboard(int columnIndex, bool ascending) {
-    if (columnIndex < 0 || columnIndex >= _sortKeys.length) return;
-    final key = _sortKeys[columnIndex];
-    sortedLeaderboard.sort(
-      (a, b) => ascending ? key(a).compareTo(key(b)) : key(b).compareTo(key(a)),
-    );
+  /// The leaderboard in the order the chosen column sorts it. Ties go by
+  /// name from A to Z, so tied tippers keep their places as scores come in.
+  List<LeaderboardEntry> _sortedLeaderboard() {
+    final key = _sortKeys[sortColumnIndex];
+    int byName(LeaderboardEntry a, LeaderboardEntry b) =>
+        _sortKeys.first(a).compareTo(_sortKeys.first(b));
+    return List.of(statsViewModel.compLeaderboard)..sort((a, b) {
+      final order = isAscending
+          ? key(a).compareTo(key(b))
+          : key(b).compareTo(key(a));
+      return order != 0 ? order : byName(a, b);
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    final dbkey = di<TippersViewModel>().selectedTipper.dbkey ?? '';
-    final rows = _tableRows(context, dbkey, appSelectionColor(context));
-    final latestRound =
-        di<DAUCompsViewModel>().selectedDAUComp
-            ?.latestRoundWithGamesCompletedOrUnderway() ??
-        0;
     return Scaffold(
       body: AppUnderControlsArea(
-        child: AppTableFrame(
-          columns: columns,
-          rows: rows,
-          frozenLeading: 1,
-          banner: LiveScoresWarningCard(),
-          heading: AppTableHeading(
-            leading: const Hero(
-              tag: 'trophy',
-              child: Icon(Icons.emoji_events, size: 50),
-            ),
-            title: 'Comp Leaderboard',
-            description:
-                'Competition leaderboard up to round ${latestRound == 0 ? '1' : latestRound}. Tap a row to see round points. Tap column headings to sort.',
-          ),
-          table: sortedLeaderboard.isEmpty
-              ? const EmptyStateCard(
-                  title: 'Leaderboard coming soon',
-                  message: 'Standings will appear once the first game of Round 1 has been scored.',
-                )
-              : Padding(
-                  padding: const EdgeInsets.all(5.0),
-                  child: AppTable(
-                    columns: columns,
-                    rows: rows,
-                    frozenLeading: 1,
-                    sort: AppSort(
-                      column: sortColumnIndex,
-                      ascending: isAscending,
-                    ),
-                    onSort: onSort,
-                  ),
+        child: ListenableBuilder(
+          listenable: statsViewModel,
+          builder: (context, _) {
+            final leaderboard = _sortedLeaderboard();
+            final dbkey = di<TippersViewModel>().selectedTipper.dbkey ?? '';
+            final rows = _tableRows(
+              context,
+              leaderboard,
+              dbkey,
+              appSelectionColor(context),
+            );
+            final latestRound =
+                di<DAUCompsViewModel>().selectedDAUComp
+                    ?.latestRoundWithGamesCompletedOrUnderway() ??
+                0;
+            return AppTableFrame(
+              columns: columns,
+              rows: rows,
+              frozenLeading: 1,
+              banner: LiveScoresWarningCard(),
+              heading: AppTableHeading(
+                leading: const Hero(
+                  tag: 'trophy',
+                  child: Icon(Icons.emoji_events, size: 50),
                 ),
+                title: 'Comp Leaderboard',
+                description:
+                    'Competition leaderboard up to round ${latestRound == 0 ? '1' : latestRound}. Tap a row to see round points. Tap column headings to sort.',
+              ),
+              table: leaderboard.isEmpty
+                  ? const EmptyStateCard(
+                      title: 'Leaderboard coming soon',
+                      message: 'Standings will appear once the first game of Round 1 has been scored.',
+                    )
+                  : Padding(
+                      padding: const EdgeInsets.all(5.0),
+                      child: AppTable(
+                        columns: columns,
+                        rows: rows,
+                        frozenLeading: 1,
+                        sort: AppSort(
+                          column: sortColumnIndex,
+                          ascending: isAscending,
+                        ),
+                        onSort: onSort,
+                      ),
+                    ),
+            );
+          },
         ),
       ),
     );
@@ -262,8 +259,8 @@ class _StatCompLeaderboardState extends State<StatCompLeaderboard> {
   }
 
   void onSort(int columnIndex, bool ascending) {
+    if (columnIndex < 0 || columnIndex >= _sortKeys.length) return;
     setState(() {
-      _sortLeaderboard(columnIndex, ascending);
       sortColumnIndex = columnIndex;
       isAscending = ascending;
     });

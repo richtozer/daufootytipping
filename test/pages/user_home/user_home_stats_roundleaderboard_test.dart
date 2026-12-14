@@ -152,123 +152,41 @@ void main() {
     expect(names(tester), ['bob', 'Alice', 'carol', 'Dave']);
   });
 
-  // Each sort runs from names A to Z and from Z to A, so a tie left in the
-  // order it was comes out differently from each, and a tie broken by name
-  // comes out the same.
-  const sorts = <(int, bool, List<String>, List<String>)>[
-    (
-      0,
-      true,
-      ['Alice', 'bob', 'carol', 'Dave'],
-      ['Alice', 'bob', 'carol', 'Dave'],
-    ),
-    (
-      0,
-      false,
-      ['Dave', 'carol', 'bob', 'Alice'],
-      ['Dave', 'carol', 'bob', 'Alice'],
-    ),
+  // Each sort runs on the tippers as listed and reversed, and comes out the
+  // same from both: no tie depends on the order the rows arrive in.
+  const sorts = <(int, bool, List<String>)>[
+    (0, true, ['Alice', 'bob', 'carol', 'Dave']),
+    (0, false, ['Dave', 'carol', 'bob', 'Alice']),
     // Rank ties by name, both read backwards when descending.
-    (
-      1,
-      true,
-      ['bob', 'Alice', 'carol', 'Dave'],
-      ['bob', 'Alice', 'carol', 'Dave'],
-    ),
-    (
-      1,
-      false,
-      ['Dave', 'carol', 'Alice', 'bob'],
-      ['Dave', 'carol', 'Alice', 'bob'],
-    ),
+    (1, true, ['bob', 'Alice', 'carol', 'Dave']),
+    (1, false, ['Dave', 'carol', 'Alice', 'bob']),
     // Total is rank read from the other end.
-    (
-      2,
-      true,
-      ['Dave', 'carol', 'Alice', 'bob'],
-      ['Dave', 'carol', 'Alice', 'bob'],
-    ),
-    (
-      2,
-      false,
-      ['bob', 'Alice', 'carol', 'Dave'],
-      ['bob', 'Alice', 'carol', 'Dave'],
-    ),
+    (2, true, ['Dave', 'carol', 'Alice', 'bob']),
+    (2, false, ['bob', 'Alice', 'carol', 'Dave']),
     // NRL ties by name, A to Z whichever way the points run.
-    (
-      3,
-      true,
-      ['Dave', 'Alice', 'bob', 'carol'],
-      ['Dave', 'Alice', 'bob', 'carol'],
-    ),
-    (
-      3,
-      false,
-      ['carol', 'Alice', 'bob', 'Dave'],
-      ['carol', 'Alice', 'bob', 'Dave'],
-    ),
-    // AFL, margins and UPS leave ties in the order they were.
-    (
-      4,
-      true,
-      ['Alice', 'carol', 'bob', 'Dave'],
-      ['carol', 'Alice', 'Dave', 'bob'],
-    ),
-    (
-      4,
-      false,
-      ['bob', 'Dave', 'Alice', 'carol'],
-      ['Dave', 'bob', 'carol', 'Alice'],
-    ),
-    (
-      5,
-      true,
-      ['Dave', 'Alice', 'bob', 'carol'],
-      ['Dave', 'bob', 'Alice', 'carol'],
-    ),
-    (
-      5,
-      false,
-      ['carol', 'Alice', 'bob', 'Dave'],
-      ['carol', 'bob', 'Alice', 'Dave'],
-    ),
-    (
-      6,
-      true,
-      ['carol', 'Alice', 'Dave', 'bob'],
-      ['carol', 'Dave', 'Alice', 'bob'],
-    ),
-    (
-      6,
-      false,
-      ['bob', 'Alice', 'Dave', 'carol'],
-      ['bob', 'Dave', 'Alice', 'carol'],
-    ),
-    // The navigation column does not sort.
-    (
-      7,
-      true,
-      ['Alice', 'bob', 'carol', 'Dave'],
-      ['Dave', 'carol', 'bob', 'Alice'],
-    ),
-    (
-      7,
-      false,
-      ['Alice', 'bob', 'carol', 'Dave'],
-      ['Dave', 'carol', 'bob', 'Alice'],
-    ),
+    (3, true, ['Dave', 'Alice', 'bob', 'carol']),
+    (3, false, ['carol', 'Alice', 'bob', 'Dave']),
+    // AFL, margins and UPS tie by name from A to Z too.
+    (4, true, ['Alice', 'carol', 'bob', 'Dave']),
+    (4, false, ['bob', 'Dave', 'Alice', 'carol']),
+    (5, true, ['Dave', 'Alice', 'bob', 'carol']),
+    (5, false, ['carol', 'Alice', 'bob', 'Dave']),
+    (6, true, ['carol', 'Alice', 'Dave', 'bob']),
+    (6, false, ['bob', 'Alice', 'Dave', 'carol']),
+    // The navigation column does not sort, so it lists by name.
+    (7, true, ['Alice', 'bob', 'carol', 'Dave']),
+    (7, false, ['Alice', 'bob', 'carol', 'Dave']),
   ];
-  for (final (column, ascending, fromAToZ, fromZToA) in sorts) {
-    for (final (namesAscending, expected) in [
-      (true, fromAToZ),
-      (false, fromZToA),
+  for (final (column, ascending, expected) in sorts) {
+    for (final (order, lines) in [
+      ('as listed', _lines),
+      ('reversed', _lines.reversed.toList()),
     ]) {
-      final start = namesAscending ? 'A to Z' : 'Z to A';
       testWidgets(
-        'column $column ${ascending ? 'up' : 'down'} from $start sorts $expected',
+        'column $column ${ascending ? 'up' : 'down'} with tippers $order sorts $expected',
         (tester) async {
+          board = lines;
           await pumpPage(tester);
-          await sortBy(tester, 0, namesAscending);
           await sortBy(tester, column, ascending);
           expect(names(tester), expected);
           expect(table(tester).sort?.column, column);

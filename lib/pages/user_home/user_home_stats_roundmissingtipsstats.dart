@@ -24,8 +24,7 @@ class RoundMissingTipsStats extends StatefulWidget {
 }
 
 class _RoundMissingTipsStatsState extends State<RoundMissingTipsStats> {
-  late StatsViewModel statsViewModel;
-  Map<Tipper, RoundStats> roundLeaderboard = {};
+  final StatsViewModel statsViewModel = di<StatsViewModel>();
 
   bool isAscending = false; // Default to descending
   int sortColumnIndex = 1;
@@ -39,10 +38,10 @@ class _RoundMissingTipsStatsState extends State<RoundMissingTipsStats> {
   List<Object?> _renderedValues = const [];
   List<AppRow> _rows = const [];
 
-  List<AppRow> _tableRows(BuildContext context) {
+  List<AppRow> _tableRows(BuildContext context, List<_Entry> leaderboard) {
     final selected = di<TippersViewModel>().selectedTipper;
     final highlight = appSelectionColor(context);
-    final entries = roundLeaderboard.entries
+    final entries = leaderboard
         .where((entry) => _tipsNeeded(entry.value) > 0)
         .toList();
     final values = <Object?>[
@@ -86,110 +85,83 @@ class _RoundMissingTipsStatsState extends State<RoundMissingTipsStats> {
   }
 
   @override
-  void initState() {
-    super.initState();
-
-    statsViewModel = di<StatsViewModel>();
-    sortColumnIndex = 1;
-    isAscending = false;
-    statsViewModel.addListener(_handleStatsChanged);
-    _refreshLeaderboard();
-  }
-
-  @override
-  void didUpdateWidget(covariant RoundMissingTipsStats oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.roundNumberToDisplay != widget.roundNumberToDisplay) {
-      _refreshLeaderboard();
-    }
-  }
-
-  @override
-  void dispose() {
-    statsViewModel.removeListener(_handleStatsChanged);
-    super.dispose();
-  }
-
-  void _handleStatsChanged() {
-    if (!mounted) return;
-    setState(_refreshLeaderboard);
-  }
-
-  void _refreshLeaderboard() {
-    roundLeaderboard = statsViewModel.getRoundLeaderBoard(
-      widget.roundNumberToDisplay,
-    );
-    _sortLeaderboard(sortColumnIndex, isAscending);
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final name = 'Round ${widget.roundNumberToDisplay} - missing tips';
-    final rows = _tableRows(context);
-    final outstanding = roundLeaderboard.values.fold<int>(
-      0,
-      (total, tips) => total + _tipsNeeded(tips),
-    );
-    final heading = AppTableHeading(
-      leading: const Hero(
-        tag: 'magnifyingGlass',
-        child: Icon(Icons.search, size: 50),
-      ),
-      title: name,
-      // A tipper's round has stats once they tip in it, so a round with none
-      // has not been tipped by anyone yet.
-      description: roundLeaderboard.isEmpty
-          ? 'No one has tipped round ${widget.roundNumberToDisplay} yet.'
-          : rows.isEmpty
-          ? 'No missing tips: everyone has tipped every game in round ${widget.roundNumberToDisplay}.'
-          : 'Total of $outstanding tips outstanding across all tippers. Tap column headings to sort.',
-    );
     return Scaffold(
       body: AppUnderControlsArea(
-        // With nothing outstanding there is nothing to tabulate, so the page
-        // is just its heading.
-        child: rows.isEmpty
-            ? Align(
-                alignment: Alignment.topCenter,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    maxWidth: kFormContentWidth,
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                    child: heading,
-                  ),
-                ),
-              )
-            : AppTableFrame(
-                columns: columns,
-                rows: rows,
-                frozenLeading: 1,
-                heading: heading,
-                table: Padding(
-                  padding: const EdgeInsets.all(5.0),
-                  child: AppTable(
+        child: ListenableBuilder(
+          listenable: statsViewModel,
+          builder: (context, _) {
+            final leaderboard = _sortedLeaderboard();
+            final rows = _tableRows(context, leaderboard);
+            final heading = AppTableHeading(
+              leading: const Hero(
+                tag: 'magnifyingGlass',
+                child: Icon(Icons.search, size: 50),
+              ),
+              title: 'Round ${widget.roundNumberToDisplay} - missing tips',
+              description: _description(leaderboard),
+            );
+            // With nothing outstanding there is nothing to tabulate, so the
+            // page is just its heading.
+            return rows.isEmpty
+                ? Align(
+                    alignment: Alignment.topCenter,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        maxWidth: kFormContentWidth,
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                        child: heading,
+                      ),
+                    ),
+                  )
+                : AppTableFrame(
                     columns: columns,
                     rows: rows,
                     frozenLeading: 1,
-                    sort: AppSort(
-                      column: sortColumnIndex,
-                      ascending: isAscending,
+                    heading: heading,
+                    table: Padding(
+                      padding: const EdgeInsets.all(5.0),
+                      child: AppTable(
+                        columns: columns,
+                        rows: rows,
+                        frozenLeading: 1,
+                        sort: AppSort(
+                          column: sortColumnIndex,
+                          ascending: isAscending,
+                        ),
+                        onSort: onSort,
+                      ),
                     ),
-                    onSort: onSort,
-                  ),
-                ),
-              ),
+                  );
+          },
+        ),
       ),
     );
+  }
+
+  /// What the heading says about the tips [leaderboard] still needs.
+  String _description(List<_Entry> leaderboard) {
+    final round = widget.roundNumberToDisplay;
+    final outstanding = leaderboard.fold<int>(
+      0,
+      (total, entry) => total + _tipsNeeded(entry.value),
+    );
+    // A tipper's round has stats once they tip in it, so a round with none
+    // has not been tipped by anyone yet.
+    if (leaderboard.isEmpty) return 'No one has tipped round $round yet.';
+    if (outstanding == 0) {
+      return 'No missing tips: everyone has tipped every game in round $round.';
+    }
+    return 'Total of $outstanding tips outstanding across all tippers. Tap column headings to sort.';
   }
 
   /// The tips [stats]'s tipper still has to make in the round.
   static int _tipsNeeded(RoundStats stats) =>
       stats.nrlTipsOutstanding + stats.aflTipsOutstanding;
 
-  /// What each column sorts by, in column order. Ties stay in the order
-  /// they were.
+  /// What each column sorts by, in column order.
   static final List<Comparable<Object> Function(_Entry)> _sortKeys = [
     (entry) => entry.key.name.toLowerCase(),
     (entry) => _tipsNeeded(entry.value),
@@ -197,19 +169,25 @@ class _RoundMissingTipsStatsState extends State<RoundMissingTipsStats> {
     (entry) => entry.value.aflTipsOutstanding,
   ];
 
-  void _sortLeaderboard(int columnIndex, bool ascending) {
-    if (columnIndex < 0 || columnIndex >= _sortKeys.length) return;
-    final key = _sortKeys[columnIndex];
-    roundLeaderboard = Map.fromEntries(
-      roundLeaderboard.entries.toList()..sort(
-        (a, b) =>
-            ascending ? key(a).compareTo(key(b)) : key(b).compareTo(key(a)),
-      ),
-    );
+  /// The round's tippers in the order the chosen column sorts them. Ties go
+  /// by name from A to Z, so tied tippers keep their places as tips come in.
+  List<_Entry> _sortedLeaderboard() {
+    final key = _sortKeys[sortColumnIndex];
+    final byName = _sortKeys.first;
+    return statsViewModel
+        .getRoundLeaderBoard(widget.roundNumberToDisplay)
+        .entries
+        .toList()
+      ..sort((a, b) {
+        final order = isAscending
+            ? key(a).compareTo(key(b))
+            : key(b).compareTo(key(a));
+        return order != 0 ? order : byName(a).compareTo(byName(b));
+      });
   }
 
   void onSort(int columnIndex, bool ascending) {
-    _sortLeaderboard(columnIndex, ascending);
+    if (columnIndex < 0 || columnIndex >= _sortKeys.length) return;
     setState(() {
       sortColumnIndex = columnIndex;
       isAscending = ascending;

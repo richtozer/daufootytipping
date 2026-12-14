@@ -1,5 +1,3 @@
-import 'dart:developer';
-
 import 'package:daufootytipping/widgets/app_table/app_table.dart';
 import 'package:flutter/foundation.dart';
 import 'package:daufootytipping/models/scoring_roundstats.dart';
@@ -25,11 +23,16 @@ class StatRoundPointsForTipper extends StatefulWidget {
 }
 
 class _StatRoundPointsForTipperState extends State<StatRoundPointsForTipper> {
-  StatsViewModel? statsViewModel;
+  /// The comp's stats, or null when no comp is selected to have any.
+  final StatsViewModel? statsViewModel =
+      di<DAUCompsViewModel>().selectedDAUComp == null
+      ? null
+      : di<StatsViewModel>();
+
+  /// Changes to [statsViewModel], which never fire when there is none.
+  late final Listenable _statsChanges = Listenable.merge([statsViewModel]);
   bool isAscending = false;
   int sortColumnIndex = 0;
-  int highestRoundNumber = 0;
-  List<RoundStats>? sortedPoints;
 
   static const columns = [
     AppColumn.numeric('Round', sortable: true),
@@ -96,58 +99,6 @@ class _StatRoundPointsForTipperState extends State<StatRoundPointsForTipper> {
     return _rows;
   }
 
-  @override
-  void initState() {
-    super.initState();
-    if (di<DAUCompsViewModel>().selectedDAUComp == null) {
-      return;
-    }
-    final stats = di<StatsViewModel>();
-    statsViewModel = stats;
-    stats.addListener(_handlePointsChanged);
-    _refreshPoints();
-  }
-
-  @override
-  void didUpdateWidget(covariant StatRoundPointsForTipper oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.statsTipper != widget.statsTipper) {
-      _refreshPoints();
-    }
-  }
-
-  @override
-  void dispose() {
-    statsViewModel?.removeListener(_handlePointsChanged);
-    super.dispose();
-  }
-
-  void _handlePointsChanged() {
-    if (!mounted) return;
-    setState(_refreshPoints);
-  }
-
-  void _refreshPoints() {
-    final selectedComp = di<DAUCompsViewModel>().selectedDAUComp;
-    final localStatsViewModel = statsViewModel;
-    if (selectedComp == null || localStatsViewModel == null) {
-      sortedPoints = const <RoundStats>[];
-      return;
-    }
-
-    highestRoundNumber = selectedComp.latestsCompletedRoundNumber();
-    log(
-      'StatRoundPointsForTipper() highest round number is $highestRoundNumber',
-    );
-
-    final rawPoints = localStatsViewModel.getTipperRoundPointsForComp(
-      widget.statsTipper,
-    )..removeWhere((element) => element.roundNumber > highestRoundNumber + 1);
-
-    sortedPoints = List<RoundStats>.of(rawPoints);
-    _sortPoints(sortColumnIndex, isAscending);
-  }
-
   /// Each round's points added to those of the rounds before it, by round
   /// number whatever order the rows are shown in.
   Map<int, int> _seasonTotals(List<RoundStats> points) {
@@ -160,12 +111,19 @@ class _StatRoundPointsForTipperState extends State<StatRoundPointsForTipper> {
     };
   }
 
-  void _sortPoints(int columnIndex, bool ascending) {
-    final points = sortedPoints;
-    if (points == null) return;
-
+  /// The tipper's rounds up to the one after the latest completed, in the
+  /// order the chosen column sorts them. Ties go by round, first to last.
+  List<RoundStats> _sortedPoints() {
+    final stats = statsViewModel;
+    final selectedComp = di<DAUCompsViewModel>().selectedDAUComp;
+    if (stats == null || selectedComp == null) return const [];
+    final highestRoundNumber = selectedComp.latestsCompletedRoundNumber();
+    final points = stats
+        .getTipperRoundPointsForComp(widget.statsTipper)
+        .where((point) => point.roundNumber <= highestRoundNumber + 1)
+        .toList();
     final seasonTotals = _seasonTotals(points);
-    int value(RoundStats point) => switch (columnIndex) {
+    int value(RoundStats point) => switch (sortColumnIndex) {
       0 => point.roundNumber,
       1 => point.rank,
       2 => point.nrlPoints + point.aflPoints,
@@ -176,44 +134,53 @@ class _StatRoundPointsForTipperState extends State<StatRoundPointsForTipper> {
       7 => seasonTotals[point.roundNumber] ?? 0,
       _ => 0,
     };
-    points.sort(
-      (a, b) => ascending
+    return points..sort((a, b) {
+      final order = isAscending
           ? value(a).compareTo(value(b))
-          : value(b).compareTo(value(a)),
-    );
+          : value(b).compareTo(value(a));
+      return order != 0 ? order : a.roundNumber.compareTo(b.roundNumber);
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    final points = sortedPoints ?? const <RoundStats>[];
     return Scaffold(
       body: AppUnderControlsArea(
-        child: AppTableFrame(
-          columns: columns,
-          rows: _tableRows(points),
-          frozenLeading: 1,
-          banner: LiveScoresWarningCard(),
-          heading: AppTableHeading(
-            leading: TipperAvatar(
-              tipperKey: widget.statsTipper.dbkey,
-              name: widget.statsTipper.name,
-              photoUrl: widget.statsTipper.photoURL,
-              radius: 30,
-            ),
-            title: 'Round Points',
-            subtitle: widget.statsTipper.name,
-            description: 'Tap a row to see tips for that round. Tap column headings to sort.',
-          ),
-          table: Padding(
-            padding: const EdgeInsets.all(5.0),
-            child: AppTable(
+        child: ListenableBuilder(
+          listenable: _statsChanges,
+          builder: (context, _) {
+            final rows = _tableRows(_sortedPoints());
+            return AppTableFrame(
               columns: columns,
-              rows: _tableRows(points),
+              rows: rows,
               frozenLeading: 1,
-              sort: AppSort(column: sortColumnIndex, ascending: isAscending),
-              onSort: onSort,
-            ),
-          ),
+              banner: LiveScoresWarningCard(),
+              heading: AppTableHeading(
+                leading: TipperAvatar(
+                  tipperKey: widget.statsTipper.dbkey,
+                  name: widget.statsTipper.name,
+                  photoUrl: widget.statsTipper.photoURL,
+                  radius: 30,
+                ),
+                title: 'Round Points',
+                subtitle: widget.statsTipper.name,
+                description: 'Tap a row to see tips for that round. Tap column headings to sort.',
+              ),
+              table: Padding(
+                padding: const EdgeInsets.all(5.0),
+                child: AppTable(
+                  columns: columns,
+                  rows: rows,
+                  frozenLeading: 1,
+                  sort: AppSort(
+                    column: sortColumnIndex,
+                    ascending: isAscending,
+                  ),
+                  onSort: onSort,
+                ),
+              ),
+            );
+          },
         ),
       ),
     );
@@ -221,7 +188,6 @@ class _StatRoundPointsForTipperState extends State<StatRoundPointsForTipper> {
 
   void onSort(int columnIndex, bool ascending) {
     setState(() {
-      _sortPoints(columnIndex, ascending);
       sortColumnIndex = columnIndex;
       isAscending = ascending;
     });
