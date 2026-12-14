@@ -1,7 +1,5 @@
 {
-  "largeFiles": {
-    "functions/src/backend_scoring.ts": 612
-  },
+  "largeFiles": {},
   "counts": {
     "Provider widgets in lib": 0,
     "dynamic in lib": 29,

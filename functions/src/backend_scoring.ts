@@ -62,197 +62,113 @@ export interface TipWrittenBackendScoringDependencies {
   environment?: Record<string, string | undefined>;
 }
 
+/** The path parameters a scoring command is built from. */
+export interface BackendScoringParams {
+  compKey: string;
+  gameKey: string;
+  tipperId?: string;
+}
+
+/** What one scoring trigger watches, and which writes to it need a command. */
+interface ScoringTrigger {
+  /** The data the command is about. `{name}` is a path parameter. */
+  sourcePath: string;
+  /** The path the trigger watches, when it is deeper than `sourcePath`. */
+  triggerPath?: string;
+  shouldDispatch(change: TipWriteChangeLike): boolean;
+}
+
 const COMMAND_URL_ENV_KEY = "BACKEND_SCORING_COMMAND_URL";
 const COMMAND_SECRET_ENV_KEY = "BACKEND_SCORING_COMMAND_SECRET";
 
-const BACKEND_SCORING_COMMAND_SECRET_HEADER = "x-backend-scoring-secret";
-const STATS_PATH_ROOT = "/Stats";
-const TIPS_PATH_ROOT = "/AllTips";
-const GAMES_PATH_ROOT = "/DAUCompsGames";
-const LIVE_SCORES_BACKEND_ROOT = "live_scores_backend_v1";
-const LIVE_SCORE_CURRENT_KEY = "current";
-const LIVE_SCORE_CURRENT_TRIGGER_PATH =
-  `${STATS_PATH_ROOT}/{compKey}/${LIVE_SCORES_BACKEND_ROOT}/{gameKey}/` +
-  LIVE_SCORE_CURRENT_KEY;
-const LIVE_SCORE_HISTORY_KEY = "history";
-const LIVE_SCORE_HISTORY_TRIGGER_PATH =
-  `${STATS_PATH_ROOT}/{compKey}/${LIVE_SCORES_BACKEND_ROOT}/{gameKey}/` +
-  `${LIVE_SCORE_HISTORY_KEY}/{entryKey}`;
-const BACKEND_SCORING_REGION = "asia-southeast1";
+/** The header carrying the shared secret to the Dart worker. */
+export const BACKEND_SCORING_COMMAND_SECRET_HEADER = "x-backend-scoring-secret";
+const LIVE_SCORE_PATH =
+  "/Stats/{compKey}/live_scores_backend_v1/{gameKey}";
+const PATH_PARAM = /\{(\w+)\}/g;
+
+const SCORING_TRIGGERS: Record<BackendScoringCommandType, ScoringTrigger> = {
+  tipWritten: {
+    sourcePath: "/AllTips/{compKey}/{tipperId}/{gameKey}",
+    shouldDispatch: (change) => !isNoopWrite(change),
+  },
+  officialScoreWritten: {
+    sourcePath: "/DAUCompsGames/{compKey}/{gameKey}",
+    shouldDispatch: isOfficialScoreWrite,
+  },
+  liveScoreWritten: {
+    sourcePath: `${LIVE_SCORE_PATH}/current`,
+    shouldDispatch: isLiveScoreMaterialWrite,
+  },
+  // Writing `current` does not touch `history`, so the aggregation this
+  // triggers cannot trigger itself.
+  liveScoreHistoryWritten: {
+    sourcePath: `${LIVE_SCORE_PATH}/history`,
+    triggerPath: `${LIVE_SCORE_PATH}/history/{entryKey}`,
+    shouldDispatch: (change) => !isNoopWrite(change),
+  },
+};
+
 // Retries redeliver an event the worker failed (5xx, 429, network). The worker
 // is safe to replay: a completed command is skipped. The timeout matches the
 // worker's, so a slow run is not abandoned and retried while still running.
-const backendScoringFunctions = functions
+const backendScoringDatabase = functions
   .runWith({failurePolicy: true, timeoutSeconds: 300})
-  .region(BACKEND_SCORING_REGION);
-const backendScoringDatabase = backendScoringFunctions.database;
-
-export const tipWrittenBackendScoring = backendScoringDatabase
-  .ref(`${TIPS_PATH_ROOT}/{compKey}/{tipperId}/{gameKey}`)
-  .onWrite(
-    async (
-      change: functions.Change<functions.database.DataSnapshot>,
-      context: functions.EventContext<Record<string, string>>,
-    ) => {
-      await handleTipWrittenBackendScoringWrite(
-        change as TipWriteChangeLike,
-        {
-          eventId: context.eventId,
-          params: context.params,
-        },
-      );
-    },
-  );
-
-export const officialScoreWrittenBackendScoring = backendScoringDatabase
-  .ref(`${GAMES_PATH_ROOT}/{compKey}/{gameKey}`)
-  .onWrite(
-    async (
-      change: functions.Change<functions.database.DataSnapshot>,
-      context: functions.EventContext<Record<string, string>>,
-    ) => {
-      await handleOfficialScoreWrittenBackendScoringWrite(
-        change as TipWriteChangeLike,
-        {
-          eventId: context.eventId,
-          params: context.params,
-        },
-      );
-    },
-  );
-
-export const liveScoreWrittenBackendScoring = backendScoringDatabase
-  .ref(LIVE_SCORE_CURRENT_TRIGGER_PATH)
-  .onWrite(
-    async (
-      change: functions.Change<functions.database.DataSnapshot>,
-      context: functions.EventContext<Record<string, string>>,
-    ) => {
-      await handleLiveScoreWrittenBackendScoringWrite(
-        change as TipWriteChangeLike,
-        {
-          eventId: context.eventId,
-          params: context.params,
-        },
-      );
-    },
-  );
+  .region("asia-southeast1")
+  .database;
 
 /**
- * Fires when a live score submission is added to, changed in, or removed from a
- * game's `history`. The worker derives the game's `current` snapshot from it.
- * This path and the one above never overlap: writing `current` does not touch
- * `history`, so aggregation cannot trigger itself.
- */
-export const liveScoreHistoryWrittenBackendScoring = backendScoringDatabase
-  .ref(LIVE_SCORE_HISTORY_TRIGGER_PATH)
-  .onWrite(
-    async (
-      change: functions.Change<functions.database.DataSnapshot>,
-      context: functions.EventContext<Record<string, string>>,
-    ) => {
-      await handleLiveScoreHistoryWrittenBackendScoringWrite(
-        change as TipWriteChangeLike,
-        {
-          eventId: context.eventId,
-          params: context.params,
-        },
-      );
-    },
-  );
-
-export function buildTipWrittenBackendScoringCommand(
-  compKey: string,
-  tipperId: string,
-  gameKey: string,
-  sourceEventId: string,
-): BackendScoringCommandPayload {
-  const sourcePath = `${TIPS_PATH_ROOT}/${compKey}/${tipperId}/${gameKey}`;
-  const commandId = buildBackendScoringCommandId(sourceEventId);
-  return {
-    commandType: "tipWritten",
-    compKey,
-    tipperId,
-    gameKey,
-    sourceEventId,
-    sourcePath,
-    scopeKey: `comp:${compKey}/game:${gameKey}/tipper:${tipperId}`,
-    commandId,
-  };
-}
-
-export function buildOfficialScoreWrittenBackendScoringCommand(
-  compKey: string,
-  gameKey: string,
-  sourceEventId: string,
-): BackendScoringCommandPayload {
-  const sourcePath = `${GAMES_PATH_ROOT}/${compKey}/${gameKey}`;
-  const commandId = buildBackendScoringCommandId(sourceEventId);
-  return {
-    commandType: "officialScoreWritten",
-    compKey,
-    gameKey,
-    sourceEventId,
-    sourcePath,
-    scopeKey: `comp:${compKey}/game:${gameKey}`,
-    commandId,
-  };
-}
-
-/**
- * Builds the backend scoring command for a live score current snapshot write.
+ * Deploys the trigger that raises [commandType] commands.
  *
- * @param {string} compKey Competition key from the RTDB trigger path.
- * @param {string} gameKey Game key from the RTDB trigger path.
- * @param {string} sourceEventId Firebase event id for idempotency.
- * @return {BackendScoringCommandPayload} Compact Dart worker command payload.
+ * @param {BackendScoringCommandType} commandType The command it raises.
+ * @return {functions.CloudFunction} The RTDB onWrite trigger.
  */
-export function buildLiveScoreWrittenBackendScoringCommand(
-  compKey: string,
-  gameKey: string,
-  sourceEventId: string,
-): BackendScoringCommandPayload {
-  const sourcePath =
-    `${STATS_PATH_ROOT}/${compKey}/${LIVE_SCORES_BACKEND_ROOT}/${gameKey}/` +
-    LIVE_SCORE_CURRENT_KEY;
-  const commandId = buildBackendScoringCommandId(sourceEventId);
-  return {
-    commandType: "liveScoreWritten",
-    compKey,
-    gameKey,
-    sourceEventId,
-    sourcePath,
-    scopeKey: `comp:${compKey}/game:${gameKey}`,
-    commandId,
-  };
+function scoringTrigger(commandType: BackendScoringCommandType) {
+  const {sourcePath, triggerPath} = SCORING_TRIGGERS[commandType];
+  return backendScoringDatabase.ref(triggerPath ?? sourcePath).onWrite(
+    async (change, context) => {
+      await handleBackendScoringWrite(commandType, change, {
+        eventId: context.eventId,
+        params: context.params,
+      });
+    },
+  );
 }
 
+export const tipWrittenBackendScoring = scoringTrigger("tipWritten");
+export const officialScoreWrittenBackendScoring =
+  scoringTrigger("officialScoreWritten");
+export const liveScoreWrittenBackendScoring =
+  scoringTrigger("liveScoreWritten");
+export const liveScoreHistoryWrittenBackendScoring =
+  scoringTrigger("liveScoreHistoryWritten");
+
 /**
- * Builds the backend scoring command for a change to a game's live score
- * history.
+ * Builds the command the Dart worker runs for a write to one trigger's path.
  *
- * @param {string} compKey Competition key from the RTDB trigger path.
- * @param {string} gameKey Game key from the RTDB trigger path.
- * @param {string} sourceEventId Firebase event id for idempotency.
- * @return {BackendScoringCommandPayload} Compact Dart worker command payload.
+ * @param {BackendScoringCommandType} commandType Which trigger fired.
+ * @param {BackendScoringParams} params The path parameters of the write.
+ * @param {string} sourceEventId Firebase event id, for idempotency.
+ * @return {BackendScoringCommandPayload} The command to post.
  */
-export function buildLiveScoreHistoryWrittenBackendScoringCommand(
-  compKey: string,
-  gameKey: string,
+export function buildBackendScoringCommand(
+  commandType: BackendScoringCommandType,
+  params: BackendScoringParams,
   sourceEventId: string,
 ): BackendScoringCommandPayload {
-  const sourcePath =
-    `${STATS_PATH_ROOT}/${compKey}/${LIVE_SCORES_BACKEND_ROOT}/${gameKey}/` +
-    LIVE_SCORE_HISTORY_KEY;
-  const commandId = buildBackendScoringCommandId(sourceEventId);
+  const {compKey, gameKey, tipperId} = params;
+  const values: Record<string, string | undefined> = {...params};
   return {
-    commandType: "liveScoreHistoryWritten",
+    commandType,
     compKey,
+    ...(tipperId == null ? {} : {tipperId}),
     gameKey,
     sourceEventId,
-    sourcePath,
-    scopeKey: `comp:${compKey}/game:${gameKey}`,
-    commandId,
+    sourcePath: SCORING_TRIGGERS[commandType].sourcePath
+      .replace(PATH_PARAM, (_, key: string) => values[key] ?? ""),
+    scopeKey: `comp:${compKey}/game:${gameKey}` +
+      (tipperId == null ? "" : `/tipper:${tipperId}`),
+    commandId: buildBackendScoringCommandId(sourceEventId),
   };
 }
 
@@ -260,126 +176,68 @@ export function buildBackendScoringCommandId(sourceEventId: string): string {
   return `event_${Buffer.from(sourceEventId, "utf8").toString("base64url")}`;
 }
 
-export async function handleTipWrittenBackendScoringWrite(
-  change: TipWriteChangeLike,
-  context: TipWriteContextLike,
-  deps: TipWrittenBackendScoringDependencies = {},
-): Promise<void> {
-  const logger = deps.logger ?? functions.logger;
-
-  if (isNoopWrite(change)) {
-    return;
-  }
-
-  const compKey = requiredContextParam(context, "compKey", logger);
-  const tipperId = requiredContextParam(context, "tipperId", logger);
-  const gameKey = requiredContextParam(context, "gameKey", logger);
-  if (compKey == null || tipperId == null || gameKey == null) {
-    return;
-  }
-
-  const command = buildTipWrittenBackendScoringCommand(
-    compKey,
-    tipperId,
-    gameKey,
-    context.eventId,
-  );
-
-  await dispatchBackendScoringCommand(command, deps);
-}
-
-export async function handleOfficialScoreWrittenBackendScoringWrite(
-  change: TipWriteChangeLike,
-  context: TipWriteContextLike,
-  deps: TipWrittenBackendScoringDependencies = {},
-): Promise<void> {
-  const logger = deps.logger ?? functions.logger;
-
-  if (!isOfficialScoreWrite(change)) {
-    return;
-  }
-
-  const compKey = requiredContextParam(context, "compKey", logger);
-  const gameKey = requiredContextParam(context, "gameKey", logger);
-  if (compKey == null || gameKey == null) {
-    return;
-  }
-
-  const command = buildOfficialScoreWrittenBackendScoringCommand(
-    compKey,
-    gameKey,
-    context.eventId,
-  );
-
-  await dispatchBackendScoringCommand(command, deps);
-}
-
 /**
- * Dispatches backend scoring for live score current snapshot writes.
+ * Posts the command for a write to one trigger's path, unless the write
+ * changes nothing that scoring reads.
  *
+ * @param {BackendScoringCommandType} commandType Which trigger fired.
  * @param {TipWriteChangeLike} change RTDB before/after snapshot pair.
  * @param {TipWriteContextLike} context RTDB event context.
  * @param {TipWrittenBackendScoringDependencies} deps Injectable test deps.
- * @return {Promise<void>} Resolves once the command is handled or skipped.
+ * @return {Promise<void>} Resolves once the command is posted or skipped.
  */
-export async function handleLiveScoreWrittenBackendScoringWrite(
+export async function handleBackendScoringWrite(
+  commandType: BackendScoringCommandType,
   change: TipWriteChangeLike,
   context: TipWriteContextLike,
   deps: TipWrittenBackendScoringDependencies = {},
 ): Promise<void> {
   const logger = deps.logger ?? functions.logger;
-
-  if (!isLiveScoreMaterialWrite(change)) {
+  const trigger = SCORING_TRIGGERS[commandType];
+  if (!trigger.shouldDispatch(change)) {
     return;
   }
 
-  const compKey = requiredContextParam(context, "compKey", logger);
-  const gameKey = requiredContextParam(context, "gameKey", logger);
-  if (compKey == null || gameKey == null) {
+  const params = requiredPathParams(trigger.sourcePath, context, logger);
+  if (params == null) {
     return;
   }
 
-  const command = buildLiveScoreWrittenBackendScoringCommand(
-    compKey,
-    gameKey,
-    context.eventId,
+  await dispatchBackendScoringCommand(
+    buildBackendScoringCommand(commandType, params, context.eventId),
+    deps,
   );
-
-  await dispatchBackendScoringCommand(command, deps);
 }
 
 /**
- * Dispatches the live score aggregation command for a history change.
+ * Reads the path parameters [sourcePath] names from the event, logging each
+ * one that is missing.
  *
- * @param {TipWriteChangeLike} change RTDB before/after snapshot pair.
+ * @param {string} sourcePath The trigger's source path template.
  * @param {TipWriteContextLike} context RTDB event context.
- * @param {TipWrittenBackendScoringDependencies} deps Injectable test deps.
- * @return {Promise<void>} Resolves once the command is handled or skipped.
+ * @param {BackendScoringCommandLoggerLike} logger Where to report a gap.
+ * @return {BackendScoringParams|null} The parameters, or null if one is absent.
  */
-export async function handleLiveScoreHistoryWrittenBackendScoringWrite(
-  change: TipWriteChangeLike,
+function requiredPathParams(
+  sourcePath: string,
   context: TipWriteContextLike,
-  deps: TipWrittenBackendScoringDependencies = {},
-): Promise<void> {
-  const logger = deps.logger ?? functions.logger;
-
-  if (isNoopWrite(change)) {
-    return;
+  logger: BackendScoringCommandLoggerLike,
+): BackendScoringParams | null {
+  const missing = [...sourcePath.matchAll(PATH_PARAM)]
+    .map(([, key]) => key)
+    .filter((key) => (context.params[key] ?? "").trim().length === 0);
+  for (const key of missing) {
+    logger.error(`backendScoring command: missing context param ${key}`);
+  }
+  if (missing.length > 0) {
+    return null;
   }
 
-  const compKey = requiredContextParam(context, "compKey", logger);
-  const gameKey = requiredContextParam(context, "gameKey", logger);
-  if (compKey == null || gameKey == null) {
-    return;
-  }
-
-  const command = buildLiveScoreHistoryWrittenBackendScoringCommand(
-    compKey,
-    gameKey,
-    context.eventId,
-  );
-
-  await dispatchBackendScoringCommand(command, deps);
+  return {
+    compKey: context.params.compKey ?? "",
+    gameKey: context.params.gameKey ?? "",
+    tipperId: context.params.tipperId,
+  };
 }
 
 function isNoopWrite(change: TipWriteChangeLike): boolean {
@@ -507,10 +365,8 @@ async function dispatchBackendScoringCommand(
     return;
   }
 
-  const commandSecret = resolveBackendScoringCommandSecret(
-    deps.commandSecret,
-    environment,
-  );
+  const commandSecret =
+    deps.commandSecret ?? resolveBackendScoringCommandSecret(environment);
   if (commandSecret == null) {
     logger.error(
       "backendScoring command: missing command secret configuration",
@@ -574,20 +430,6 @@ export function resolveBackendScoringCommandUrl(
   return trimmedOrNull(environment[COMMAND_URL_ENV_KEY]);
 }
 
-function requiredContextParam(
-  context: TipWriteContextLike,
-  key: "compKey" | "tipperId" | "gameKey",
-  logger?: BackendScoringCommandLoggerLike,
-): string | null {
-  const value = context.params[key];
-  if (value == null || value.trim().length === 0) {
-    logger?.error(`backendScoring command: missing context param ${key}`);
-    return null;
-  }
-
-  return value;
-}
-
 function stringifySnapshot(value: unknown): string {
   if (value == null) {
     return "";
@@ -596,15 +438,18 @@ function stringifySnapshot(value: unknown): string {
   return JSON.stringify(value);
 }
 
-function resolveBackendScoringCommandSecret(
-  overrideSecret?: string,
+/**
+ * Reads the secret shared with the Dart worker. It is used exactly as stored,
+ * as the worker reads it, so a stray space cannot make the two disagree.
+ *
+ * @param {Record<string, string|undefined>} environment Environment to read.
+ * @return {string|null} The secret, or null when it is not set.
+ */
+export function resolveBackendScoringCommandSecret(
   environment: Record<string, string | undefined> = process.env,
 ): string | null {
-  if (overrideSecret != null && overrideSecret.trim().length > 0) {
-    return overrideSecret.trim();
-  }
-
-  return trimmedOrNull(environment[COMMAND_SECRET_ENV_KEY]);
+  const value = environment[COMMAND_SECRET_ENV_KEY];
+  return value != null && value.length > 0 ? value : null;
 }
 
 function trimmedOrNull(value: string | undefined): string | null {
