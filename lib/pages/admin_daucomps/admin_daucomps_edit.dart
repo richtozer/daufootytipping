@@ -19,6 +19,10 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:watch_it/watch_it.dart';
 
+/// Shown when re-linking games to rounds after a round start edit fails.
+const String kRecountGamesFailed =
+    'Could not recount the games in each round. Reopen the comp to see them.';
+
 @visibleForTesting
 DAUCompsViewModel createAdminDauCompsViewModel({
   required String? compKey,
@@ -121,13 +125,16 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
     _lastValidNrlCutoffText = _nrlRegularCompEndDateController.text;
     _lastValidAflCutoffText = _aflRegularCompEndDateController.text;
     // A new comp is not active until it is saved as the active one.
-    _localActiveCompState =
-        widget.daucomp != null &&
-        widget.daucomp?.dbkey == di<DAUCompsViewModel>().activeDAUComp?.dbkey;
+    _localActiveCompState = _isSavedActive;
 
     _initTextControllersListeners();
     _updateSaveButtonState(); // Call after _localActiveCompState is set
   }
+
+  /// Whether the comp on this page is the active comp as saved.
+  bool get _isSavedActive =>
+      widget.daucomp != null &&
+      widget.daucomp?.dbkey == di<DAUCompsViewModel>().activeDAUComp?.dbkey;
 
   /// The text a regular comp end date field shows: empty when there is none.
   static String _endDateText(DateTime? endDateUTC) =>
@@ -233,13 +240,6 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
 
   void _updateSaveButtonState() {
     bool shouldEnableSave;
-    bool originalActiveStatus = false;
-    if (widget.daucomp != null) {
-      final globalDauCompsVM = di<DAUCompsViewModel>();
-      originalActiveStatus =
-          widget.daucomp!.dbkey == globalDauCompsVM.activeDAUComp?.dbkey;
-    }
-
     if (widget.daucomp == null) {
       shouldEnableSave =
           _daucompNameController.text.isNotEmpty &&
@@ -267,18 +267,13 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
               _aflRegularCompEndDateController.text !=
                   _endDateText(widget.daucomp?.aflRegularCompEndDateUTC) ||
               roundStartsChanged) ||
-          (_localActiveCompState != originalActiveStatus);
+          (_localActiveCompState != _isSavedActive);
     }
-
-    log(
-      'shouldEnableSave = $shouldEnableSave, _localActiveCompState = $_localActiveCompState, originalActiveStatus = $originalActiveStatus',
-    );
 
     if (disableSaves != !shouldEnableSave) {
       setState(() {
         disableSaves = !shouldEnableSave;
       });
-      log('state change disableSaves = $disableSaves');
     }
   }
 
@@ -359,13 +354,10 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
   /// Makes the saved comp the active one when the admin marked it active
   /// and it is not already. A comp cannot be made inactive this way.
   Future<void> _makeActiveIfMarked(String? targetCompDbKey) async {
-    if (targetCompDbKey == null || !_localActiveCompState) return;
-    final persistedActiveStatus =
-        targetCompDbKey == di<DAUCompsViewModel>().activeDAUComp?.dbkey;
-    if (!persistedActiveStatus || widget.daucomp == null) {
-      await ConfigViewModel().setConfigCurrentDAUComp(targetCompDbKey);
-      log('Active comp set to: $targetCompDbKey via main save button');
+    if (targetCompDbKey == null || !_localActiveCompState || _isSavedActive) {
+      return;
     }
+    await di<ConfigViewModel>().setConfigCurrentDAUComp(targetCompDbKey);
   }
 
   Future<void> _showSaveFailed(BuildContext context) {
@@ -384,21 +376,13 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
   }
 
   /// Any edit in the form may change whether there is anything to save.
-  void _onFormInteracted() {
-    setState(() {
-      disableSaves = false;
-    });
-    _updateSaveButtonState();
-  }
+  void _onFormInteracted() => _updateSaveButtonState();
 
   /// The active switch. The active comp cannot be switched off here: another
   /// comp is made active instead, so the switch stays on.
   void _onActiveStatusChanged(BuildContext context, bool newValue) {
     setState(() {
-      final activeCompDbKey = di<DAUCompsViewModel>().activeDAUComp?.dbkey;
-      final isCurrentGlobalActive =
-          widget.daucomp != null && widget.daucomp?.dbkey == activeCompDbKey;
-      if (!newValue && isCurrentGlobalActive) {
+      if (!newValue && _isSavedActive) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
@@ -438,11 +422,9 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
       setState(() {});
       return;
     }
-    setState(() {
-      round.adminOverrideRoundStartDate = newDate;
-      _recalculateGameCounts(dauCompsViewModel);
-    });
+    setState(() => round.adminOverrideRoundStartDate = newDate);
     _updateSaveButtonState();
+    unawaited(_recalculateGameCounts(context, dauCompsViewModel));
   }
 
   @override
@@ -450,7 +432,8 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
     // Back is the floating control's maybePop, which stops here while a save
     // or an admin update is running and asks before it lets go.
     return PopScope(
-      canPop: !disableBack,
+      // Leaves at once only when idle with nothing to save.
+      canPop: !disableBack && disableSaves,
       onPopInvokedWithResult: (didPop, result) =>
           _confirmDiscardChanges(didPop),
       child: AppAdminPage(
@@ -557,8 +540,10 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
     setState(() => _shownRunUpdates = state);
   }
 
+  /// Asks before Back throws away unsaved edits. While a save or an update
+  /// runs, Back waits for it instead.
   Future<void> _confirmDiscardChanges(bool didPop) async {
-    if (didPop || !mounted) {
+    if (didPop || disableBack || !mounted) {
       return;
     }
     await showDialog<void>(
@@ -586,11 +571,24 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
     );
   }
 
-  void _recalculateGameCounts(DAUCompsViewModel dauCompsViewModel) async {
-    if (dauCompsViewModel.selectedDAUComp != null &&
-        dauCompsViewModel.selectedDAUComp!.daurounds.isNotEmpty) {
-      await dauCompsViewModel.linkGamesWithRounds(
-        dauCompsViewModel.selectedDAUComp!.daurounds,
+  /// Links the games to the rounds again after a round start moved, so the
+  /// game counts follow, and says so when that fails.
+  Future<void> _recalculateGameCounts(
+    BuildContext context,
+    DAUCompsViewModel dauCompsViewModel,
+  ) async {
+    final rounds = dauCompsViewModel.selectedDAUComp?.daurounds ?? const [];
+    if (rounds.isEmpty) return;
+    try {
+      await dauCompsViewModel.linkGamesWithRounds(rounds);
+    } on Exception catch (e) {
+      log('Linking games to rounds failed: $e');
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(kRecountGamesFailed),
+          backgroundColor: Colors.red,
+        ),
       );
     }
   }

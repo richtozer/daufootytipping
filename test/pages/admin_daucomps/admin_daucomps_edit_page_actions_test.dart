@@ -11,6 +11,7 @@ import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_edit_rounds_
 import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_edit_warning.dart';
 import 'package:daufootytipping/services/comp_edit_check.dart';
 import 'package:daufootytipping/view_models/app_controls_viewmodel.dart';
+import 'package:daufootytipping/view_models/config_viewmodel.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
 import 'package:daufootytipping/view_models/stats_viewmodel.dart';
 import 'package:daufootytipping/widgets/app_admin_page.dart';
@@ -26,11 +27,14 @@ class _MockDauCompsViewModel extends Mock implements DAUCompsViewModel {}
 
 class _MockStatsViewModel extends Mock implements StatsViewModel {}
 
+class _MockConfigViewModel extends Mock implements ConfigViewModel {}
+
 /// What the comp edit page does with the admin's actions: the active switch,
 /// form edits, round start edits, the information button and Save.
 void main() {
   late _MockDauCompsViewModel globalDauCompsViewModel;
   late _MockDauCompsViewModel pageDauCompsViewModel;
+  late _MockConfigViewModel configViewModel;
   late AppControlsViewModel appControls;
   late DAURound viewedRound;
   late DAUComp activeComp;
@@ -71,6 +75,10 @@ void main() {
     when(() => statsViewModel.addListener(any())).thenAnswer((_) {});
     when(() => statsViewModel.removeListener(any())).thenAnswer((_) {});
     di.registerSingleton<DAUCompsViewModel>(globalDauCompsViewModel);
+    configViewModel = _MockConfigViewModel();
+    when(() => configViewModel.setConfigCurrentDAUComp(any()))
+        .thenAnswer((_) async {});
+    di.registerSingleton<ConfigViewModel>(configViewModel);
   });
 
   tearDown(() async {
@@ -243,6 +251,23 @@ void main() {
 
     expect(viewedRound.adminOverrideRoundStartDate, DateTime.utc(2024, 3, 13));
     expect(saveAction(tester).onPressed, isNotNull);
+    verify(() => pageDauCompsViewModel.linkGamesWithRounds(any())).called(1);
+  });
+
+  testWidgets('a recount that fails after a round start says so', (
+    tester,
+  ) async {
+    when(() => pageDauCompsViewModel.linkGamesWithRounds(any()))
+        .thenAnswer((_) async => throw Exception('offline'));
+    await openPage(tester, viewedComp);
+    tester
+        .widget<AdminDaucompsEditRoundsTable>(
+          find.byType(AdminDaucompsEditRoundsTable),
+        )
+        .onRoundDateChanged(viewedRound, DateTime.utc(2024, 3, 13));
+    await tester.pump();
+
+    expect(find.text(kRecountGamesFailed), findsOneWidget);
   });
 
   testWidgets('the information button explains the round start dates', (
@@ -267,6 +292,28 @@ void main() {
     expect(find.byType(DAUCompsEditPage), findsOneWidget);
   });
 
+  testWidgets('Back with unsaved edits asks first, and Discard leaves', (
+    tester,
+  ) async {
+    await openPage(tester, viewedComp);
+    await tester.enterText(find.byType(TextFormField).first, 'Renamed Comp');
+    await tester.pump();
+
+    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.pumpAndSettle();
+    expect(find.byType(DAUCompsEditPage), findsOneWidget);
+    expect(
+      find.text(
+        'You have unsaved changes. Do you really want to discard them?',
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Discard'));
+    await tester.pumpAndSettle();
+    expect(find.byType(DAUCompsEditPage), findsNothing);
+  });
+
   group('Save', () {
     Future<void> rename(WidgetTester tester) async {
       await openPage(tester, viewedComp);
@@ -289,7 +336,8 @@ void main() {
       final saving = Completer<DAUCompSaveResult>();
       answerSave(() => saving.future);
       await rename(tester);
-      expect(canLeave(tester), isTrue);
+      // An unsaved edit holds Back until the admin says to discard it.
+      expect(canLeave(tester), isFalse);
 
       saveAction(tester).onPressed?.call();
       await tester.pump();
@@ -423,6 +471,22 @@ void main() {
       expect(find.byType(DAUCompsEditPage), findsNothing);
     });
 
+    testWidgets('saving a comp marked active makes it the active comp', (
+      tester,
+    ) async {
+      answerSave(() async => const DAUCompSaveResult.saved('Saved it'));
+      await openPage(tester, viewedComp);
+      form(tester).onActiveStatusChangedLocally(true);
+      await tester.pump();
+
+      saveAction(tester).onPressed?.call();
+      await tester.pumpAndSettle();
+
+      verify(() => configViewModel.setConfigCurrentDAUComp('viewed-comp'))
+          .called(1);
+      expect(find.byType(DAUCompsEditPage), findsNothing);
+    });
+
     testWidgets('a new comp is saved as new, with no rounds yet', (
       tester,
     ) async {
@@ -477,7 +541,8 @@ void main() {
           initialRoundStartOverrides: any(named: 'initialRoundStartOverrides'),
         ),
       );
-      expect(canLeave(tester), isTrue);
+      // The edit is still unsaved, so Back still asks first.
+      expect(canLeave(tester), isFalse);
       expect(find.byType(DAUCompsEditPage), findsOneWidget);
     });
 
