@@ -16,7 +16,6 @@ import 'package:daufootytipping/services/write_acknowledgement.dart';
 import 'package:daufootytipping/services/tipping_deadline.dart';
 import 'package:daufootytipping/view_models/config_viewmodel.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
-import 'package:daufootytipping/view_models/stats_viewmodel.dart';
 import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
 import 'package:daufootytipping/view_models/tips_viewmodel.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
@@ -385,7 +384,7 @@ class GameTipViewModel extends ChangeNotifier {
 
       // if we are in god mode, then also do a gamestats update after main stats complete
       if (di<TippersViewModel>().inGodMode == true) {
-        di<StatsViewModel>().getGamesStatsEntry(game, true);
+        di<DAUCompsViewModel>().statsViewModel?.getGamesStatsEntry(game, true);
       }
     } catch (e) {
       log('GameTipsViewModel.addTip() error: $e');

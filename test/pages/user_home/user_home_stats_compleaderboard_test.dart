@@ -7,7 +7,6 @@ import 'package:daufootytipping/models/tipperrole.dart';
 import 'package:daufootytipping/pages/user_home/user_home_stats_compleaderboard.dart';
 import 'package:daufootytipping/pages/user_home/user_home_stats_roundpointsfortipper.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
-import 'package:daufootytipping/view_models/stats_viewmodel.dart';
 import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
 import 'package:daufootytipping/widgets/app_table/app_table.dart';
 import 'package:flutter/material.dart';
@@ -26,6 +25,7 @@ void Function(int column, bool ascending) sortOf(AppTable table) =>
 
 void main() {
   setUpAll(() => loadTipsFonts(includeFallbacks: true));
+  late MockDAUCompsViewModel comps;
   late MockStatsViewModel stats;
   late MockTippersViewModel tippers;
   late List<LeaderboardEntry> entries;
@@ -34,7 +34,7 @@ void main() {
   setUp(() async {
     await di.reset();
     registerAppControlsViewModel();
-    final comps = MockDAUCompsViewModel();
+    comps = MockDAUCompsViewModel();
     stats = MockStatsViewModel();
     tippers = MockTippersViewModel();
     listeners = [];
@@ -82,6 +82,7 @@ void main() {
     });
     when(() => comps.selectedDAUComp).thenReturn(comp);
     when(() => comps.isSelectedCompActiveComp()).thenReturn(true);
+    when(() => comps.statsViewModel).thenReturn(stats);
     when(() => stats.addListener(any())).thenAnswer((_) {});
     when(() => stats.removeListener(any())).thenAnswer((_) {});
     when(() => stats.compLeaderboard).thenAnswer((_) => entries);
@@ -90,7 +91,6 @@ void main() {
         .thenAnswer((_) => []);
     when(() => tippers.selectedTipper).thenReturn(entries.first.tipper);
     di.registerSingleton<DAUCompsViewModel>(comps);
-    di.registerSingleton<StatsViewModel>(stats);
     di.registerSingleton<TippersViewModel>(tippers);
   });
   tearDown(() async => di.reset());
@@ -189,8 +189,7 @@ void main() {
     when(() => newStats.removeListener(any())).thenAnswer((_) {});
     when(() => newStats.hasLiveScoresInUse).thenReturn(false);
     when(() => newStats.compLeaderboard).thenReturn([]);
-    await di.unregister<StatsViewModel>();
-    di.registerSingleton<StatsViewModel>(newStats);
+    when(() => comps.statsViewModel).thenReturn(newStats);
     notify();
     await tester.pump();
     expect(find.text('Leaderboard coming soon'), findsOneWidget);

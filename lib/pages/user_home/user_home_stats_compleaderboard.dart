@@ -7,7 +7,6 @@ import 'package:flutter/foundation.dart';
 import 'package:daufootytipping/models/scoring_leaderboard.dart';
 import 'package:daufootytipping/models/tipper.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
-import 'package:daufootytipping/view_models/stats_viewmodel.dart';
 import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
 import 'package:daufootytipping/pages/user_home/user_home_avatar.dart';
 import 'package:daufootytipping/widgets/live_scores_warning_card.dart';
@@ -184,10 +183,12 @@ class _StatCompLeaderboardState extends State<StatCompLeaderboard> {
   /// The leaderboard in the order the chosen column sorts it. Ties go by
   /// name from A to Z, so tied tippers keep their places as scores come in.
   List<LeaderboardEntry> _sortedLeaderboard() {
+    final stats = _dauCompsViewModel.statsViewModel;
+    if (stats == null) return const [];
     final key = _sortKeys[sortColumnIndex];
     int byName(LeaderboardEntry a, LeaderboardEntry b) =>
         _sortKeys.first(a).compareTo(_sortKeys.first(b));
-    return List.of(di<StatsViewModel>().compLeaderboard)..sort((a, b) {
+    return List.of(stats.compLeaderboard)..sort((a, b) {
       final order = isAscending
           ? key(a).compareTo(key(b))
           : key(b).compareTo(key(a));

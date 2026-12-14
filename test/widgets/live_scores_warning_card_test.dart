@@ -56,8 +56,8 @@ void main() {
     );
 
     final initialStats = stubStats(hasLiveScores: false);
+    when(() => comps.statsViewModel).thenReturn(initialStats);
     di.registerSingleton<DAUCompsViewModel>(comps);
-    di.registerSingleton<StatsViewModel>(initialStats);
   });
 
   tearDown(di.reset);
@@ -78,19 +78,27 @@ void main() {
       expect(find.byType(Card), findsNothing);
 
       final secondStats = stubStats(hasLiveScores: true);
-      await di.unregister<StatsViewModel>();
-      di.registerSingleton<StatsViewModel>(secondStats);
+      when(() => comps.statsViewModel).thenReturn(secondStats);
       notifyComps();
       await tester.pump();
 
       expect(find.textContaining('live scores for 1 game'), findsOneWidget);
 
       final thirdStats = stubStats(hasLiveScores: false);
-      await di.unregister<StatsViewModel>();
-      di.registerSingleton<StatsViewModel>(thirdStats);
+      when(() => comps.statsViewModel).thenReturn(thirdStats);
       notifyComps();
       await tester.pump();
 
+      expect(find.byType(Card), findsNothing);
+
+      when(() => comps.statsViewModel).thenReturn(secondStats);
+      notifyComps();
+      await tester.pump();
+      expect(find.byType(Card), findsOneWidget);
+
+      when(() => comps.statsViewModel).thenReturn(null);
+      notifyComps();
+      await tester.pump();
       expect(find.byType(Card), findsNothing);
     },
   );

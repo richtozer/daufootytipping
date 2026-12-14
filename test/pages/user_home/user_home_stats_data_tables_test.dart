@@ -108,6 +108,8 @@ Future<_StatsTableTestEnv> _setUpStatsTableEnv() async {
       .thenReturn(env.selectedComp);
   when(() => env.dauCompsViewModel.isSelectedCompActiveComp()).thenReturn(true);
   when(() => env.dauCompsViewModel.gamesViewModel).thenReturn(null);
+  when(() => env.dauCompsViewModel.statsViewModel)
+      .thenReturn(env.statsViewModel);
 
   when(() => env.statsViewModel.addListener(any())).thenAnswer((_) {});
   when(() => env.statsViewModel.removeListener(any())).thenAnswer((_) {});
@@ -125,7 +127,6 @@ Future<_StatsTableTestEnv> _setUpStatsTableEnv() async {
       .thenReturn(env.selectedTipper);
 
   di.registerSingleton<DAUCompsViewModel>(env.dauCompsViewModel);
-  di.registerSingleton<StatsViewModel>(env.statsViewModel);
   di.registerSingleton<TippersViewModel>(env.tippersViewModel);
   return env;
 }
@@ -810,8 +811,7 @@ void main() {
       when(() => newStats.hasLiveScoresInUse).thenReturn(true);
       when(() => newStats.gamesWithLiveScores).thenReturn([liveGame]);
 
-      await di.unregister<StatsViewModel>();
-      di.registerSingleton<StatsViewModel>(newStats);
+      when(() => env.dauCompsViewModel.statsViewModel).thenReturn(newStats);
       for (final listener in List<VoidCallback>.of(listeners)) {
         listener();
       }
@@ -1066,8 +1066,7 @@ void main() {
     when(() => newStats.hasLiveScoresInUse).thenReturn(false);
     when(() => newStats.getTipperRoundPointsForComp(env.selectedTipper))
         .thenReturn([]);
-    await di.unregister<StatsViewModel>();
-    di.registerSingleton<StatsViewModel>(newStats);
+    when(() => env.dauCompsViewModel.statsViewModel).thenReturn(newStats);
     final listeners = verify(
       () => env.dauCompsViewModel.addListener(captureAny()),
     ).captured.cast<VoidCallback>();

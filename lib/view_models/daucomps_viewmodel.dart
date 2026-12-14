@@ -254,12 +254,6 @@ class DAUCompsViewModel extends ChangeNotifier {
   }
 
   void _attachUserViewModels(SelectionInitResult res) {
-    if (di.isRegistered<StatsViewModel>()) {
-      // Not awaited: it unregisters at once, and re-registering must follow.
-      // ignore: discarded_futures
-      di.unregister<StatsViewModel>();
-    }
-    di.registerSingleton<StatsViewModel>(res.statsViewModel);
     gamesViewModel = res.gamesViewModel..addListener(_gamesViewModelUpdated);
     statsViewModel = res.statsViewModel..addListener(_otherViewModelUpdated);
     selectedTipperTipsViewModel = res.tipsViewModel

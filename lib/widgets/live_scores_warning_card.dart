@@ -3,7 +3,6 @@ import 'package:daufootytipping/models/game.dart';
 import 'package:daufootytipping/models/tip.dart';
 import 'package:daufootytipping/pages/user_home/user_home_tips_livescoring_modal.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
-import 'package:daufootytipping/view_models/stats_viewmodel.dart';
 import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
 import 'package:daufootytipping/theme_data.dart';
 import 'package:daufootytipping/widgets/app_table/app_table_frame.dart';
@@ -23,11 +22,8 @@ class LiveScoresWarningCard extends StatelessWidget {
     return ListenableBuilder(
       listenable: di<DAUCompsViewModel>(),
       builder: (context, _) {
-        if (!di.isRegistered<StatsViewModel>()) {
-          return const SizedBox.shrink();
-        }
-        final stats = di<StatsViewModel>();
-        if (!stats.hasLiveScoresInUse) {
+        final stats = di<DAUCompsViewModel>().statsViewModel;
+        if (stats == null || !stats.hasLiveScoresInUse) {
           return const SizedBox.shrink();
         }
         return _LiveScoresWarningBanner(
@@ -44,59 +40,19 @@ class LiveScoresWarningCard extends StatelessWidget {
   }
 
   static Future<void> showLiveScoreDetails(BuildContext context) async {
-    final games = di<StatsViewModel>().gamesWithLiveScores;
+    final games =
+        di<DAUCompsViewModel>().statsViewModel?.gamesWithLiveScores ??
+        const <Game>[];
     final Game? selectedGame = await showDialog<Game>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Games using interim scores'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text(
-              'If required update game scores below to reflect actual game '
-              'result. Stats will be updated accordingly.',
-            ),
-            ...games.map(
-              (game) => InkWell(
-                onTap: () => Navigator.pop(dialogContext, game),
-                borderRadius: BorderRadius.circular(kCardCornerRadius),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    vertical: 8,
-                    horizontal: 4,
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          '${game.homeTeam.name}  '
-                          '${game.scoring?.currentScore(ScoringTeam.home) ?? 0}'
-                          ' - '
-                          '${game.scoring?.currentScore(ScoringTeam.away) ?? 0}'
-                          '  ${game.awayTeam.name}',
-                          style: const TextStyle(fontWeight: .w500),
-                        ),
-                      ),
-                      const Icon(Icons.edit, size: 16),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('OK'),
-          ),
-        ],
-      ),
+      builder: (_) => _LiveScoreGamesDialog(games: games),
     );
 
     if (selectedGame != null && context.mounted) {
       await _openLiveScoringModal(context, selectedGame);
-      if (context.mounted && di<StatsViewModel>().hasLiveScoresInUse) {
+      if (context.mounted &&
+          (di<DAUCompsViewModel>().statsViewModel?.hasLiveScoresInUse ??
+              false)) {
         await showLiveScoreDetails(context);
       }
     }
@@ -176,5 +132,57 @@ class _LiveScoresWarningBanner extends StatelessWidget {
     );
     // Inside a table frame it keeps to the rows' width, as the heading does.
     return AppTableRailed(gutter: 8, child: card);
+  }
+}
+
+/// Dialog listing games currently scored with crowd-sourced live data.
+class _LiveScoreGamesDialog extends StatelessWidget {
+  const _LiveScoreGamesDialog({required this.games});
+
+  final List<Game> games;
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Games using interim scores'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text(
+            'If required update game scores below to reflect actual game '
+            'result. Stats will be updated accordingly.',
+          ),
+          for (final game in games)
+            InkWell(
+              onTap: () => Navigator.pop(context, game),
+              borderRadius: BorderRadius.circular(kCardCornerRadius),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '${game.homeTeam.name}  '
+                        '${game.scoring?.currentScore(ScoringTeam.home) ?? 0}'
+                        ' - '
+                        '${game.scoring?.currentScore(ScoringTeam.away) ?? 0}'
+                        '  ${game.awayTeam.name}',
+                        style: const TextStyle(fontWeight: .w500),
+                      ),
+                    ),
+                    const Icon(Icons.edit, size: 16),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('OK'),
+        ),
+      ],
+    );
   }
 }

@@ -217,9 +217,7 @@ void main() {
     },
   );
 
-  test('a tipper\'s view models replace the registered stats view model and are listened to', () async {
-    final previousStats = _MockStatsViewModel();
-    di.registerSingleton<StatsViewModel>(previousStats);
+  test('a tipper\'s view models attach to the comps view model without registering stats in di', () async {
     final viewModel = DAUCompsViewModel(
       null,
       false,
@@ -246,7 +244,7 @@ void main() {
       true,
     );
 
-    expect(di<StatsViewModel>(), same(stats));
+    expect(di.isRegistered<StatsViewModel>(), isFalse);
     expect(viewModel.gamesViewModel, same(games));
     expect(viewModel.statsViewModel, same(stats));
     expect(viewModel.selectedTipperTipsViewModel, same(tips));

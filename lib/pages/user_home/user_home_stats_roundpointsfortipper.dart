@@ -3,7 +3,6 @@ import 'package:flutter/foundation.dart';
 import 'package:daufootytipping/models/scoring_roundstats.dart';
 import 'package:daufootytipping/models/tipper.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
-import 'package:daufootytipping/view_models/stats_viewmodel.dart';
 import 'package:daufootytipping/pages/user_home/user_home_avatar.dart';
 import 'package:daufootytipping/widgets/live_scores_warning_card.dart';
 import 'package:daufootytipping/pages/user_home/user_home_stats_roundgamescoresfortipper.dart';
@@ -111,8 +110,8 @@ class _StatRoundPointsForTipperState extends State<StatRoundPointsForTipper> {
   List<RoundStats> _sortedPoints() {
     // With no comp selected there are no stats to read.
     final selectedComp = _dauCompsViewModel.selectedDAUComp;
-    if (selectedComp == null) return const [];
-    final stats = di<StatsViewModel>();
+    final stats = _dauCompsViewModel.statsViewModel;
+    if (selectedComp == null || stats == null) return const [];
     final highestRoundNumber = selectedComp.latestsCompletedRoundNumber();
     final points = stats
         .getTipperRoundPointsForComp(widget.statsTipper)

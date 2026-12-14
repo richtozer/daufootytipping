@@ -4,7 +4,6 @@ import 'package:flutter/foundation.dart';
 import 'package:daufootytipping/models/scoring_roundstats.dart';
 import 'package:daufootytipping/models/tipper.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
-import 'package:daufootytipping/view_models/stats_viewmodel.dart';
 import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
 import 'package:daufootytipping/pages/user_home/user_home_avatar.dart';
 import 'package:daufootytipping/widgets/app_under_controls_area.dart';
@@ -175,9 +174,11 @@ class _RoundMissingTipsStatsState extends State<RoundMissingTipsStats> {
   /// The round's tippers in the order the chosen column sorts them. Ties go
   /// by name from A to Z, so tied tippers keep their places as tips come in.
   List<_Entry> _sortedLeaderboard() {
+    final stats = _dauCompsViewModel.statsViewModel;
+    if (stats == null) return const [];
     final key = _sortKeys[sortColumnIndex];
     final byName = _sortKeys.first;
-    return di<StatsViewModel>()
+    return stats
         .getRoundLeaderBoard(widget.roundNumberToDisplay)
         .entries
         .toList()

@@ -42,15 +42,18 @@ class _StatRoundWinnersState extends State<StatRoundWinners> {
   List<Object?> _renderedValues = const [];
   List<AppRow> _rows = const [];
 
-  List<AppRow> _tableRows(BuildContext context, StatsViewModel statsViewModel) {
+  List<AppRow> _tableRows(
+    BuildContext context,
+    StatsViewModel? statsViewModel,
+  ) {
     final selected = di<TippersViewModel>().selectedTipper;
     final highlight = appSelectionColor(context);
     // Rounds alternate between the table's own pale-green surface and a
     // deeper tone of it, so the bands stay quieter than the selection green.
     final bandColour = Theme.of(context).colorScheme.surfaceContainerHigh;
-    final winners = statsViewModel.roundWinners.values
-        .expand((group) => group)
-        .toList();
+    final winners =
+        statsViewModel?.roundWinners.values.expand((group) => group).toList() ??
+        const <RoundWinnerEntry>[];
     final values = <Object?>[
       highlight,
       bandColour,
@@ -125,7 +128,7 @@ class _StatRoundWinnersState extends State<StatRoundWinners> {
         child: ListenableBuilder(
           listenable: _dauCompsViewModel,
           builder: (context, _) {
-            final statsViewModel = di<StatsViewModel>();
+            final statsViewModel = _dauCompsViewModel.statsViewModel;
             final rows = _tableRows(context, statsViewModel);
             return AppTableFrame(
               columns: columns,
@@ -140,7 +143,7 @@ class _StatRoundWinnersState extends State<StatRoundWinners> {
                 title: 'Round Winners',
                 description: 'Round winners grouped by round. Tap a row to see the full round leaderboard. Tap column headings to sort.',
               ),
-              table: statsViewModel.roundWinners.isEmpty
+              table: (statsViewModel?.roundWinners.isEmpty ?? true)
                   ? const EmptyStateCard(
                       title: 'Round winners coming soon',
                       message: "Each round's leaders will appear once its first game has been scored.",
@@ -173,35 +176,35 @@ class _StatRoundWinnersState extends State<StatRoundWinners> {
   }
 
   void onSort(int columnIndex, bool ascending) {
-    final statsViewModel = di<StatsViewModel>();
+    final statsViewModel = _dauCompsViewModel.statsViewModel;
     switch (columnIndex) {
       case 0:
         // sort by round number
-        statsViewModel.sortRoundWinnersByRoundNumber(ascending);
+        statsViewModel?.sortRoundWinnersByRoundNumber(ascending);
         break;
       case 1:
         // sort by winner
-        statsViewModel.sortRoundWinnersByWinner(ascending);
+        statsViewModel?.sortRoundWinnersByWinner(ascending);
         break;
       case 2:
         // sort by total
-        statsViewModel.sortRoundWinnersByTotal(ascending);
+        statsViewModel?.sortRoundWinnersByTotal(ascending);
         break;
       case 3:
         // sort by nrl
-        statsViewModel.sortRoundWinnersByNRL(ascending);
+        statsViewModel?.sortRoundWinnersByNRL(ascending);
         break;
       case 4:
         // sort by afl
-        statsViewModel.sortRoundWinnersByAFL(ascending);
+        statsViewModel?.sortRoundWinnersByAFL(ascending);
         break;
       case 5:
         // sort by margins
-        statsViewModel.sortRoundWinnersByMargins(ascending);
+        statsViewModel?.sortRoundWinnersByMargins(ascending);
         break;
       case 6:
         // sort by ups
-        statsViewModel.sortRoundWinnersByUPS(ascending);
+        statsViewModel?.sortRoundWinnersByUPS(ascending);
         break;
     }
 

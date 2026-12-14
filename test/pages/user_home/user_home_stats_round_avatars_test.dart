@@ -48,7 +48,7 @@ void main() {
     // No competition chosen: the points page shows its heading and no rows.
     comps = _MockDAUCompsViewModel();
     when(() => comps.selectedDAUComp).thenReturn(null);
-    di.registerSingleton<StatsViewModel>(statsViewModel);
+    when(() => comps.statsViewModel).thenReturn(statsViewModel);
     di.registerSingleton<TippersViewModel>(tippers);
     di.registerSingleton<DAUCompsViewModel>(comps);
   });

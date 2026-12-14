@@ -61,6 +61,7 @@ RoundStats _stats(_Line line) => RoundStats(
 );
 
 void main() {
+  late _MockDAUCompsViewModel comps;
   late _MockStatsViewModel statsViewModel;
   late List<VoidCallback> listeners;
   late List<_Line> board;
@@ -70,7 +71,7 @@ void main() {
     registerAppControlsViewModel();
     statsViewModel = _MockStatsViewModel();
     final tippersViewModel = _MockTippersViewModel();
-    final comps = _MockDAUCompsViewModel();
+    comps = _MockDAUCompsViewModel();
     listeners = [];
     board = _lines;
     // The comps view model passes on every stats change.
@@ -79,12 +80,12 @@ void main() {
           listeners.add(invocation.positionalArguments.first as VoidCallback),
     );
     when(() => comps.removeListener(any())).thenAnswer((_) {});
+    when(() => comps.statsViewModel).thenReturn(statsViewModel);
     when(() => statsViewModel.getRoundLeaderBoard(3)).thenAnswer(
       (_) => {for (final line in board) _tipper(line.name): _stats(line)},
     );
     when(() => tippersViewModel.selectedTipper)
         .thenReturn(_tipper('Someone else'));
-    di.registerSingleton<StatsViewModel>(statsViewModel);
     di.registerSingleton<TippersViewModel>(tippersViewModel);
     di.registerSingleton<DAUCompsViewModel>(comps);
   });
@@ -154,8 +155,7 @@ void main() {
     when(() => newStats.removeListener(any())).thenAnswer((_) {});
     when(() => newStats.hasLiveScoresInUse).thenReturn(false);
     when(() => newStats.getRoundLeaderBoard(3)).thenReturn({});
-    await di.unregister<StatsViewModel>();
-    di.registerSingleton<StatsViewModel>(newStats);
+    when(() => comps.statsViewModel).thenReturn(newStats);
     for (final listener in listeners) {
       listener();
     }

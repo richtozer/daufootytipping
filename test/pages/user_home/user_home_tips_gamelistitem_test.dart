@@ -1094,7 +1094,7 @@ void main() {
     ) async {
       final stats = MockStatsViewModel();
       when(() => stats.gamesWithLiveScores).thenReturn(const []);
-      di.registerSingleton<StatsViewModel>(stats);
+      when(() => mockDauCompsViewModel.statsViewModel).thenReturn(stats);
       await tester.pumpWidget(subjectFor(game));
       await tester.pump();
 

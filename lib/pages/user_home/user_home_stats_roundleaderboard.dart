@@ -3,7 +3,6 @@ import 'package:daufootytipping/widgets/app_table/app_table.dart';
 import 'package:daufootytipping/models/scoring_roundstats.dart';
 import 'package:daufootytipping/models/tipper.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
-import 'package:daufootytipping/view_models/stats_viewmodel.dart';
 import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
 import 'package:daufootytipping/pages/user_home/user_home_avatar.dart';
 import 'package:daufootytipping/widgets/live_scores_warning_card.dart';
@@ -132,7 +131,9 @@ class _StatRoundLeaderboardState extends State<StatRoundLeaderboard> {
 
   /// The round's tippers, in the order the chosen column sorts them.
   List<_Entry> _sortedLeaderboard() {
-    final entries = di<StatsViewModel>()
+    final stats = _dauCompsViewModel.statsViewModel;
+    if (stats == null) return const [];
+    final entries = stats
         .getRoundLeaderBoard(widget.roundNumberToDisplay)
         .entries
         .toList();

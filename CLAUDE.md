@@ -67,7 +67,7 @@ GameTipViewModel
 └── DAUCompsViewModel
 ```
 
-Service locator (watch_it) registration order: Config → DAUComps → Tippers → (Games, Tips, Stats dynamically)
+Service locator (watch_it) registration order: Config → DAUComps → Tippers (Games, Tips, and Stats live on DAUCompsViewModel)
 
 ### Development Commands
 ```bash

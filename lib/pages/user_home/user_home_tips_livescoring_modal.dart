@@ -1,7 +1,7 @@
 import 'package:firebase_core/firebase_core.dart' show FirebaseException;
 import 'package:daufootytipping/models/crowdsourcedscore.dart';
 import 'package:daufootytipping/models/tip.dart';
-import 'package:daufootytipping/view_models/stats_viewmodel.dart';
+import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
 import 'package:flutter/material.dart';
 import 'package:watch_it/watch_it.dart';
 
@@ -115,7 +115,11 @@ class _LiveScoringModalState extends State<LiveScoringModal> {
       isSubmitting = true;
     });
     try {
-      await di<StatsViewModel>().submitLiveScores(
+      final stats = di<DAUCompsViewModel>().statsViewModel;
+      if (stats == null) {
+        throw StateError('No stats view model available.');
+      }
+      await stats.submitLiveScores(
         tip: widget.tip,
         homeScore: homeScore,
         awayScore: awayScore,

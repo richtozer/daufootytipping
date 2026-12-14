@@ -4,6 +4,7 @@ import 'package:daufootytipping/services/selection_init_coordinator.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
 import 'package:daufootytipping/view_models/games_viewmodel.dart';
 import 'package:daufootytipping/view_models/stats_viewmodel.dart';
+import 'package:daufootytipping/view_models/tips_viewmodel.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:watch_it/watch_it.dart';
@@ -22,6 +23,22 @@ class FakeSelectionInitCoordinator extends SelectionInitCoordinator {
   final StatsViewModel statsViewModel;
 
   @override
+  Future<SelectionInitResult> initializeUser({
+    required DAUComp selectedComp,
+    required GamesViewModel Function() createGamesViewModel,
+    required Future<void> Function() awaitTippersReady,
+    required StatsViewModel Function(DAUComp, GamesViewModel)
+    createStatsViewModel,
+    required TipsViewModel Function(GamesViewModel) createTipsViewModel,
+  }) async {
+    return SelectionInitResult(
+      gamesViewModel: gamesViewModel,
+      statsViewModel: statsViewModel,
+      tipsViewModel: null,
+    );
+  }
+
+  @override
   Future<SelectionInitResult> initializeAdmin({
     required DAUComp selectedComp,
     required GamesViewModel Function() createGamesViewModel,
@@ -37,61 +54,77 @@ class FakeSelectionInitCoordinator extends SelectionInitCoordinator {
 }
 
 void main() {
+  late MockGamesViewModel userGamesViewModel;
   late MockGamesViewModel adminGamesViewModel;
-  late MockStatsViewModel globalStatsViewModel;
+  late MockStatsViewModel userStatsViewModel;
   late MockStatsViewModel adminStatsViewModel;
 
   setUp(() async {
     await di.reset();
 
+    userGamesViewModel = MockGamesViewModel();
     adminGamesViewModel = MockGamesViewModel();
-    globalStatsViewModel = MockStatsViewModel();
+    userStatsViewModel = MockStatsViewModel();
     adminStatsViewModel = MockStatsViewModel();
 
-    when(() => adminGamesViewModel.addListener(any())).thenAnswer((_) {});
-    when(() => adminGamesViewModel.removeListener(any())).thenAnswer((_) {});
-    when(() => adminGamesViewModel.dispose()).thenAnswer((_) {});
-    when(() => globalStatsViewModel.addListener(any())).thenAnswer((_) {});
-    when(() => globalStatsViewModel.removeListener(any())).thenAnswer((_) {});
-    when(() => adminStatsViewModel.addListener(any())).thenAnswer((_) {});
-    when(() => adminStatsViewModel.removeListener(any())).thenAnswer((_) {});
-    when(() => adminStatsViewModel.dispose()).thenAnswer((_) {});
-
-    di.registerSingleton<StatsViewModel>(globalStatsViewModel);
+    for (final games in [userGamesViewModel, adminGamesViewModel]) {
+      when(() => games.addListener(any())).thenAnswer((_) {});
+      when(() => games.removeListener(any())).thenAnswer((_) {});
+      when(() => games.dispose()).thenAnswer((_) {});
+    }
+    for (final stats in [userStatsViewModel, adminStatsViewModel]) {
+      when(() => stats.addListener(any())).thenAnswer((_) {});
+      when(() => stats.removeListener(any())).thenAnswer((_) {});
+      when(() => stats.dispose()).thenAnswer((_) {});
+    }
   });
 
   tearDown(() async {
     await di.reset();
   });
 
-  test(
-    'admin mode does not replace the global stats view model singleton',
-    () async {
-      final vm = DAUCompsViewModel(
-        null,
-        true,
-        skipInit: true,
-        collaborators: DauCompsCollaborators(
-          selectionInit: FakeSelectionInitCoordinator(
-            gamesViewModel: adminGamesViewModel,
-            statsViewModel: adminStatsViewModel,
-          ),
+  test('admin mode holds its own stats view model without replacing the user\'s or registering StatsViewModel in di', () async {
+    final userVm = DAUCompsViewModel(
+      null,
+      false,
+      skipInit: true,
+      collaborators: DauCompsCollaborators(
+        selectionInit: FakeSelectionInitCoordinator(
+          gamesViewModel: userGamesViewModel,
+          statsViewModel: userStatsViewModel,
         ),
-      );
-      di.registerSingleton<DAUCompsViewModel>(vm);
+      ),
+    )..completeInitialDAUCompLoadForTest();
+    di.registerSingleton<DAUCompsViewModel>(userVm);
 
-      final comp = DAUComp(
-        dbkey: 'comp-2024',
-        name: 'DAU Footy Tipping 2024',
-        aflFixtureJsonURL: Uri.parse('https://example.com/afl'),
-        nrlFixtureJsonURL: Uri.parse('https://example.com/nrl'),
-        daurounds: const [],
-      );
+    final comp = DAUComp(
+      dbkey: 'comp-2024',
+      name: 'DAU Footy Tipping 2024',
+      aflFixtureJsonURL: Uri.parse('https://example.com/afl'),
+      nrlFixtureJsonURL: Uri.parse('https://example.com/nrl'),
+      daurounds: const [],
+    );
+    await userVm.changeDisplayedDAUComp(comp, true);
 
-      await vm.changeDisplayedDAUComp(comp, false);
+    final adminVm = DAUCompsViewModel(
+      null,
+      true,
+      skipInit: true,
+      collaborators: DauCompsCollaborators(
+        selectionInit: FakeSelectionInitCoordinator(
+          gamesViewModel: adminGamesViewModel,
+          statsViewModel: adminStatsViewModel,
+        ),
+      ),
+    );
 
-      expect(identical(di<StatsViewModel>(), globalStatsViewModel), isTrue);
-      expect(identical(vm.statsViewModel, adminStatsViewModel), isTrue);
-    },
-  );
+    await adminVm.changeDisplayedDAUComp(comp, false);
+
+    expect(di.isRegistered<StatsViewModel>(), isFalse);
+    expect(
+      identical(di<DAUCompsViewModel>().statsViewModel, userStatsViewModel),
+      isTrue,
+    );
+    expect(identical(adminVm.statsViewModel, adminStatsViewModel), isTrue);
+  });
 }
