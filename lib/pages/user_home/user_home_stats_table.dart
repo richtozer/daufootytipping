@@ -42,6 +42,7 @@ final class _EmptyHeadingOnly extends StatsTableEmpty {
 /// Shared sortable, cached stats table backed by the current comp's
 /// [StatsViewModel] on [DAUCompsViewModel].
 class StatsTable<T> extends StatefulWidget {
+  /// Creates a stats table driven by [DAUCompsViewModel.statsViewModel].
   const StatsTable({
     super.key,
     required this.columns,
@@ -58,12 +59,27 @@ class StatsTable<T> extends StatefulWidget {
     this.bandBy,
   });
 
+  /// Column definitions rendered by [AppTable].
   final List<AppColumn> columns;
+
+  /// Sort key extractors indexed by column; `null` leaves a column unsortable.
   final List<Comparable<Object> Function(T)?> sortKeys;
+
+  /// Ascending tie-break keys evaluated in order after the active sort column.
   final List<Comparable<Object> Function(T)> tieBreakKeys;
+
+  /// Column and direction applied when the table first mounts.
   final AppSort initialSort;
+
+  /// Returns the entries to sort and render for the active [StatsViewModel].
   final List<T> Function(StatsViewModel stats) entries;
+
+  /// Primitive/value snapshot of what a row shows, used to preserve row-list
+  /// identity across unchanged notifications and resizes.
   final List<Object?> Function(T entry) shownValues;
+
+  /// Builds an [AppRow] for a sorted [entry]. When [bandBy] is set, returning a
+  /// `null` row colour lets [StatsTable] apply the alternating band tint.
   final AppRow Function(
     BuildContext context,
     T entry,
@@ -71,10 +87,20 @@ class StatsTable<T> extends StatefulWidget {
     Color highlight,
   )
   buildRow;
+
+  /// Builds the [AppTableHeading] for the current [StatsViewModel] (or `null`).
   final Widget Function(StatsViewModel? stats) heading;
+
+  /// How the page renders when there are no rows to display.
   final StatsTableEmpty empty;
+
+  /// Whether to show [LiveScoresWarningCard] above the table.
   final bool showBanner;
+
+  /// Number of leading columns kept frozen during horizontal scrolling.
   final int frozenLeading;
+
+  /// Optional grouping key whose changes toggle alternating row band colours.
   final Object? Function(T entry)? bandBy;
 
   @override
@@ -127,8 +153,9 @@ class _StatsTableState<T> extends State<StatsTable<T>> {
         Theme.of(context).textTheme.bodyMedium ?? const TextStyle(fontSize: 14);
     final scaler = MediaQuery.textScalerOf(context);
     final direction = Directionality.of(context);
-    // Snapshot primitives rather than mutable entries. Unchanged notifications
-    // and resizing retain the row list and AppTable's measured content.
+    // Snapshot primitives rather than mutable entries (plus text metrics used
+    // to size custom widget cells). Unchanged notifications and resizing retain
+    // the row list and AppTable's measured content.
     final values = <Object?>[
       selectedTipper,
       highlight,
@@ -156,7 +183,7 @@ class _StatsTableState<T> extends State<StatsTable<T>> {
   ) {
     final bandBy = widget.bandBy;
     Object? lastBand = _noBand;
-    var alternate = false;
+    var useTransparentBand = false;
     return [
       for (final entry in sorted)
         () {
@@ -169,13 +196,13 @@ class _StatsTableState<T> extends State<StatsTable<T>> {
           if (bandBy == null) return built;
           final key = bandBy(entry);
           if (key != lastBand) {
-            alternate = !alternate;
+            useTransparentBand = !useTransparentBand;
             lastBand = key;
           }
           if (built.colour != null) return built;
           return AppRow(
             key: built.key,
-            colour: alternate ? Colors.transparent : bandColour,
+            colour: useTransparentBand ? Colors.transparent : bandColour,
             onTap: built.onTap,
             cells: built.cells,
           );

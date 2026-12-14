@@ -63,14 +63,14 @@ here's the complete dependency structure between the view models:
   - ConfigViewModel - Always registered first
   - TippersViewModel - Registered with Config parameter
   - DAUCompsViewModel - Registered with Config parameters
-  - StatsViewModel - Dynamically registered by DAUCompsViewModel
+  - StatsViewModel - Created per DAUComp on DAUCompsViewModel
   - GamesViewModel - Created per DAUComp instance
   - TipsViewModel - Created per DAUComp/Tipper combo
 
   📈 Data Flow Architecture
 
   1. Initialization Order:
-  Config → DAUComps → Tippers → (Games, Tips, Stats dynamically)
+  Config → DAUComps → Tippers (Games, Tips, and Stats live on DAUCompsViewModel)
   2. Communication Patterns:
     - Database-driven: Config, Teams, DAUComps from DB
     - State management: ChangeNotifier with ListenableBuilder
