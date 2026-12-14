@@ -60,39 +60,43 @@ class _UserAuthSignInFormState extends State<UserAuthSignInForm> {
   Future<void> _signInWithApple() =>
       _signInWith(SocialProvider.apple, 'Apple sign-in failed.');
 
-  Future<void> _signInWith(SocialProvider provider, String failure) async {
-    if (_isAuthInProgress) {
-      return;
-    }
+  /// Runs [work] with the form marked busy and its old messages cleared,
+  /// unless a sign-in is already running.
+  Future<void> _whileBusy(Future<void> Function() work) async {
+    if (_isAuthInProgress) return;
     setState(() {
       _isAuthInProgress = true;
       _socialAuthError = null;
+      _emailAuthError = null;
+      _emailAuthInfo = null;
     });
-
     try {
-      await _socialSignIn.signIn(
-        provider,
-        googleClientId: widget.googleClientId,
-      );
-    } on SocialSignInCancelled {
-      log('${provider.providerId} sign-in cancelled');
-    } catch (e, stackTrace) {
-      log(
-        '${provider.providerId} sign-in failed',
-        error: e,
-        stackTrace: stackTrace,
-      );
-      if (mounted) {
-        setState(() => _socialAuthError = failure);
-      }
+      await work();
     } finally {
-      if (mounted) {
-        setState(() {
-          _isAuthInProgress = false;
-        });
-      }
+      if (mounted) setState(() => _isAuthInProgress = false);
     }
   }
+
+  Future<void> _signInWith(SocialProvider provider, String failure) =>
+      _whileBusy(() async {
+        try {
+          await _socialSignIn.signIn(
+            provider,
+            googleClientId: widget.googleClientId,
+          );
+        } on SocialSignInCancelled {
+          log('${provider.providerId} sign-in cancelled');
+        } catch (e, stackTrace) {
+          log(
+            '${provider.providerId} sign-in failed',
+            error: e,
+            stackTrace: stackTrace,
+          );
+          if (mounted) {
+            setState(() => _socialAuthError = failure);
+          }
+        }
+      });
 
   String _mapEmailAuthException(
     FirebaseAuthException e, {
@@ -156,9 +160,6 @@ class _UserAuthSignInFormState extends State<UserAuthSignInForm> {
   }
 
   Future<void> _signInOrRegisterWithEmail() async {
-    if (_isAuthInProgress) {
-      return;
-    }
     final String email = _emailController.text.trim();
     final String password = _passwordController.text;
 
@@ -167,88 +168,65 @@ class _UserAuthSignInFormState extends State<UserAuthSignInForm> {
       return;
     }
 
-    setState(() {
-      _isAuthInProgress = true;
-      _emailAuthError = null;
-      _emailAuthInfo = null;
+    await _whileBusy(() async {
+      try {
+        if (_isRegisterMode) {
+          await _auth.createUserWithEmailAndPassword(
+            email: email,
+            password: password,
+          );
+        } else {
+          await _auth.signInWithEmailAndPassword(
+            email: email,
+            password: password,
+          );
+        }
+      } on FirebaseAuthException catch (e) {
+        _showEmailAuthError(
+          _mapEmailAuthException(e, isRegisterMode: _isRegisterMode),
+        );
+      } catch (e, stackTrace) {
+        log(
+          'Email authentication unexpected exception: $e',
+          stackTrace: stackTrace,
+        );
+        _showEmailAuthError('Email authentication failed.');
+      }
     });
-
-    try {
-      if (_isRegisterMode) {
-        await _auth.createUserWithEmailAndPassword(
-          email: email,
-          password: password,
-        );
-      } else {
-        await _auth.signInWithEmailAndPassword(
-          email: email,
-          password: password,
-        );
-      }
-    } on FirebaseAuthException catch (e) {
-      _showEmailAuthError(
-        _mapEmailAuthException(e, isRegisterMode: _isRegisterMode),
-      );
-    } catch (e, stackTrace) {
-      log(
-        'Email authentication unexpected exception: $e',
-        stackTrace: stackTrace,
-      );
-      _showEmailAuthError('Email authentication failed.');
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isAuthInProgress = false;
-        });
-      }
-    }
   }
 
   Future<void> _sendPasswordReset() async {
-    if (_isAuthInProgress) {
-      return;
-    }
     final String email = _emailController.text.trim();
     if (email.isEmpty) {
       _showEmailAuthError('Enter your email below to reset password.');
       return;
     }
 
-    setState(() {
-      _isAuthInProgress = true;
-      _emailAuthError = null;
-      _emailAuthInfo = null;
-    });
-
-    try {
-      await _auth.sendPasswordResetEmail(email: email);
-      if (mounted) {
-        setState(() {
-          _emailAuthInfo = 'If an account exists for this email, a password reset link has been sent to your inbox.';
-        });
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'If an account exists for this email, a password reset link has been sent to your inbox.',
+    await _whileBusy(() async {
+      try {
+        await _auth.sendPasswordResetEmail(email: email);
+        if (mounted) {
+          setState(() {
+            _emailAuthInfo = 'If an account exists for this email, a password reset link has been sent to your inbox.';
+          });
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'If an account exists for this email, a password reset link has been sent to your inbox.',
+              ),
             ),
-          ),
+          );
+        }
+      } on FirebaseAuthException catch (e) {
+        log(
+          'Password reset FirebaseAuthException: code=${e.code}, message=${e.message}',
         );
+        _showEmailAuthError(_mapPasswordResetException(e));
+      } catch (e, stackTrace) {
+        log('Password reset unexpected exception: $e', stackTrace: stackTrace);
+        _showEmailAuthError('Could not send password reset email.');
       }
-    } on FirebaseAuthException catch (e) {
-      log(
-        'Password reset FirebaseAuthException: code=${e.code}, message=${e.message}',
-      );
-      _showEmailAuthError(_mapPasswordResetException(e));
-    } catch (e, stackTrace) {
-      log('Password reset unexpected exception: $e', stackTrace: stackTrace);
-      _showEmailAuthError('Could not send password reset email.');
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isAuthInProgress = false;
-        });
-      }
-    }
+    });
   }
 
   /// Signs in, registers or sends the reset link, as the email mode says.
