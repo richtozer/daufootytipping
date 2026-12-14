@@ -1,6 +1,5 @@
 import 'package:daufootytipping/models/dauround.dart';
 import 'package:daufootytipping/models/scoring_roundstats.dart';
-import 'package:daufootytipping/models/scoring_roundwinners.dart';
 import 'package:daufootytipping/models/tipper.dart';
 import 'package:daufootytipping/models/tipperrole.dart';
 import 'package:daufootytipping/services/stats_standings_calculator.dart';
@@ -187,61 +186,6 @@ void main() {
         expect(stats[2]?[alice]?.rank, 0);
       },
     );
-  });
-
-  group('sortRoundWinners', () {
-    test('sorts by every supported column ascending and descending', () {
-      final raw = <int, List<RoundWinnerEntry>>{
-        0: <RoundWinnerEntry>[
-          RoundWinnerEntry(
-            roundNumber: 1,
-            tipper: charlie,
-            total: 20,
-            nRL: 5,
-            aFL: 15,
-            aflMargins: 1,
-            aflUPS: 4,
-            nrlMargins: 0,
-            nrlUPS: 0,
-          ),
-        ],
-        1: <RoundWinnerEntry>[
-          RoundWinnerEntry(
-            roundNumber: 2,
-            tipper: alice,
-            total: 10,
-            nRL: 8,
-            aFL: 2,
-            aflMargins: 3,
-            aflUPS: 2,
-            nrlMargins: 0,
-            nrlUPS: 0,
-          ),
-        ],
-      };
-
-      List<int> order(int col, bool asc) => sortRoundWinners(
-        raw,
-        sortColumnIndex: col,
-        ascending: asc,
-      ).keys.toList();
-
-      expect(order(0, true), <int>[0, 1]);
-      expect(order(0, false), <int>[1, 0]);
-      expect(order(1, true), <int>[1, 0]); // alice < charlie
-      expect(order(1, false), <int>[0, 1]);
-      expect(order(2, true), <int>[1, 0]); // total 10 < 20
-      expect(order(2, false), <int>[0, 1]);
-      expect(order(3, true), <int>[0, 1]); // nrl 5 < 8
-      expect(order(3, false), <int>[1, 0]);
-      expect(order(4, true), <int>[1, 0]); // afl 2 < 15
-      expect(order(4, false), <int>[0, 1]);
-      expect(order(5, true), <int>[0, 1]); // margins 1 < 3
-      expect(order(5, false), <int>[1, 0]);
-      expect(order(6, true), <int>[1, 0]); // ups 2 < 4
-      expect(order(6, false), <int>[0, 1]);
-      expect(order(99, true), <int>[0, 1]); // default -> round index
-    });
   });
 
   group('round lookup helpers', () {

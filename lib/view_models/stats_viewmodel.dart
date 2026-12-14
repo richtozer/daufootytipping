@@ -77,8 +77,6 @@ class StatsViewModel extends ChangeNotifier {
   Map<int, List<RoundWinnerEntry>> _roundWinners = {};
   Map<int, List<RoundWinnerEntry>> get roundWinners =>
       UnmodifiableMapView(_roundWinners);
-  int _roundWinnersSortColumnIndex = 0;
-  bool _roundWinnersSortAscending = false;
 
   GamesViewModel? get gamesViewModel => _liveScores.gamesViewModel;
   set gamesViewModel(GamesViewModel? value) =>
@@ -355,14 +353,10 @@ class StatsViewModel extends ChangeNotifier {
         maxRoundNumber: maxRoundNumber,
         isInViewersCohort: _isInViewersCohort,
       );
-      _roundWinners = standings.sortRoundWinners(
-        standings.calculateRoundWinners(
-          allTipperRoundStats: _allTipperRoundStats,
-          maxRoundNumber: maxRoundNumber,
-          isInViewersCohort: _isInViewersCohort,
-        ),
-        sortColumnIndex: _roundWinnersSortColumnIndex,
-        ascending: _roundWinnersSortAscending,
+      _roundWinners = standings.calculateRoundWinners(
+        allTipperRoundStats: _allTipperRoundStats,
+        maxRoundNumber: maxRoundNumber,
+        isInViewersCohort: _isInViewersCohort,
       );
       standings.applyRoundWinsToLeaderboard(_compLeaderboard, _roundWinners);
       standings.rankTippersPerRound(
@@ -418,37 +412,6 @@ class StatsViewModel extends ChangeNotifier {
 
   void getGamesStatsEntry(Game game, bool forceUpdate) =>
       _gameStatsStore.requestEntry(game, forceUpdate);
-
-  void _setRoundWinnersSort(int columnIndex, bool ascending) {
-    _roundWinnersSortColumnIndex = columnIndex;
-    _roundWinnersSortAscending = ascending;
-    _roundWinners = standings.sortRoundWinners(
-      _roundWinners,
-      sortColumnIndex: _roundWinnersSortColumnIndex,
-      ascending: _roundWinnersSortAscending,
-    );
-  }
-
-  void sortRoundWinnersByRoundNumber(bool ascending) =>
-      _setRoundWinnersSort(0, ascending);
-
-  void sortRoundWinnersByWinner(bool ascending) =>
-      _setRoundWinnersSort(1, ascending);
-
-  void sortRoundWinnersByTotal(bool ascending) =>
-      _setRoundWinnersSort(2, ascending);
-
-  void sortRoundWinnersByNRL(bool ascending) =>
-      _setRoundWinnersSort(3, ascending);
-
-  void sortRoundWinnersByAFL(bool ascending) =>
-      _setRoundWinnersSort(4, ascending);
-
-  void sortRoundWinnersByMargins(bool ascending) =>
-      _setRoundWinnersSort(5, ascending);
-
-  void sortRoundWinnersByUPS(bool ascending) =>
-      _setRoundWinnersSort(6, ascending);
 
   List<RoundStats> getTipperRoundPointsForComp(Tipper tipper) {
     if (!_initialRoundPointsLoadCompleted.isCompleted) {

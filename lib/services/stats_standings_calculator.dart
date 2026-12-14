@@ -334,50 +334,6 @@ void _rankSingleRound({
   }
 }
 
-/// Returns a copy of [roundWinners] sorted by [sortColumnIndex] and
-/// [ascending].
-Map<int, List<RoundWinnerEntry>> sortRoundWinners(
-  Map<int, List<RoundWinnerEntry>> roundWinners, {
-  required int sortColumnIndex,
-  required bool ascending,
-}) {
-  final sortedEntries = roundWinners.entries.toList()
-    ..sort(
-      (a, b) => _compareRoundWinnerEntries(
-        a,
-        b,
-        sortColumnIndex: sortColumnIndex,
-        ascending: ascending,
-      ),
-    );
-  return Map.fromEntries(sortedEntries);
-}
-
-int _compareRoundWinnerEntries(
-  MapEntry<int, List<RoundWinnerEntry>> a,
-  MapEntry<int, List<RoundWinnerEntry>> b, {
-  required int sortColumnIndex,
-  required bool ascending,
-}) {
-  final direction = ascending ? 1 : -1;
-  final comparison = switch (sortColumnIndex) {
-    1 => a.value[0].tipper.name.toLowerCase().compareTo(
-      b.value[0].tipper.name.toLowerCase(),
-    ),
-    2 => a.value[0].total.compareTo(b.value[0].total),
-    3 => a.value[0].nRL.compareTo(b.value[0].nRL),
-    4 => a.value[0].aFL.compareTo(b.value[0].aFL),
-    5 => (a.value[0].aflMargins + a.value[0].nrlMargins).compareTo(
-      b.value[0].aflMargins + b.value[0].nrlMargins,
-    ),
-    6 => (a.value[0].aflUPS + a.value[0].nrlUPS).compareTo(
-      b.value[0].aflUPS + b.value[0].nrlUPS,
-    ),
-    _ => a.key.compareTo(b.key),
-  };
-  return direction * comparison;
-}
-
 /// Returns the round stats map for [roundNumber] filtered to the viewer's
 /// cohort.
 Map<Tipper, RoundStats> getRoundLeaderBoard({

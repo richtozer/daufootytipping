@@ -120,8 +120,6 @@ Future<_StatsTableTestEnv> _setUpStatsTableEnv() async {
   when(() => env.statsViewModel.getTipperRoundPointsForComp(env.selectedTipper))
       .thenReturn([]);
   when(() => env.statsViewModel.hasLiveScoresInUse).thenReturn(false);
-  when(() => env.statsViewModel.sortRoundWinnersByRoundNumber(any()))
-      .thenAnswer((_) {});
 
   when(() => env.tippersViewModel.selectedTipper)
       .thenReturn(env.selectedTipper);
@@ -645,14 +643,12 @@ void main() {
     (winners[24] ?? fail('No winners for round 24')).first.total = 99;
     notify();
     await tester.pump();
-    expect(table().rows.first.cells[2].text, '99');
-    expect(table().rows[1].colour, isNot(table().rows[3].colour));
-    when(() => env.statsViewModel.sortRoundWinnersByTotal(any()))
-        .thenAnswer((_) {});
+    expect(table().rows[1].cells[2].text, '99');
+    expect(table().rows[0].colour, isNot(table().rows[2].colour));
     sortOf(table())(2, true);
     await tester.pump();
-    verify(() => env.statsViewModel.sortRoundWinnersByTotal(true)).called(1);
     expect(table().sort?.column, 2);
+    expect(table().rows.last.cells[2].text, '99');
     // Total and name both lead to the same round leaderboard.
     tapOf(table().rows.first)();
     await tester.pumpAndSettle();
@@ -660,7 +656,7 @@ void main() {
       tester
           .widget<StatRoundLeaderboard>(find.byType(StatRoundLeaderboard))
           .roundNumberToDisplay,
-      24,
+      1,
     );
     expect(tester.takeException(), isNull);
   });
@@ -698,8 +694,8 @@ void main() {
           .toList();
       expect(colours, [
         Colors.transparent,
-        appSelectionColor(context),
         band,
+        appSelectionColor(context),
         Colors.transparent,
       ]);
       expect(band, isNot(appSelectionColor(context)));
@@ -803,8 +799,6 @@ void main() {
       final newStats = MockStatsViewModel();
       when(() => newStats.addListener(any())).thenAnswer((_) {});
       when(() => newStats.removeListener(any())).thenAnswer((_) {});
-      when(() => newStats.sortRoundWinnersByRoundNumber(any()))
-          .thenAnswer((_) {});
       when(() => newStats.roundWinners).thenReturn({
         1: [winner('New Winner')],
       });

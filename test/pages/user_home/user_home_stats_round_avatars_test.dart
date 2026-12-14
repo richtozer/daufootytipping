@@ -41,8 +41,6 @@ void main() {
     when(() => statsViewModel.addListener(any())).thenAnswer((_) {});
     when(() => statsViewModel.removeListener(any())).thenAnswer((_) {});
     when(() => statsViewModel.hasLiveScoresInUse).thenReturn(false);
-    when(() => statsViewModel.sortRoundWinnersByRoundNumber(any()))
-        .thenAnswer((_) {});
     final tippers = _MockTippersViewModel();
     when(() => tippers.selectedTipper).thenReturn(_tipper);
     // No competition chosen: the points page shows its heading and no rows.

@@ -95,61 +95,6 @@ void main() {
   });
 
   test(
-    'reapplies the active round winners sort after an external scoring refresh',
-    () async {
-      final viewModel = StatsViewModel(
-        comp,
-        null,
-        database: database,
-        autoInitialize: false,
-      );
-
-      await viewModel.handleRoundPointsEventForTest(
-        _databaseEvent(
-          _snapshot(
-            exists: true,
-            value: _roundPointsPayload(
-              roundOneWinnerTotal: 5,
-              roundTwoWinnerTotal: 10,
-            ),
-          ),
-        ),
-      );
-      await _settleBackgroundStats();
-
-      viewModel.sortRoundWinnersByTotal(true);
-      expect(
-        viewModel.roundWinners.values
-            .map((winners) => winners.first.roundNumber)
-            .toList(),
-        <int>[1, 2],
-      );
-
-      await viewModel.handleRoundPointsEventForTest(
-        _databaseEvent(
-          _snapshot(
-            exists: true,
-            value: _roundPointsPayload(
-              roundOneWinnerTotal: 15,
-              roundTwoWinnerTotal: 10,
-            ),
-          ),
-        ),
-      );
-      await _settleBackgroundStats();
-
-      expect(
-        viewModel.roundWinners.values
-            .map((winners) => winners.first.roundNumber)
-            .toList(),
-        <int>[2, 1],
-      );
-
-      viewModel.dispose();
-    },
-  );
-
-  test(
     'calculates comp rank change from round 22 while round 23 is underway',
     () async {
       final now = DateTime.now().toUtc();
@@ -545,24 +490,6 @@ MockDataSnapshot _snapshot({required bool exists, required Object value}) {
   when(() => snapshot.exists).thenReturn(exists);
   when(() => snapshot.value).thenReturn(value);
   return snapshot;
-}
-
-List<Object?> _roundPointsPayload({
-  required int roundOneWinnerTotal,
-  required int roundTwoWinnerTotal,
-}) {
-  return [
-    // Backend round keys are one-based, so list index 0 is unused.
-    null,
-    <String, Map<String, int>>{
-      'tipper-1': _roundStatsJson(roundNumber: 1, total: roundOneWinnerTotal),
-      'tipper-2': _roundStatsJson(roundNumber: 1, total: 3),
-    },
-    <String, Map<String, int>>{
-      'tipper-1': _roundStatsJson(roundNumber: 2, total: 6),
-      'tipper-2': _roundStatsJson(roundNumber: 2, total: roundTwoWinnerTotal),
-    },
-  ];
 }
 
 Map<String, int> _roundStatsJson({
