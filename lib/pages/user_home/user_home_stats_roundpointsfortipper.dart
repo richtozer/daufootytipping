@@ -23,14 +23,9 @@ class StatRoundPointsForTipper extends StatefulWidget {
 }
 
 class _StatRoundPointsForTipperState extends State<StatRoundPointsForTipper> {
-  /// The comp's stats, or null when no comp is selected to have any.
-  final StatsViewModel? statsViewModel =
-      di<DAUCompsViewModel>().selectedDAUComp == null
-      ? null
-      : di<StatsViewModel>();
-
-  /// Changes to [statsViewModel], which never fire when there is none.
-  late final Listenable _statsChanges = Listenable.merge([statsViewModel]);
+  /// Passes on every stats change, and swaps in a new stats view model when
+  /// the comp changes, so the table always reads the current one.
+  final DAUCompsViewModel _dauCompsViewModel = di<DAUCompsViewModel>();
   bool isAscending = false;
   int sortColumnIndex = 0;
 
@@ -114,9 +109,10 @@ class _StatRoundPointsForTipperState extends State<StatRoundPointsForTipper> {
   /// The tipper's rounds up to the one after the latest completed, in the
   /// order the chosen column sorts them. Ties go by round, first to last.
   List<RoundStats> _sortedPoints() {
-    final stats = statsViewModel;
-    final selectedComp = di<DAUCompsViewModel>().selectedDAUComp;
-    if (stats == null || selectedComp == null) return const [];
+    // With no comp selected there are no stats to read.
+    final selectedComp = _dauCompsViewModel.selectedDAUComp;
+    if (selectedComp == null) return const [];
+    final stats = di<StatsViewModel>();
     final highestRoundNumber = selectedComp.latestsCompletedRoundNumber();
     final points = stats
         .getTipperRoundPointsForComp(widget.statsTipper)
@@ -147,7 +143,7 @@ class _StatRoundPointsForTipperState extends State<StatRoundPointsForTipper> {
     return Scaffold(
       body: AppUnderControlsArea(
         child: ListenableBuilder(
-          listenable: _statsChanges,
+          listenable: _dauCompsViewModel,
           builder: (context, _) {
             final rows = _tableRows(_sortedPoints());
             return AppTableFrame(

@@ -73,16 +73,17 @@ void main() {
       nrlFixtureJsonURL: Uri.parse('https://example.com/nrl'),
       daurounds: <DAURound>[],
     );
-    when(() => comps.addListener(any())).thenAnswer((_) {});
-    when(() => comps.removeListener(any())).thenAnswer((_) {});
-    when(() => comps.selectedDAUComp).thenReturn(comp);
-    when(() => comps.isSelectedCompActiveComp()).thenReturn(true);
-    when(() => stats.addListener(any())).thenAnswer((call) {
+    // The comps view model passes on every stats change.
+    when(() => comps.addListener(any())).thenAnswer((call) {
       listeners.add(call.positionalArguments.first as VoidCallback);
     });
-    when(() => stats.removeListener(any())).thenAnswer((call) {
+    when(() => comps.removeListener(any())).thenAnswer((call) {
       listeners.remove(call.positionalArguments.first);
     });
+    when(() => comps.selectedDAUComp).thenReturn(comp);
+    when(() => comps.isSelectedCompActiveComp()).thenReturn(true);
+    when(() => stats.addListener(any())).thenAnswer((_) {});
+    when(() => stats.removeListener(any())).thenAnswer((_) {});
     when(() => stats.compLeaderboard).thenAnswer((_) => entries);
     when(() => stats.hasLiveScoresInUse).thenReturn(false);
     when(() => stats.getTipperRoundPointsForComp(entries.first.tipper))
@@ -180,6 +181,20 @@ void main() {
       });
     }
   }
+
+  testWidgets('a comp change shows the new comp\'s standings', (tester) async {
+    await pumpPage(tester);
+    final newStats = MockStatsViewModel();
+    when(() => newStats.addListener(any())).thenAnswer((_) {});
+    when(() => newStats.removeListener(any())).thenAnswer((_) {});
+    when(() => newStats.hasLiveScoresInUse).thenReturn(false);
+    when(() => newStats.compLeaderboard).thenReturn([]);
+    await di.unregister<StatsViewModel>();
+    di.registerSingleton<StatsViewModel>(newStats);
+    notify();
+    await tester.pump();
+    expect(find.text('Leaderboard coming soon'), findsOneWidget);
+  });
 
   testWidgets('before any game is scored the page says standings are coming '
       'instead of showing an empty table', (tester) async {

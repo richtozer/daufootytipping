@@ -3,6 +3,7 @@ import 'package:daufootytipping/models/scoring_roundstats.dart';
 import 'package:daufootytipping/models/tipper.dart';
 import 'package:daufootytipping/models/tipperrole.dart';
 import 'package:daufootytipping/pages/user_home/user_home_stats_roundmissingtipsstats.dart';
+import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
 import 'package:daufootytipping/view_models/stats_viewmodel.dart';
 import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
 import 'package:daufootytipping/widgets/app_table/app_table.dart';
@@ -14,6 +15,8 @@ import 'package:watch_it/watch_it.dart';
 import '../../support/app_controls_test_app.dart';
 
 class _MockStatsViewModel extends Mock implements StatsViewModel {}
+
+class _MockDAUCompsViewModel extends Mock implements DAUCompsViewModel {}
 
 class _MockTippersViewModel extends Mock implements TippersViewModel {}
 
@@ -67,13 +70,15 @@ void main() {
     registerAppControlsViewModel();
     statsViewModel = _MockStatsViewModel();
     final tippersViewModel = _MockTippersViewModel();
+    final comps = _MockDAUCompsViewModel();
     listeners = [];
     board = _lines;
-    when(() => statsViewModel.addListener(any())).thenAnswer(
+    // The comps view model passes on every stats change.
+    when(() => comps.addListener(any())).thenAnswer(
       (invocation) =>
           listeners.add(invocation.positionalArguments.first as VoidCallback),
     );
-    when(() => statsViewModel.removeListener(any())).thenAnswer((_) {});
+    when(() => comps.removeListener(any())).thenAnswer((_) {});
     when(() => statsViewModel.getRoundLeaderBoard(3)).thenAnswer(
       (_) => {for (final line in board) _tipper(line.name): _stats(line)},
     );
@@ -81,6 +86,7 @@ void main() {
         .thenReturn(_tipper('Someone else'));
     di.registerSingleton<StatsViewModel>(statsViewModel);
     di.registerSingleton<TippersViewModel>(tippersViewModel);
+    di.registerSingleton<DAUCompsViewModel>(comps);
   });
 
   tearDown(() => di.reset());
@@ -140,6 +146,22 @@ void main() {
       );
     }
   }
+
+  testWidgets('a comp change shows the new comp\'s stats', (tester) async {
+    await pumpPage(tester);
+    final newStats = _MockStatsViewModel();
+    when(() => newStats.addListener(any())).thenAnswer((_) {});
+    when(() => newStats.removeListener(any())).thenAnswer((_) {});
+    when(() => newStats.hasLiveScoresInUse).thenReturn(false);
+    when(() => newStats.getRoundLeaderBoard(3)).thenReturn({});
+    await di.unregister<StatsViewModel>();
+    di.registerSingleton<StatsViewModel>(newStats);
+    for (final listener in listeners) {
+      listener();
+    }
+    await tester.pump();
+    expect(find.text('No one has tipped round 3 yet.'), findsOneWidget);
+  });
 
   testWidgets('a fresh leaderboard keeps the chosen sort', (tester) async {
     await pumpPage(tester);

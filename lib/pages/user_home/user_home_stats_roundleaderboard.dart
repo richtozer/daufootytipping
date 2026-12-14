@@ -2,6 +2,7 @@ import 'package:daufootytipping/theme_data.dart';
 import 'package:daufootytipping/widgets/app_table/app_table.dart';
 import 'package:daufootytipping/models/scoring_roundstats.dart';
 import 'package:daufootytipping/models/tipper.dart';
+import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
 import 'package:daufootytipping/view_models/stats_viewmodel.dart';
 import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
 import 'package:daufootytipping/pages/user_home/user_home_avatar.dart';
@@ -26,7 +27,9 @@ class StatRoundLeaderboard extends StatefulWidget {
 }
 
 class _StatRoundLeaderboardState extends State<StatRoundLeaderboard> {
-  final StatsViewModel statsViewModel = di<StatsViewModel>();
+  /// Passes on every stats change, and swaps in a new stats view model when
+  /// the comp changes, so the table always reads the current one.
+  final DAUCompsViewModel _dauCompsViewModel = di<DAUCompsViewModel>();
 
   bool isAscending = true;
   int sortColumnIndex = 1;
@@ -129,7 +132,7 @@ class _StatRoundLeaderboardState extends State<StatRoundLeaderboard> {
 
   /// The round's tippers, in the order the chosen column sorts them.
   List<_Entry> _sortedLeaderboard() {
-    final entries = statsViewModel
+    final entries = di<StatsViewModel>()
         .getRoundLeaderBoard(widget.roundNumberToDisplay)
         .entries
         .toList();
@@ -141,7 +144,7 @@ class _StatRoundLeaderboardState extends State<StatRoundLeaderboard> {
     return Scaffold(
       body: AppUnderControlsArea(
         child: ListenableBuilder(
-          listenable: statsViewModel,
+          listenable: _dauCompsViewModel,
           builder: (context, _) {
             final rows = _tableRows(context, _sortedLeaderboard());
             return AppTableFrame(

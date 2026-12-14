@@ -3,6 +3,7 @@ import 'package:daufootytipping/widgets/app_table/app_table.dart';
 import 'package:flutter/foundation.dart';
 import 'package:daufootytipping/models/scoring_roundstats.dart';
 import 'package:daufootytipping/models/tipper.dart';
+import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
 import 'package:daufootytipping/view_models/stats_viewmodel.dart';
 import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
 import 'package:daufootytipping/pages/user_home/user_home_avatar.dart';
@@ -24,7 +25,9 @@ class RoundMissingTipsStats extends StatefulWidget {
 }
 
 class _RoundMissingTipsStatsState extends State<RoundMissingTipsStats> {
-  final StatsViewModel statsViewModel = di<StatsViewModel>();
+  /// Passes on every stats change, and swaps in a new stats view model when
+  /// the comp changes, so the table always reads the current one.
+  final DAUCompsViewModel _dauCompsViewModel = di<DAUCompsViewModel>();
 
   bool isAscending = false; // Default to descending
   int sortColumnIndex = 1;
@@ -89,7 +92,7 @@ class _RoundMissingTipsStatsState extends State<RoundMissingTipsStats> {
     return Scaffold(
       body: AppUnderControlsArea(
         child: ListenableBuilder(
-          listenable: statsViewModel,
+          listenable: _dauCompsViewModel,
           builder: (context, _) {
             final leaderboard = _sortedLeaderboard();
             final rows = _tableRows(context, leaderboard);
@@ -174,7 +177,7 @@ class _RoundMissingTipsStatsState extends State<RoundMissingTipsStats> {
   List<_Entry> _sortedLeaderboard() {
     final key = _sortKeys[sortColumnIndex];
     final byName = _sortKeys.first;
-    return statsViewModel
+    return di<StatsViewModel>()
         .getRoundLeaderBoard(widget.roundNumberToDisplay)
         .entries
         .toList()

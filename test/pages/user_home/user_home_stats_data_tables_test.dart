@@ -473,7 +473,7 @@ void main() {
       AppTable table() => tester.widget<AppTable>(find.byType(AppTable));
       final original = table().rows;
       final listeners = verify(
-        () => env.statsViewModel.addListener(captureAny()),
+        () => env.dauCompsViewModel.addListener(captureAny()),
       ).captured.cast<VoidCallback>();
       void notify() {
         for (final listener in listeners) {
@@ -515,7 +515,7 @@ void main() {
       await tester.pump();
       expect(table().rows.first.cells[3].text, '30');
       final listeners = verify(
-        () => env.statsViewModel.addListener(captureAny()),
+        () => env.dauCompsViewModel.addListener(captureAny()),
       ).captured;
       for (final listener in listeners.cast<VoidCallback>()) {
         listener();
@@ -779,7 +779,7 @@ void main() {
         isFalse,
       );
       final listeners = verify(
-        () => env.statsViewModel.addListener(captureAny()),
+        () => env.dauCompsViewModel.addListener(captureAny()),
       ).captured.cast<VoidCallback>();
       void notify() {
         for (final listener in listeners) {
@@ -903,9 +903,9 @@ void main() {
     );
     AppTable table() => tester.widget<AppTable>(find.byType(AppTable));
     final original = table().rows;
-    final listeners = verify(() => env.statsViewModel.addListener(captureAny()))
-        .captured
-        .cast<VoidCallback>();
+    final listeners = verify(
+      () => env.dauCompsViewModel.addListener(captureAny()),
+    ).captured.cast<VoidCallback>();
     void notify() {
       for (final listener in listeners) {
         listener();
@@ -977,6 +977,34 @@ void main() {
       targetRound,
     );
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a comp change shows the new comp\'s round points', (
+    tester,
+  ) async {
+    _populatePoints(env);
+    await _pumpRound(
+      tester,
+      page: StatRoundPointsForTipper(env.selectedTipper),
+    );
+    AppTable table() => tester.widget<AppTable>(find.byType(AppTable));
+    expect(table().rows, isNotEmpty);
+    final newStats = MockStatsViewModel();
+    when(() => newStats.addListener(any())).thenAnswer((_) {});
+    when(() => newStats.removeListener(any())).thenAnswer((_) {});
+    when(() => newStats.hasLiveScoresInUse).thenReturn(false);
+    when(() => newStats.getTipperRoundPointsForComp(env.selectedTipper))
+        .thenReturn([]);
+    await di.unregister<StatsViewModel>();
+    di.registerSingleton<StatsViewModel>(newStats);
+    final listeners = verify(
+      () => env.dauCompsViewModel.addListener(captureAny()),
+    ).captured.cast<VoidCallback>();
+    for (final listener in listeners) {
+      listener();
+    }
+    await tester.pump();
+    expect(table().rows, isEmpty);
   });
 
   testWidgets('round points freeze the round and clear the scrollbar', (

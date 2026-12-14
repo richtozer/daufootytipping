@@ -27,7 +27,9 @@ class StatCompLeaderboard extends StatefulWidget {
 }
 
 class _StatCompLeaderboardState extends State<StatCompLeaderboard> {
-  final StatsViewModel statsViewModel = di<StatsViewModel>();
+  /// Passes on every stats change, and swaps in a new stats view model when
+  /// the comp changes, so the table always reads the current one.
+  final DAUCompsViewModel _dauCompsViewModel = di<DAUCompsViewModel>();
   bool isAscending = true;
   int sortColumnIndex = 1;
 
@@ -185,7 +187,7 @@ class _StatCompLeaderboardState extends State<StatCompLeaderboard> {
     final key = _sortKeys[sortColumnIndex];
     int byName(LeaderboardEntry a, LeaderboardEntry b) =>
         _sortKeys.first(a).compareTo(_sortKeys.first(b));
-    return List.of(statsViewModel.compLeaderboard)..sort((a, b) {
+    return List.of(di<StatsViewModel>().compLeaderboard)..sort((a, b) {
       final order = isAscending
           ? key(a).compareTo(key(b))
           : key(b).compareTo(key(a));
@@ -198,7 +200,7 @@ class _StatCompLeaderboardState extends State<StatCompLeaderboard> {
     return Scaffold(
       body: AppUnderControlsArea(
         child: ListenableBuilder(
-          listenable: statsViewModel,
+          listenable: _dauCompsViewModel,
           builder: (context, _) {
             final leaderboard = _sortedLeaderboard();
             final dbkey = di<TippersViewModel>().selectedTipper.dbkey ?? '';
