@@ -107,6 +107,7 @@ class AdminCompEditor extends ChangeNotifier {
   List<Game> _loadedGames = const [];
   bool _isDisposed = false;
   bool _isSaving = false;
+  bool _liveRoundSyncPending = false;
   bool _isRunningUpdates = false;
   bool _pendingFixtureDownload = false;
   bool _isLoadingGames = false;
@@ -257,6 +258,12 @@ class AdminCompEditor extends ChangeNotifier {
       return const CompSaveOutcome.unexpectedError();
     } finally {
       _isSaving = false;
+      // A snapshot that arrived mid-save syncs now, after the save's baseline.
+      if (_liveRoundSyncPending && !_isDisposed) {
+        _liveRoundSyncPending = false;
+        _syncLiveRounds(_liveRounds);
+        _relinkPreviewSync();
+      }
       if (!_isDisposed) {
         notifyListeners();
       }
@@ -267,10 +274,8 @@ class AdminCompEditor extends ChangeNotifier {
     final shouldActivate =
         ctx.pendingActivation ||
         (!ctx.baseline.isMarkedActive && ctx.draft.isMarkedActive);
-    var markedActive = false;
     var activationSucceeded = false;
     Future<void> markActiveIfNeeded(String compDbKey) async {
-      markedActive = true;
       if (!shouldActivate) {
         return;
       }
@@ -286,12 +291,6 @@ class AdminCompEditor extends ChangeNotifier {
       onCompSaved: markActiveIfNeeded,
       forceDownload: ctx.pendingDownload,
     );
-    if (outcome.success && !markedActive) {
-      final targetKey = ctx.targetComp?.dbkey ?? outcome.newComp?.dbkey;
-      if (targetKey != null) {
-        await markActiveIfNeeded(targetKey);
-      }
-    }
     _applySaveOutcome(
       outcome,
       ctx,
@@ -456,10 +455,6 @@ class AdminCompEditor extends ChangeNotifier {
   /// Applies a draft start override for [roundNumber], returning an error reason
   /// without changing the draft when invalid.
   String? setRoundStart(int roundNumber, DateTime newDate) {
-    _syncLiveRounds([
-      for (final round in _liveRounds)
-        if (round.dAUroundNumber == roundNumber) round,
-    ]);
     final overrides = Map<int, DateTime?>.of(_draft.roundStartOverrides);
     overrides[roundNumber] = newDate.toUtc();
     final candidate = _draft.copyWith(roundStartOverrides: overrides);
@@ -488,14 +483,18 @@ class AdminCompEditor extends ChangeNotifier {
     if (_isDisposed) {
       return;
     }
-    _syncLiveRounds(_liveRounds);
+    if (_isSaving) {
+      _liveRoundSyncPending = true;
+    } else {
+      _syncLiveRounds(_liveRounds);
+    }
     _relinkPreviewSync();
     notifyListeners();
     unawaited(_refreshLoadedGames());
   }
 
   void _syncLiveRounds(List<DAURound> liveRounds) {
-    if (_isSaving || _persistedComp == null || liveRounds.isEmpty) {
+    if (_persistedComp == null || liveRounds.isEmpty) {
       return;
     }
     final synced = CompDraft.syncLiveRounds(

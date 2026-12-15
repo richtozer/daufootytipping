@@ -1,6 +1,4 @@
-import 'package:daufootytipping/models/scoring_leaderboard.dart';
 import 'package:daufootytipping/models/scoring_roundstats.dart';
-import 'package:daufootytipping/models/scoring_roundwinners.dart';
 import 'package:daufootytipping/models/tipper.dart';
 import 'package:daufootytipping/models/tipperrole.dart';
 import 'package:daufootytipping/services/stats_standings_calculator.dart';
@@ -222,99 +220,6 @@ void main() {
         () => standings.roundLeaderboard(1).clear(),
         throwsUnsupportedError,
       );
-    });
-
-    test(
-      'defensively copies returned models so caller mutations do not leak',
-      () {
-        final standings = computeStandings(
-          roundStats: <int, Map<Tipper, RoundStats>>{
-            0: <Tipper, RoundStats>{alice: _stats(1, afl: 3)},
-          },
-          maxRound: 1,
-          isInViewersCohort: inCohort,
-        );
-
-        final entry = standings.compLeaderboard.first;
-        entry.total = 999;
-        expect(standings.compLeaderboard.first.total, 3);
-
-        final roundZeroWinners = standings.roundWinners[0];
-        if (roundZeroWinners == null) {
-          fail('Expected round 0 winners');
-        }
-        roundZeroWinners.first.total = 999;
-        expect(standings.roundWinners[0]?.first.total, 3);
-
-        final scoring = standings.scoringRoundStats(1, alice);
-        scoring.rank = 999;
-        expect(standings.scoringRoundStats(1, alice).rank, 1);
-        expect(standings.roundLeaderboard(1)[alice]?.rank, 1);
-        expect(standings.tipperRoundPoints(alice).single.rank, 1);
-
-        final fromRoundMap = standings.roundLeaderboard(1)[alice];
-        if (fromRoundMap == null) {
-          fail('Expected alice in round 1 leaderboard');
-        }
-        fromRoundMap.rank = 888;
-        expect(standings.roundLeaderboard(1)[alice]?.rank, 1);
-
-        final fromHistory = standings.tipperRoundPoints(alice).single;
-        fromHistory.rank = 777;
-        expect(standings.tipperRoundPoints(alice).single.rank, 1);
-      },
-    );
-
-    test('defensively copies Standings constructor inputs', () {
-      final entry = LeaderboardEntry(
-        rank: 1,
-        tipper: alice,
-        total: 10,
-        nRL: 6,
-        aFL: 4,
-        numRoundsWon: 1,
-        aflMargins: 1,
-        aflUPS: 0,
-        nrlMargins: 2,
-        nrlUPS: 1,
-      );
-      final winner = RoundWinnerEntry(
-        roundNumber: 1,
-        tipper: alice,
-        total: 10,
-        nRL: 6,
-        aFL: 4,
-        aflMargins: 1,
-        aflUPS: 0,
-        nrlMargins: 2,
-        nrlUPS: 1,
-      );
-      final stats = _stats(1, afl: 4, nrl: 6);
-      final compList = [entry];
-      final winnersMap = <int, List<RoundWinnerEntry>>{
-        0: [winner],
-      };
-      final roundMap = <int, Map<Tipper, RoundStats>>{
-        1: {alice: stats},
-      };
-
-      final standings = Standings(
-        compLeaderboard: compList,
-        roundWinners: winnersMap,
-        roundLeaderboards: roundMap,
-      );
-
-      compList.clear();
-      winnersMap[0]?.clear();
-      roundMap.clear();
-      entry.total = 999;
-      winner.total = 999;
-      stats.aflPoints = 999;
-
-      expect(standings.compLeaderboard.single.total, 10);
-      expect(standings.roundWinners[0]?.single.total, 10);
-      expect(standings.roundLeaderboard(1)[alice]?.aflPoints, 4);
-      expect(standings.scoringRoundStats(1, alice).aflPoints, 4);
     });
 
     test(

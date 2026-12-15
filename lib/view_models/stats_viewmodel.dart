@@ -124,10 +124,10 @@ class StatsViewModel extends ChangeNotifier {
     _tippersViewModel.addListener(_handleTippersUpdated);
     _hasTippersListener = true;
 
-    unawaited(_listenToScores());
+    _listenToScores();
   }
 
-  Future<void> _listenToScores() async {
+  void _listenToScores() {
     _allRoundPointsStream =
         authAwareStream<DatabaseEvent>(
           signedIn: _signedIn,
@@ -145,7 +145,7 @@ class StatsViewModel extends ChangeNotifier {
 
     _liveScores.start();
 
-    await _gameStatsStore.setCohort(_viewerCohort);
+    _gameStatsStore.setCohort(_viewerCohort);
   }
 
   StatsCohort get _viewerCohort =>
@@ -194,7 +194,7 @@ class StatsViewModel extends ChangeNotifier {
     _updateStandingsSnapshot();
     final cohort = _viewerCohort;
     final cohortWillChange = _gameStatsStore.cohort != cohort;
-    unawaited(_gameStatsStore.setCohort(cohort));
+    _gameStatsStore.setCohort(cohort);
     if (!cohortWillChange) {
       notifyListeners();
     }

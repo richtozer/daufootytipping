@@ -341,7 +341,19 @@ void main() {
           onCompSaved: any(named: 'onCompSaved'),
           forceDownload: any(named: 'forceDownload'),
         ),
-      ).thenAnswer((_) => answer());
+      ).thenAnswer((invocation) async {
+        // Like the real saver, report a written record to onCompSaved.
+        final outcome = await answer();
+        final comp = invocation.namedArguments[#existingComp] as DAUComp?;
+        final compKey = comp?.dbkey ?? outcome.newComp?.dbkey;
+        final onCompSaved =
+            invocation.namedArguments[#onCompSaved]
+                as Future<void> Function(String)?;
+        if (outcome.recordSaved && compKey != null) {
+          await onCompSaved?.call(compKey);
+        }
+        return outcome;
+      });
     }
 
     testWidgets('holds the page while the save runs', (tester) async {

@@ -18,6 +18,7 @@ import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
 import 'package:daufootytipping/view_models/games_viewmodel.dart';
 import 'package:daufootytipping/view_models/teams_viewmodel.dart';
 import 'package:firebase_database/firebase_database.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
@@ -1190,6 +1191,59 @@ void main() {
       expect(editor.baseline.name, 'Saved Snapshot');
       expect(editor.draft.name, 'Edited While Saving');
       expect(editor.unsaved, isTrue);
+    });
+
+    test('a comps snapshot arriving mid-save syncs into baseline and draft after the save', () async {
+      VoidCallback? notifyEditor;
+      when(() => adminViewModel.addListener(any())).thenAnswer((invocation) {
+        notifyEditor = invocation.positionalArguments.first as VoidCallback;
+      });
+      currentComp = _comp(
+        rounds: [
+          _round(1, DateTime.utc(2026, 3, 1)),
+          _round(2, DateTime.utc(2026, 3, 10)),
+        ],
+        nrlEnd: DateTime.utc(2026, 8, 31),
+      );
+      final saveCompleter = Completer<CompSaveOutcome>();
+      when(
+        () => adminViewModel.processAndSaveDauComp(
+          baseline: any(named: 'baseline'),
+          draft: any(named: 'draft'),
+          existingComp: any(named: 'existingComp'),
+          baseRounds: any(named: 'baseRounds'),
+          onCompSaved: any(named: 'onCompSaved'),
+          forceDownload: any(named: 'forceDownload'),
+        ),
+      ).thenAnswer((_) => saveCompleter.future);
+
+      final editor = AdminCompEditor(
+        comp: currentComp,
+        configViewModel: configViewModel,
+        isSavedActive: () => false,
+        adminViewModel: adminViewModel,
+      );
+      addTearDown(editor.dispose);
+      editor.updateField(CompField.name, 'Renamed');
+      final inFlightSave = editor.save();
+
+      // Another admin overrides round 2's start while the save is in flight.
+      final remoteRound2 = _round(2, DateTime.utc(2026, 3, 10))
+        ..adminOverrideRoundStartDate = DateTime.utc(2026, 3, 8);
+      currentComp = _comp(
+        rounds: [_round(1, DateTime.utc(2026, 3, 1)), remoteRound2],
+        nrlEnd: DateTime.utc(2026, 8, 31),
+      );
+      notifyEditor?.call();
+      expect(editor.baseline.roundStartOverrides[2], isNull);
+
+      saveCompleter.complete(const CompSaveOutcome.saved('Saved'));
+      await inFlightSave;
+
+      expect(editor.baseline.name, 'Renamed');
+      expect(editor.baseline.roundStartOverrides[2], DateTime.utc(2026, 3, 8));
+      expect(editor.draft.roundStartOverrides[2], DateTime.utc(2026, 3, 8));
+      expect(editor.unsaved, isFalse);
     });
 
     test('observes external active-comp changes dynamically via isSavedActive provider', () {

@@ -119,7 +119,7 @@ void main() {
   test(
     'stream stores complete entries and ignores partial downgrades',
     () async {
-      await store.setCohort(StatsCohort.paid);
+      store.setCohort(StatsCohort.paid);
       await _pump();
 
       paidEvents.add(
@@ -149,7 +149,7 @@ void main() {
   );
 
   test('setCohort subscribes to the cohort stream, skips redundant calls, and switches cleanly', () async {
-    await store.setCohort(StatsCohort.paid);
+    store.setCohort(StatsCohort.paid);
     await _pump();
     expect(paidEvents.hasListener, isTrue);
     expect(freeEvents.hasListener, isFalse);
@@ -166,7 +166,7 @@ void main() {
     expect(notifyCount, 1);
 
     // Re-selecting the active cohort does not resubscribe or clear cache.
-    await store.setCohort(StatsCohort.paid);
+    store.setCohort(StatsCohort.paid);
     await _pump();
     expect(paidSubscriptionCount, 1);
     expect(paidEvents.hasListener, isTrue);
@@ -174,7 +174,7 @@ void main() {
     expect(notifyCount, 1);
 
     // Switching cohort cancels the old stream, clears cache, and notifies.
-    await store.setCohort(StatsCohort.free);
+    store.setCohort(StatsCohort.free);
     await _pump();
     expect(paidEvents.hasListener, isFalse);
     expect(freeEvents.hasListener, isTrue);
@@ -203,7 +203,7 @@ void main() {
       onChanged: () => notifyCount++,
     );
 
-    await authStore.setCohort(StatsCohort.free);
+    authStore.setCohort(StatsCohort.free);
     await _pump();
     expect(freeEvents.hasListener, isFalse);
 
@@ -259,7 +259,7 @@ void main() {
     expect(store.loadStateFor(game), GameStatsLoadState.loading);
     await _pump();
 
-    await store.setCohort(StatsCohort.free);
+    store.setCohort(StatsCohort.free);
     expect(store.loadStateFor(game), GameStatsLoadState.notRequested);
 
     readResult.complete(
@@ -301,7 +301,7 @@ void main() {
   });
 
   test('clear removes cached entries and load states', () async {
-    await store.setCohort(StatsCohort.paid);
+    store.setCohort(StatsCohort.paid);
     await _pump();
     paidEvents.add(
       _event(
@@ -316,14 +316,14 @@ void main() {
     expect(store.loadStateFor(game), GameStatsLoadState.notRequested);
   });
 
-  test('setCohort clears cache and notifies synchronously while cancellation awaits', () async {
+  test('setCohort clears cache, notifies and resubscribes without waiting for cancellation', () async {
     final cancelGate = Completer<void>();
     final delayedPaidEvents = StreamController<DatabaseEvent>.broadcast(
       onCancel: () => cancelGate.future,
     );
     when(() => paidRef.onValue).thenAnswer((_) => delayedPaidEvents.stream);
 
-    await store.setCohort(StatsCohort.paid);
+    store.setCohort(StatsCohort.paid);
     await _pump();
 
     delayedPaidEvents.add(
@@ -336,7 +336,7 @@ void main() {
     expect(store.entryFor(game)?.averagePoints, 1.5);
     expect(notifyCount, 1);
 
-    final switchFuture = store.setCohort(StatsCohort.free);
+    store.setCohort(StatsCohort.free);
     expect(store.entries, isEmpty);
     expect(store.loadStateFor(game), GameStatsLoadState.notRequested);
     expect(notifyCount, 2);
@@ -351,7 +351,6 @@ void main() {
     expect(store.entryFor(game), isNull);
 
     cancelGate.complete();
-    await switchFuture;
     await _pump();
 
     expect(freeEvents.hasListener, isTrue);
@@ -370,7 +369,7 @@ void main() {
       onChanged: () => reentrantStore.dispose(),
     );
 
-    await reentrantStore.setCohort(StatsCohort.free);
+    reentrantStore.setCohort(StatsCohort.free);
     await _pump();
 
     expect(freeEvents.hasListener, isFalse);
@@ -391,8 +390,8 @@ void main() {
       store.requestEntry(game, false);
       await _pump();
 
-      await store.setCohort(StatsCohort.free);
-      await store.setCohort(StatsCohort.paid);
+      store.setCohort(StatsCohort.free);
+      store.setCohort(StatsCohort.paid);
       expect(store.loadStateFor(game), GameStatsLoadState.notRequested);
 
       stalePaidRead.complete(
@@ -415,7 +414,7 @@ void main() {
   );
 
   test('stream parses atomically so a malformed row does not partially commit valid rows', () async {
-    await store.setCohort(StatsCohort.paid);
+    store.setCohort(StatsCohort.paid);
     await _pump();
 
     paidEvents.add(

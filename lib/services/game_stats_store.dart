@@ -11,7 +11,6 @@ import 'package:daufootytipping/services/game_stats_read_retry.dart';
 import 'package:daufootytipping/services/startup_app_check.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/foundation.dart';
-import 'package:synchronized/synchronized.dart';
 
 /// Load state of an on-demand game statistics read.
 enum GameStatsLoadState { notRequested, loading, resolved }
@@ -42,10 +41,8 @@ class GameStatsStore {
   final Stream<bool> Function() _signedIn;
   final GameStatsReadRetry _retry;
   final VoidCallback _onChanged;
-  final Lock _cohortLock = Lock();
   StatsCohort _cohort;
   int _cohortGeneration = 0;
-  int _subscribedCohortGeneration = -1;
   StreamSubscription<DatabaseEvent>? _subscription;
   bool _disposed = false;
 
@@ -74,52 +71,25 @@ class GameStatsStore {
     _loadStates.clear();
   }
 
-  /// Opens the game stats stream for [cohort], cancelling any previous stream
-  /// and clearing stale cache when the cohort changes.
-  Future<void> setCohort(StatsCohort cohort) {
+  /// Streams [cohort]'s game stats. Changing cohort replaces the stream,
+  /// clears the cache and notifies; the generation check drops late events and
+  /// reads from the previous cohort.
+  void setCohort(StatsCohort cohort) {
     if (_disposed) {
-      return Future.value();
+      return;
     }
-    final cohortChanged = _cohort != cohort;
-    if (!cohortChanged &&
-        _subscription != null &&
-        _subscribedCohortGeneration == _cohortGeneration) {
-      return Future.value();
-    }
-
-    final targetGeneration = cohortChanged
-        ? ++_cohortGeneration
-        : _cohortGeneration;
-    if (cohortChanged) {
+    if (_cohort != cohort) {
+      unawaited(_subscription?.cancel());
+      _subscription = null;
       _cohort = cohort;
+      _cohortGeneration++;
       clear();
       _onChanged();
+      if (_disposed) {
+        return;
+      }
     }
-    if (_disposed) {
-      return Future.value();
-    }
-
-    return _cohortLock.synchronized(() async {
-      if (_disposed || _cohortGeneration != targetGeneration) {
-        return;
-      }
-      if (_subscription != null &&
-          _subscribedCohortGeneration == targetGeneration) {
-        return;
-      }
-
-      final previousSubscription = _subscription;
-      _subscription = null;
-      if (previousSubscription != null) {
-        await previousSubscription.cancel();
-      }
-      if (_disposed || _cohortGeneration != targetGeneration) {
-        return;
-      }
-
-      _subscribedCohortGeneration = targetGeneration;
-      _subscription = _subscribeToCohort(cohort, targetGeneration);
-    });
+    _subscription ??= _subscribeToCohort(cohort, _cohortGeneration);
   }
 
   StreamSubscription<DatabaseEvent> _subscribeToCohort(
