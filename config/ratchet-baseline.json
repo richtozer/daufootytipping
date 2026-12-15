@@ -2,7 +2,7 @@
   "largeFiles": {},
   "counts": {
     "Provider widgets in lib": 0,
-    "dynamic in lib": 27,
+    "dynamic in lib": 25,
     "service locator in view models": 18
   }
 }

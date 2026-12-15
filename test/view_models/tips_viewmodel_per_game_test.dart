@@ -483,4 +483,42 @@ void main() {
       expect(tip?.tip, GameResult.b);
     });
   });
+
+  test('a tip whose game was missing when the tips loaded is matched once '
+      'the games return', () async {
+    final gamesListeners = <void Function()>[];
+    when(() => games.addListener(any())).thenAnswer(
+      (invocation) => gamesListeners.add(
+        invocation.positionalArguments.first as void Function(),
+      ),
+    );
+    // The games node is empty when the tips load.
+    when(() => games.getGames()).thenAnswer((_) async => []);
+    when(() => games.loadedGames).thenReturn([]);
+    final tips = TipsViewModel.forTipper(
+      comp,
+      games,
+      tipper,
+      signedIn: () => Stream.value(true),
+      database: database.root,
+    );
+    addTearDown(tips.dispose);
+
+    await database.emit('${p.tipsPathRoot}/${comp.dbkey}/${tipper.dbkey}', {
+      started.dbkey: {'r': 'b', 't': 1700000000},
+    });
+    await tips.initialLoadCompleted;
+    expect(tips.submittedTipForGame(started.dbkey, tipper), isNull);
+
+    // The games come back, with no change to the tips.
+    when(() => games.getGames()).thenAnswer((_) async => [started]);
+    when(() => games.loadedGames).thenReturn([started]);
+    for (final listener in gamesListeners) {
+      listener();
+    }
+
+    final tip = tips.submittedTipForGame(started.dbkey, tipper);
+    expect(tip?.game, same(started));
+    expect(tip?.tip, GameResult.b);
+  });
 }
