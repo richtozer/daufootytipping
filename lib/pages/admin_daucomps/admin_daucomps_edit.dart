@@ -1,12 +1,11 @@
 import 'dart:async';
-import 'dart:developer';
 
 import 'package:daufootytipping/models/daucomp.dart';
 import 'package:daufootytipping/models/dauround.dart';
 import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_edit_buttons.dart';
 import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_edit_form.dart';
 import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_edit_rounds_section.dart';
-import 'package:daufootytipping/services/comp_edit_check.dart';
+import 'package:daufootytipping/services/daucomp_saver.dart';
 import 'package:daufootytipping/view_models/admin_comp_editor.dart';
 import 'package:daufootytipping/view_models/config_viewmodel.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
@@ -32,7 +31,6 @@ class DAUCompsEditPage extends StatefulWidget {
 }
 
 class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
-  bool _isSaving = false;
   bool disableBack = false;
   late final AdminCompEditor _editor;
 
@@ -153,89 +151,50 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
     }
   }
 
-  /// Validates the form and saves it, holding Back until the save ends.
+  /// Validates the form and saves through the editor, showing progress and
+  /// outcome feedback.
   Future<void> _onSave() async {
     final isValid = _formKey.currentState?.validate() ?? false;
-    if (!isValid) return;
-    setState(() {
-      _isSaving = true;
-      disableBack = true;
-    });
-
-    await _saveDAUComp(_editor.adminViewModel, context);
-
-    if (!mounted) return;
-    setState(() {
-      _isSaving = false;
-      disableBack = false;
-    });
-  }
-
-  Future<void> _saveDAUComp(
-    DAUCompsViewModel dauCompsViewModel,
-    BuildContext context,
-  ) async {
-    final progress = compSaveProgressDialog(dauCompsViewModel)..show(context);
+    if (!isValid) {
+      return;
+    }
+    setState(() => disableBack = true);
+    final progress = compSaveProgressDialog(_editor.adminViewModel)
+      ..show(context);
     try {
-      final draft = _editor.draft;
-      final nrlEndDate = draft.nrlRegularCompEndDate;
-      final aflEndDate = draft.aflRegularCompEndDate;
-      final result = await dauCompsViewModel.processAndSaveDauComp(
-        DAUCompEdits(
-          name: draft.name,
-          aflFixtureJsonURL: draft.aflFixtureJsonURL,
-          nrlFixtureJsonURL: draft.nrlFixtureJsonURL,
-          nrlRegularCompEndDate: nrlEndDate.isNotEmpty ? nrlEndDate : null,
-          aflRegularCompEndDate: aflEndDate.isNotEmpty ? aflEndDate : null,
-        ),
-        existingComp: widget.daucomp,
-        currentRounds: _editor.draftRounds,
-        initialRoundStartOverrides: _editor.baseline.roundStartOverrides,
-      );
-      if (!context.mounted) return;
+      final outcome = await _editor.save();
+      if (!mounted) {
+        return;
+      }
       await progress.close(context);
-      if (!mounted) return;
-
-      if (!result.success) {
-        if (context.mounted) {
+      if (!mounted) {
+        return;
+      }
+      switch (outcome.status) {
+        case CompSaveStatus.saved:
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text(result.message),
+              backgroundColor: Colors.green,
+              content: Text(outcome.message),
+              duration: const Duration(seconds: 4),
+            ),
+          );
+          Navigator.of(context).pop();
+        case CompSaveStatus.failed:
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(outcome.message),
               backgroundColor: Colors.red,
             ),
           );
-        }
-        return;
+        case CompSaveStatus.unexpectedError:
+          await _showSaveFailed(context);
       }
-      await _makeActiveIfMarked(widget.daucomp?.dbkey ?? result.newComp?.dbkey);
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            backgroundColor: Colors.green,
-            content: Text(result.message),
-            duration: const Duration(seconds: 4),
-          ),
-        );
-        Navigator.of(context).pop();
-      }
-    } on Exception catch (e) {
-      log("Exception in _saveDAUComp UI layer: $e");
-      if (context.mounted) await progress.close(context);
-      if (context.mounted) {
-        await _showSaveFailed(context);
+    } finally {
+      if (mounted) {
+        setState(() => disableBack = false);
       }
     }
-  }
-
-  /// Makes the saved comp the active one when the admin marked it active
-  /// and it is not already. A comp cannot be made inactive this way.
-  Future<void> _makeActiveIfMarked(String? targetCompDbKey) async {
-    if (targetCompDbKey == null ||
-        !_editor.draft.isMarkedActive ||
-        _isSavedActive) {
-      return;
-    }
-    await di<ConfigViewModel>().setConfigCurrentDAUComp(targetCompDbKey);
   }
 
   Future<void> _showSaveFailed(BuildContext context) {
@@ -287,9 +246,8 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
     return ListenableBuilder(
       listenable: _editor,
       builder: (context, _) {
-        final saveEnabled = !_isSaving && _editor.canSave;
         return PopScope(
-          canPop: !_isSaving && !disableBack && _editor.canPop,
+          canPop: !disableBack && _editor.canPop,
           onPopInvokedWithResult: (didPop, result) =>
               _confirmDiscardChanges(didPop),
           child: AppAdminPage(
@@ -299,7 +257,7 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
               AppGlassAction(
                 icon: Icons.save,
                 label: 'Save',
-                onPressed: saveEnabled ? _onSave : null,
+                onPressed: _editor.canSave ? _onSave : null,
               ),
             ],
             body: Padding(

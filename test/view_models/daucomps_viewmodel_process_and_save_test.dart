@@ -1,21 +1,12 @@
-import 'package:mocktail/mocktail.dart';
-import 'package:test/test.dart';
-
-import 'package:daufootytipping/view_models/daucomps_collaborators.dart';
 import 'package:daufootytipping/models/daucomp.dart';
 import 'package:daufootytipping/models/dauround.dart';
-import 'package:daufootytipping/models/game.dart';
-import 'package:daufootytipping/models/league.dart';
-import 'package:daufootytipping/models/scoring.dart';
-import 'package:daufootytipping/models/team.dart';
 import 'package:daufootytipping/repositories/daucomps_repository.dart';
-import 'package:daufootytipping/services/comp_edit_check.dart';
+import 'package:daufootytipping/services/daucomp_saver.dart';
 import 'package:daufootytipping/services/url_health_checker.dart';
+import 'package:daufootytipping/view_models/daucomps_collaborators.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
-import 'package:daufootytipping/view_models/games_viewmodel.dart';
 import 'package:firebase_database/firebase_database.dart';
-
-class _MockGamesViewModel extends Mock implements GamesViewModel {}
+import 'package:test/test.dart';
 
 class _FakeDauCompsRepository implements DauCompsRepository {
   _FakeDauCompsRepository({this.newKey});
@@ -72,17 +63,14 @@ void main() {
         nrlFixtureJsonURL: Uri.parse('https://example.com/nrl.json'),
         daurounds: const [],
       );
+      final baseline = CompDraft.fromComp(existingComp, isSavedActive: false);
 
       final result = await vm.processAndSaveDauComp(
-        DAUCompEdits(
-          name: existingComp.name,
-          aflFixtureJsonURL: existingComp.aflFixtureJsonURL.toString(),
-          nrlFixtureJsonURL: existingComp.nrlFixtureJsonURL.toString(),
-          nrlRegularCompEndDate: '2026-08-31',
-          aflRegularCompEndDate: '2026-09-01',
+        baseline: baseline,
+        draft: baseline.copyWith(
+          regularCompEndDates: (nrl: '2026-08-31', afl: '2026-09-01'),
         ),
         existingComp: existingComp,
-        currentRounds: const [],
       );
 
       expect(result.success, isTrue);
@@ -133,17 +121,12 @@ void main() {
           nrlFixtureJsonURL: Uri.parse('https://example.com/nrl.json'),
           daurounds: const [],
         );
+        final baseline = CompDraft.fromComp(existingComp, isSavedActive: false);
 
         final result = await vm.processAndSaveDauComp(
-          DAUCompEdits(
-            name: 'New Name',
-            aflFixtureJsonURL: existingComp.aflFixtureJsonURL.toString(),
-            nrlFixtureJsonURL: existingComp.nrlFixtureJsonURL.toString(),
-            nrlRegularCompEndDate: null,
-            aflRegularCompEndDate: null,
-          ),
+          baseline: baseline,
+          draft: baseline.copyWith(name: 'New Name'),
           existingComp: existingComp,
-          currentRounds: const [],
         );
 
         expect(result.success, isTrue);
@@ -178,17 +161,14 @@ void main() {
         nrlFixtureJsonURL: Uri.parse('https://example.com/nrl.json'),
         daurounds: const [],
       );
+      final baseline = CompDraft.fromComp(existingComp, isSavedActive: false);
 
       final result = await vm.processAndSaveDauComp(
-        DAUCompEdits(
-          name: existingComp.name,
-          aflFixtureJsonURL: existingComp.aflFixtureJsonURL.toString(),
-          nrlFixtureJsonURL: existingComp.nrlFixtureJsonURL.toString(),
-          nrlRegularCompEndDate: '2026-08-31',
-          aflRegularCompEndDate: null,
+        baseline: baseline,
+        draft: baseline.copyWith(
+          regularCompEndDates: (nrl: '2026-08-31', afl: ''),
         ),
         existingComp: existingComp,
-        currentRounds: const [],
       );
 
       expect(repo.capturedUpdates, isNotNull);
@@ -221,19 +201,17 @@ void main() {
 
       final result = await vm
           .processAndSaveDauComp(
-            DAUCompEdits(
+            baseline: CompDraft(),
+            draft: CompDraft(
               name: 'DAU 2027',
               aflFixtureJsonURL: 'https://example.com/afl-2027',
               nrlFixtureJsonURL: 'https://example.com/nrl-2027',
-              nrlRegularCompEndDate: null,
-              aflRegularCompEndDate: null,
             ),
             existingComp: null,
-            currentRounds: const [],
           )
           .timeout(
             const Duration(seconds: 2),
-            onTimeout: () => const DAUCompSaveResult.failed('timed out'),
+            onTimeout: () => const CompSaveOutcome.failed('timed out'),
           );
 
       expect(result.success, isTrue);
@@ -254,234 +232,29 @@ void main() {
       );
       vm.completeInitialDAUCompLoadForTest();
 
+      final existingComp = DAUComp(
+        dbkey: 'comp-2027',
+        name: 'DAU 2027',
+        aflFixtureJsonURL: Uri.parse('https://example.com/afl-2027'),
+        nrlFixtureJsonURL: Uri.parse('https://example.com/nrl-2027'),
+        daurounds: const [],
+      );
+      final baseline = CompDraft.fromComp(existingComp, isSavedActive: false);
+
       final result = await vm.processAndSaveDauComp(
-        DAUCompEdits(
-          name: 'DAU 2027',
-          aflFixtureJsonURL: 'https://example.com/afl-2027',
-          nrlFixtureJsonURL: 'https://example.com/nrl-2027',
-          nrlRegularCompEndDate: '2027-9-6',
-          aflRegularCompEndDate: null,
+        baseline: baseline,
+        draft: baseline.copyWith(
+          regularCompEndDates: (nrl: '2027-9-6', afl: ''),
         ),
-        existingComp: DAUComp(
-          dbkey: 'comp-2027',
-          name: 'DAU 2027',
-          aflFixtureJsonURL: Uri.parse('https://example.com/afl-2027'),
-          nrlFixtureJsonURL: Uri.parse('https://example.com/nrl-2027'),
-          daurounds: const [],
-        ),
-        currentRounds: const [],
+        existingComp: existingComp,
       );
 
       expect(result.success, isFalse);
     });
 
-    test('re-validates round start and cutoff edits against in-memory games right before saving', () async {
-      final repo = _FakeDauCompsRepository();
-      final mockGamesVm = _MockGamesViewModel();
-      var downloadCalled = false;
-      final vm = DAUCompsViewModel(
-        null,
-        true,
-        skipInit: true,
-        repo: repo,
-        collaborators: DauCompsCollaborators(
-          networkFixtureDownloader: (_) async {
-            downloadCalled = true;
-            return 'should not run';
-          },
-        ),
-      );
-      vm.gamesViewModel = mockGamesVm;
-      vm.completeInitialDAUCompLoadForTest();
-
-      final nrlHome = Team(dbkey: 'nrl-h', name: 'H', league: League.nrl);
-      final nrlAway = Team(dbkey: 'nrl-a', name: 'A', league: League.nrl);
-      final unscoredGame = Game(
-        dbkey: 'nrl-01-001',
-        league: League.nrl,
-        homeTeam: nrlHome,
-        awayTeam: nrlAway,
-        location: 'X',
-        startTimeUTC: DateTime.utc(2026, 3, 1, 18, 0),
-        fixtureRoundNumber: 1,
-        fixtureMatchNumber: 1,
-      );
-      // Game was unscored when edited, then received an official score in the listener.
-      final scoredGame = Game(
-        dbkey: 'nrl-01-002',
-        league: League.nrl,
-        homeTeam: nrlHome,
-        awayTeam: nrlAway,
-        location: 'X',
-        startTimeUTC: DateTime.utc(2026, 3, 2, 20, 0),
-        fixtureRoundNumber: 1,
-        fixtureMatchNumber: 2,
-        scoring: Scoring(homeTeamScore: 18, awayTeamScore: 12),
-      );
-      when(() => mockGamesVm.getGames())
-          .thenAnswer((_) async => [unscoredGame, scoredGame]);
-
-      final round1 = DAURound(
-        dAUroundNumber: 1,
-        firstGameKickOffUTC: DateTime.utc(2026, 3, 1, 17, 0),
-        lastGameKickOffUTC: DateTime.utc(2026, 3, 2, 23, 0),
-      );
-      final round2 = DAURound(
-        dAUroundNumber: 2,
-        firstGameKickOffUTC: DateTime.utc(2026, 3, 8, 17, 0),
-        lastGameKickOffUTC: DateTime.utc(2026, 3, 9, 23, 0),
-      );
-      final existingComp = DAUComp(
-        dbkey: 'comp-2026',
-        name: 'Test Comp',
-        aflFixtureJsonURL: Uri.parse('https://example.com/afl.json'),
-        nrlFixtureJsonURL: Uri.parse('https://example.com/nrl.json'),
-        daurounds: [round1, round2],
-      );
-      when(() => mockGamesVm.selectedDAUComp).thenReturn(existingComp);
-
-      // Admin moved Round 2 start to 2026-03-02 while nrl-01-002 was unscored.
-      final editedRound2 = DAURound(
-        dAUroundNumber: 2,
-        firstGameKickOffUTC: DateTime.utc(2026, 3, 8, 17, 0),
-        lastGameKickOffUTC: DateTime.utc(2026, 3, 9, 23, 0),
-        adminOverrideRoundStartDate: DateTime.utc(2026, 3, 2),
-      );
-
-      final startValidationFail = await vm.processAndSaveDauComp(
-        DAUCompEdits(
-          name: existingComp.name,
-          aflFixtureJsonURL: existingComp.aflFixtureJsonURL.toString(),
-          nrlFixtureJsonURL: existingComp.nrlFixtureJsonURL.toString(),
-          nrlRegularCompEndDate: null,
-          aflRegularCompEndDate: null,
-        ),
-        existingComp: existingComp,
-        currentRounds: [round1, editedRound2],
-        initialRoundStartOverrides: const {1: null, 2: null},
-      );
-
-      expect(startValidationFail.success, isFalse);
-      expect(startValidationFail.message, contains('scored game nrl-01-002'));
-      expect(repo.capturedUpdates, isNull);
-      expect(downloadCalled, isFalse);
-
-      // Moving NRL cutoff before the scored game is also rejected before write.
-      final cutoffValidationFail = await vm.processAndSaveDauComp(
-        DAUCompEdits(
-          name: existingComp.name,
-          aflFixtureJsonURL: existingComp.aflFixtureJsonURL.toString(),
-          nrlFixtureJsonURL: existingComp.nrlFixtureJsonURL.toString(),
-          nrlRegularCompEndDate: '2026-02-28',
-          aflRegularCompEndDate: null,
-        ),
-        existingComp: existingComp,
-        currentRounds: [round1, round2],
-        initialRoundStartOverrides: const {1: null, 2: null},
-      );
-
-      expect(cutoffValidationFail.success, isFalse);
-      expect(cutoffValidationFail.message, contains('scored game nrl-01-002'));
-      expect(repo.capturedUpdates, isNull);
-      expect(downloadCalled, isFalse);
-    });
-
-    test(
-      'a comp with a scored finals game after its cutoff succeeds when saved '
-      'with cutoff unchanged and when cutoff moves later',
-      () async {
-        final repo = _FakeDauCompsRepository();
-        final mockGamesVm = _MockGamesViewModel();
-        var downloadCalls = 0;
-        final vm = DAUCompsViewModel(
-          null,
-          true,
-          skipInit: true,
-          repo: repo,
-          collaborators: DauCompsCollaborators(
-            networkFixtureDownloader: (_) async {
-              downloadCalls++;
-              return 'Download complete';
-            },
-          ),
-        );
-        vm.gamesViewModel = mockGamesVm;
-        vm.completeInitialDAUCompLoadForTest();
-
-        final nrlHome = Team(dbkey: 'nrl-h', name: 'H', league: League.nrl);
-        final nrlAway = Team(dbkey: 'nrl-a', name: 'A', league: League.nrl);
-        final scoredFinalsGame = Game(
-          dbkey: 'nrl-27-001',
-          league: League.nrl,
-          homeTeam: nrlHome,
-          awayTeam: nrlAway,
-          location: 'Stadium',
-          startTimeUTC: DateTime.utc(2026, 9, 5, 10, 0),
-          fixtureRoundNumber: 27,
-          fixtureMatchNumber: 1,
-          scoring: Scoring(homeTeamScore: 24, awayTeamScore: 16),
-        );
-        when(() => mockGamesVm.getGames())
-            .thenAnswer((_) async => [scoredFinalsGame]);
-
-        final round1 = DAURound(
-          dAUroundNumber: 1,
-          firstGameKickOffUTC: DateTime.utc(2026, 3, 1, 17, 0),
-          lastGameKickOffUTC: DateTime.utc(2026, 3, 1, 23, 0),
-        );
-        final existingComp = DAUComp(
-          dbkey: 'comp-2026',
-          name: 'Test Comp 2026',
-          aflFixtureJsonURL: Uri.parse('https://example.com/afl.json'),
-          nrlFixtureJsonURL: Uri.parse('https://example.com/nrl.json'),
-          nrlRegularCompEndDateUTC: DateTime.utc(2026, 8, 31),
-          daurounds: [round1],
-        );
-        when(() => mockGamesVm.selectedDAUComp).thenReturn(existingComp);
-
-        // 1) Save with cutoff unchanged (e.g. a comp rename).
-        final unchangedSave = await vm.processAndSaveDauComp(
-          DAUCompEdits(
-            name: 'Renamed 2026 Comp',
-            aflFixtureJsonURL: existingComp.aflFixtureJsonURL.toString(),
-            nrlFixtureJsonURL: existingComp.nrlFixtureJsonURL.toString(),
-            nrlRegularCompEndDate: '2026-08-31',
-            aflRegularCompEndDate: null,
-          ),
-          existingComp: existingComp,
-          currentRounds: [round1],
-          initialRoundStartOverrides: const {1: null},
-        );
-
-        expect(unchangedSave.success, isTrue);
-        expect(repo.capturedUpdates, isNotNull);
-        expect(downloadCalls, 0);
-
-        // 2) Move NRL cutoff later, even though scoredFinalsGame is after it.
-        repo.capturedUpdates = null;
-        final movedLaterSave = await vm.processAndSaveDauComp(
-          DAUCompEdits(
-            name: existingComp.name,
-            aflFixtureJsonURL: existingComp.aflFixtureJsonURL.toString(),
-            nrlFixtureJsonURL: existingComp.nrlFixtureJsonURL.toString(),
-            nrlRegularCompEndDate: '2026-09-15',
-            aflRegularCompEndDate: null,
-          ),
-          existingComp: existingComp,
-          currentRounds: [round1],
-          initialRoundStartOverrides: const {1: null},
-        );
-
-        expect(movedLaterSave.success, isTrue);
-        expect(repo.capturedUpdates, isNotNull);
-        expect(downloadCalls, 1);
-      },
-    );
-
     test('an override moved to 0:00 UTC on the same date is not a round start '
         'change, so no fixture download runs', () async {
       final repo = _FakeDauCompsRepository();
-      final mockGamesVm = _MockGamesViewModel();
       var downloadCalls = 0;
       final vm = DAUCompsViewModel(
         null,
@@ -495,9 +268,7 @@ void main() {
           },
         ),
       );
-      vm.gamesViewModel = mockGamesVm;
       vm.completeInitialDAUCompLoadForTest();
-      when(() => mockGamesVm.getGames()).thenAnswer((_) async => <Game>[]);
 
       final legacyTimedOverride = DateTime.utc(2026, 3, 1, 5, 0);
       final round1 = DAURound(
@@ -513,19 +284,17 @@ void main() {
         nrlFixtureJsonURL: Uri.parse('https://example.com/nrl.json'),
         daurounds: [round1],
       );
-      when(() => mockGamesVm.selectedDAUComp).thenReturn(existingComp);
+      final baseline = CompDraft.fromComp(
+        existingComp,
+        isSavedActive: false,
+      ).copyWith(roundStartOverrides: {1: legacyTimedOverride});
+      final draft = CompDraft.fromComp(existingComp, isSavedActive: false);
 
       final result = await vm.processAndSaveDauComp(
-        DAUCompEdits(
-          name: existingComp.name,
-          aflFixtureJsonURL: existingComp.aflFixtureJsonURL.toString(),
-          nrlFixtureJsonURL: existingComp.nrlFixtureJsonURL.toString(),
-          nrlRegularCompEndDate: null,
-          aflRegularCompEndDate: null,
-        ),
+        baseline: baseline,
+        draft: draft,
         existingComp: existingComp,
-        currentRounds: [round1],
-        initialRoundStartOverrides: {1: legacyTimedOverride},
+        baseRounds: existingComp.daurounds,
       );
 
       expect(result.success, isTrue);

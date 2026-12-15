@@ -1,20 +1,11 @@
 import 'package:daufootytipping/constants/paths.dart';
 import 'package:daufootytipping/models/daucomp.dart';
 import 'package:daufootytipping/models/dauround.dart';
-import 'package:daufootytipping/models/game.dart';
-import 'package:daufootytipping/models/league.dart';
-import 'package:daufootytipping/models/scoring.dart';
-import 'package:daufootytipping/models/team.dart';
 import 'package:daufootytipping/repositories/daucomps_repository.dart';
-import 'package:daufootytipping/services/comp_edit_check.dart';
 import 'package:daufootytipping/services/daucomp_saver.dart';
 import 'package:daufootytipping/services/url_health_checker.dart';
-import 'package:daufootytipping/view_models/games_viewmodel.dart';
 import 'package:firebase_database/firebase_database.dart';
-import 'package:mocktail/mocktail.dart';
 import 'package:test/test.dart';
-
-class _MockGamesViewModel extends Mock implements GamesViewModel {}
 
 class _FakeDauCompsRepository implements DauCompsRepository {
   Map<String, dynamic>? savedUpdates;
@@ -50,6 +41,8 @@ void main() {
       'rejects save when fixture URL health check returns inactive',
       () async {
         var batchSaved = false;
+        final existingComp = comp();
+        final baseline = CompDraft.fromComp(existingComp, isSavedActive: false);
         final saver = DauCompSaver(
           DauCompSaveContext(
             urlHealthChecker: UrlHealthChecker(
@@ -62,150 +55,166 @@ void main() {
               updateRoundAttribute: (_, _, _, _) {},
             ),
             downloadFixtures: (_) async => 'Downloaded',
-            gamesViewModel: () => null,
-            unassignedGames: () => const [],
           ),
         );
 
         final result = await saver.processAndSave(
-          const DAUCompEdits(
-            name: 'Test Comp',
+          baseline: baseline,
+          draft: baseline.copyWith(
             aflFixtureJsonURL: 'https://example.com/new-afl.json',
-            nrlFixtureJsonURL: nrlUrl,
           ),
-          existingComp: comp(),
-          currentRounds: const [],
+          existingComp: existingComp,
         );
 
+        expect(result.status, CompSaveStatus.failed);
         expect(result.success, isFalse);
         expect(result.message, "One or both of the URL's are not active");
         expect(batchSaved, isFalse);
       },
     );
 
-    test('creates new comp, saves batch, and downloads fixtures', () async {
-      final events = <String>[];
-      final saver = DauCompSaver(
-        DauCompSaveContext(
-          urlHealthChecker: UrlHealthChecker(remoteChecker: (_) async => true),
-          storage: DauCompSaveStorage(
-            createNewComp: (created) async {
-              created.dbkey = 'new-comp-key';
-              events.add('create:${created.dbkey}');
-            },
-            saveBatch: () async => events.add('save'),
-            updateCompAttribute: (_, _, _) {},
-            updateRoundAttribute: (_, _, _, _) {},
-          ),
-          downloadFixtures: (created) async {
-            events.add('download:${created.dbkey}');
-            return 'Fixtures ready';
-          },
-          gamesViewModel: () => null,
-          unassignedGames: () => const [],
-        ),
-      );
-
-      final result = await saver.processAndSave(
-        const DAUCompEdits(
-          name: 'New Comp',
-          aflFixtureJsonURL: aflUrl,
-          nrlFixtureJsonURL: nrlUrl,
-        ),
-        existingComp: null,
-        currentRounds: const [],
-      );
-
-      expect(result.success, isTrue);
-      expect(result.message, 'Fixtures ready');
-      expect(result.newComp?.dbkey, 'new-comp-key');
-      expect(events, ['create:new-comp-key', 'save', 'download:new-comp-key']);
-    });
-
     test(
-      'queues comp and round overrides and downloads when dates change',
+      'creates new comp, saves batch, notifies, and downloads fixtures',
       () async {
-        final compUpdates = <(String, String, Object?)>[];
-        final roundUpdates = <(String, int, String, Object)>[];
-        final mockGamesVm = _MockGamesViewModel();
-        final existingComp = comp(
-          rounds: [
-            DAURound(
-              dAUroundNumber: 1,
-              firstGameKickOffUTC: DateTime.utc(2026, 3, 1, 10),
-              lastGameKickOffUTC: DateTime.utc(2026, 3, 2, 10),
-            ),
-          ],
-        );
-        when(() => mockGamesVm.selectedDAUComp).thenReturn(existingComp);
-        when(() => mockGamesVm.getGames()).thenAnswer((_) async => const []);
-
-        final overrideDate = DateTime.utc(2026, 2, 27);
-        final editedRound = DAURound(
-          dAUroundNumber: 1,
-          firstGameKickOffUTC: DateTime.utc(2026, 3, 1, 10),
-          lastGameKickOffUTC: DateTime.utc(2026, 3, 2, 10),
-          adminOverrideRoundStartDate: overrideDate,
-        );
-
+        final events = <String>[];
         final saver = DauCompSaver(
           DauCompSaveContext(
             urlHealthChecker: UrlHealthChecker(
               remoteChecker: (_) async => true,
             ),
             storage: DauCompSaveStorage(
-              createNewComp: (_) async {},
-              saveBatch: () async {},
-              updateCompAttribute: (k, attr, val) =>
-                  compUpdates.add((k, attr, val)),
-              updateRoundAttribute: (k, roundNum, attr, val) =>
-                  roundUpdates.add((k, roundNum, attr, val)),
+              createNewComp: (created) async {
+                created.dbkey = 'new-comp-key';
+                events.add('create:${created.dbkey}');
+              },
+              saveBatch: () async => events.add('save'),
+              updateCompAttribute: (_, _, _) {},
+              updateRoundAttribute: (_, _, _, _) {},
             ),
-            downloadFixtures: (_) async => 'Fixtures refreshed',
-            gamesViewModel: () => mockGamesVm,
-            unassignedGames: () => [
-              Game(
-                dbkey: 'nrl-01-001',
-                league: League.nrl,
-                homeTeam: Team(dbkey: 'h', name: 'H', league: League.nrl),
-                awayTeam: Team(dbkey: 'a', name: 'A', league: League.nrl),
-                location: 'X',
-                startTimeUTC: DateTime.utc(2026, 3, 1, 12),
-                fixtureRoundNumber: 1,
-                fixtureMatchNumber: 1,
-                scoring: Scoring(homeTeamScore: 10, awayTeamScore: 4),
-              ),
-            ],
+            downloadFixtures: (created) async {
+              events.add('download:${created.dbkey}');
+              return 'Fixtures ready';
+            },
           ),
         );
 
         final result = await saver.processAndSave(
-          const DAUCompEdits(
-            name: 'Renamed Comp',
+          baseline: CompDraft(),
+          draft: CompDraft(
+            name: 'New Comp',
             aflFixtureJsonURL: aflUrl,
             nrlFixtureJsonURL: nrlUrl,
           ),
-          existingComp: existingComp,
-          currentRounds: [editedRound],
-          initialRoundStartOverrides: const {1: null},
+          existingComp: null,
+          onCompSaved: (key) async => events.add('onCompSaved:$key'),
         );
 
+        expect(result.status, CompSaveStatus.saved);
         expect(result.success, isTrue);
-        expect(result.message, 'DAUComp record saved. Fixtures refreshed');
-        expect(
-          compUpdates,
-          contains(('comp-2026', compNameKey, 'Renamed Comp')),
-        );
-        expect(roundUpdates, [
-          (
-            'comp-2026',
-            1,
-            adminOverrideRoundStartDateKey,
-            overrideDate.toIso8601String(),
-          ),
+        expect(result.message, 'Fixtures ready');
+        expect(result.newComp?.dbkey, 'new-comp-key');
+        expect(events, [
+          'create:new-comp-key',
+          'save',
+          'onCompSaved:new-comp-key',
+          'download:new-comp-key',
         ]);
       },
     );
+
+    test('queues comp and round overrides, notifies before download, and downloads when dates change', () async {
+      final compUpdates = <(String, String, Object?)>[];
+      final roundUpdates = <(String, int, String, Object)>[];
+      final events = <String>[];
+      final existingComp = comp(
+        rounds: [
+          DAURound(
+            dAUroundNumber: 1,
+            firstGameKickOffUTC: DateTime.utc(2026, 3, 1, 10),
+            lastGameKickOffUTC: DateTime.utc(2026, 3, 2, 10),
+          ),
+        ],
+      );
+      final baseline = CompDraft.fromComp(existingComp, isSavedActive: false);
+      final overrideDate = DateTime.utc(2026, 2, 27);
+
+      final saver = DauCompSaver(
+        DauCompSaveContext(
+          urlHealthChecker: UrlHealthChecker(remoteChecker: (_) async => true),
+          storage: DauCompSaveStorage(
+            createNewComp: (_) async {},
+            saveBatch: () async => events.add('save'),
+            updateCompAttribute: (k, attr, val) =>
+                compUpdates.add((k, attr, val)),
+            updateRoundAttribute: (k, roundNum, attr, val) =>
+                roundUpdates.add((k, roundNum, attr, val)),
+          ),
+          downloadFixtures: (saved) async {
+            events.add('download:${saved.dbkey}');
+            return 'Fixtures refreshed';
+          },
+        ),
+      );
+
+      final result = await saver.processAndSave(
+        baseline: baseline,
+        draft: baseline.copyWith(
+          name: 'Renamed Comp',
+          roundStartOverrides: {1: overrideDate},
+        ),
+        existingComp: existingComp,
+        baseRounds: existingComp.daurounds,
+        onCompSaved: (key) async => events.add('onCompSaved:$key'),
+      );
+
+      expect(result.status, CompSaveStatus.saved);
+      expect(result.success, isTrue);
+      expect(result.message, 'DAUComp record saved. Fixtures refreshed');
+      expect(events, ['save', 'onCompSaved:comp-2026', 'download:comp-2026']);
+      expect(compUpdates, contains(('comp-2026', compNameKey, 'Renamed Comp')));
+      expect(roundUpdates, [
+        (
+          'comp-2026',
+          1,
+          adminOverrideRoundStartDateKey,
+          overrideDate.toIso8601String(),
+        ),
+      ]);
+    });
+
+    test('saves rename without downloading fixtures while still invoking onCompSaved', () async {
+      final events = <String>[];
+      var downloadCalled = false;
+      final existingComp = comp();
+      final baseline = CompDraft.fromComp(existingComp, isSavedActive: false);
+      final saver = DauCompSaver(
+        DauCompSaveContext(
+          urlHealthChecker: UrlHealthChecker(remoteChecker: (_) async => true),
+          storage: DauCompSaveStorage(
+            createNewComp: (_) async {},
+            saveBatch: () async => events.add('save'),
+            updateCompAttribute: (_, _, _) {},
+            updateRoundAttribute: (_, _, _, _) {},
+          ),
+          downloadFixtures: (_) async {
+            downloadCalled = true;
+            return 'unexpected';
+          },
+        ),
+      );
+
+      final result = await saver.processAndSave(
+        baseline: baseline,
+        draft: baseline.copyWith(name: 'Only Renamed'),
+        existingComp: existingComp,
+        onCompSaved: (key) async => events.add('onCompSaved:$key'),
+      );
+
+      expect(result.status, CompSaveStatus.saved);
+      expect(result.message, 'DAUComp record saved');
+      expect(downloadCalled, isFalse);
+      expect(events, ['save', 'onCompSaved:comp-2026']);
+    });
   });
 
   group('DauCompAttributeStore', () {

@@ -11,7 +11,6 @@ import 'package:daufootytipping/models/league_ladder.dart';
 import 'package:daufootytipping/repositories/daucomps_repository.dart';
 import 'package:daufootytipping/services/admin_comp_functions.dart';
 import 'package:daufootytipping/services/admin_function_endpoints.dart';
-import 'package:daufootytipping/services/comp_edit_check.dart';
 import 'package:daufootytipping/services/daucomp_round_linker.dart';
 import 'package:daufootytipping/services/daucomp_round_queries.dart'
     as round_queries;
@@ -93,8 +92,6 @@ class DAUCompsViewModel extends ChangeNotifier {
         updateRoundAttribute: updateRoundAttribute,
       ),
       downloadFixtures: getNetworkFixtureData,
-      gamesViewModel: () => gamesViewModel,
-      unassignedGames: () => unassignedGames,
     ),
   );
   final KickoffRefreshScheduler _kickoffRefreshScheduler;
@@ -536,22 +533,19 @@ class DAUCompsViewModel extends ChangeNotifier {
           _selectedDAUComp?.dbkey == comp.dbkey) &&
       identical(gamesViewModel, currentGamesViewModel);
 
-  /// Saves [edits] to [existingComp], or creates a comp from them when
-  /// [existingComp] is null. A new comp always downloads its fixture; an edit
-  /// downloads it again only when it moved a date the download works from.
-  ///
-  /// [currentRounds] are the comp's rounds as edited, and
-  /// [initialRoundStartOverrides] each round's start override when the edit
-  /// began; without it, the saved comp's overrides are used.
-  Future<DAUCompSaveResult> processAndSaveDauComp(
-    DAUCompEdits edits, {
+  /// Saves [draft] against [baseline] to [existingComp], or creates a comp
+  /// from [draft] when [existingComp] is null.
+  Future<CompSaveOutcome> processAndSaveDauComp({
+    required CompDraft baseline,
+    required CompDraft draft,
     required DAUComp? existingComp,
-    required List<DAURound> currentRounds,
-    Map<int, DateTime?>? initialRoundStartOverrides,
+    List<DAURound> baseRounds = const [],
+    Future<void> Function(String compDbKey)? onCompSaved,
   }) => _compSaver.processAndSave(
-    edits,
+    baseline: baseline,
+    draft: draft,
     existingComp: existingComp,
-    currentRounds: currentRounds,
-    initialRoundStartOverrides: initialRoundStartOverrides,
+    baseRounds: baseRounds,
+    onCompSaved: onCompSaved,
   );
 }

@@ -11,7 +11,7 @@ import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_edit_datetim
 import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_edit_rounds_table.dart';
 import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_edit_warning.dart';
 import 'package:daufootytipping/repositories/daucomps_repository.dart';
-import 'package:daufootytipping/services/comp_edit_check.dart';
+import 'package:daufootytipping/services/daucomp_saver.dart';
 import 'package:daufootytipping/services/rounds_linking_service.dart';
 import 'package:daufootytipping/services/selection_init_coordinator.dart';
 import 'package:daufootytipping/view_models/admin_comp_editor.dart';
@@ -605,25 +605,20 @@ void main() {
 
   group('Save', () {
     setUpAll(() {
-      registerFallbackValue(
-        const DAUCompEdits(
-          name: '',
-          aflFixtureJsonURL: '',
-          nrlFixtureJsonURL: '',
-        ),
-      );
+      registerFallbackValue(CompDraft());
     });
 
     Future<void> renameAndSave(
       WidgetTester tester,
-      DAUCompSaveResult result,
+      CompSaveOutcome result,
     ) async {
       when(
         () => pageDauCompsViewModel.processAndSaveDauComp(
-          any(),
+          baseline: any(named: 'baseline'),
+          draft: any(named: 'draft'),
           existingComp: any(named: 'existingComp'),
-          currentRounds: any(named: 'currentRounds'),
-          initialRoundStartOverrides: any(named: 'initialRoundStartOverrides'),
+          baseRounds: any(named: 'baseRounds'),
+          onCompSaved: any(named: 'onCompSaved'),
         ),
       ).thenAnswer((_) async => result);
       await tester.pumpWidget(
@@ -651,28 +646,27 @@ void main() {
     ) async {
       await renameAndSave(
         tester,
-        const DAUCompSaveResult.saved('DAUComp record saved'),
+        const CompSaveOutcome.saved('DAUComp record saved'),
       );
 
-      final edits =
+      final draft =
           verify(
                 () => pageDauCompsViewModel.processAndSaveDauComp(
-                  captureAny(),
+                  baseline: any(named: 'baseline'),
+                  draft: captureAny(named: 'draft'),
                   existingComp: viewedComp,
-                  currentRounds: viewedComp.daurounds,
-                  initialRoundStartOverrides: any(
-                    named: 'initialRoundStartOverrides',
-                  ),
+                  baseRounds: viewedComp.daurounds,
+                  onCompSaved: any(named: 'onCompSaved'),
                 ),
               ).captured.single
-              as DAUCompEdits;
+              as CompDraft;
       expect(
         (
-          edits.name,
-          edits.aflFixtureJsonURL,
-          edits.nrlFixtureJsonURL,
-          edits.nrlRegularCompEndDate,
-          edits.aflRegularCompEndDate,
+          draft.name,
+          draft.aflFixtureJsonURL,
+          draft.nrlFixtureJsonURL,
+          draft.parseCutoffs().nrl,
+          draft.parseCutoffs().afl,
         ),
         (
           'Renamed Comp',
@@ -690,7 +684,7 @@ void main() {
     ) async {
       await renameAndSave(
         tester,
-        const DAUCompSaveResult.failed(
+        const CompSaveOutcome.failed(
           'Round 3 start must be after Round 2 start.',
         ),
       );

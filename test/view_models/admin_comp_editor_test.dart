@@ -8,7 +8,9 @@ import 'package:daufootytipping/models/league.dart';
 import 'package:daufootytipping/models/scoring.dart';
 import 'package:daufootytipping/models/team.dart';
 import 'package:daufootytipping/repositories/daucomps_repository.dart';
+import 'package:daufootytipping/services/daucomp_saver.dart';
 import 'package:daufootytipping/services/selection_init_coordinator.dart';
+import 'package:daufootytipping/services/url_health_checker.dart';
 import 'package:daufootytipping/view_models/admin_comp_editor.dart';
 import 'package:daufootytipping/view_models/config_viewmodel.dart';
 import 'package:daufootytipping/view_models/daucomps_collaborators.dart';
@@ -29,13 +31,20 @@ class _MockDatabaseEvent extends Mock implements DatabaseEvent {}
 class _MockDataSnapshot extends Mock implements DataSnapshot {}
 
 class _FakeDauCompsRepository implements DauCompsRepository {
+  _FakeDauCompsRepository({this.onUpdate});
+
   final StreamController<DatabaseEvent> events = StreamController.broadcast();
+  final void Function(Map<String, dynamic>)? onUpdate;
+  Map<String, dynamic>? capturedUpdates;
 
   @override
   Stream<DatabaseEvent> streamDauComps(String daucompsPath) => events.stream;
 
   @override
-  Future<void> update(Map<String, dynamic> updates) async {}
+  Future<void> update(Map<String, dynamic> updates) async {
+    capturedUpdates = Map.of(updates);
+    onUpdate?.call(updates);
+  }
 
   @override
   Future<String> newCompKey(String daucompsPath) async => 'new-comp';
@@ -100,6 +109,7 @@ void main() {
 
   setUpAll(() {
     registerFallbackValue(_round(1, DateTime.utc(2026, 3, 1)));
+    registerFallbackValue(CompDraft());
   });
 
   setUp(() {
@@ -120,6 +130,8 @@ void main() {
         .thenAnswer((_) async {});
     when(() => adminViewModel.gamesViewModel).thenReturn(gamesViewModel);
     when(() => gamesViewModel.getGames()).thenAnswer((_) async => loadedGames);
+    when(() => configViewModel.setConfigCurrentDAUComp(any()))
+        .thenAnswer((_) async {});
   });
 
   test('new comp tracks unsaved, canSave, and canPop across field edits', () {
@@ -385,4 +397,432 @@ void main() {
       expect(liveComp.daurounds.single.adminOverrideRoundStartDate, isNull);
     },
   );
+
+  group('save and pre-save validation', () {
+    DAUCompsViewModel realSaverVm({
+      required _FakeDauCompsRepository repo,
+      Future<bool> Function(Uri url)? remoteUrlChecker,
+      Future<String> Function(DAUComp comp)? networkDownloader,
+    }) {
+      final vm = DAUCompsViewModel(
+        null,
+        true,
+        skipInit: true,
+        repo: repo,
+        collaborators: DauCompsCollaborators(
+          urlHealthChecker: UrlHealthChecker(
+            remoteChecker: remoteUrlChecker ?? (_) async => true,
+          ),
+          networkFixtureDownloader:
+              networkDownloader ?? (_) async => 'Download complete',
+        ),
+      );
+      vm.gamesViewModel = gamesViewModel;
+      vm.completeInitialDAUCompLoadForTest();
+      return vm;
+    }
+
+    test('re-validates round start and cutoff edits against fresh games before saving', () async {
+      final repo = _FakeDauCompsRepository();
+      var downloadCalled = false;
+      final vm = realSaverVm(
+        repo: repo,
+        networkDownloader: (_) async {
+          downloadCalled = true;
+          return 'should not run';
+        },
+      );
+      addTearDown(vm.dispose);
+
+      final round1 = _round(1, DateTime.utc(2026, 3, 1, 17));
+      final round2 = _round(2, DateTime.utc(2026, 3, 8, 17));
+      final comp = _comp(
+        rounds: [round1, round2],
+        nrlEnd: DateTime.utc(2026, 8, 31),
+      );
+      currentComp = comp;
+
+      final unscored = _nrlGame('nrl-01-002', DateTime.utc(2026, 3, 2, 20));
+      loadedGames = [unscored];
+
+      final editor = AdminCompEditor(
+        comp: comp,
+        configViewModel: configViewModel,
+        isSavedActive: false,
+        adminViewModel: vm,
+      );
+      addTearDown(editor.dispose);
+      await Future<void>.delayed(.zero);
+
+      expect(editor.setRoundStart(2, DateTime.utc(2026, 3, 2)), isNull);
+
+      // Before clicking Save, live fixture scoring arrives in GamesViewModel.
+      loadedGames = [
+        _nrlGame('nrl-01-002', DateTime.utc(2026, 3, 2, 20), scored: true),
+      ];
+
+      final startOutcome = await editor.save();
+      expect(startOutcome.status, CompSaveStatus.failed);
+      expect(startOutcome.message, contains('scored game nrl-01-002'));
+      expect(repo.capturedUpdates, isNull);
+      expect(downloadCalled, isFalse);
+
+      // Use a fresh editor where the game is unscored during editing, then scored before save().
+      loadedGames = [unscored];
+      final editor2 = AdminCompEditor(
+        comp: comp,
+        configViewModel: configViewModel,
+        isSavedActive: false,
+        adminViewModel: vm,
+      );
+      addTearDown(editor2.dispose);
+      await Future<void>.delayed(.zero);
+
+      expect(
+        editor2.updateField(CompField.nrlRegularCompEndDate, '2026-02-28'),
+        isNull,
+      );
+      loadedGames = [
+        _nrlGame('nrl-01-002', DateTime.utc(2026, 3, 2, 20), scored: true),
+      ];
+      final cutoffOutcome = await editor2.save();
+      expect(cutoffOutcome.status, CompSaveStatus.failed);
+      expect(cutoffOutcome.message, contains('scored game nrl-01-002'));
+      expect(repo.capturedUpdates, isNull);
+      expect(downloadCalled, isFalse);
+    });
+
+    test('rejects cutoff before a scored unassigned game or round-held game before saving', () async {
+      final repo = _FakeDauCompsRepository();
+      final vm = realSaverVm(repo: repo);
+      addTearDown(vm.dispose);
+
+      final round1 = _round(1, DateTime.utc(2026, 3, 1, 9));
+      final comp = _comp(rounds: [round1], nrlEnd: DateTime.utc(2026, 8, 31));
+      currentComp = comp;
+
+      // 1) Scored game only present in unassignedGames.
+      final scoredUnassigned = _nrlGame(
+        'nrl-01-009',
+        DateTime.utc(2026, 3, 5, 9),
+        scored: true,
+      );
+      vm.unassignedGames = [scoredUnassigned];
+      loadedGames = const [];
+
+      final editor = AdminCompEditor(
+        comp: comp,
+        configViewModel: configViewModel,
+        isSavedActive: false,
+        adminViewModel: vm,
+      );
+      addTearDown(editor.dispose);
+      await Future<void>.delayed(.zero);
+
+      expect(
+        editor.updateField(CompField.nrlRegularCompEndDate, '2026-03-01'),
+        'NRL cutoff cannot be earlier than scored game nrl-01-009.',
+      );
+
+      // 2) Same game unscored in unassignedGames, scored on round: round wins.
+      vm.unassignedGames = [
+        _nrlGame('nrl-01-009', DateTime.utc(2026, 3, 5, 9)),
+      ];
+      round1.games = [scoredUnassigned];
+      final editor2 = AdminCompEditor(
+        comp: _comp(rounds: [round1], nrlEnd: DateTime.utc(2026, 8, 31)),
+        configViewModel: configViewModel,
+        isSavedActive: false,
+        adminViewModel: vm,
+      );
+      addTearDown(editor2.dispose);
+      await Future<void>.delayed(.zero);
+
+      expect(
+        editor2.updateField(CompField.nrlRegularCompEndDate, '2026-03-01'),
+        'NRL cutoff cannot be earlier than scored game nrl-01-009.',
+      );
+      expect(repo.capturedUpdates, isNull);
+    });
+
+    test('scored finals game after cutoff succeeds on rename without download and on moving cutoff later', () async {
+      final repo = _FakeDauCompsRepository();
+      var downloadCalls = 0;
+      final vm = realSaverVm(
+        repo: repo,
+        networkDownloader: (_) async {
+          downloadCalls++;
+          return 'Download complete';
+        },
+      );
+      addTearDown(vm.dispose);
+
+      final finalsGame = _nrlGame(
+        'nrl-27-001',
+        DateTime.utc(2026, 9, 5, 10),
+        roundNumber: 27,
+        scored: true,
+      );
+      loadedGames = [finalsGame];
+      final comp = _comp(
+        rounds: [_round(1, DateTime.utc(2026, 3, 1, 17))],
+        nrlEnd: DateTime.utc(2026, 8, 31),
+      );
+      currentComp = comp;
+
+      final editor = AdminCompEditor(
+        comp: comp,
+        configViewModel: configViewModel,
+        isSavedActive: false,
+        adminViewModel: vm,
+      );
+      addTearDown(editor.dispose);
+      await Future<void>.delayed(.zero);
+
+      editor.updateField(CompField.name, 'Renamed 2026 Comp');
+      final renameOutcome = await editor.save();
+      expect(renameOutcome.status, CompSaveStatus.saved);
+      expect(downloadCalls, 0);
+      expect(editor.unsaved, isFalse);
+
+      expect(
+        editor.updateField(CompField.nrlRegularCompEndDate, '2026-09-15'),
+        isNull,
+      );
+      final moveOutcome = await editor.save();
+      expect(moveOutcome.status, CompSaveStatus.saved);
+      expect(downloadCalls, 1);
+    });
+
+    test('validates two edited round starts against each other in round order and rejects unparseable cutoff before URL check', () async {
+      final repo = _FakeDauCompsRepository();
+      var urlChecks = 0;
+      final vm = realSaverVm(
+        repo: repo,
+        remoteUrlChecker: (_) async {
+          urlChecks++;
+          return true;
+        },
+      );
+      addTearDown(vm.dispose);
+
+      final comp = _comp(
+        rounds: [
+          _round(1, DateTime.utc(2026, 3, 1)),
+          _round(2, DateTime.utc(2026, 3, 8)),
+          _round(3, DateTime.utc(2026, 3, 15)),
+        ],
+        nrlEnd: DateTime.utc(2026, 8, 31),
+      );
+      currentComp = comp;
+
+      final editor = AdminCompEditor(
+        comp: comp,
+        configViewModel: configViewModel,
+        isSavedActive: false,
+        adminViewModel: vm,
+      );
+      addTearDown(editor.dispose);
+
+      // Out-of-order round-3 candidate validated directly regardless of insertion order.
+      final outOfOrder = editor.draft.copyWith(
+        roundStartOverrides: {
+          3: DateTime.utc(2026, 3, 10),
+          2: DateTime.utc(2026, 3, 12),
+          1: null,
+        },
+      );
+      expect(
+        editor.validate(outOfOrder, const []),
+        'Round 3 start must be after Round 2 start.',
+      );
+
+      // Unparseable cutoff stored while editing is rejected before URL check at save().
+      expect(
+        editor.updateField(CompField.nrlRegularCompEndDate, 'next week'),
+        isNull,
+      );
+      final badDateOutcome = await editor.save();
+      expect(badDateOutcome.status, CompSaveStatus.failed);
+      expect(badDateOutcome.message, 'Invalid date format');
+      expect(urlChecks, 0);
+      expect(repo.capturedUpdates, isNull);
+    });
+
+    test('executes save steps in order: validate, URL check, save, make active, download', () async {
+      final events = <String>[];
+      final repo = _FakeDauCompsRepository(onUpdate: (_) => events.add('save'));
+      final vm = realSaverVm(
+        repo: repo,
+        remoteUrlChecker: (url) async {
+          events.add('urlCheck:${url.path}');
+          return true;
+        },
+        networkDownloader: (_) async {
+          events.add('download');
+          return 'Fixtures loaded';
+        },
+      );
+      addTearDown(vm.dispose);
+
+      when(() => configViewModel.setConfigCurrentDAUComp('new-comp'))
+          .thenAnswer((_) async => events.add('makeActive'));
+
+      final editor = AdminCompEditor(
+        comp: null,
+        configViewModel: configViewModel,
+        isSavedActive: false,
+        adminViewModel: vm,
+      );
+      addTearDown(editor.dispose);
+
+      editor
+        ..updateField(CompField.name, '2027 Comp')
+        ..updateField(CompField.aflFixtureJsonURL, 'https://example.com/afl')
+        ..updateField(CompField.nrlFixtureJsonURL, 'https://example.com/nrl')
+        ..setActive(true);
+
+      final outcome = await editor.save();
+
+      expect(outcome.status, CompSaveStatus.saved);
+      expect(outcome.newComp?.dbkey, 'new-comp');
+      expect(events, [
+        'urlCheck:/afl',
+        'urlCheck:/nrl',
+        'save',
+        'makeActive',
+        'download',
+      ]);
+      expect(editor.unsaved, isFalse);
+      expect(editor.canSave, isFalse);
+      expect(editor.canPop, isTrue);
+    });
+
+    test('existing active comp does not re-set config and legacy timed override skips download', () async {
+      var downloadCalls = 0;
+      final repo = _FakeDauCompsRepository();
+      final vm = realSaverVm(
+        repo: repo,
+        networkDownloader: (_) async {
+          downloadCalls++;
+          return 'unexpected';
+        },
+      );
+      addTearDown(vm.dispose);
+
+      final timedOverrideRound = DAURound(
+        dAUroundNumber: 1,
+        firstGameKickOffUTC: DateTime.utc(2026, 3, 1, 17),
+        lastGameKickOffUTC: DateTime.utc(2026, 3, 1, 23),
+        adminOverrideRoundStartDate: DateTime.utc(2026, 3, 1, 5),
+      );
+      final comp = _comp(
+        rounds: [timedOverrideRound],
+        nrlEnd: DateTime.utc(2026, 8, 31),
+      );
+      currentComp = comp;
+
+      final editor = AdminCompEditor(
+        comp: comp,
+        configViewModel: configViewModel,
+        isSavedActive: true,
+        adminViewModel: vm,
+      );
+      addTearDown(editor.dispose);
+
+      editor.setRoundStart(1, DateTime.utc(2026, 3, 1));
+      expect(editor.unsaved, isFalse);
+
+      editor.updateField(CompField.name, 'Renamed Active');
+      final outcome = await editor.save();
+
+      expect(outcome.status, CompSaveStatus.saved);
+      expect(downloadCalls, 0);
+      verifyNever(() => configViewModel.setConfigCurrentDAUComp(any()));
+    });
+
+    test('handles inactive URL, post-save download failure, and unexpected exception cleanly', () async {
+      final repo = _FakeDauCompsRepository();
+      var allowUrls = false;
+      var failDownload = false;
+      final vm = realSaverVm(
+        repo: repo,
+        remoteUrlChecker: (_) async => allowUrls,
+        networkDownloader: (_) async {
+          if (failDownload) {
+            throw StateError('network timeout');
+          }
+          return 'Downloaded';
+        },
+      );
+      addTearDown(vm.dispose);
+
+      final comp = _comp(
+        rounds: [_round(1, DateTime.utc(2026, 3, 1, 17))],
+        nrlEnd: DateTime.utc(2026, 8, 31),
+      );
+      currentComp = comp;
+
+      final editor = AdminCompEditor(
+        comp: comp,
+        configViewModel: configViewModel,
+        isSavedActive: false,
+        adminViewModel: vm,
+      );
+      addTearDown(editor.dispose);
+
+      editor.updateField(
+        CompField.aflFixtureJsonURL,
+        'https://example.com/moved-afl',
+      );
+      final badUrlOutcome = await editor.save();
+      expect(badUrlOutcome.status, CompSaveStatus.failed);
+      expect(badUrlOutcome.message, "One or both of the URL's are not active");
+      expect(editor.unsaved, isTrue);
+      expect(editor.canSave, isTrue);
+
+      allowUrls = true;
+      failDownload = true;
+      editor
+        ..updateField(CompField.nrlRegularCompEndDate, '2026-09-05')
+        ..setActive(true);
+      final dlFailOutcome = await editor.save();
+      expect(dlFailOutcome.status, CompSaveStatus.failed);
+      expect(
+        dlFailOutcome.message,
+        startsWith('DAUComp record saved, but fixture download failed:'),
+      );
+      // Persisted active switch cannot now be switched off, nor re-sent on retry.
+      verify(() => configViewModel.setConfigCurrentDAUComp('comp-1')).called(1);
+      expect(
+        editor.setActive(false),
+        'You cannot turn off the active comp. Instead, edit another comp to be active.',
+      );
+      expect(editor.unsaved, isTrue);
+
+      // Unexpected exception on mocked adminViewModel maps to unexpectedError & clears busy.
+      when(
+        () => adminViewModel.processAndSaveDauComp(
+          baseline: any(named: 'baseline'),
+          draft: any(named: 'draft'),
+          existingComp: any(named: 'existingComp'),
+          baseRounds: any(named: 'baseRounds'),
+          onCompSaved: any(named: 'onCompSaved'),
+        ),
+      ).thenThrow(Exception('boom'));
+      final throwingEditor = AdminCompEditor(
+        comp: comp,
+        configViewModel: configViewModel,
+        isSavedActive: false,
+        adminViewModel: adminViewModel,
+      );
+      addTearDown(throwingEditor.dispose);
+      throwingEditor.updateField(CompField.name, 'Trigger Throw');
+
+      final errorOutcome = await throwingEditor.save();
+      expect(errorOutcome.status, CompSaveStatus.unexpectedError);
+      expect(throwingEditor.busy, isFalse);
+      expect(throwingEditor.unsaved, isTrue);
+    });
+  });
 }

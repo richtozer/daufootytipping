@@ -10,7 +10,7 @@ import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_edit_datetim
 import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_edit_form.dart';
 import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_edit_rounds_table.dart';
 import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_edit_warning.dart';
-import 'package:daufootytipping/services/comp_edit_check.dart';
+import 'package:daufootytipping/services/daucomp_saver.dart';
 import 'package:daufootytipping/view_models/app_controls_viewmodel.dart';
 import 'package:daufootytipping/view_models/config_viewmodel.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
@@ -42,13 +42,7 @@ void main() {
   late DAUComp viewedComp;
 
   setUpAll(() {
-    registerFallbackValue(
-      const DAUCompEdits(
-        name: '',
-        aflFixtureJsonURL: '',
-        nrlFixtureJsonURL: '',
-      ),
-    );
+    registerFallbackValue(CompDraft());
   });
 
   setUp(() async {
@@ -337,19 +331,20 @@ void main() {
       await tester.pump();
     }
 
-    void answerSave(Future<DAUCompSaveResult> Function() answer) {
+    void answerSave(Future<CompSaveOutcome> Function() answer) {
       when(
         () => pageDauCompsViewModel.processAndSaveDauComp(
-          any(),
+          baseline: any(named: 'baseline'),
+          draft: any(named: 'draft'),
           existingComp: any(named: 'existingComp'),
-          currentRounds: any(named: 'currentRounds'),
-          initialRoundStartOverrides: any(named: 'initialRoundStartOverrides'),
+          baseRounds: any(named: 'baseRounds'),
+          onCompSaved: any(named: 'onCompSaved'),
         ),
       ).thenAnswer((_) => answer());
     }
 
     testWidgets('holds the page while the save runs', (tester) async {
-      final saving = Completer<DAUCompSaveResult>();
+      final saving = Completer<CompSaveOutcome>();
       answerSave(() => saving.future);
       await rename(tester);
       // An unsaved edit holds Back until the admin says to discard it.
@@ -364,7 +359,7 @@ void main() {
       await tester.pump();
       expect(find.text('Discard'), findsNothing);
 
-      saving.complete(const DAUCompSaveResult.failed('No luck'));
+      saving.complete(const CompSaveOutcome.failed('No luck'));
       await tester.pump();
       await tester.pump();
 
@@ -385,7 +380,7 @@ void main() {
             invocation.positionalArguments.single as VoidCallback,
           ),
         );
-        final saving = Completer<DAUCompSaveResult>();
+        final saving = Completer<CompSaveOutcome>();
         answerSave(() => saving.future);
         await rename(tester);
 
@@ -411,7 +406,7 @@ void main() {
         );
 
         when(() => pageDauCompsViewModel.isDownloading).thenReturn(false);
-        saving.complete(const DAUCompSaveResult.saved('Saved it'));
+        saving.complete(const CompSaveOutcome.saved('Saved it'));
         await tester.pumpAndSettle();
 
         expect(find.text('Saving comp'), findsNothing);
@@ -423,7 +418,7 @@ void main() {
     testWidgets('a failed save closes the progress and keeps the page', (
       tester,
     ) async {
-      answerSave(() async => const DAUCompSaveResult.failed('No luck'));
+      answerSave(() async => const CompSaveOutcome.failed('No luck'));
       await rename(tester);
 
       saveAction(tester).onPressed?.call();
@@ -437,7 +432,7 @@ void main() {
     testWidgets('a saved comp shows the message in green and closes', (
       tester,
     ) async {
-      answerSave(() async => const DAUCompSaveResult.saved('Saved it'));
+      answerSave(() async => const CompSaveOutcome.saved('Saved it'));
       await rename(tester);
 
       saveAction(tester).onPressed?.call();
@@ -453,32 +448,39 @@ void main() {
     });
 
     testWidgets('an empty end date is sent as none', (tester) async {
-      answerSave(() async => const DAUCompSaveResult.failed('stop'));
+      answerSave(() async => const CompSaveOutcome.failed('stop'));
       await rename(tester);
 
       saveAction(tester).onPressed?.call();
       await tester.pump();
 
-      final edits =
+      final draft =
           verify(
                 () => pageDauCompsViewModel.processAndSaveDauComp(
-                  captureAny(),
+                  baseline: any(named: 'baseline'),
+                  draft: captureAny(named: 'draft'),
                   existingComp: viewedComp,
-                  currentRounds: viewedComp.daurounds,
-                  initialRoundStartOverrides: {3: null},
+                  baseRounds: viewedComp.daurounds,
+                  onCompSaved: any(named: 'onCompSaved'),
                 ),
               ).captured.single
-              as DAUCompEdits;
+              as CompDraft;
       expect(
-        (edits.nrlRegularCompEndDate, edits.aflRegularCompEndDate),
-        (null, null),
+        (
+          draft.nrlRegularCompEndDate,
+          draft.aflRegularCompEndDate,
+          draft.parseCutoffs().nrl,
+          draft.parseCutoffs().afl,
+        ),
+        ('', '', null, null),
       );
+      expect(draft.roundStartOverrides, {3: null});
     });
 
     testWidgets('saving the active comp leaves it the active comp', (
       tester,
     ) async {
-      answerSave(() async => const DAUCompSaveResult.saved('Saved it'));
+      answerSave(() async => const CompSaveOutcome.saved('Saved it'));
       when(() => pageDauCompsViewModel.selectedDAUComp).thenReturn(activeComp);
       await openPage(tester, activeComp);
       await tester.enterText(find.byType(TextFormField).first, 'Renamed');
@@ -495,7 +497,7 @@ void main() {
     testWidgets('saving a comp marked active makes it the active comp', (
       tester,
     ) async {
-      answerSave(() async => const DAUCompSaveResult.saved('Saved it'));
+      answerSave(() async => const CompSaveOutcome.saved('Saved it'));
       await openPage(tester, viewedComp);
       form(tester).onActiveStatusChangedLocally(true);
       await tester.pump();
@@ -511,7 +513,7 @@ void main() {
     testWidgets('a new comp is saved as new, with no rounds yet', (
       tester,
     ) async {
-      answerSave(() async => const DAUCompSaveResult.failed('stop'));
+      answerSave(() async => const CompSaveOutcome.failed('stop'));
       when(() => globalDauCompsViewModel.activeDAUComp).thenReturn(null);
       when(() => pageDauCompsViewModel.selectedDAUComp).thenReturn(null);
       await openPage(tester, null);
@@ -526,25 +528,26 @@ void main() {
       saveAction(tester).onPressed?.call();
       await tester.pump();
 
-      final edits =
+      final draft =
           verify(
                 () => pageDauCompsViewModel.processAndSaveDauComp(
-                  captureAny(),
+                  baseline: any(named: 'baseline'),
+                  draft: captureAny(named: 'draft'),
                   existingComp: null,
-                  currentRounds: <DAURound>[],
-                  initialRoundStartOverrides: <int, DateTime?>{},
+                  baseRounds: <DAURound>[],
+                  onCompSaved: any(named: 'onCompSaved'),
                 ),
               ).captured.single
-              as DAUCompEdits;
-      expect(edits.name, 'New Comp');
+              as CompDraft;
+      expect(draft.name, 'New Comp');
       expect(
-        {edits.aflFixtureJsonURL, edits.nrlFixtureJsonURL},
+        {draft.aflFixtureJsonURL, draft.nrlFixtureJsonURL},
         {'https://example.com/a', 'https://example.com/b'},
       );
     });
 
     testWidgets('a form missing its name is not saved', (tester) async {
-      answerSave(() async => const DAUCompSaveResult.saved('Saved it'));
+      answerSave(() async => const CompSaveOutcome.saved('Saved it'));
       await openPage(tester, viewedComp);
       await tester.enterText(find.byType(TextFormField).first, '');
       await tester.pump();
@@ -556,10 +559,11 @@ void main() {
       expect(find.text('Please enter a DAU Comp name'), findsOneWidget);
       verifyNever(
         () => pageDauCompsViewModel.processAndSaveDauComp(
-          any(),
+          baseline: any(named: 'baseline'),
+          draft: any(named: 'draft'),
           existingComp: any(named: 'existingComp'),
-          currentRounds: any(named: 'currentRounds'),
-          initialRoundStartOverrides: any(named: 'initialRoundStartOverrides'),
+          baseRounds: any(named: 'baseRounds'),
+          onCompSaved: any(named: 'onCompSaved'),
         ),
       );
       // The edit is still unsaved, so Back still asks first.
