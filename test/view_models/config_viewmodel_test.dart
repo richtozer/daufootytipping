@@ -456,6 +456,45 @@ void main() {
     },
   );
 
+  test('deleting the whole config node while the app runs clears the '
+      'bootstrap config', () async {
+    final viewModel = ConfigViewModel(
+      db: mockDb,
+      initialLoadTimeout: const Duration(seconds: 1),
+    );
+    controller.add(
+      _databaseEvent(
+        _rootSnapshot(
+          exists: true,
+          value: <String, Object?>{
+            p.currentDAUCompKey: 'comp-2026',
+            p.createLinkedTipperKey: true,
+          },
+          children: <String, Object?>{
+            p.currentDAUCompKey: _valueSnapshot('comp-2026'),
+            p.createLinkedTipperKey: _valueSnapshot(true),
+          },
+        ),
+      ),
+    );
+    await viewModel.initialLoadComplete;
+    expect(viewModel.bootstrapConfig, isNotNull);
+
+    controller.add(
+      _databaseEvent(
+        _rootSnapshot(
+          exists: false,
+          value: <String, Object?>{},
+          children: const <String, Object?>{},
+        ),
+      ),
+    );
+    await Future<void>.delayed(.zero);
+
+    expect(viewModel.bootstrapConfig, isNull);
+    viewModel.dispose();
+  });
+
   test(
     'non-existent config snapshot leaves initial load pending and values unset',
     () async {

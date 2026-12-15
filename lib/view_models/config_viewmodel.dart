@@ -148,6 +148,19 @@ class ConfigViewModel extends ChangeNotifier {
     _beginInitialLoad();
   }
 
+  /// Forgets every config value, as when the config node is gone.
+  void _clearConfigValues() {
+    _activeDAUComp = null;
+    _minAppVersion = null;
+    _createLinkedTipper = null;
+    _tipGracePeriodSeconds = defaultTipGracePeriodSeconds;
+    _googleClientId = null;
+    _cloudFunctionsBaseURL = null;
+    _adminScoringRescoreURL = null;
+    _adminCheckFixtureUrlURL = null;
+    _identityFunctionsUrlPattern = null;
+  }
+
   void _beginInitialLoad({bool resetState = false}) {
     _retryableStartupReconnectTimer?.cancel();
     _retryableStartupReconnectAttempts = 0;
@@ -155,15 +168,7 @@ class ConfigViewModel extends ChangeNotifier {
     _configArrived = false;
 
     if (resetState) {
-      _activeDAUComp = null;
-      _minAppVersion = null;
-      _createLinkedTipper = null;
-      _tipGracePeriodSeconds = defaultTipGracePeriodSeconds;
-      _googleClientId = null;
-      _cloudFunctionsBaseURL = null;
-      _adminScoringRescoreURL = null;
-      _adminCheckFixtureUrlURL = null;
-      _identityFunctionsUrlPattern = null;
+      _clearConfigValues();
     }
 
     _initialLoadCompleter = Completer();
@@ -222,6 +227,8 @@ class ConfigViewModel extends ChangeNotifier {
       log(
         'ConfigViewModel._listenToConfigChanges() No config found in database',
       );
+      // The config node is gone, so none of its values hold any more.
+      _clearConfigValues();
     }
 
     if (!_initialLoadCompleter.isCompleted && bootstrapConfig != null) {

@@ -378,7 +378,9 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                     'The app\'s setup could not be read. Try again, or contact '
                     'support: ${p.supportUrl}',
                 displaySignOutButton: false,
-                onRetry: () => unawaited(configViewModel.retryInitialLoad()),
+                // A partial snapshot may have come from the cache before the
+                // connection died, so the connection is restarted too.
+                onRetry: () => _retryStartupConnection(configViewModel),
               );
             }
 
