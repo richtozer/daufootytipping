@@ -506,9 +506,12 @@ void main() {
 
     await database.emit('${p.tipsPathRoot}/${comp.dbkey}/${tipper.dbkey}', {
       started.dbkey: {'r': 'b', 't': 1700000000},
+      // A tip for a game that never comes back.
+      'game-gone': {'r': 'a', 't': 1700000000},
     });
     await tips.initialLoadCompleted;
     expect(tips.submittedTipForGame(started.dbkey, tipper), isNull);
+    expect(tips.getTipsForTipper(tipper), isEmpty);
 
     // The games come back, with no change to the tips.
     when(() => games.getGames()).thenAnswer((_) async => [started]);
@@ -520,5 +523,10 @@ void main() {
     final tip = tips.submittedTipForGame(started.dbkey, tipper);
     expect(tip?.game, same(started));
     expect(tip?.tip, GameResult.b);
+    // The tip whose game is still missing is left out.
+    expect(tips.getTipsForTipper(tipper).map((tip) => tip.game.dbkey), [
+      started.dbkey,
+    ]);
+    expect(tips.submittedTipForGame('game-gone', tipper), isNull);
   });
 }

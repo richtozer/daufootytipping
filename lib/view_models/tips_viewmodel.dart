@@ -240,9 +240,10 @@ class TipsViewModel extends ChangeNotifier {
   /// The games changed: matches the stored tips to them again, so a tip whose
   /// game had gone shows once its game is back, and clears the caches.
   void _update() {
-    final List<Game>? games = _gamesViewModel.loadedGames;
-    if (!_perGame && games != null) {
-      _matchStoredTips(games);
+    if (!_perGame) {
+      if (_gamesViewModel.loadedGames case final games?) {
+        _matchStoredTips(games);
+      }
     }
     _tipsByGameAndTipper = null;
     _crossCompTips.clear();
