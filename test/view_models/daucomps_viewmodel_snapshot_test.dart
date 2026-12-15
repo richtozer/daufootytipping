@@ -115,6 +115,9 @@ void main() {
     expect(viewModel.daucomps, hasLength(2));
 
     // A renamed comp is a new object, so the selection follows it.
+    final gamesAtEachNotify = <GamesViewModel?>[];
+    void recordGames() => gamesAtEachNotify.add(viewModel.gamesViewModel);
+    viewModel.addListener(recordGames);
     repo.events.add(
       event({
         'comp-a': compJson('Comp A renamed'),
@@ -132,6 +135,9 @@ void main() {
       'Comp A renamed',
     ]);
     expect(children.gamesBuiltFor.last, same(viewModel.selectedDAUComp));
+    // The rebuilt view models are announced once they are attached.
+    expect(gamesAtEachNotify.last, same(games));
+    viewModel.removeListener(recordGames);
     verify(() => games.loadedGames).called(2);
 
     repo.events.add(
@@ -146,6 +152,8 @@ void main() {
 
     repo.events.add(event({'comp-b': compJson('Comp B')}));
     await pumpEventQueue();
+    // A deleted comp's child view models stop with it.
+    expect(viewModel.gamesViewModel, isNull);
     expect(viewModel.selectedDAUComp, isNull);
     expect(viewModel.activeDAUComp, isNull);
     expect(viewModel.daucomps.map((comp) => comp.dbkey), ['comp-b']);

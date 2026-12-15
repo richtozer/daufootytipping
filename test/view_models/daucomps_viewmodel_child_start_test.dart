@@ -210,4 +210,19 @@ void main() {
     expect(notifications, 0);
     viewModel.dispose();
   });
+
+  test('disposing the comps view model during the tippers wait leaves '
+      'nothing running', () async {
+    final viewModel = newViewModel();
+    final shown = viewModel.changeDisplayedDAUComp(_comp('comp-a'), true);
+    await pumpEventQueue();
+
+    viewModel.dispose();
+    userLinks.single.complete();
+    await shown;
+
+    expect(children.steps, ['games', 'await link']);
+    expect(children.built.single.disposed, isTrue);
+    expect(children.built.single.listeners, isEmpty);
+  });
 }

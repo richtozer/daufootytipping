@@ -125,8 +125,6 @@ class DAUCompsViewModel extends ChangeNotifier {
     }
 
     await _initializeUserViewModels();
-    _scheduleNextKickoffRefresh();
-    notifyListeners();
   }
 
   /// Makes [compDbKey] the active comp and shows it, after the comp this view
@@ -142,8 +140,6 @@ class DAUCompsViewModel extends ChangeNotifier {
 
   Future<void> selectedTipperChanged() async {
     await _initializeUserViewModels();
-    _scheduleNextKickoffRefresh();
-    notifyListeners();
   }
 
   Future<void> refreshFixtureDataFromServer() async {
@@ -219,9 +215,11 @@ class DAUCompsViewModel extends ChangeNotifier {
     selectedTipperTipsViewModel = tips..addListener(_otherViewModelUpdated);
     // Games that loaded before the listener was attached are linked now.
     _linkRounds();
+    _scheduleNextKickoffRefresh();
     if (!_otherViewModels.isCompleted) {
       _otherViewModels.complete();
     }
+    notifyListeners();
   }
 
   void _listenToDAUComps() {
@@ -252,7 +250,8 @@ class DAUCompsViewModel extends ChangeNotifier {
       // A new name or fixture URL replaces the comp object, and the child view
       // models hold the one they were built with, so they are built again.
       unawaited(_initializeUserViewModels());
-      _scheduleNextKickoffRefresh();
+    } else if (previousSelected != null && selected == null) {
+      _stopChildViewModels();
     } else if (outcome.compToRelink != null) {
       _linkRounds();
       _scheduleNextKickoffRefresh();
@@ -361,6 +360,12 @@ class DAUCompsViewModel extends ChangeNotifier {
   @visibleForTesting
   void gamesViewModelUpdatedForTest() => _gamesViewModelUpdated();
 
+  /// Disposes the child view models, and any still being built.
+  void _stopChildViewModels() {
+    _childStarts++;
+    _disposeChildViewModels();
+  }
+
   /// Disposes child ViewModels (games, stats, tips) before re-initialization
   /// to prevent leaked Firebase stream subscriptions and listeners.
   void _disposeChildViewModels() {
@@ -382,7 +387,7 @@ class DAUCompsViewModel extends ChangeNotifier {
   void dispose() {
     unawaited(_daucompsStream?.cancel());
     _kickoffRefreshScheduler.dispose();
-    _disposeChildViewModels();
+    _stopChildViewModels();
     _leagueLadderCache.dispose();
     super.dispose();
   }
