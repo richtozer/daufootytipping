@@ -270,10 +270,10 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     _coreViewModels.forget();
   }
 
-  void _registerCoreViewModelsIfNeeded(ConfigViewModel configViewModel) {
-    final String activeCompKey =
-        configViewModel.activeDAUComp ??
-        (throw StateError('The active comp is not configured'));
+  void _registerCoreViewModelsIfNeeded(
+    ConfigViewModel configViewModel,
+    String activeCompKey,
+  ) {
     if (!di.isRegistered<TeamsViewModel>()) {
       di.registerLazySingleton<TeamsViewModel>(() => TeamsViewModel());
     }
@@ -360,7 +360,8 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
               );
             }
 
-            if (snapshot.hasError) {
+            if (snapshot.hasError &&
+                snapshot.error is! ConfigMissingKeysFailure) {
               return LoginIssueScreen(
                 message: 'Unexpected startup error. ${snapshot.error}',
                 displaySignOutButton: false,
@@ -368,22 +369,27 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
               );
             }
 
-            if (!configViewModel.hasRequiredBootstrapConfig) {
+            // Config without the keys the app needs, at startup or later,
+            // replaces the whole app until they are back.
+            final bootstrap = configViewModel.bootstrapConfig;
+            if (bootstrap == null) {
               return LoginIssueScreen(
                 message:
-                    'Unexpected startup error. Contact support: ${p.supportUrl}',
+                    'The app\'s setup could not be read. Try again, or contact '
+                    'support: ${p.supportUrl}',
                 displaySignOutButton: false,
                 onRetry: () => unawaited(configViewModel.retryInitialLoad()),
               );
-            } else {
-              _registerCoreViewModelsIfNeeded(configViewModel);
-
-              return UserAuthPage(
-                // Set, as the bootstrap check above requires.
-                createLinkedTipper: configViewModel.createLinkedTipper ?? false,
-                googleClientId: configViewModel.googleClientId ?? '',
-              );
             }
+
+            _registerCoreViewModelsIfNeeded(
+              configViewModel,
+              bootstrap.activeCompKey,
+            );
+            return UserAuthPage(
+              createLinkedTipper: bootstrap.createLinkedTipper,
+              googleClientId: configViewModel.googleClientId ?? '',
+            );
           },
         );
       },

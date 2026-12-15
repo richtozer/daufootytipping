@@ -243,35 +243,61 @@ void main() {
     viewModel.dispose();
   });
 
-  test('initial load reports a connection failure when bootstrap config never arrives', () async {
-    final viewModel = ConfigViewModel(
-      db: mockDb,
-      initialLoadTimeout: const Duration(milliseconds: 20),
-    );
+  test(
+    'initial load reports the missing keys when config arrives without them',
+    () async {
+      final viewModel = ConfigViewModel(
+        db: mockDb,
+        initialLoadTimeout: const Duration(milliseconds: 20),
+      );
 
-    controller.add(
-      _databaseEvent(
-        _rootSnapshot(
-          exists: true,
-          value: <String, Object?>{},
-          children: <String, Object?>{
-            p.currentDAUCompKey: _valueSnapshot(null),
-            p.createLinkedTipperKey: _valueSnapshot(null),
-            p.minAppVersionKey: _valueSnapshot(null),
-            p.googleClientIdKey: _valueSnapshot(null),
-            p.cloudFunctionsBaseURLKey: _valueSnapshot(null),
-          },
+      controller.add(
+        _databaseEvent(
+          _rootSnapshot(
+            exists: true,
+            value: <String, Object?>{},
+            children: <String, Object?>{
+              p.currentDAUCompKey: _valueSnapshot(null),
+              p.createLinkedTipperKey: _valueSnapshot(null),
+              p.minAppVersionKey: _valueSnapshot(null),
+              p.googleClientIdKey: _valueSnapshot(null),
+              p.cloudFunctionsBaseURLKey: _valueSnapshot(null),
+            },
+          ),
         ),
-      ),
-    );
+      );
 
-    await expectLater(
-      viewModel.initialLoadComplete,
-      throwsA(isA<ConfigConnectionFailure>()),
-    );
+      await expectLater(
+        viewModel.initialLoadComplete,
+        throwsA(
+          isA<ConfigMissingKeysFailure>().having(
+            (failure) => failure.missingKeys,
+            'missingKeys',
+            [p.currentDAUCompKey, p.createLinkedTipperKey],
+          ),
+        ),
+      );
 
-    viewModel.dispose();
-  });
+      viewModel.dispose();
+    },
+  );
+
+  test(
+    'initial load reports a connection failure when no config arrives',
+    () async {
+      final viewModel = ConfigViewModel(
+        db: mockDb,
+        initialLoadTimeout: const Duration(milliseconds: 20),
+      );
+
+      await expectLater(
+        viewModel.initialLoadComplete,
+        throwsA(isA<ConfigConnectionFailure>()),
+      );
+
+      viewModel.dispose();
+    },
+  );
 
   test(
     'retryable startup read errors reconnect and recover on a later snapshot',
@@ -393,7 +419,7 @@ void main() {
 
       await expectLater(
         viewModel.initialLoadComplete,
-        throwsA(isA<ConfigConnectionFailure>()),
+        throwsA(isA<ConfigMissingKeysFailure>()),
       );
 
       await viewModel.retryInitialLoad();
@@ -421,6 +447,10 @@ void main() {
 
       expect(viewModel.activeDAUComp, 'comp-2026');
       expect(viewModel.createLinkedTipper, isTrue);
+      expect(viewModel.bootstrapConfig, (
+        activeCompKey: 'comp-2026',
+        createLinkedTipper: true,
+      ));
 
       viewModel.dispose();
     },
@@ -450,7 +480,7 @@ void main() {
 
       expect(viewModel.activeDAUComp, isNull);
       expect(viewModel.createLinkedTipper, isNull);
-      expect(viewModel.hasRequiredBootstrapConfig, isFalse);
+      expect(viewModel.bootstrapConfig, isNull);
       expect(notifications, 1);
 
       viewModel.dispose();

@@ -27,6 +27,19 @@ class ConfigConnectionFailure implements Exception {
       : 'Config load could not reach the database. Last error: $lastError';
 }
 
+/// The initial config load timed out after config did arrive, but without
+/// the keys the app needs to start.
+class ConfigMissingKeysFailure implements Exception {
+  const ConfigMissingKeysFailure(this.missingKeys);
+
+  /// The config keys that were missing. For the log only.
+  final List<String> missingKeys;
+
+  @override
+  String toString() =>
+      'Config arrived without required keys: ${missingKeys.join(', ')}.';
+}
+
 class ConfigViewModel extends ChangeNotifier {
   final DatabaseReference _db;
   StreamSubscription<DatabaseEvent>? _configStream;
@@ -101,8 +114,26 @@ class ConfigViewModel extends ChangeNotifier {
   Completer<void> _initialLoadCompleter = Completer();
 
   Future<void> get initialLoadComplete => _initialLoadCompleter.future;
-  bool get hasRequiredBootstrapConfig =>
-      _activeDAUComp != null && _createLinkedTipper != null;
+
+  /// The config the app needs to start, or null until all of it has arrived.
+  ({String activeCompKey, bool createLinkedTipper})? get bootstrapConfig {
+    if ((_activeDAUComp, _createLinkedTipper) case (
+      final String activeCompKey,
+      final bool createLinkedTipper,
+    )) {
+      return (
+        activeCompKey: activeCompKey,
+        createLinkedTipper: createLinkedTipper,
+      );
+    }
+    return null;
+  }
+
+  /// The keys [bootstrapConfig] still needs.
+  List<String> get _missingBootstrapKeys => [
+    if (_activeDAUComp == null) p.currentDAUCompKey,
+    if (_createLinkedTipper == null) p.createLinkedTipperKey,
+  ];
 
   ConfigViewModel({
     DatabaseReference? db,
@@ -121,6 +152,7 @@ class ConfigViewModel extends ChangeNotifier {
     _retryableStartupReconnectTimer?.cancel();
     _retryableStartupReconnectAttempts = 0;
     _lastInitialLoadError = null;
+    _configArrived = false;
 
     if (resetState) {
       _activeDAUComp = null;
@@ -147,9 +179,11 @@ class ConfigViewModel extends ChangeNotifier {
           return;
         }
 
-        final ConfigConnectionFailure failure = ConfigConnectionFailure(
-          _lastInitialLoadError,
-        );
+        // Config that arrived without the keys the app needs is a setup
+        // problem, not a connection one.
+        final Exception failure = _configArrived
+            ? ConfigMissingKeysFailure(_missingBootstrapKeys)
+            : ConfigConnectionFailure(_lastInitialLoadError);
         log('ConfigViewModel initial load failed: $failure');
         completer.completeError(failure);
         notifyListeners();
@@ -164,7 +198,11 @@ class ConfigViewModel extends ChangeNotifier {
     );
   }
 
+  /// Whether a config snapshot has arrived since the initial load began.
+  bool _configArrived = false;
+
   void _handleConfigEvent(DatabaseEvent event) {
+    _configArrived = true;
     final bool isFirstLoad = !_initialLoadCompleter.isCompleted;
     final Stopwatch processingStopwatch = Stopwatch()..start();
     final Object? rawValue = event.snapshot.value;
@@ -186,7 +224,7 @@ class ConfigViewModel extends ChangeNotifier {
       );
     }
 
-    if (!_initialLoadCompleter.isCompleted && hasRequiredBootstrapConfig) {
+    if (!_initialLoadCompleter.isCompleted && bootstrapConfig != null) {
       _retryableStartupReconnectTimer?.cancel();
       _retryableStartupReconnectAttempts = 0;
       _initialLoadCompleter.complete();
@@ -197,7 +235,7 @@ class ConfigViewModel extends ChangeNotifier {
       arguments: <String, Object?>{
         'elapsedMs': processingStopwatch.elapsedMilliseconds,
         'firstLoad': isFirstLoad,
-        'bootstrapReady': hasRequiredBootstrapConfig,
+        'bootstrapReady': bootstrapConfig != null,
       },
     );
     notifyListeners();
