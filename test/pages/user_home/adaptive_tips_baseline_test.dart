@@ -11,7 +11,6 @@ import 'package:daufootytipping/models/team.dart';
 import 'package:daufootytipping/models/tipper.dart';
 import 'package:daufootytipping/pages/user_home/user_home_tips_gamelistitem.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
-import 'package:daufootytipping/view_models/gametip_viewmodel.dart';
 import 'package:daufootytipping/view_models/tips_viewmodel.dart';
 import 'package:flex_color_scheme/flex_color_scheme.dart';
 import 'package:flutter/material.dart';
@@ -23,18 +22,21 @@ import '../../support/load_tips_fonts.dart';
 import '../../support/seed_team_logos.dart';
 import '../../support/test_tip_submitter.dart';
 
-class _GameModel extends Mock implements GameTipViewModel {}
-
 class _Comps extends Mock implements DAUCompsViewModel {}
 
 class _Tips extends Mock implements TipsViewModel {}
+
+class _FakeTipper extends Fake implements Tipper {}
 
 class _Tipper extends Mock implements Tipper {}
 
 class _Comp extends Mock implements DAUComp {}
 
 void main() {
-  setUpAll(loadTipsFonts);
+  setUpAll(() async {
+    registerFallbackValue(_FakeTipper());
+    await loadTipsFonts();
+  });
   testWidgets('unchanged standard card visual baseline', (tester) async {
     await di.reset();
     addTearDown(di.reset);
@@ -57,9 +59,8 @@ void main() {
       fixtureMatchNumber: 1,
       scoring: Scoring(homeTeamScore: 0, awayTeamScore: 0),
     );
-    final model = _GameModel();
-    when(() => model.game).thenReturn(game);
-    when(() => model.tip).thenReturn(null);
+    final tips = _Tips();
+    when(() => tips.tipFor(game, any())).thenReturn(null);
     di.registerSingleton<TipSubmitter>(testTipSubmitter());
     // Measure with the theme the card is rendered with: two different themes
     // give two different answers, and the card would then overflow its row.
@@ -92,9 +93,8 @@ void main() {
                   game: game,
                   currentTipper: _Tipper(),
                   currentDAUComp: _Comp(),
-                  allTipsViewModel: _Tips(),
+                  allTipsViewModel: tips,
                   isPercentStatsPage: false,
-                  gameTipViewModel: model,
                 ),
               ),
             ),

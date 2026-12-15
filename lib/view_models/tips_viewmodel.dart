@@ -54,7 +54,6 @@ class TipsViewModel extends ChangeNotifier {
   final Tipper _tipper;
 
   final GamesViewModel _gamesViewModel;
-  GamesViewModel get gamesViewModel => _gamesViewModel;
 
   //constructor - this will get all tips from db for a specific tipper - less expensive and quicker db read
   TipsViewModel.forTipper(
@@ -388,7 +387,14 @@ class TipsViewModel extends ChangeNotifier {
 
   Future<Tip?> findTip(Game game, Tipper tipper) async {
     await initialLoadCompleted;
+    return tipFor(game, tipper);
+  }
 
+  /// [tipper]'s tip for [game], bound to [game] as given (its scoring), or a
+  /// default tip once the game has started untipped. Null until the tips have
+  /// loaded, so a tipper's tip is never shown as a default while it loads.
+  Tip? tipFor(Game game, Tipper tipper) {
+    if (!isInitialLoadComplete) return null;
     Tip? foundTip = _tipsForGameByTipper(game)[tipper.dbkey];
 
     if (foundTip == null && _gameBelongsToComp(game, selectedDAUComp)) {

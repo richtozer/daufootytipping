@@ -8,11 +8,11 @@ import 'package:daufootytipping/models/game.dart';
 import 'package:daufootytipping/models/league_ladder.dart';
 import 'package:daufootytipping/models/scoring.dart' show GameResult;
 import 'package:daufootytipping/models/scoring_gamestats.dart';
+import 'package:daufootytipping/models/tip.dart';
 import 'package:daufootytipping/models/tipper.dart';
 import 'package:daufootytipping/pages/user_home/user_home_tips_livescoring_modal.dart';
 import 'package:daufootytipping/widgets/live_scores_warning_card.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
-import 'package:daufootytipping/view_models/gametip_viewmodel.dart';
 import 'package:daufootytipping/view_models/stats_viewmodel.dart';
 import 'package:daufootytipping/view_models/tips_viewmodel.dart';
 import 'package:daufootytipping/pages/user_home/user_home_tips_card_adapter.dart';
@@ -35,7 +35,6 @@ class GameListItem extends StatefulWidget {
     required this.currentDAUComp,
     required this.allTipsViewModel,
     required this.isPercentStatsPage,
-    this.gameTipViewModel, // Optional for testing
   });
 
   final TipsCardLayout layout;
@@ -44,7 +43,6 @@ class GameListItem extends StatefulWidget {
   final DAUComp currentDAUComp;
   final TipsViewModel allTipsViewModel;
   final bool isPercentStatsPage;
-  final GameTipViewModel? gameTipViewModel; // Optional for testing
 
   @override
   State<GameListItem> createState() => _GameListItemState();
@@ -54,15 +52,9 @@ class _GameListItemState extends State<GameListItem> {
   static const String _loadingRankLabel = '--';
   static const String _noRankLabel = '';
 
-  GameTipViewModel? _ownedGameTipsViewModel;
-
   /// Remembered by identity, not index: the result panel is inserted
   /// ahead of the others once a game starts.
   TipsPanel? _activePanel;
-  GameTipViewModel get gameTipsViewModel =>
-      widget.gameTipViewModel ??
-      _ownedGameTipsViewModel ??
-      (throw StateError('The game tip view model is not created yet'));
 
   // New state variables for ladder ranks
   String? _homeOrdinalRankLabel;
@@ -76,7 +68,6 @@ class _GameListItemState extends State<GameListItem> {
     super.initState();
     _leagueLadderRevision = di<DAUCompsViewModel>().leagueLadderRevision;
     _leagueLadderRevision.addListener(_leagueLadderUpdated);
-    _syncGameTipViewModel();
     _scheduleLadderRankFetch();
   }
 
@@ -89,30 +80,8 @@ class _GameListItemState extends State<GameListItem> {
   void didUpdateWidget(covariant GameListItem oldWidget) {
     super.didUpdateWidget(oldWidget);
 
-    final bool compChanged = widget.currentDAUComp != oldWidget.currentDAUComp;
-    final bool gameChanged = widget.game.dbkey != oldWidget.game.dbkey;
-    final bool tipperChanged = widget.currentTipper != oldWidget.currentTipper;
-    final bool tipsViewModelChanged =
-        widget.allTipsViewModel != oldWidget.allTipsViewModel;
-    final bool injectedViewModelChanged =
-        widget.gameTipViewModel != oldWidget.gameTipViewModel;
-
-    if (compChanged ||
-        gameChanged ||
-        tipperChanged ||
-        tipsViewModelChanged ||
-        injectedViewModelChanged) {
-      _syncGameTipViewModel(
-        recreateOwned:
-            compChanged ||
-            gameChanged ||
-            tipperChanged ||
-            tipsViewModelChanged ||
-            injectedViewModelChanged,
-      );
-    }
-
-    if (compChanged || gameChanged || injectedViewModelChanged) {
+    if (widget.currentDAUComp != oldWidget.currentDAUComp ||
+        widget.game.dbkey != oldWidget.game.dbkey) {
       _resetLadderRanks();
       _scheduleLadderRankFetch();
     }
@@ -127,14 +96,14 @@ class _GameListItemState extends State<GameListItem> {
 
     try {
       final calculatedLadder = await di<DAUCompsViewModel>()
-          .getOrCalculateLeagueLadder(gameTipsViewModel.game.league);
+          .getOrCalculateLeagueLadder(widget.game.league);
 
       String calculatedHomeLabel = _noRankLabel;
       String calculatedAwayLabel = _noRankLabel;
 
       if (calculatedLadder != null) {
         final homeIdx = calculatedLadder.teams.indexWhere(
-          (t) => t.dbkey == gameTipsViewModel.game.homeTeam.dbkey,
+          (t) => t.dbkey == widget.game.homeTeam.dbkey,
         );
         final homeRank = (homeIdx == -1) ? null : homeIdx + 1;
         calculatedHomeLabel = homeRank != null
@@ -142,7 +111,7 @@ class _GameListItemState extends State<GameListItem> {
             : _noRankLabel;
 
         final awayIdx = calculatedLadder.teams.indexWhere(
-          (t) => t.dbkey == gameTipsViewModel.game.awayTeam.dbkey,
+          (t) => t.dbkey == widget.game.awayTeam.dbkey,
         );
         final awayRank = (awayIdx == -1) ? null : awayIdx + 1;
         calculatedAwayLabel = awayRank != null
@@ -164,23 +133,6 @@ class _GameListItemState extends State<GameListItem> {
         _awayOrdinalRankLabel = 'N/A'; // Error indicator
         _isLoadingLadderRank = false;
       });
-    }
-  }
-
-  void _syncGameTipViewModel({bool recreateOwned = false}) {
-    if (widget.gameTipViewModel != null) {
-      _disposeOwnedGameTipViewModel();
-      return;
-    }
-
-    if (_ownedGameTipsViewModel == null || recreateOwned) {
-      _disposeOwnedGameTipViewModel();
-      _ownedGameTipsViewModel = GameTipViewModel(
-        widget.currentTipper,
-        widget.currentDAUComp,
-        widget.game,
-        widget.allTipsViewModel,
-      );
     }
   }
 
@@ -210,16 +162,10 @@ class _GameListItemState extends State<GameListItem> {
     });
   }
 
-  void _disposeOwnedGameTipViewModel() {
-    _ownedGameTipsViewModel?.dispose();
-    _ownedGameTipsViewModel = null;
-  }
-
   @override
   void dispose() {
     _ladderRequestVersion++;
     _leagueLadderRevision.removeListener(_leagueLadderUpdated);
-    _disposeOwnedGameTipViewModel();
     super.dispose();
   }
 
@@ -229,66 +175,66 @@ class _GameListItemState extends State<GameListItem> {
 
   @override
   Widget build(BuildContext context) {
-    // A closure rather than a widget built here: the ranks and the remembered
-    // panel are read each time it runs, which includes rebuilds the stats or
-    // the game tip start without this State building again. Taps act through
-    // the builder's [context], which outlasts the card when the stats arrive.
-    Widget card(
-      BuildContext context,
-      GameTipViewModel gameTipViewModel, {
-      GameStatsEntry? gameStatsEntry,
-      bool percentStatsLoading = false,
-    }) => _GameCard(
-      gameTipViewModel: gameTipViewModel,
-      layout: widget.layout,
-      percentStats: widget.isPercentStatsPage,
-      homeRank: _rankShown(_homeOrdinalRankLabel),
-      awayRank: _rankShown(_awayOrdinalRankLabel),
-      rememberedPanel: _activePanel,
-      onPanelChanged: (panel) => _activePanel = panel,
-      saving: di<TipSubmitter>().isSaving(
-        widget.currentDAUComp,
-        widget.currentTipper,
-        gameTipViewModel.game,
-      ),
-      onTip: widget.isPercentStatsPage
-          ? null
-          : (option) => _submit(context, gameTipViewModel, option),
-      onMatchup: () => _openMatchup(context, gameTipViewModel),
-      onInterimScore: () => LiveScoresWarningCard.showLiveScoreDetails(context),
-      gameStatsEntry: gameStatsEntry,
-      percentStatsLoading: percentStatsLoading,
-    );
-
+    // The list rebuilds this card whenever the games, the tips or the stats
+    // change, and at each kickoff and tipping deadline, so the game and the
+    // tip are read here. Only the saving state needs listening to.
+    final TipSubmitter submitter = di<TipSubmitter>();
     return ListenableBuilder(
-      listenable: Listenable.merge([gameTipsViewModel, di<TipSubmitter>()]),
+      listenable: submitter,
       builder: (context, child) {
-        if (!widget.isPercentStatsPage) {
-          // The live game stats listener keeps the entry current, so the
-          // average only needs reading here, not requesting.
-          final statsViewModel = di<DAUCompsViewModel>().statsViewModel;
-          if (statsViewModel == null) {
-            return card(context, gameTipsViewModel);
-          }
-          return ListenableBuilder(
-            listenable: statsViewModel,
-            builder: (context, child) => card(
+        final Game game = widget.game;
+        final Tip? tip = widget.allTipsViewModel.tipFor(
+          game,
+          widget.currentTipper,
+        );
+        // A closure rather than a widget built here: the ranks and the
+        // remembered panel are read each time it runs, which includes rebuilds
+        // the stats start without this State building again. Taps act through
+        // the builder's [context], which outlasts the card when the stats
+        // arrive.
+        Widget card(
+          BuildContext context, {
+          GameStatsEntry? gameStatsEntry,
+          bool percentStatsLoading = false,
+        }) => _GameCard(
+          game: game,
+          tip: tip,
+          layout: widget.layout,
+          percentStats: widget.isPercentStatsPage,
+          ranks: (
+            home: _rankShown(_homeOrdinalRankLabel),
+            away: _rankShown(_awayOrdinalRankLabel),
+          ),
+          rememberedPanel: _activePanel,
+          onPanelChanged: (panel) => _activePanel = panel,
+          saving: submitter.isSaving(
+            widget.currentDAUComp,
+            widget.currentTipper,
+            game,
+          ),
+          onTip: widget.isPercentStatsPage
+              ? null
+              : (option) => _submit(context, game, tip, option),
+          onMatchup: () => _openMatchup(context, game, tip),
+          onInterimScore: () =>
+              LiveScoresWarningCard.showLiveScoreDetails(context),
+          gameStatsEntry: gameStatsEntry,
+          percentStatsLoading: percentStatsLoading,
+        );
+
+        if (widget.isPercentStatsPage) {
+          return _PercentStatsCard(
+            game: game,
+            builder: (entry, loading) => card(
               context,
-              gameTipsViewModel,
-              gameStatsEntry: statsViewModel.gameStatsEntryFor(
-                gameTipsViewModel.game,
-              ),
+              gameStatsEntry: entry,
+              percentStatsLoading: loading,
             ),
           );
         }
-        return _PercentStatsCard(
-          gameTipViewModel: gameTipsViewModel,
-          builder: (entry, loading) => card(
-            context,
-            gameTipsViewModel,
-            gameStatsEntry: entry,
-            percentStatsLoading: loading,
-          ),
+        return _TipsTabStats(
+          game: game,
+          builder: (entry) => card(context, gameStatsEntry: entry),
         );
       },
     );
@@ -296,15 +242,16 @@ class _GameListItemState extends State<GameListItem> {
 
   Future<void> _submit(
     BuildContext context,
-    GameTipViewModel gameTipViewModel,
+    Game game,
+    Tip? tip,
     GameResult choice,
   ) => submitTip(
     context,
     tipSubmissionFor(
       comp: widget.currentDAUComp,
-      game: gameTipViewModel.game,
+      game: game,
       tipper: widget.currentTipper,
-      currentTip: gameTipViewModel.tip,
+      currentTip: tip,
       tips: widget.allTipsViewModel,
       choice: choice,
     ),
@@ -312,9 +259,7 @@ class _GameListItemState extends State<GameListItem> {
 
   /// Live scoring for a game under way that the tipper tipped, once tipping
   /// has closed; otherwise the two teams on the ladder.
-  void _openMatchup(BuildContext context, GameTipViewModel gameTipViewModel) {
-    final game = gameTipViewModel.game;
-    final tip = gameTipViewModel.tip;
+  void _openMatchup(BuildContext context, Game game, Tip? tip) {
     if (game.gameState == GameState.startedResultNotKnown && tip != null) {
       if (tippingIsOpen(game.startTimeUTC)) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -355,21 +300,38 @@ class _GameListItemState extends State<GameListItem> {
       ),
     );
   }
+}
 
-  // _initLeagueLadder is now _fetchAndSetLadderRanks
-  // _buildNewHistoricalMatchupsCard has been removed.
+/// The tips tab's card: reads the game's stats from the selected comp's
+/// [StatsViewModel], whose live game stats listener keeps them current, and
+/// hands them to [builder]. It never asks for them.
+class _TipsTabStats extends StatelessWidget {
+  const _TipsTabStats({required this.game, required this.builder});
+
+  final Game game;
+  final Widget Function(GameStatsEntry? entry) builder;
+
+  @override
+  Widget build(BuildContext context) {
+    final statsViewModel = di<DAUCompsViewModel>().statsViewModel;
+    if (statsViewModel == null) {
+      return builder(null);
+    }
+    return ListenableBuilder(
+      listenable: statsViewModel,
+      builder: (context, child) =>
+          builder(statsViewModel.gameStatsEntryFor(game)),
+    );
+  }
 }
 
 /// The stats tab's card: follows the game's stats from the selected comp's
 /// [StatsViewModel], asks for them if they are missing, and hands them to
 /// [builder].
 class _PercentStatsCard extends StatelessWidget {
-  const _PercentStatsCard({
-    required this.gameTipViewModel,
-    required this.builder,
-  });
+  const _PercentStatsCard({required this.game, required this.builder});
 
-  final GameTipViewModel gameTipViewModel;
+  final Game game;
 
   /// Builds the card from the complete stats, if loaded, and whether they are
   /// loading.
@@ -380,7 +342,7 @@ class _PercentStatsCard extends StatelessWidget {
     final statsViewModel = di<DAUCompsViewModel>().statsViewModel;
     if (statsViewModel == null) {
       return _PercentStatsRequest(
-        gameTipViewModel: gameTipViewModel,
+        game: game,
         statsViewModel: null,
         gameStatsEntry: null,
         builder: builder,
@@ -389,9 +351,9 @@ class _PercentStatsCard extends StatelessWidget {
     return ListenableBuilder(
       listenable: statsViewModel,
       builder: (context, child) => _PercentStatsRequest(
-        gameTipViewModel: gameTipViewModel,
+        game: game,
         statsViewModel: statsViewModel,
-        gameStatsEntry: statsViewModel.gameStatsEntryFor(gameTipViewModel.game),
+        gameStatsEntry: statsViewModel.gameStatsEntryFor(game),
         builder: builder,
       ),
     );
@@ -402,11 +364,11 @@ class _PercentStatsCard extends StatelessWidget {
 /// chose.
 class _GameCard extends StatelessWidget {
   const _GameCard({
-    required this.gameTipViewModel,
+    required this.game,
+    required this.tip,
     required this.layout,
     required this.percentStats,
-    required this.homeRank,
-    required this.awayRank,
+    required this.ranks,
     required this.rememberedPanel,
     required this.onPanelChanged,
     required this.saving,
@@ -417,14 +379,17 @@ class _GameCard extends StatelessWidget {
     required this.percentStatsLoading,
   });
 
-  final GameTipViewModel gameTipViewModel;
+  final Game game;
+
+  /// The tipper's tip for [game], if they have one.
+  final Tip? tip;
+
   final TipsCardLayout layout;
 
   /// Whether this is the stats tab's card of how the field tipped.
   final bool percentStats;
 
-  final String homeRank;
-  final String awayRank;
+  final TeamRanks ranks;
 
   /// The panel the tipper last turned to, kept if the card still has it.
   final TipsPanel? rememberedPanel;
@@ -451,19 +416,16 @@ class _GameCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final data = tipsCardDisplayFor(
-      game: gameTipViewModel.game,
-      tip: gameTipViewModel.tip,
+      game: game,
+      tip: tip,
       saving: saving,
-      ranks: (home: homeRank, away: awayRank),
+      ranks: ranks,
       gameStatsEntry: gameStatsEntry,
       percentStatsLoading: percentStatsLoading,
     );
     final panels = percentStats
         ? const [TipsPanel.percentages]
-        : tipsPanelsFor(
-            data,
-            tippingOpen: tippingIsOpen(gameTipViewModel.game.startTimeUTC),
-          );
+        : tipsPanelsFor(data, tippingOpen: tippingIsOpen(game.startTimeUTC));
     final remembered = rememberedPanel;
     final active = remembered != null && panels.contains(remembered)
         ? remembered
@@ -486,13 +448,13 @@ class _GameCard extends StatelessWidget {
 /// hands the loaded entry to the caller rather than rendering it.
 class _PercentStatsRequest extends StatefulWidget {
   const _PercentStatsRequest({
-    required this.gameTipViewModel,
+    required this.game,
     required this.statsViewModel,
     required this.gameStatsEntry,
     required this.builder,
   });
 
-  final GameTipViewModel gameTipViewModel;
+  final Game game;
   final StatsViewModel? statsViewModel;
   final GameStatsEntry? gameStatsEntry;
   final Widget Function(GameStatsEntry? entry, bool loading) builder;
@@ -511,9 +473,7 @@ class _PercentStatsRequestState extends State<_PercentStatsRequest> {
   @override
   void didUpdateWidget(covariant _PercentStatsRequest oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final gameChanged =
-        oldWidget.gameTipViewModel.game.dbkey !=
-        widget.gameTipViewModel.game.dbkey;
+    final gameChanged = oldWidget.game.dbkey != widget.game.dbkey;
     final statsViewModelChanged =
         oldWidget.statsViewModel != widget.statsViewModel;
     if (gameChanged || statsViewModelChanged) {
@@ -529,16 +489,14 @@ class _PercentStatsRequestState extends State<_PercentStatsRequest> {
     if (widget.gameStatsEntry?.hasCompleteStats == true) {
       return;
     }
-    statsViewModel.getGamesStatsEntry(widget.gameTipViewModel.game, false);
+    statsViewModel.getGamesStatsEntry(widget.game, false);
   }
 
   @override
   Widget build(BuildContext context) {
     final entry = widget.gameStatsEntry;
     final complete = entry?.hasCompleteStats == true;
-    final loadState = widget.statsViewModel?.gameStatsLoadStateFor(
-      widget.gameTipViewModel.game,
-    );
+    final loadState = widget.statsViewModel?.gameStatsLoadStateFor(widget.game);
     return widget.builder(
       complete ? entry : null,
       !complete && loadState == GameStatsLoadState.loading,

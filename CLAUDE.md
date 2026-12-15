@@ -60,10 +60,9 @@ ConfigViewModel (root)
         ├── GamesViewModel (shared)
         └── TippersViewModel (shared)
 
-GameTipViewModel
-├── TipsViewModel (+ its dependencies)
-├── StatsViewModel (via di<DAUCompsViewModel>())
-└── DAUCompsViewModel
+TipSubmitter (app-scoped service, registered at startup)
+└── UnconfirmedTipsService
+    (each tap hands it the comp's TipsViewModel and StatsViewModel to follow)
 
 AdminCompEditor (session-scoped on DAUCompsEditPage, not in di)
 ├── ConfigViewModel (via CompAdminActions)
@@ -71,7 +70,7 @@ AdminCompEditor (session-scoped on DAUCompsEditPage, not in di)
 └── GamesViewModel (its own, for the edited comp)
 ```
 
-Service locator (watch_it) registration order: Config → Tippers → DAUComps (Games, Tips, and Stats live on DAUCompsViewModel; `AdminCompEditor` is created and disposed by `DAUCompsEditPage`)
+Service locator (watch_it) registration order: Config → Tippers → DAUComps (Games, Tips, and Stats live on DAUCompsViewModel; `AdminCompEditor` is created and disposed by `DAUCompsEditPage`). `TipSubmitter` is registered with the startup services, before Config.
 
 ### Development Commands
 ```bash

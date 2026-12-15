@@ -10,7 +10,6 @@ import 'package:daufootytipping/models/scoring.dart';
 import 'package:daufootytipping/models/tip.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
 import 'package:daufootytipping/view_models/games_viewmodel.dart';
-import 'package:daufootytipping/view_models/gametip_viewmodel.dart';
 import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
 import 'package:daufootytipping/view_models/tips_viewmodel.dart';
 import 'package:flutter/material.dart';
@@ -476,4 +475,30 @@ String tippedTeamName(Game game, Tip? tip) {
     GameResult.c => 'Draw',
     GameResult.z => '',
   };
+}
+
+/// One past meeting of the two teams, as the historical matchups table shows
+/// it.
+class HistoricalMatchupUIData {
+  final String year;
+  final String month;
+  final String winningTeamName;
+
+  /// "Home", "Away" or "Draw".
+  final String winType;
+  final String userTipTeamName;
+  final bool isCurrentYear;
+  final Game pastGame;
+  final String location;
+
+  HistoricalMatchupUIData({
+    required this.year,
+    required this.month,
+    required this.winningTeamName,
+    required this.winType,
+    required this.userTipTeamName,
+    required this.isCurrentYear,
+    required this.pastGame,
+    required this.location,
+  });
 }

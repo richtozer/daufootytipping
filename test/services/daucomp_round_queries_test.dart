@@ -197,8 +197,11 @@ void main() {
       );
     });
 
-    test('kickoffTimesForRounds returns badge activation lead time and game kickoffs', () {
-      expect(kickoffTimesForRounds(null), isEmpty);
+    test('refreshTimesForRounds returns the badge activation lead time, and '
+        'each game\'s kickoff and tipping deadline', () {
+      DateTime deadline(DateTime kickoff) =>
+          kickoff.add(const Duration(minutes: 2));
+      expect(refreshTimesForRounds(null, tippingDeadline: deadline), isEmpty);
       final g = Game(
         dbkey: 'nrl-01-001',
         league: League.nrl,
@@ -215,9 +218,10 @@ void main() {
         lastGameKickOffUTC: DateTime.utc(2030, 1, 6, 12),
         games: [g],
       );
-      expect(kickoffTimesForRounds([r]), [
+      expect(refreshTimesForRounds([r], tippingDeadline: deadline), [
         DateTime.utc(2030, 1, 3),
         DateTime.utc(2030, 1, 5, 14),
+        DateTime.utc(2030, 1, 5, 14, 2),
       ]);
     });
   });

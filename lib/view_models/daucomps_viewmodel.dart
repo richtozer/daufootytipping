@@ -14,6 +14,7 @@ import 'package:daufootytipping/services/daucomp_round_queries.dart'
     as round_queries;
 import 'package:daufootytipping/services/daucomps_snapshot_applier.dart';
 import 'package:daufootytipping/services/kickoff_refresh_scheduler.dart';
+import 'package:daufootytipping/services/tipping_deadline.dart';
 import 'package:daufootytipping/services/league_ladder_cache.dart';
 import 'package:daufootytipping/services/startup_profiling.dart';
 import 'package:daufootytipping/view_models/comp_child_view_models.dart';
@@ -356,8 +357,10 @@ class DAUCompsViewModel extends ChangeNotifier {
 
   void _scheduleNextKickoffRefresh() {
     _kickoffRefreshScheduler.schedule(
-      kickoffTimes: () =>
-          round_queries.kickoffTimesForRounds(_selectedDAUComp?.daurounds),
+      kickoffTimes: () => round_queries.refreshTimesForRounds(
+        _selectedDAUComp?.daurounds,
+        tippingDeadline: tippingDeadline,
+      ),
       onRefresh: () {
         _roundGamesCache.clear();
         notifyListeners();

@@ -34,13 +34,11 @@ here's the complete dependency structure between the view models:
           ├── GamesViewModel (shared)
           └── TippersViewModel (shared)
 
-  GameTipViewModel Tree
+  TipSubmitter (app-scoped service, registered at startup)
 
-  GameTipViewModel
-  ├── TipsViewModel
-  │   └── GamesViewModel
-  ├── StatsViewModel (via di<DAUCompsViewModel>())
-  └── DAUCompsViewModel (via _currentDAUComp)
+  TipSubmitter
+  └── UnconfirmedTipsService
+      (each tap hands it the comp's TipsViewModel and StatsViewModel to follow)
 
   AdminCompEditor Tree (session-scoped on DAUCompsEditPage, not in di)
 
@@ -60,7 +58,7 @@ here's the complete dependency structure between the view models:
   | TipsViewModel 💡       | GamesViewModel, DAUCompsViewModel                        | Core game/tip linkage        |
   | StatsViewModel 📊      | GamesViewModel, TippersViewModel                         | Reads the scores the backend calculates  |
   | TeamsViewModel 📋      | None (data layer)                                        | Provides teams to GamesViewModel        |
-  | GameTipViewModel 🎯    | TipsViewModel + all its dependencies                     | Higher-level tip management        |
+  | TipSubmitter 🎯        | UnconfirmedTipsService (startup service, not a view model) | Tipping rules and saving a tip     |
   | AdminCompEditor ✏️     | ConfigViewModel, DAUCompsViewModel, own GamesViewModel   | Session-scoped comp editing with immutable CompDraft |
   | SearchQueryProvider 🔍 | None (UI state only)                                     | Independent utility        |
 
