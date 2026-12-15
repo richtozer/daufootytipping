@@ -11,7 +11,6 @@ import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
-import 'package:watch_it/watch_it.dart';
 
 class MockDatabaseReference extends Mock implements DatabaseReference {}
 
@@ -37,10 +36,7 @@ void main() {
   late DAUComp comp;
   late Tipper viewer;
 
-  setUp(() async {
-    await di.reset();
-    di.allowReassignment = true;
-
+  setUp(() {
     root = MockDatabaseReference();
     statsRoot = MockDatabaseReference();
     compRoot = MockDatabaseReference();
@@ -87,21 +83,17 @@ void main() {
     when(() => paidStatsRoot.onValue).thenAnswer((_) => paidStatsEvents.stream);
 
     when(() => tippersViewModel.initialLoadComplete).thenAnswer((_) async {});
-    when(() => tippersViewModel.isUserLinked).thenAnswer((_) async {});
     when(() => tippersViewModel.selectedTipper).thenAnswer((_) => viewer);
     when(() => tippersViewModel.tippers).thenAnswer((_) => <Tipper>[viewer]);
     when(() => tippersViewModel.addListener(any())).thenAnswer((invocation) {
       tippersListener = invocation.positionalArguments.single as VoidCallback;
     });
     when(() => tippersViewModel.removeListener(any())).thenReturn(null);
-
-    di.registerSingleton<TippersViewModel>(tippersViewModel);
   });
 
   tearDown(() async {
     await freeStatsEvents.close();
     await paidStatsEvents.close();
-    await di.reset();
   });
 
   test(
@@ -112,6 +104,7 @@ void main() {
       final viewModel = StatsViewModel(
         comp,
         null,
+        tippersViewModel,
         database: root,
         signedIn: () async* {
           yield signedIn;
@@ -167,9 +160,9 @@ void main() {
       final viewModel = StatsViewModel(
         comp,
         null,
+        tippersViewModel,
         database: root,
-        signedIn: () => Stream.value(true),
-        autoInitialize: false,
+        signedIn: () => const Stream<bool>.empty(),
       );
       final completeEntry = GameStatsEntry(
         percentages: const TipPercentages(

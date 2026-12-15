@@ -9,7 +9,6 @@ import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
-import 'package:watch_it/watch_it.dart';
 
 class _MockDatabaseReference extends Mock implements DatabaseReference {}
 
@@ -66,7 +65,6 @@ void main() {
   late StatsViewModel viewModel;
 
   setUp(() async {
-    await di.reset();
     final comp = DAUComp(
       dbkey: 'comp-1',
       name: 'Test Comp',
@@ -98,16 +96,15 @@ void main() {
     when(() => gamesViewModel.addListener(any())).thenReturn(null);
     when(() => gamesViewModel.removeListener(any())).thenReturn(null);
     when(() => tippersViewModel.initialLoadComplete).thenAnswer((_) async {});
-    when(() => tippersViewModel.isUserLinked).thenAnswer((_) async {});
     when(() => tippersViewModel.selectedTipper).thenReturn(tippers.first);
     when(() => tippersViewModel.tippers).thenReturn(tippers);
     when(() => tippersViewModel.addListener(any())).thenReturn(null);
     when(() => tippersViewModel.removeListener(any())).thenReturn(null);
-    di.registerSingleton<TippersViewModel>(tippersViewModel);
 
     viewModel = StatsViewModel(
       comp,
       gamesViewModel,
+      tippersViewModel,
       signedIn: () => Stream.value(true),
       database: database,
     );
@@ -134,9 +131,8 @@ void main() {
     );
   });
 
-  tearDown(() async {
+  tearDown(() {
     viewModel.dispose();
-    await di.reset();
   });
 
   test('ranks the leaderboard with ties sharing a rank, then by name', () {

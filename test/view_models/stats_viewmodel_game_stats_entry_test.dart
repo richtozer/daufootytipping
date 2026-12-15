@@ -17,7 +17,6 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
-import 'package:watch_it/watch_it.dart';
 
 class MockDatabaseReference extends Mock implements DatabaseReference {}
 
@@ -37,10 +36,7 @@ void main() {
   late Game game;
   late Tipper tipper;
 
-  setUp(() async {
-    await di.reset();
-    di.allowReassignment = true;
-
+  setUp(() {
     database = MockDatabaseReference();
     gamesViewModel = MockGamesViewModel();
     tippersViewModel = MockTippersViewModel();
@@ -75,16 +71,11 @@ void main() {
     when(() => database.child(any())).thenReturn(database);
     when(() => gamesViewModel.addListener(any())).thenReturn(null);
     when(() => gamesViewModel.removeListener(any())).thenReturn(null);
+    when(() => tippersViewModel.initialLoadComplete).thenAnswer((_) async {});
     when(() => tippersViewModel.selectedTipper).thenReturn(tipper);
-    when(() => tippersViewModel.isUserLinked).thenAnswer((_) async {});
     when(() => tippersViewModel.tippers).thenReturn(<Tipper>[tipper]);
+    when(() => tippersViewModel.addListener(any())).thenReturn(null);
     when(() => tippersViewModel.removeListener(any())).thenReturn(null);
-
-    di.registerSingleton<TippersViewModel>(tippersViewModel);
-  });
-
-  tearDown(() async {
-    await di.reset();
   });
 
   test('tracks and deduplicates an in-flight game stats read', () async {
@@ -94,8 +85,9 @@ void main() {
     final viewModel = StatsViewModel(
       comp,
       gamesViewModel,
+      tippersViewModel,
       database: database,
-      autoInitialize: false,
+      signedIn: () => const Stream<bool>.empty(),
     );
     viewModel.addListener(() {
       if (!listenersNotified.isCompleted) {
@@ -136,8 +128,9 @@ void main() {
     final viewModel = StatsViewModel(
       comp,
       null,
+      tippersViewModel,
       database: database,
-      autoInitialize: false,
+      signedIn: () => const Stream<bool>.empty(),
       gameStatsRetry: const GameStatsReadRetry(delays: []),
     );
 
@@ -169,8 +162,9 @@ void main() {
     final viewModel = StatsViewModel(
       comp,
       null,
+      tippersViewModel,
       database: database,
-      autoInitialize: false,
+      signedIn: () => const Stream<bool>.empty(),
       gameStatsRetry: GameStatsReadRetry(
         delays: const [Duration.zero],
         refreshProtectedResourceAccess: () async {
@@ -227,8 +221,9 @@ void main() {
       final viewModel = StatsViewModel(
         comp,
         null,
+        tippersViewModel,
         database: database,
-        autoInitialize: false,
+        signedIn: () => const Stream<bool>.empty(),
         gameStatsRetry: GameStatsReadRetry(
           delays: const [Duration.zero],
           refreshProtectedResourceAccess: () async {
@@ -283,8 +278,9 @@ void main() {
     final viewModel = StatsViewModel(
       comp,
       null,
+      tippersViewModel,
       database: database,
-      autoInitialize: false,
+      signedIn: () => const Stream<bool>.empty(),
       gameStatsRetry: GameStatsReadRetry(
         delays: const [Duration.zero],
         refreshProtectedResourceAccess: () async {
@@ -347,8 +343,9 @@ void main() {
       final viewModel = StatsViewModel(
         comp,
         null,
+        tippersViewModel,
         database: database,
-        autoInitialize: false,
+        signedIn: () => const Stream<bool>.empty(),
         gameStatsRetry: const GameStatsReadRetry(delays: expectedGaps),
       );
       viewModel.addListener(() {
@@ -401,8 +398,9 @@ void main() {
       final viewModel = StatsViewModel(
         comp,
         gamesViewModel,
+        tippersViewModel,
         database: database,
-        autoInitialize: false,
+        signedIn: () => const Stream<bool>.empty(),
       );
 
       when(() => database.once()).thenAnswer((_) async {
@@ -458,8 +456,9 @@ void main() {
     final viewModel = StatsViewModel(
       comp,
       gamesViewModel,
+      tippersViewModel,
       database: database,
-      autoInitialize: false,
+      signedIn: () => const Stream<bool>.empty(),
     );
     viewModel.addListener(() {
       if (!listenersNotified.isCompleted) {
@@ -516,8 +515,9 @@ void main() {
     final viewModel = StatsViewModel(
       comp,
       gamesViewModel,
+      tippersViewModel,
       database: database,
-      autoInitialize: false,
+      signedIn: () => const Stream<bool>.empty(),
     );
 
     when(() => database.once()).thenAnswer((_) async {
@@ -556,8 +556,9 @@ void main() {
       final viewModel = StatsViewModel(
         comp,
         gamesViewModel,
+        tippersViewModel,
         database: database,
-        autoInitialize: false,
+        signedIn: () => const Stream<bool>.empty(),
       );
       viewModel.gamesStatsEntry[game.dbkey] = GameStatsEntry(
         percentages: const TipPercentages(
@@ -625,8 +626,9 @@ void main() {
       final viewModel = StatsViewModel(
         comp,
         gamesViewModel,
+        tippersViewModel,
         database: database,
-        autoInitialize: false,
+        signedIn: () => const Stream<bool>.empty(),
       );
       viewModel.addListener(() {
         if (!listenersNotified.isCompleted) {
@@ -666,8 +668,9 @@ void main() {
     final viewModel = StatsViewModel(
       comp,
       gamesViewModel,
+      tippersViewModel,
       database: database,
-      autoInitialize: false,
+      signedIn: () => const Stream<bool>.empty(),
     );
     viewModel.gamesStatsEntry[game.dbkey] = GameStatsEntry();
     when(() => database.once()).thenAnswer(
@@ -720,8 +723,9 @@ void main() {
     final viewModel = StatsViewModel(
       comp,
       gamesViewModel,
+      tippersViewModel,
       database: database,
-      autoInitialize: false,
+      signedIn: () => const Stream<bool>.empty(),
     );
     viewModel.addListener(() {
       if (!listenersNotified.isCompleted) {

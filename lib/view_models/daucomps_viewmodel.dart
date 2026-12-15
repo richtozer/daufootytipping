@@ -245,7 +245,8 @@ class DAUCompsViewModel extends ChangeNotifier {
       builders: DauCompUserVmBuilders(
         createGamesViewModel: (comp) => GamesViewModel(comp, this),
         tippers: _tippers,
-        createStatsViewModel: (comp, gamesVm) => StatsViewModel(comp, gamesVm),
+        createStatsViewModel: (comp, gamesVm, tippersVm) =>
+            StatsViewModel(comp, gamesVm, tippersVm),
         createTipsViewModel: (comp, gamesVm, tippersVm) =>
             TipsViewModel.forTipper(comp, gamesVm, tippersVm.selectedTipper),
       ),

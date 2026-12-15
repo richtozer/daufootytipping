@@ -17,7 +17,11 @@ class DauCompUserVmBuilders {
 
   final GamesViewModel Function(DAUComp comp) createGamesViewModel;
   final TippersViewModel Function() tippers;
-  final StatsViewModel Function(DAUComp comp, GamesViewModel gamesVm)
+  final StatsViewModel Function(
+    DAUComp comp,
+    GamesViewModel gamesVm,
+    TippersViewModel tippersVm,
+  )
   createStatsViewModel;
   final TipsViewModel Function(
     DAUComp comp,
@@ -74,7 +78,11 @@ class DauCompUserVmInitializer {
             },
             createStatsViewModel: (comp, gamesVm) => StartupProfiling.trackSync(
               'startup.create_stats_view_model',
-              () => builders.createStatsViewModel(comp, gamesVm),
+              () => builders.createStatsViewModel(
+                comp,
+                gamesVm,
+                builders.tippers(),
+              ),
             ),
             createTipsViewModel: (gamesVm) => StartupProfiling.trackSync(
               'startup.create_tips_view_model',

@@ -50,7 +50,7 @@ void main() {
           builders: DauCompUserVmBuilders(
             createGamesViewModel: (_) => gamesVm,
             tippers: () => tippersVm,
-            createStatsViewModel: (_, _) => statsVm,
+            createStatsViewModel: (_, _, _) => statsVm,
             createTipsViewModel: (_, _, _) => tipsVm,
           ),
           onInitialized: (result) => attached = result,
@@ -97,7 +97,7 @@ void main() {
               return _MockGamesViewModel();
             },
             tippers: () => tippersVm,
-            createStatsViewModel: (_, _) => _MockStatsViewModel(),
+            createStatsViewModel: (_, _, _) => _MockStatsViewModel(),
             createTipsViewModel: (selected, _, _) {
               tipsComps.add(selected);
               return _MockTipsViewModel();

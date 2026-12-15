@@ -10,7 +10,6 @@ import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
-import 'package:watch_it/watch_it.dart';
 
 class MockDatabaseReference extends Mock implements DatabaseReference {}
 
@@ -31,10 +30,7 @@ void main() {
   late Tipper originalTipper;
   late VoidCallback tippersListener;
 
-  setUp(() async {
-    await di.reset();
-    di.allowReassignment = true;
-
+  setUp(() {
     database = MockDatabaseReference();
     tippersViewModel = MockTippersViewModel();
     gamesViewModel = MockGamesViewModel();
@@ -60,7 +56,6 @@ void main() {
     when(() => gamesViewModel.addListener(any())).thenReturn(null);
     when(() => gamesViewModel.removeListener(any())).thenReturn(null);
     when(() => tippersViewModel.initialLoadComplete).thenAnswer((_) async {});
-    when(() => tippersViewModel.isUserLinked).thenAnswer((_) async {});
     when(() => tippersViewModel.selectedTipper).thenReturn(viewer);
     when(() => tippersViewModel.tippers)
         .thenReturn(<Tipper>[viewer, originalTipper]);
@@ -70,12 +65,6 @@ void main() {
       tippersListener = invocation.positionalArguments.single as VoidCallback;
     });
     when(() => tippersViewModel.removeListener(any())).thenReturn(null);
-
-    di.registerSingleton<TippersViewModel>(tippersViewModel);
-  });
-
-  tearDown(() async {
-    await di.reset();
   });
 
   test(
@@ -84,6 +73,7 @@ void main() {
       final viewModel = StatsViewModel(
         comp,
         gamesViewModel,
+        tippersViewModel,
         signedIn: () => Stream.value(true),
         database: database,
       );
@@ -122,6 +112,7 @@ void main() {
       final viewModel = StatsViewModel(
         comp,
         gamesViewModel,
+        tippersViewModel,
         signedIn: () => Stream.value(true),
         database: database,
       );
@@ -154,6 +145,7 @@ void main() {
     final viewModel = StatsViewModel(
       comp,
       gamesViewModel,
+      tippersViewModel,
       signedIn: () => Stream.value(true),
       database: database,
     );

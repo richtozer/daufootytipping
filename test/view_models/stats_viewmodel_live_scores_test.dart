@@ -18,7 +18,6 @@ import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
-import 'package:watch_it/watch_it.dart';
 
 class MockDatabaseReference extends Mock implements DatabaseReference {}
 
@@ -107,9 +106,7 @@ void main() {
     };
   }
 
-  setUp(() async {
-    await di.reset();
-
+  setUp(() {
     rootDb = MockDatabaseReference();
     statsRef = MockDatabaseReference();
     compRef = MockDatabaseReference();
@@ -176,9 +173,13 @@ void main() {
     when(() => staleGameRef.remove()).thenAnswer((_) async {});
     when(() => activeGameRef.remove()).thenAnswer((_) async {});
     when(() => liveScoresRef.update(any())).thenAnswer((_) async {});
+    when(() => tippersViewModel.initialLoadComplete).thenAnswer((_) async {});
     when(() => tippersViewModel.selectedTipper).thenReturn(alice);
     when(() => tippersViewModel.tippers).thenReturn(<Tipper>[alice]);
-    when(() => tippersViewModel.isUserLinked).thenAnswer((_) async {});
+    when(() => tippersViewModel.addListener(any())).thenReturn(null);
+    when(() => tippersViewModel.removeListener(any())).thenReturn(null);
+    when(() => gamesViewModel.addListener(any())).thenReturn(null);
+    when(() => gamesViewModel.removeListener(any())).thenReturn(null);
 
     when(() => gamesViewModel.findGame(any())).thenAnswer((invocation) async {
       final gameDbKey = invocation.positionalArguments.single as String;
@@ -193,21 +194,15 @@ void main() {
           return null;
       }
     });
-
-    di.registerSingleton<TippersViewModel>(tippersViewModel);
-  });
-
-  tearDown(() async {
-    await di.reset();
   });
 
   test('filters stale live score entries when official fixture scores already exist', () async {
     final viewModel = StatsViewModel(
       comp,
       gamesViewModel,
-      signedIn: () => Stream.value(true),
+      tippersViewModel,
+      signedIn: () => const Stream<bool>.empty(),
       database: rootDb,
-      autoInitialize: false,
     );
 
     await viewModel.handleLiveScoresEventForTest(
@@ -244,9 +239,9 @@ void main() {
       final viewModel = StatsViewModel(
         comp,
         gamesViewModel,
-        signedIn: () => Stream.value(true),
+        tippersViewModel,
+        signedIn: () => const Stream<bool>.empty(),
         database: rootDb,
-        autoInitialize: false,
       );
 
       when(() => gamesViewModel.findGame('nrl-04-025')).thenAnswer(
@@ -286,9 +281,9 @@ void main() {
       final viewModel = StatsViewModel(
         comp,
         gamesViewModel,
-        signedIn: () => Stream.value(true),
+        tippersViewModel,
+        signedIn: () => const Stream<bool>.empty(),
         database: rootDb,
-        autoInitialize: false,
       );
 
       await viewModel.handleLiveScoresEventForTest(
@@ -315,9 +310,9 @@ void main() {
     final viewModel = StatsViewModel(
       comp,
       gamesViewModel,
-      signedIn: () => Stream.value(true),
+      tippersViewModel,
+      signedIn: () => const Stream<bool>.empty(),
       database: rootDb,
-      autoInitialize: false,
     );
 
     await viewModel.handleLiveScoresEventForTest(
@@ -355,9 +350,9 @@ void main() {
     final viewModel = StatsViewModel(
       comp,
       gamesViewModel,
-      signedIn: () => Stream.value(true),
+      tippersViewModel,
+      signedIn: () => const Stream<bool>.empty(),
       database: rootDb,
-      autoInitialize: false,
     );
     addTearDown(viewModel.dispose);
 
@@ -395,9 +390,9 @@ void main() {
     final viewModel = StatsViewModel(
       comp,
       gamesViewModel,
-      signedIn: () => Stream.value(true),
+      tippersViewModel,
+      signedIn: () => const Stream<bool>.empty(),
       database: rootDb,
-      autoInitialize: false,
     );
     addTearDown(viewModel.dispose);
 
@@ -422,9 +417,9 @@ void main() {
     final viewModel = StatsViewModel(
       comp,
       gamesViewModel,
-      signedIn: () => Stream.value(true),
+      tippersViewModel,
+      signedIn: () => const Stream<bool>.empty(),
       database: rootDb,
-      autoInitialize: false,
     );
     addTearDown(viewModel.dispose);
 
@@ -486,6 +481,7 @@ void main() {
       final viewModel = StatsViewModel(
         comp,
         gamesViewModel,
+        tippersViewModel,
         signedIn: () => Stream.value(true),
         database: rootDb,
       );
@@ -526,9 +522,9 @@ void main() {
       final viewModel = StatsViewModel(
         comp,
         gamesViewModel,
-        signedIn: () => Stream.value(true),
+        tippersViewModel,
+        signedIn: () => const Stream<bool>.empty(),
         database: rootDb,
-        autoInitialize: false,
       );
 
       await viewModel.handleLiveScoresEventForTest(
@@ -602,8 +598,9 @@ void main() {
         final viewModel = StatsViewModel(
           comp,
           gamesViewModel,
+          tippersViewModel,
+          signedIn: () => const Stream<bool>.empty(),
           database: rootDb,
-          autoInitialize: false,
         );
         final write = viewModel.submitLiveScores(
           tip: Tip(
@@ -633,9 +630,9 @@ void main() {
     final viewModel = StatsViewModel(
       comp,
       gamesViewModel,
-      signedIn: () => Stream.value(true),
+      tippersViewModel,
+      signedIn: () => const Stream<bool>.empty(),
       database: rootDb,
-      autoInitialize: false,
     );
 
     await viewModel.submitLiveScores(
@@ -670,9 +667,9 @@ void main() {
     final viewModel = StatsViewModel(
       comp,
       gamesViewModel,
-      signedIn: () => Stream.value(true),
+      tippersViewModel,
+      signedIn: () => const Stream<bool>.empty(),
       database: rootDb,
-      autoInitialize: false,
     );
 
     await viewModel.submitLiveScores(
@@ -712,8 +709,9 @@ void main() {
       viewModel = StatsViewModel(
         comp,
         gamesViewModel,
+        tippersViewModel,
+        signedIn: () => const Stream<bool>.empty(),
         database: rootDb,
-        autoInitialize: false,
       );
     });
 
@@ -808,9 +806,9 @@ void main() {
     final viewModel = StatsViewModel(
       comp,
       gamesViewModel,
-      signedIn: () => Stream.value(true),
+      tippersViewModel,
+      signedIn: () => const Stream<bool>.empty(),
       database: rootDb,
-      autoInitialize: false,
     );
 
     await viewModel.handleGameStatsEventForTest(
@@ -842,9 +840,9 @@ void main() {
     final viewModel = StatsViewModel(
       comp,
       gamesViewModel,
-      signedIn: () => Stream.value(true),
+      tippersViewModel,
+      signedIn: () => const Stream<bool>.empty(),
       database: rootDb,
-      autoInitialize: false,
     );
 
     await viewModel.handleGameStatsEventForTest(

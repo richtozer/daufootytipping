@@ -25,7 +25,6 @@ import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/foundation.dart';
 import 'package:synchronized/synchronized.dart';
-import 'package:watch_it/watch_it.dart';
 
 // Use shared root; keep versioned leaves local to file for clarity
 const String statsPathRootLocal = p.statsPathRoot;
@@ -82,15 +81,17 @@ class StatsViewModel extends ChangeNotifier {
   set gamesViewModel(GamesViewModel? value) =>
       _liveScores.gamesViewModel = value;
 
+  final TippersViewModel _tippersViewModel;
+  bool _hasTippersListener = false;
   bool? _isSelectedTipperPaidUpMember;
   final Stream<bool> Function() _signedIn;
   Completer<void>? _updateLock;
 
   factory StatsViewModel(
     DAUComp selectedDAUComp,
-    GamesViewModel? gamesViewModel, {
+    GamesViewModel? gamesViewModel,
+    TippersViewModel tippersViewModel, {
     DatabaseReference? database,
-    bool autoInitialize = true,
     Stream<bool> Function()? signedIn,
     GameStatsReadRetry gameStatsRetry = const GameStatsReadRetry(),
   }) {
@@ -98,8 +99,8 @@ class StatsViewModel extends ChangeNotifier {
     return StatsViewModel._internal(
       selectedDAUComp,
       gamesViewModel,
+      tippersViewModel,
       database: db,
-      autoInitialize: autoInitialize,
       signedIn: signedIn ?? firebaseSignedInStream,
       gameStatsRetry: gameStatsRetry,
     );
@@ -107,9 +108,9 @@ class StatsViewModel extends ChangeNotifier {
 
   StatsViewModel._internal(
     this.selectedDAUComp,
-    GamesViewModel? gamesViewModel, {
+    GamesViewModel? gamesViewModel,
+    this._tippersViewModel, {
     required DatabaseReference database,
-    required bool autoInitialize,
     required Stream<bool> Function() signedIn,
     required GameStatsReadRetry gameStatsRetry,
   }) : _db = database,
@@ -133,9 +134,7 @@ class StatsViewModel extends ChangeNotifier {
       'round=$_roundStatsReadRoot game=$_gameStatsReadRoot '
       'live=$_liveScoresReadRoot',
     );
-    if (autoInitialize) {
-      _initialize();
-    }
+    _initialize();
   }
 
   void _notifyIfNotDisposed() {
@@ -146,12 +145,13 @@ class StatsViewModel extends ChangeNotifier {
 
   void _initialize() async {
     // Make sure the tippers viewmodel is initialized before attaching listeners.
-    await di<TippersViewModel>().initialLoadComplete;
+    await _tippersViewModel.initialLoadComplete;
     if (_disposed) {
       return;
     }
 
-    di<TippersViewModel>().addListener(_handleTippersUpdated);
+    _tippersViewModel.addListener(_handleTippersUpdated);
+    _hasTippersListener = true;
     gamesViewModel?.addListener(_handleGamesUpdated);
     _hasGamesListener = gamesViewModel != null;
 
@@ -193,8 +193,7 @@ class StatsViewModel extends ChangeNotifier {
   }
 
   Future<bool> _resolveViewerPaidStatus() async {
-    await di<TippersViewModel>().isUserLinked;
-    final isPaid = di<TippersViewModel>().selectedTipper.paidForComp(
+    final isPaid = _tippersViewModel.selectedTipper.paidForComp(
       selectedDAUComp,
     );
     if (!_disposed) {
@@ -320,7 +319,7 @@ class StatsViewModel extends ChangeNotifier {
   void _relinkRoundStatsToCurrentTippers() {
     final relinkedStats = relinkRoundStatsToCurrentTippers(
       roundStatsByTipperDbKey: _roundStatsByTipperDbKey,
-      tippers: di<TippersViewModel>().tippers,
+      tippers: _tippersViewModel.tippers,
     );
     _allTipperRoundStats
       ..clear()
@@ -344,7 +343,7 @@ class StatsViewModel extends ChangeNotifier {
         'StatsViewModel()._updateLeaderAndRoundAndRank() Updating leaderboard and round winners',
       );
       log(
-        'StatsViewModel()._updateLeaderAndRoundAndRank() Tipper ${di<TippersViewModel>().selectedTipper.name} paid status is $_isSelectedTipperPaidUpMember',
+        'StatsViewModel()._updateLeaderAndRoundAndRank() Tipper ${_tippersViewModel.selectedTipper.name} paid status is $_isSelectedTipperPaidUpMember',
       );
 
       final maxRoundNumber = selectedDAUComp.daurounds.length;
@@ -451,8 +450,9 @@ class StatsViewModel extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    if (di.isRegistered<TippersViewModel>()) {
-      di<TippersViewModel>().removeListener(_handleTippersUpdated);
+    if (_hasTippersListener) {
+      _tippersViewModel.removeListener(_handleTippersUpdated);
+      _hasTippersListener = false;
     }
     if (_hasGamesListener) {
       gamesViewModel?.removeListener(_handleGamesUpdated);

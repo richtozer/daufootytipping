@@ -12,7 +12,6 @@ import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
-import 'package:watch_it/watch_it.dart';
 
 class MockDatabaseReference extends Mock implements DatabaseReference {}
 
@@ -33,10 +32,7 @@ void main() {
   late Game game;
   late Tipper alice;
 
-  setUp(() async {
-    await di.reset();
-    di.allowReassignment = true;
-
+  setUp(() {
     database = MockDatabaseReference();
     tippersViewModel = MockTippersViewModel();
     gamesViewModel = MockGamesViewModel();
@@ -79,20 +75,14 @@ void main() {
     when(() => gamesViewModel.addListener(any())).thenReturn(null);
     when(() => gamesViewModel.removeListener(any())).thenReturn(null);
 
+    when(() => tippersViewModel.initialLoadComplete).thenAnswer((_) async {});
     when(() => tippersViewModel.selectedTipper).thenReturn(alice);
     when(() => tippersViewModel.tippers).thenReturn(<Tipper>[alice]);
-    when(() => tippersViewModel.isUserLinked).thenAnswer((_) async {});
     when(() => tippersViewModel.addListener(any())).thenReturn(null);
     when(() => tippersViewModel.removeListener(any())).thenReturn(null);
     when(() => tippersViewModel.findTipper('tipper-1')).thenAnswer((_) async {
       return alice;
     });
-
-    di.registerSingleton<TippersViewModel>(tippersViewModel);
-  });
-
-  tearDown(() async {
-    await di.reset();
   });
 
   test(
@@ -101,8 +91,9 @@ void main() {
       final viewModel = StatsViewModel(
         comp,
         gamesViewModel,
+        tippersViewModel,
         database: database,
-        autoInitialize: false,
+        signedIn: () => const Stream<bool>.empty(),
       );
 
       await viewModel.handleRoundPointsEventForTest(
@@ -156,8 +147,9 @@ void main() {
       final viewModel = StatsViewModel(
         comp,
         gamesViewModel,
+        tippersViewModel,
         database: database,
-        autoInitialize: false,
+        signedIn: () => const Stream<bool>.empty(),
       );
 
       await viewModel.handleRoundPointsEventForTest(
@@ -240,8 +232,9 @@ void main() {
       final viewModel = StatsViewModel(
         comp,
         gamesViewModel,
+        tippersViewModel,
         database: database,
-        autoInitialize: false,
+        signedIn: () => const Stream<bool>.empty(),
       );
 
       await viewModel.handleRoundPointsEventForTest(
@@ -280,8 +273,9 @@ void main() {
       final viewModel = StatsViewModel(
         comp,
         gamesViewModel,
+        tippersViewModel,
         database: database,
-        autoInitialize: false,
+        signedIn: () => const Stream<bool>.empty(),
       );
 
       await viewModel.handleRoundPointsEventForTest(
