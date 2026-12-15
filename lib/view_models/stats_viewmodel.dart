@@ -1,25 +1,19 @@
 import 'dart:async';
-import 'dart:collection';
 import 'dart:developer';
 
 import 'package:daufootytipping/constants/paths.dart' as p;
 import 'package:daufootytipping/models/daucomp.dart';
-import 'package:daufootytipping/models/dauround.dart';
 import 'package:daufootytipping/models/game.dart';
 import 'package:daufootytipping/models/scoring_gamestats.dart';
-import 'package:daufootytipping/models/scoring_leaderboard.dart';
 import 'package:daufootytipping/models/scoring_roundstats.dart';
-import 'package:daufootytipping/models/scoring_roundwinners.dart';
 import 'package:daufootytipping/models/tip.dart';
-import 'package:daufootytipping/models/tipper.dart';
 import 'package:daufootytipping/services/auth_aware_stream.dart';
 import 'package:daufootytipping/services/configured_realtime_database.dart';
 import 'package:daufootytipping/services/game_stats_read_retry.dart';
 import 'package:daufootytipping/services/game_stats_store.dart';
 import 'package:daufootytipping/services/live_scores_controller.dart';
 import 'package:daufootytipping/services/round_stats_snapshot_parser.dart';
-import 'package:daufootytipping/services/stats_standings_calculator.dart'
-    as standings;
+import 'package:daufootytipping/services/stats_standings_calculator.dart';
 import 'package:daufootytipping/view_models/games_viewmodel.dart';
 import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
 import 'package:firebase_database/firebase_database.dart';
@@ -27,9 +21,10 @@ import 'package:flutter/foundation.dart';
 
 class StatsViewModel extends ChangeNotifier {
   final Map<int, Map<String, RoundStats>> _roundStatsByTipperDbKey = {};
-  final Map<int, Map<Tipper, RoundStats>> _allTipperRoundStats = {};
-  Map<int, Map<Tipper, RoundStats>> get allTipperRoundStats =>
-      UnmodifiableMapView(_allTipperRoundStats);
+  Standings _standings = .empty;
+
+  /// Current immutable standings snapshot for the viewer's cohort.
+  Standings get standings => _standings;
 
   late final LiveScoresController _liveScores = LiveScoresController(
     database: _db,
@@ -68,22 +63,10 @@ class StatsViewModel extends ChangeNotifier {
       comp.dbkey ??
       (throw StateError('StatsViewModel needs a comp with a database key'));
 
-  final Completer<void> _initialRoundPointsLoadCompleted = Completer();
-
-  List<LeaderboardEntry> _compLeaderboard = [];
-  List<LeaderboardEntry> get compLeaderboard =>
-      UnmodifiableListView(_compLeaderboard);
-
-  Map<int, List<RoundWinnerEntry>> _roundWinners = {};
-  Map<int, List<RoundWinnerEntry>> get roundWinners =>
-      UnmodifiableMapView(_roundWinners);
-
   final TippersViewModel _tippersViewModel;
   bool _hasTippersListener = false;
-  bool? _isSelectedTipperPaidUpMember;
   final Stream<bool> Function() _signedIn;
   final GameStatsReadRetry _gameStatsRetry;
-  Completer<void>? _updateLock;
 
   factory StatsViewModel(
     DAUComp selectedDAUComp,
@@ -168,27 +151,18 @@ class StatsViewModel extends ChangeNotifier {
       ? StatsCohort.paid
       : StatsCohort.free;
 
-  Future<bool> _resolveViewerPaidStatus() async {
-    final isPaid = _tippersViewModel.selectedTipper.paidForComp(
-      selectedDAUComp,
-    );
-    if (!_disposed) {
-      _isSelectedTipperPaidUpMember = isPaid;
+  void _handleEventRoundPoints(DatabaseEvent event) {
+    if (_disposed) {
+      return;
     }
-    return isPaid;
-  }
-
-  Future<void> _handleEventRoundPoints(DatabaseEvent event) async {
     try {
       if (event.snapshot.exists) {
         // Retain rows by database key so they survive tipper snapshot ordering.
         _roundStatsByTipperDbKey.addAll(
           parseRoundStatsByTipperDbKey(event.snapshot.value),
         );
-        _relinkRoundStatsToCurrentTippers();
-
         log(
-          'StatsViewModel._handleEventRoundPoints() Loaded round points for ${_allTipperRoundStats.length} rounds',
+          'StatsViewModel._handleEventRoundPoints() Loaded round points for ${_roundStatsByTipperDbKey.length} rounds',
         );
       } else {
         log(
@@ -196,98 +170,45 @@ class StatsViewModel extends ChangeNotifier {
         );
       }
 
-      if (!_initialRoundPointsLoadCompleted.isCompleted) {
-        _initialRoundPointsLoadCompleted.complete();
-      }
-
-      await _updateLeaderAndRoundAndRank();
+      _recalculateStandings();
     } catch (e, stackTrace) {
       log(
         'Error listening to /${p.statsPathRoot}/${p.roundStatsBackendRoot}: $e',
+        error: e,
+        stackTrace: stackTrace,
       );
       _roundStatsByTipperDbKey.clear();
-      _allTipperRoundStats.clear(); // Rollback partial updates
-      if (!_initialRoundPointsLoadCompleted.isCompleted) {
-        _initialRoundPointsLoadCompleted.completeError(e, stackTrace);
-      }
-      rethrow;
+      _standings = .empty;
+      notifyListeners();
     }
   }
 
   void _handleTippersUpdated() {
-    _relinkRoundStatsToCurrentTippers();
     unawaited(_gameStatsStore.setCohort(_viewerCohort));
-    unawaited(_updateLeaderAndRoundAndRank());
+    _recalculateStandings();
   }
 
-  void _relinkRoundStatsToCurrentTippers() {
+  void _recalculateStandings() {
+    if (_disposed) {
+      return;
+    }
     final relinkedStats = relinkRoundStatsToCurrentTippers(
       roundStatsByTipperDbKey: _roundStatsByTipperDbKey,
       tippers: _tippersViewModel.tippers,
     );
-    _allTipperRoundStats
-      ..clear()
-      ..addAll(relinkedStats);
-  }
-
-  Future<void> _updateLeaderAndRoundAndRank() async {
-    if (_updateLock != null) {
-      log(
-        'StatsViewModel()._updateLeaderAndRoundAndRank() Update already in progress, skipping',
-      );
-      return;
-    }
-
-    _updateLock = Completer<void>();
-
-    try {
-      await _resolveViewerPaidStatus();
-
-      log(
-        'StatsViewModel()._updateLeaderAndRoundAndRank() Updating leaderboard and round winners',
-      );
-      log(
-        'StatsViewModel()._updateLeaderAndRoundAndRank() Tipper ${_tippersViewModel.selectedTipper.name} paid status is $_isSelectedTipperPaidUpMember',
-      );
-
-      final maxRoundNumber = selectedDAUComp.daurounds.length;
-      _compLeaderboard = standings.calculateCompLeaderboard(
-        allTipperRoundStats: _allTipperRoundStats,
-        maxRoundNumber: maxRoundNumber,
-        isInViewersCohort: _isInViewersCohort,
-      );
-      _roundWinners = standings.calculateRoundWinners(
-        allTipperRoundStats: _allTipperRoundStats,
-        maxRoundNumber: maxRoundNumber,
-        isInViewersCohort: _isInViewersCohort,
-      );
-      standings.applyRoundWinsToLeaderboard(_compLeaderboard, _roundWinners);
-      standings.rankTippersPerRound(
-        allTipperRoundStats: _allTipperRoundStats,
-        maxRoundNumber: maxRoundNumber,
-        isInViewersCohort: _isInViewersCohort,
-      );
-      notifyListeners();
-    } catch (e) {
-      log('Error: $e');
-      rethrow;
-    } finally {
-      _updateLock?.complete();
-      _updateLock = null;
-    }
-  }
-
-  /// Whether [tipper] is in the viewer's cohort: paid members are ranked
-  /// against paid members, and everyone else against everyone else.
-  bool _isInViewersCohort(Tipper tipper) =>
-      _isSelectedTipperPaidUpMember == tipper.paidForComp(selectedDAUComp);
-
-  Map<Tipper, RoundStats> getRoundLeaderBoard(int roundNumber) {
-    return standings.getRoundLeaderBoard(
-      allTipperRoundStats: _allTipperRoundStats,
-      roundNumber: roundNumber,
-      isInViewersCohort: _isInViewersCohort,
+    final viewerIsPaid = _tippersViewModel.selectedTipper.paidForComp(
+      selectedDAUComp,
     );
+    log(
+      'StatsViewModel._recalculateStandings() Tipper ${_tippersViewModel.selectedTipper.name} paid status is $viewerIsPaid',
+    );
+    _standings = computeStandings(
+      roundStats: relinkedStats,
+      maxRound: selectedDAUComp.daurounds.length,
+      isInViewersCohort: (tipper) =>
+          tipper.paidForComp(selectedDAUComp) == viewerIsPaid,
+    );
+    notifyListeners();
   }
 
   Map<String, GameStatsEntry> get gamesStatsEntry => _gameStatsStore.entries;
@@ -300,17 +221,6 @@ class StatsViewModel extends ChangeNotifier {
 
   void getGamesStatsEntry(Game game, bool forceUpdate) =>
       _gameStatsStore.requestEntry(game, forceUpdate);
-
-  List<RoundStats> getTipperRoundPointsForComp(Tipper tipper) {
-    if (!_initialRoundPointsLoadCompleted.isCompleted) {
-      return [];
-    }
-    return standings.getTipperRoundPointsForComp(
-      allTipperRoundStats: _allTipperRoundStats,
-      tipper: tipper,
-      maxRoundNumber: selectedDAUComp.daurounds.length,
-    );
-  }
 
   Future<void> submitLiveScores({
     required Tip tip,
@@ -328,14 +238,6 @@ class StatsViewModel extends ChangeNotifier {
     );
   }
 
-  RoundStats getScoringRoundStats(DAURound dauRound, Tipper selectedTipper) {
-    return standings.getScoringRoundStats(
-      allTipperRoundStats: _allTipperRoundStats,
-      dauRound: dauRound,
-      selectedTipper: selectedTipper,
-    );
-  }
-
   @override
   void dispose() {
     _disposed = true;
@@ -346,7 +248,7 @@ class StatsViewModel extends ChangeNotifier {
     unawaited(_allRoundPointsStream?.cancel());
     _allRoundPointsStream = null;
     _roundStatsByTipperDbKey.clear();
-    _allTipperRoundStats.clear();
+    _standings = .empty;
     _liveScores.dispose();
     _gameStatsStore.dispose();
     super.dispose();

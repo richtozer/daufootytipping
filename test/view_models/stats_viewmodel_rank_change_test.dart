@@ -165,10 +165,10 @@ void main() {
       );
       await _settleBackgroundStats();
 
-      final aliceEntry = viewModel.compLeaderboard.singleWhere(
+      final aliceEntry = viewModel.standings.compLeaderboard.singleWhere(
         (entry) => entry.tipper == alice,
       );
-      final bobEntry = viewModel.compLeaderboard.singleWhere(
+      final bobEntry = viewModel.standings.compLeaderboard.singleWhere(
         (entry) => entry.tipper == bob,
       );
 
@@ -210,10 +210,10 @@ void main() {
       );
       await _settleBackgroundStats();
 
-      final aliceEntry = viewModel.compLeaderboard.singleWhere(
+      final aliceEntry = viewModel.standings.compLeaderboard.singleWhere(
         (entry) => entry.tipper == alice,
       );
-      final bobEntry = viewModel.compLeaderboard.singleWhere(
+      final bobEntry = viewModel.standings.compLeaderboard.singleWhere(
         (entry) => entry.tipper == bob,
       );
 
@@ -281,10 +281,10 @@ void main() {
       );
       await _settleBackgroundStats();
 
-      final aliceEntry = viewModel.compLeaderboard.singleWhere(
+      final aliceEntry = viewModel.standings.compLeaderboard.singleWhere(
         (entry) => entry.tipper == alice,
       );
-      final bobEntry = viewModel.compLeaderboard.singleWhere(
+      final bobEntry = viewModel.standings.compLeaderboard.singleWhere(
         (entry) => entry.tipper == bob,
       );
 
@@ -357,10 +357,10 @@ void main() {
       );
       await _settleBackgroundStats();
 
-      final aliceEntry = viewModel.compLeaderboard.singleWhere(
+      final aliceEntry = viewModel.standings.compLeaderboard.singleWhere(
         (entry) => entry.tipper == alice,
       );
-      final bobEntry = viewModel.compLeaderboard.singleWhere(
+      final bobEntry = viewModel.standings.compLeaderboard.singleWhere(
         (entry) => entry.tipper == bob,
       );
 
@@ -407,7 +407,7 @@ void main() {
       );
       await _settleBackgroundStats();
 
-      expect(viewModel.compLeaderboard, isEmpty);
+      expect(viewModel.standings.compLeaderboard, isEmpty);
       viewModel.dispose();
     },
   );
@@ -440,7 +440,7 @@ void main() {
       );
       await _settleBackgroundStats();
 
-      expect(viewModel.compLeaderboard.single.tipper, alice);
+      expect(viewModel.standings.compLeaderboard.single.tipper, alice);
       viewModel.dispose();
     },
   );
@@ -475,8 +475,8 @@ void main() {
     );
     await _settleBackgroundStats();
 
-    expect(viewModel.getRoundLeaderBoard(1), isEmpty);
-    expect(viewModel.getRoundLeaderBoard(2).keys, [alice]);
+    expect(viewModel.standings.roundLeaderboard(1), isEmpty);
+    expect(viewModel.standings.roundLeaderboard(2).keys, [alice]);
     viewModel.dispose();
   });
 
@@ -510,14 +510,14 @@ void main() {
     );
     await _settleBackgroundStats();
 
-    final roundOne = viewModel.allTipperRoundStats[0];
-    final roundTwo = viewModel.allTipperRoundStats[1];
-    expect(roundOne?.containsKey(alice), isFalse);
-    expect(roundOne?[bob]?.rank, 1);
-    expect(roundTwo?[alice]?.rank, 1);
-    expect(roundTwo?[bob]?.rank, 2);
-    expect(roundTwo?[bob]?.rankChange, -1);
-    expect(roundTwo?[alice]?.rankChange, 0);
+    final roundOne = viewModel.standings.roundLeaderboard(1);
+    final roundTwo = viewModel.standings.roundLeaderboard(2);
+    expect(roundOne.containsKey(alice), isFalse);
+    expect(roundOne[bob]?.rank, 1);
+    expect(roundTwo[alice]?.rank, 1);
+    expect(roundTwo[bob]?.rank, 2);
+    expect(roundTwo[bob]?.rankChange, -1);
+    expect(roundTwo[alice]?.rankChange, 0);
 
     viewModel.dispose();
   });

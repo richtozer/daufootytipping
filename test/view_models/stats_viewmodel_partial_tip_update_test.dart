@@ -158,10 +158,13 @@ void main() {
       );
       await _pump();
 
-      expect(viewModel.allTipperRoundStats, contains(0));
-      expect(viewModel.allTipperRoundStats, isNot(contains(1)));
+      expect(viewModel.standings.roundLeaderboard(1), contains(alice));
+      expect(viewModel.standings.roundLeaderboard(2), isEmpty);
 
-      final roundStats = viewModel.getScoringRoundStats(round, alice);
+      final roundStats = viewModel.standings.scoringRoundStats(
+        round.dAUroundNumber,
+        alice,
+      );
       expect(roundStats.aflPoints, 2);
       expect(roundStats.nrlPoints, 6);
 
@@ -234,12 +237,18 @@ void main() {
       );
       await _pump();
 
-      expect(viewModel.allTipperRoundStats, contains(0));
-      expect(viewModel.allTipperRoundStats, contains(1));
-      expect(viewModel.allTipperRoundStats, isNot(contains(2)));
+      expect(viewModel.standings.roundLeaderboard(1), contains(alice));
+      expect(viewModel.standings.roundLeaderboard(2), contains(alice));
+      expect(viewModel.standings.roundLeaderboard(3), isEmpty);
 
-      final roundOneStats = viewModel.getScoringRoundStats(round, alice);
-      final roundTwoStats = viewModel.getScoringRoundStats(roundTwo, alice);
+      final roundOneStats = viewModel.standings.scoringRoundStats(
+        round.dAUroundNumber,
+        alice,
+      );
+      final roundTwoStats = viewModel.standings.scoringRoundStats(
+        roundTwo.dAUroundNumber,
+        alice,
+      );
       expect(roundOneStats.roundNumber, 1);
       expect(roundOneStats.aflPoints, 2);
       expect(roundTwoStats.roundNumber, 2);
@@ -287,20 +296,26 @@ void main() {
       );
       await _pump();
 
-      final roundTwoStats = viewModel.getScoringRoundStats(roundTwo, alice);
+      final roundTwoStats = viewModel.standings.scoringRoundStats(
+        roundTwo.dAUroundNumber,
+        alice,
+      );
       expect(roundTwoStats.roundNumber, 2);
       expect(roundTwoStats.aflPoints, 0);
       expect(roundTwoStats.rank, 0);
-      final bobRoundOneStats = viewModel.getScoringRoundStats(round, bob);
+      final bobRoundOneStats = viewModel.standings.scoringRoundStats(
+        round.dAUroundNumber,
+        bob,
+      );
       expect(bobRoundOneStats.roundNumber, 1);
       expect(bobRoundOneStats.aflPoints, 0);
       expect(
-        viewModel
-            .getTipperRoundPointsForComp(alice)
+        viewModel.standings
+            .tipperRoundPoints(alice)
             .map((stats) => stats.aflPoints),
         <int>[2],
       );
-      expect(viewModel.getTipperRoundPointsForComp(bob), isEmpty);
+      expect(viewModel.standings.tipperRoundPoints(bob), isEmpty);
 
       viewModel.dispose();
     },
@@ -323,7 +338,8 @@ void main() {
       );
       await _pump();
 
-      expect(viewModel.allTipperRoundStats, isEmpty);
+      expect(viewModel.standings.roundLeaderboard(1), isEmpty);
+      expect(viewModel.standings.tipperRoundPoints(alice), isEmpty);
 
       viewModel.dispose();
     },

@@ -3,6 +3,7 @@ import 'package:daufootytipping/models/scoring_roundstats.dart';
 import 'package:daufootytipping/models/tipper.dart';
 import 'package:daufootytipping/models/tipperrole.dart';
 import 'package:daufootytipping/pages/user_home/user_home_stats_roundleaderboard.dart';
+import 'package:daufootytipping/services/stats_standings_calculator.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
 import 'package:daufootytipping/view_models/stats_viewmodel.dart';
 import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
@@ -128,8 +129,12 @@ void main() {
     when(() => statsViewModel.addListener(any())).thenAnswer((_) {});
     when(() => statsViewModel.removeListener(any())).thenAnswer((_) {});
     when(() => statsViewModel.hasLiveScoresInUse).thenReturn(false);
-    when(() => statsViewModel.getRoundLeaderBoard(3)).thenAnswer(
-      (_) => {for (final line in board) _tipper(line.name): _stats(line)},
+    when(() => statsViewModel.standings).thenAnswer(
+      (_) => Standings(
+        roundLeaderboards: {
+          3: {for (final line in board) _tipper(line.name): _stats(line)},
+        },
+      ),
     );
     when(() => tippersViewModel.selectedTipper)
         .thenReturn(_tipper('Someone else'));
@@ -238,8 +243,13 @@ void main() {
     when(() => newStats.addListener(any())).thenAnswer((_) {});
     when(() => newStats.removeListener(any())).thenAnswer((_) {});
     when(() => newStats.hasLiveScoresInUse).thenReturn(false);
-    when(() => newStats.getRoundLeaderBoard(3))
-        .thenReturn({_tipper('Zed'): _stats(_lines.first)});
+    when(() => newStats.standings).thenReturn(
+      Standings(
+        roundLeaderboards: {
+          3: {_tipper('Zed'): _stats(_lines.first)},
+        },
+      ),
+    );
     when(() => comps.statsViewModel).thenReturn(newStats);
     for (final listener in listeners) {
       listener();

@@ -49,8 +49,8 @@ class StatRoundPointsForTipper extends StatelessWidget {
     if (selectedComp == null) return const [];
     final highestRoundNumber = selectedComp.latestsCompletedRoundNumber();
     final points =
-        stats
-            .getTipperRoundPointsForComp(tipper)
+        stats.standings
+            .tipperRoundPoints(tipper)
             .where((point) => point.roundNumber <= highestRoundNumber + 1)
             .toList()
           ..sort((a, b) => a.roundNumber.compareTo(b.roundNumber));

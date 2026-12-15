@@ -24,6 +24,7 @@ import 'package:daufootytipping/pages/user_home/user_home_stats_roundmissingtips
 import 'package:daufootytipping/pages/user_home/user_home_stats_roundpointsfortipper.dart';
 import 'package:daufootytipping/pages/user_home/user_home_stats_roundwinners.dart';
 import 'package:daufootytipping/pages/user_home/user_home_team_games_history_page.dart';
+import 'package:daufootytipping/services/stats_standings_calculator.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
 import 'package:daufootytipping/view_models/games_viewmodel.dart';
 import 'package:daufootytipping/view_models/stats_viewmodel.dart';
@@ -67,6 +68,10 @@ class _StatsTableTestEnv {
   final MockStatsViewModel statsViewModel = MockStatsViewModel();
   final MockTeamsViewModel teamsViewModel = MockTeamsViewModel();
   final MockTippersViewModel tippersViewModel = MockTippersViewModel();
+  List<LeaderboardEntry> compLeaderboard = const [];
+  Map<int, List<RoundWinnerEntry>> roundWinners = const {};
+  Map<int, Map<Tipper, RoundStats>> roundLeaderboards = const {};
+  Map<int, Map<Tipper, RoundStats>> roundStatsByRound = const {};
   final DAUComp selectedComp = DAUComp(
     dbkey: 'comp-2026',
     name: 'Test Competition 2026',
@@ -113,12 +118,14 @@ Future<_StatsTableTestEnv> _setUpStatsTableEnv() async {
 
   when(() => env.statsViewModel.addListener(any())).thenAnswer((_) {});
   when(() => env.statsViewModel.removeListener(any())).thenAnswer((_) {});
-  when(() => env.statsViewModel.compLeaderboard)
-      .thenReturn(<LeaderboardEntry>[]);
-  when(() => env.statsViewModel.getRoundLeaderBoard(any())).thenReturn({});
-  when(() => env.statsViewModel.roundWinners).thenReturn({});
-  when(() => env.statsViewModel.getTipperRoundPointsForComp(env.selectedTipper))
-      .thenReturn([]);
+  when(() => env.statsViewModel.standings).thenAnswer(
+    (_) => Standings(
+      compLeaderboard: env.compLeaderboard,
+      roundWinners: env.roundWinners,
+      roundLeaderboards: env.roundLeaderboards,
+      roundStatsByRound: env.roundStatsByRound,
+    ),
+  );
   when(() => env.statsViewModel.hasLiveScoresInUse).thenReturn(false);
 
   when(() => env.tippersViewModel.selectedTipper)
@@ -151,8 +158,9 @@ Map<Tipper, RoundStats> _populateRound(_StatsTableTestEnv env) {
       'nMu': i % 3,
     })..rank = i + 1;
   }
-  when(() => env.statsViewModel.getRoundLeaderBoard(any()))
-      .thenAnswer((_) => data);
+  env.roundLeaderboards = {
+    for (final round in const [1, 2, 24, 25]) round: data,
+  };
   return data;
 }
 
@@ -204,7 +212,7 @@ Map<int, List<RoundWinnerEntry>> _populateWinners(_StatsTableTestEnv env) {
           ),
       ],
   };
-  when(() => env.statsViewModel.roundWinners).thenAnswer((_) => winners);
+  env.roundWinners = winners;
   return winners;
 }
 
@@ -239,12 +247,12 @@ List<RoundStats> _populatePoints(_StatsTableTestEnv env) {
         'nMu': round % 5,
       }),
   ];
-  // The view model ranks each round after loading them.
   for (final point in points) {
     point.rank = point.roundNumber % 5 + 1;
   }
-  when(() => env.statsViewModel.getTipperRoundPointsForComp(env.selectedTipper))
-      .thenAnswer((_) => List.of(points));
+  env.roundStatsByRound = {
+    for (final point in points) point.roundNumber: {env.selectedTipper: point},
+  };
   return points;
 }
 
@@ -549,11 +557,18 @@ void main() {
   });
 
   testWidgets('round change refreshes the retained page state', (tester) async {
-    _populateRound(env);
+    final data = _populateRound(env);
+    final roundTwoEntry = data.entries.last;
+    env.roundLeaderboards = {
+      1: data,
+      2: {roundTwoEntry.key: roundTwoEntry.value},
+    };
     await _pumpRound(tester);
+    expect(find.text('Test Tipper'), findsOneWidget);
     await _pumpRound(tester, round: 2);
-    verify(() => env.statsViewModel.getRoundLeaderBoard(2)).called(1);
     expect(find.text('Round 2 Leaderboard'), findsOneWidget);
+    expect(find.text('Test Tipper'), findsNothing);
+    expect(find.text('Member 23'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -586,7 +601,7 @@ void main() {
   });
 
   testWidgets('competition leaderboard renders its AppTable', (tester) async {
-    when(() => env.statsViewModel.compLeaderboard).thenReturn([
+    env.compLeaderboard = [
       LeaderboardEntry(
         rank: 1,
         tipper: env.selectedTipper,
@@ -599,7 +614,7 @@ void main() {
         aflUPS: 0,
         nrlUPS: 0,
       ),
-    ]);
+    ];
     await _expectPageRendersTable(tester, const StatCompLeaderboard());
   });
 
@@ -698,7 +713,7 @@ void main() {
         2: [winner(2, bob, 10)],
         3: [winner(3, carol, 12)],
       };
-      when(() => env.statsViewModel.roundWinners).thenAnswer((_) => winners);
+      env.roundWinners = winners;
 
       await _pumpRound(tester, width: 680, page: const StatRoundWinners());
       AppTable table() => tester.widget<AppTable>(find.byType(AppTable));
@@ -723,6 +738,7 @@ void main() {
         1: [winner(1, alice, 20)],
         2: [winner(2, bob, 10), winner(2, dave, 10)],
       };
+      env.roundWinners = winners;
       for (final listener in List<VoidCallback>.of(listeners)) {
         listener();
       }
@@ -757,13 +773,11 @@ void main() {
         aflUPS: 1,
         nrlUPS: 2,
       );
-      when(() => env.statsViewModel.roundWinners).thenAnswer(
-        (_) => {
-          3: [entry(3, other)],
-          2: [entry(2, env.selectedTipper), entry(2, other)],
-          1: [entry(1, other)],
-        },
-      );
+      env.roundWinners = {
+        3: [entry(3, other)],
+        2: [entry(2, env.selectedTipper), entry(2, other)],
+        1: [entry(1, other)],
+      };
       await _pumpRound(tester, width: 680, page: const StatRoundWinners());
       final context = tester.element(find.byType(AppTable));
       final band = Theme.of(context).colorScheme.surfaceContainerHigh;
@@ -856,9 +870,9 @@ void main() {
         aflUPS: 0,
         nrlUPS: 0,
       );
-      when(() => env.statsViewModel.roundWinners).thenReturn({
+      env.roundWinners = {
         1: [winner('Old Winner')],
-      });
+      };
       when(() => env.statsViewModel.hasLiveScoresInUse).thenReturn(false);
       when(() => env.statsViewModel.gamesWithLiveScores).thenReturn(const []);
 
@@ -879,9 +893,13 @@ void main() {
       final newStats = MockStatsViewModel();
       when(() => newStats.addListener(any())).thenAnswer((_) {});
       when(() => newStats.removeListener(any())).thenAnswer((_) {});
-      when(() => newStats.roundWinners).thenReturn({
-        1: [winner('New Winner')],
-      });
+      when(() => newStats.standings).thenReturn(
+        Standings(
+          roundWinners: {
+            1: [winner('New Winner')],
+          },
+        ),
+      );
       when(() => newStats.hasLiveScoresInUse).thenReturn(true);
       when(() => newStats.gamesWithLiveScores).thenReturn([liveGame]);
 
@@ -1087,10 +1105,10 @@ void main() {
     }
 
     for (final arriving in [points, points.reversed.toList()]) {
-      when(
-        () =>
-            env.statsViewModel.getTipperRoundPointsForComp(env.selectedTipper),
-      ).thenAnswer((_) => List.of(arriving));
+      env.roundStatsByRound = {
+        for (final point in arriving)
+          point.roundNumber: {env.selectedTipper: point},
+      };
       notify();
       await tester.pump();
       for (var column = 0; column < 8; column++) {
@@ -1138,8 +1156,7 @@ void main() {
     when(() => newStats.addListener(any())).thenAnswer((_) {});
     when(() => newStats.removeListener(any())).thenAnswer((_) {});
     when(() => newStats.hasLiveScoresInUse).thenReturn(false);
-    when(() => newStats.getTipperRoundPointsForComp(env.selectedTipper))
-        .thenReturn([]);
+    when(() => newStats.standings).thenReturn(Standings.empty);
     when(() => env.dauCompsViewModel.statsViewModel).thenReturn(newStats);
     final listeners = verify(
       () => env.dauCompsViewModel.addListener(captureAny()),

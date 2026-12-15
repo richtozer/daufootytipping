@@ -96,7 +96,7 @@ class StatRoundWinners extends StatelessWidget {
       ],
       initialSort: const AppSort(column: 0, ascending: false),
       entries: (stats) =>
-          stats.roundWinners.values.expand((group) => group).toList(),
+          stats.standings.roundWinners.values.expand((group) => group).toList(),
       shownValues: _shownValues,
       buildRow: _buildRow,
       heading: (_) => const AppTableHeading(

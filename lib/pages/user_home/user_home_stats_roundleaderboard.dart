@@ -119,8 +119,10 @@ class StatRoundLeaderboard extends StatelessWidget {
       sortKeys: _sortKeys,
       tieBreakKeys: [(entry) => entry.key.name.toLowerCase()],
       initialSort: const AppSort(column: 1, ascending: true),
-      entries: (stats) =>
-          stats.getRoundLeaderBoard(roundNumberToDisplay).entries.toList(),
+      entries: (stats) => stats.standings
+          .roundLeaderboard(roundNumberToDisplay)
+          .entries
+          .toList(),
       shownValues: _shownValues,
       buildRow: _buildRow,
       heading: (_) => AppTableHeading(

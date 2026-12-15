@@ -118,7 +118,7 @@ void main() {
 
       roundStatsEvents.add(_roundPointsEvent());
       await _pump();
-      expect(viewModel.compLeaderboard, isEmpty);
+      expect(viewModel.standings.compLeaderboard, isEmpty);
 
       final paidTipper = _tipper('new-tipper', paidFor: comp);
       when(() => tippersViewModel.tippers)
@@ -128,7 +128,7 @@ void main() {
       await _pump();
 
       expect(
-        viewModel.compLeaderboard.map((entry) => entry.tipper),
+        viewModel.standings.compLeaderboard.map((entry) => entry.tipper),
         contains(same(paidTipper)),
       );
 
@@ -158,7 +158,7 @@ void main() {
 
       roundStatsEvents.add(_roundPointsEvent());
       await _pump();
-      expect(viewModel.compLeaderboard, isEmpty);
+      expect(viewModel.standings.compLeaderboard, isEmpty);
 
       final freeTipper = _tipper('new-tipper');
       when(() => tippersViewModel.tippers)
@@ -168,7 +168,7 @@ void main() {
       await _pump();
 
       expect(
-        viewModel.compLeaderboard.map((entry) => entry.tipper),
+        viewModel.standings.compLeaderboard.map((entry) => entry.tipper),
         contains(same(freeTipper)),
       );
 
@@ -192,7 +192,7 @@ void main() {
 
     roundStatsEvents.add(_roundPointsEvent());
     await _pump();
-    expect(viewModel.compLeaderboard, isEmpty);
+    expect(viewModel.standings.compLeaderboard, isEmpty);
 
     final paidTipper = _tipper('new-tipper', paidFor: comp);
     when(() => tippersViewModel.tippers)
@@ -202,27 +202,76 @@ void main() {
     await _pump();
 
     expect(
-      viewModel.compLeaderboard.map((entry) => entry.tipper),
+      viewModel.standings.compLeaderboard.map((entry) => entry.tipper),
       contains(same(paidTipper)),
     );
+
+    viewModel.dispose();
+  });
+
+  test('a paid-status change arriving mid-update ends with the leaderboard in the right cohort', () async {
+    final freeViewer = _tipper('viewer');
+    final paidViewer = _tipper('viewer', paidFor: comp);
+    final paidTipper = _tipper('paid-tipper', paidFor: comp);
+    final freeTipper = _tipper('free-tipper');
+
+    var currentViewer = freeViewer;
+    var shouldFlipOnRead = false;
+    var flipped = false;
+
+    when(() => tippersViewModel.selectedTipper).thenAnswer((_) {
+      if (shouldFlipOnRead && !flipped) {
+        flipped = true;
+        scheduleMicrotask(() {
+          currentViewer = paidViewer;
+          when(() => tippersViewModel.tippers)
+              .thenReturn(<Tipper>[paidViewer, paidTipper, freeTipper]);
+          tippersListener();
+        });
+      }
+      return currentViewer;
+    });
+    when(() => tippersViewModel.tippers)
+        .thenReturn(<Tipper>[freeViewer, paidTipper, freeTipper]);
+
+    final viewModel = StatsViewModel(
+      comp,
+      gamesViewModel,
+      tippersViewModel,
+      signedIn: () => Stream.value(true),
+      database: database,
+    );
+    await _pump();
+
+    shouldFlipOnRead = true;
+    roundStatsEvents.add(
+      _roundPointsEventForKeys(const ['paid-tipper', 'free-tipper']),
+    );
+    await _pump();
+
+    expect(viewModel.standings.compLeaderboard.map((entry) => entry.tipper), [
+      same(paidTipper),
+    ]);
 
     viewModel.dispose();
   });
 }
 
 Future<void> _pump() async {
-  for (var i = 0; i < 4; i++) {
+  for (var i = 0; i < 6; i++) {
     await Future<void>.delayed(.zero);
   }
 }
 
-DatabaseEvent _roundPointsEvent() {
+DatabaseEvent _roundPointsEvent() =>
+    _roundPointsEventForKeys(const ['new-tipper']);
+
+DatabaseEvent _roundPointsEventForKeys(List<String> tipperKeys) {
   final snapshot = MockDataSnapshot();
   final event = MockDatabaseEvent();
-  when(() => snapshot.exists).thenReturn(true);
-  when(() => snapshot.value).thenReturn(<String, Object?>{
-    '1': <String, Object?>{
-      'new-tipper': RoundStats(
+  final roundEntry = <String, Object?>{
+    for (final key in tipperKeys)
+      key: RoundStats(
         roundNumber: 1,
         aflPoints: 2,
         aflMaxPoints: 4,
@@ -237,8 +286,9 @@ DatabaseEvent _roundPointsEvent() {
         nrlTipsOutstanding: 0,
         aflTipsOutstanding: 0,
       ).toJson(),
-    },
-  });
+  };
+  when(() => snapshot.exists).thenReturn(true);
+  when(() => snapshot.value).thenReturn(<String, Object?>{'1': roundEntry});
   when(() => event.snapshot).thenReturn(snapshot);
   return event;
 }

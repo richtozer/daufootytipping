@@ -13,6 +13,7 @@ import 'package:daufootytipping/models/tipperrole.dart';
 import 'package:daufootytipping/pages/user_home/user_home.dart';
 import 'package:daufootytipping/pages/user_home/user_home_tips.dart';
 import 'package:daufootytipping/pages/user_home/user_home_tips_round_leagueheader_listtile.dart';
+import 'package:daufootytipping/services/stats_standings_calculator.dart';
 import 'package:daufootytipping/services/unconfirmed_tips_service.dart';
 import 'package:daufootytipping/view_models/app_controls_viewmodel.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
@@ -823,21 +824,27 @@ void main() {
       fixtureMatchNumber: 1,
     );
     final statsViewModel = _MockStatsViewModel();
-    when(() => statsViewModel.getScoringRoundStats(any(), any())).thenReturn(
-      RoundStats(
-        roundNumber: 1,
-        aflPoints: 0,
-        aflMaxPoints: 0,
-        aflMarginTips: 0,
-        aflMarginUPS: 0,
-        nrlPoints: 7,
-        nrlMaxPoints: 9,
-        nrlMarginTips: 0,
-        nrlMarginUPS: 0,
-        rank: 3,
-        rankChange: 0,
-        nrlTipsOutstanding: 0,
-        aflTipsOutstanding: 0,
+    when(() => statsViewModel.standings).thenReturn(
+      Standings(
+        roundStatsByRound: {
+          1: {
+            tipper: RoundStats(
+              roundNumber: 1,
+              aflPoints: 0,
+              aflMaxPoints: 0,
+              aflMarginTips: 0,
+              aflMarginUPS: 0,
+              nrlPoints: 7,
+              nrlMaxPoints: 9,
+              nrlMarginTips: 0,
+              nrlMarginUPS: 0,
+              rank: 3,
+              rankChange: 0,
+              nrlTipsOutstanding: 0,
+              aflTipsOutstanding: 0,
+            ),
+          },
+        },
       ),
     );
     when(() => dauCompsViewModel.statsViewModel).thenReturn(statsViewModel);

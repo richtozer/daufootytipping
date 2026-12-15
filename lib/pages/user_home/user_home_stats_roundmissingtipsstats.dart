@@ -92,8 +92,8 @@ class RoundMissingTipsStats extends StatelessWidget {
       sortKeys: _sortKeys,
       tieBreakKeys: [(entry) => entry.key.name.toLowerCase()],
       initialSort: const AppSort(column: 1, ascending: false),
-      entries: (stats) => stats
-          .getRoundLeaderBoard(roundNumberToDisplay)
+      entries: (stats) => stats.standings
+          .roundLeaderboard(roundNumberToDisplay)
           .entries
           .where((entry) => _tipsNeeded(entry.value) > 0)
           .toList(),
@@ -101,7 +101,10 @@ class RoundMissingTipsStats extends StatelessWidget {
       buildRow: _buildRow,
       heading: (stats) {
         final leaderboard =
-            stats?.getRoundLeaderBoard(roundNumberToDisplay).entries.toList() ??
+            stats?.standings
+                .roundLeaderboard(roundNumberToDisplay)
+                .entries
+                .toList() ??
             const <_Entry>[];
         return AppTableHeading(
           leading: const Hero(

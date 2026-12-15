@@ -4,6 +4,7 @@ import 'package:daufootytipping/models/tipper.dart';
 import 'package:daufootytipping/models/tipperrole.dart';
 import 'package:daufootytipping/pages/user_home/user_home_stats_roundpointsfortipper.dart';
 import 'package:daufootytipping/pages/user_home/user_home_stats_roundwinners.dart';
+import 'package:daufootytipping/services/stats_standings_calculator.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
 import 'package:daufootytipping/view_models/stats_viewmodel.dart';
 import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
@@ -41,6 +42,7 @@ void main() {
     when(() => statsViewModel.addListener(any())).thenAnswer((_) {});
     when(() => statsViewModel.removeListener(any())).thenAnswer((_) {});
     when(() => statsViewModel.hasLiveScoresInUse).thenReturn(false);
+    when(() => statsViewModel.standings).thenReturn(Standings.empty);
     final tippers = _MockTippersViewModel();
     when(() => tippers.selectedTipper).thenReturn(_tipper);
     // No competition chosen: the points page shows its heading and no rows.
@@ -63,21 +65,25 @@ void main() {
   testWidgets('a round winner is 30pt and tagged with their round', (
     tester,
   ) async {
-    when(() => statsViewModel.roundWinners).thenReturn({
-      7: [
-        RoundWinnerEntry(
-          roundNumber: 7,
-          tipper: _tipper,
-          total: 20,
-          nRL: 12,
-          aFL: 8,
-          aflMargins: 0,
-          nrlMargins: 0,
-          aflUPS: 0,
-          nrlUPS: 0,
-        ),
-      ],
-    });
+    when(() => statsViewModel.standings).thenReturn(
+      Standings(
+        roundWinners: {
+          7: [
+            RoundWinnerEntry(
+              roundNumber: 7,
+              tipper: _tipper,
+              total: 20,
+              nRL: 12,
+              aFL: 8,
+              aflMargins: 0,
+              nrlMargins: 0,
+              aflUPS: 0,
+              nrlUPS: 0,
+            ),
+          ],
+        },
+      ),
+    );
     await tester.pumpWidget(const MaterialApp(home: StatRoundWinners()));
     final row = tester.widget<AppTable>(find.byType(AppTable)).rows.single;
     await tester.pumpWidget(

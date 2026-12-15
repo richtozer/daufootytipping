@@ -167,8 +167,8 @@ class _RoundSummary extends StatelessWidget {
       statsViewModel: statsViewModel,
       builder: (statsViewModel) => _RoundStatsLine(
         league: league,
-        roundStats: statsViewModel.getScoringRoundStats(
-          dauRound,
+        roundStats: statsViewModel.standings.scoringRoundStats(
+          dauRound.dAUroundNumber,
           selectedTipper,
         ),
         hasScoredGame: hasScoredGame,

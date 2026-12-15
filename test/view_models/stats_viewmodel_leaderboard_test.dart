@@ -162,7 +162,7 @@ void main() {
   test('ranks the leaderboard with ties sharing a rank, then by name', () {
     expect(
       [
-        for (final entry in viewModel.compLeaderboard)
+        for (final entry in viewModel.standings.compLeaderboard)
           (
             entry.tipper.name,
             entry.rank,
@@ -185,7 +185,8 @@ void main() {
   test('ranks each round with ties sharing a rank, and the change since '
       'the round before', () {
     Map<String, (int, int)> roundRanks(int roundNumber) => {
-      for (final entry in viewModel.getRoundLeaderBoard(roundNumber).entries)
+      for (final entry
+          in viewModel.standings.roundLeaderboard(roundNumber).entries)
         entry.key.name: (entry.value.rank, entry.value.rankChange),
     };
 
@@ -204,13 +205,13 @@ void main() {
   });
 
   test('adds up margins and upsets across the rounds', () {
-    final alice = viewModel.compLeaderboard.first;
+    final alice = viewModel.standings.compLeaderboard.first;
 
     expect(
       (alice.aflMargins, alice.aflUPS, alice.nrlMargins, alice.nrlUPS),
       (7, 0, 0, 0),
     );
-    final viewer = viewModel.compLeaderboard[2];
+    final viewer = viewModel.standings.compLeaderboard[2];
     expect(
       (viewer.aflMargins, viewer.aflUPS, viewer.nrlMargins, viewer.nrlUPS),
       (2, 0, 0, 4),
@@ -220,7 +221,7 @@ void main() {
   test('names every tipper on the top score as a round winner', () {
     expect(
       {
-        for (final round in viewModel.roundWinners.entries)
+        for (final round in viewModel.standings.roundWinners.entries)
           round.key: {
             for (final winner in round.value)
               (winner.tipper.name, winner.roundNumber, winner.total),
@@ -233,7 +234,7 @@ void main() {
     );
     expect(
       {
-        for (final entry in viewModel.compLeaderboard)
+        for (final entry in viewModel.standings.compLeaderboard)
           entry.tipper.name: entry.numRoundsWon,
       },
       {'alice': 1, 'bob': 1, 'viewer': 1, 'zed': 1},

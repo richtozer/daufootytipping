@@ -160,7 +160,7 @@ class StatCompLeaderboard extends StatelessWidget {
       sortKeys: _sortKeys,
       tieBreakKeys: [(entry) => entry.tipper.name.toLowerCase()],
       initialSort: const AppSort(column: 1, ascending: true),
-      entries: (stats) => stats.compLeaderboard,
+      entries: (stats) => stats.standings.compLeaderboard,
       shownValues: _shownValues,
       buildRow: _buildRow,
       heading: (_) {

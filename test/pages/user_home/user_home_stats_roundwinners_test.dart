@@ -3,6 +3,7 @@ import 'package:daufootytipping/models/scoring_roundwinners.dart';
 import 'package:daufootytipping/models/tipper.dart';
 import 'package:daufootytipping/models/tipperrole.dart';
 import 'package:daufootytipping/pages/user_home/user_home_stats_roundwinners.dart';
+import 'package:daufootytipping/services/stats_standings_calculator.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
 import 'package:daufootytipping/view_models/stats_viewmodel.dart';
 import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
@@ -127,8 +128,8 @@ void main() {
     when(() => comps.removeListener(any())).thenAnswer((_) {});
     when(() => comps.statsViewModel).thenReturn(statsViewModel);
     when(() => statsViewModel.hasLiveScoresInUse).thenReturn(false);
-    when(() => statsViewModel.roundWinners)
-        .thenAnswer((_) => _buildWinners(winners));
+    when(() => statsViewModel.standings)
+        .thenAnswer((_) => Standings(roundWinners: _buildWinners(winners)));
     when(() => tippersViewModel.selectedTipper)
         .thenReturn(_tipper('Someone else'));
 

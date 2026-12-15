@@ -32,8 +32,7 @@ here's the complete dependency structure between the view models:
       │   └── GamesViewModel (shared)
       └── StatsViewModel
           ├── GamesViewModel (shared)
-          ├── TippersViewModel (shared)
-          └── TipsViewModel (shared)
+          └── TippersViewModel (shared)
 
   GameTipViewModel Tree
 
@@ -65,7 +64,7 @@ here's the complete dependency structure between the view models:
   - DAUCompsViewModel - Registered with Config parameters
 
   Competition-owned child view models (held on DAUCompsViewModel):
-  - StatsViewModel - Created per DAUComp
+  - StatsViewModel - Created per DAUComp (user mode only)
   - GamesViewModel - Created per DAUComp
   - TipsViewModel - Created per DAUComp/Tipper combo
 

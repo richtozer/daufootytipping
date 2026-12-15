@@ -6,6 +6,7 @@ import 'package:daufootytipping/models/tipper.dart';
 import 'package:daufootytipping/models/tipperrole.dart';
 import 'package:daufootytipping/pages/user_home/user_home_stats_compleaderboard.dart';
 import 'package:daufootytipping/pages/user_home/user_home_stats_roundpointsfortipper.dart';
+import 'package:daufootytipping/services/stats_standings_calculator.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
 import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
 import 'package:daufootytipping/widgets/app_table/app_table.dart';
@@ -85,10 +86,9 @@ void main() {
     when(() => comps.statsViewModel).thenReturn(stats);
     when(() => stats.addListener(any())).thenAnswer((_) {});
     when(() => stats.removeListener(any())).thenAnswer((_) {});
-    when(() => stats.compLeaderboard).thenAnswer((_) => entries);
+    when(() => stats.standings)
+        .thenAnswer((_) => Standings(compLeaderboard: entries));
     when(() => stats.hasLiveScoresInUse).thenReturn(false);
-    when(() => stats.getTipperRoundPointsForComp(entries.first.tipper))
-        .thenAnswer((_) => []);
     when(() => tippers.selectedTipper).thenReturn(entries.first.tipper);
     di.registerSingleton<DAUCompsViewModel>(comps);
     di.registerSingleton<TippersViewModel>(tippers);
@@ -188,7 +188,7 @@ void main() {
     when(() => newStats.addListener(any())).thenAnswer((_) {});
     when(() => newStats.removeListener(any())).thenAnswer((_) {});
     when(() => newStats.hasLiveScoresInUse).thenReturn(false);
-    when(() => newStats.compLeaderboard).thenReturn([]);
+    when(() => newStats.standings).thenReturn(Standings.empty);
     when(() => comps.statsViewModel).thenReturn(newStats);
     notify();
     await tester.pump();
