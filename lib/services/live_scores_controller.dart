@@ -17,6 +17,7 @@ import 'package:synchronized/synchronized.dart';
 /// Owns cached crowd-sourced live scores, its Realtime Database stream and path,
 /// its [GamesViewModel] listener for reconciling, and history writes.
 class LiveScoresController {
+  /// Creates a [LiveScoresController] for [compDbKey] bound to [gamesViewModel].
   LiveScoresController({
     required DatabaseReference database,
     required String compDbKey,
@@ -214,7 +215,7 @@ class LiveScoresController {
 
     if (_hasOfficialFixtureScores(game)) {
       log(
-        'StatsViewModel._reconcileLiveScoresWithCurrentGames() Ignoring stale live score for game $gameDbKey because official fixture scores exist.',
+        'LiveScoresController._reconcile() Ignoring stale live score for game $gameDbKey because official fixture scores exist.',
       );
       return (showsLiveScore: false, scoringChanged: false);
     }
@@ -231,7 +232,7 @@ class LiveScoresController {
       scoringChanged = true;
     }
     log(
-      'StatsViewModel._reconcileLiveScoresWithCurrentGames() Loaded live score for game ${game.dbkey}',
+      'LiveScoresController._reconcile() Loaded live score for game ${game.dbkey}',
     );
     return (showsLiveScore: true, scoringChanged: scoringChanged);
   }

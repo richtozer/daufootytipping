@@ -879,8 +879,15 @@ void main() {
     );
     await _settleAsyncWork();
 
+    final unloadedGame = buildGame(
+      dbKey: 'nrl-04-999',
+      league: League.nrl,
+      fixtureRoundNumber: 4,
+      fixtureMatchNumber: 999,
+      score: (home: null, away: null),
+    );
     expect(
-      viewModel.gamesStatsEntry['nrl-04-999']?.percentageTippedHome,
+      viewModel.gameStatsEntryFor(unloadedGame)?.percentageTippedHome,
       0.625,
     );
     verifyNever(() => gamesViewModel.findGame('nrl-04-999'));

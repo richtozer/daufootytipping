@@ -68,6 +68,8 @@ class StatsViewModel extends ChangeNotifier {
   final Stream<bool> Function() _signedIn;
   final GameStatsReadRetry _gameStatsRetry;
 
+  /// Creates a [StatsViewModel] for [selectedDAUComp] using [tippersViewModel]
+  /// and optional [gamesViewModel].
   factory StatsViewModel(
     DAUComp selectedDAUComp,
     GamesViewModel? gamesViewModel,
@@ -157,14 +159,16 @@ class StatsViewModel extends ChangeNotifier {
     }
     try {
       if (event.snapshot.exists) {
-        // Retain rows by database key so they survive tipper snapshot ordering.
-        _roundStatsByTipperDbKey.addAll(
-          parseRoundStatsByTipperDbKey(event.snapshot.value),
-        );
+        final parsedRounds = parseRoundStatsByTipperDbKey(event.snapshot.value);
+        // Replace on full-node snapshots so deleted backend rounds disappear.
+        _roundStatsByTipperDbKey
+          ..clear()
+          ..addAll(parsedRounds);
         log(
           'StatsViewModel._handleEventRoundPoints() Loaded round points for ${_roundStatsByTipperDbKey.length} rounds',
         );
       } else {
+        _roundStatsByTipperDbKey.clear();
         log(
           'StatsViewModel._handleEventRoundPoints() Snapshot ${event.snapshot.ref.path} does not exist in _handleEventRoundPoints',
         );
@@ -184,14 +188,27 @@ class StatsViewModel extends ChangeNotifier {
   }
 
   void _handleTippersUpdated() {
-    unawaited(_gameStatsStore.setCohort(_viewerCohort));
-    _recalculateStandings();
+    if (_disposed) {
+      return;
+    }
+    _updateStandingsSnapshot();
+    final cohort = _viewerCohort;
+    final cohortWillChange = _gameStatsStore.cohort != cohort;
+    unawaited(_gameStatsStore.setCohort(cohort));
+    if (!cohortWillChange) {
+      notifyListeners();
+    }
   }
 
   void _recalculateStandings() {
     if (_disposed) {
       return;
     }
+    _updateStandingsSnapshot();
+    notifyListeners();
+  }
+
+  void _updateStandingsSnapshot() {
     final relinkedStats = relinkRoundStatsToCurrentTippers(
       roundStatsByTipperDbKey: _roundStatsByTipperDbKey,
       tippers: _tippersViewModel.tippers,
@@ -208,10 +225,7 @@ class StatsViewModel extends ChangeNotifier {
       isInViewersCohort: (tipper) =>
           tipper.paidForComp(selectedDAUComp) == viewerIsPaid,
     );
-    notifyListeners();
   }
-
-  Map<String, GameStatsEntry> get gamesStatsEntry => _gameStatsStore.entries;
 
   GameStatsEntry? gameStatsEntryFor(Game game) =>
       _gameStatsStore.entryFor(game);

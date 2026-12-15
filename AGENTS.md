@@ -64,7 +64,7 @@ This document defines how the human maintainer and the coding agent collaborate 
 - Documentation: Update inline docs or this file if workflows or expectations change.
 
 ### View model services
-- `DAUCompsViewModel` and `StatsViewModel` keep their state and listeners, and delegate the work to services in `lib/services/` (snapshot handling, round linking, saving, ladder cache, standings, live scores, game stats), each with its own unit tests.
+- `DAUCompsViewModel` keeps its state and listeners and delegates work to services in `lib/services/` (snapshot handling, round linking, saving, ladder cache); `StatsViewModel` owns the round-stats stream and synchronous `computeStandings` calculation, while `GameStatsStore` and `LiveScoresController` own their own streams, paths, and listeners, each with unit tests.
 - DI pattern: New services are constructor‑injected with safe defaults. Tests can inject fakes/mocks without touching global DI.
 - Behavior gates: Public APIs on the view models must remain stable. `notifyListeners` semantics and single‑flight guards are preserved.
 

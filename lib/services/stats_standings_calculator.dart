@@ -7,23 +7,43 @@ import 'package:flutter/foundation.dart' show immutable;
 /// Immutable snapshot of competition standings for the viewer's cohort.
 @immutable
 class Standings {
-  static const Standings empty = Standings();
+  /// An empty standings snapshot shown before any round stats arrive.
+  static const Standings empty = Standings._();
 
-  const Standings({
-    this.compLeaderboard = const [],
-    this.roundWinners = const {},
+  const Standings._({
+    List<LeaderboardEntry> compLeaderboard = const [],
+    Map<int, List<RoundWinnerEntry>> roundWinners = const {},
+    Map<int, Map<Tipper, RoundStats>> roundLeaderboards = const {},
+    Map<int, Map<Tipper, RoundStats>> roundStatsByRound = const {},
+    bool hasRoundStats = false,
+  }) : _compLeaderboard = compLeaderboard,
+       _roundWinners = roundWinners,
+       _roundLeaderboards = roundLeaderboards,
+       _roundStatsByRound = roundStatsByRound,
+       _hasRoundStats = hasRoundStats;
+
+  /// Creates an immutable snapshot of competition standings.
+  factory Standings({
+    List<LeaderboardEntry> compLeaderboard = const [],
+    Map<int, List<RoundWinnerEntry>> roundWinners = const {},
     Map<int, Map<Tipper, RoundStats>> roundLeaderboards = const {},
     Map<int, Map<Tipper, RoundStats>>? roundStatsByRound,
-  }) : _roundLeaderboards = roundLeaderboards,
-       _roundStatsByRound = roundStatsByRound ?? roundLeaderboards;
+  }) {
+    final copiedLeaderboards = _copyRoundStatsMap(roundLeaderboards);
+    final copiedRoundStats = roundStatsByRound == null
+        ? copiedLeaderboards
+        : _copyRoundStatsMap(roundStatsByRound);
+    return Standings._(
+      compLeaderboard: _copyLeaderboardList(compLeaderboard),
+      roundWinners: _copyRoundWinnersMap(roundWinners),
+      roundLeaderboards: copiedLeaderboards,
+      roundStatsByRound: copiedRoundStats,
+      hasRoundStats: copiedRoundStats.isNotEmpty,
+    );
+  }
 
-  /// Overall competition leaderboard for the viewer's cohort, including round
-  /// win counts.
-  final List<LeaderboardEntry> compLeaderboard;
-
-  /// Winners of each scored round within the viewer's cohort, keyed by
-  /// zero-based round index.
-  final Map<int, List<RoundWinnerEntry>> roundWinners;
+  final List<LeaderboardEntry> _compLeaderboard;
+  final Map<int, List<RoundWinnerEntry>> _roundWinners;
 
   /// Cohort-filtered ranked copies, keyed by 1-based round number.
   final Map<int, Map<Tipper, RoundStats>> _roundLeaderboards;
@@ -32,27 +52,53 @@ class Standings {
   /// 1-based round number in ascending round order.
   final Map<int, Map<Tipper, RoundStats>> _roundStatsByRound;
 
+  final bool _hasRoundStats;
+
+  /// Overall competition leaderboard for the viewer's cohort, including round
+  /// win counts.
+  List<LeaderboardEntry> get compLeaderboard =>
+      _copyLeaderboardList(_compLeaderboard);
+
+  /// Winners of each scored round within the viewer's cohort, keyed by
+  /// zero-based round index.
+  Map<int, List<RoundWinnerEntry>> get roundWinners =>
+      _copyRoundWinnersMap(_roundWinners);
+
   /// Returns the round stats map for [roundNumber] filtered to the viewer's
   /// cohort.
   Map<Tipper, RoundStats> roundLeaderboard(int roundNumber) {
     assert(roundNumber != -1);
-    return _roundLeaderboards[roundNumber] ?? const {};
+    final round = _roundLeaderboards[roundNumber];
+    if (round == null) {
+      return const {};
+    }
+    return Map.unmodifiable({
+      for (final entry in round.entries)
+        entry.key: _copyRoundStats(entry.value),
+    });
   }
 
   /// Returns [tipper]'s round stats across all comp rounds included in this
   /// snapshot.
-  List<RoundStats> tipperRoundPoints(Tipper tipper) => [
-    for (final round in _roundStatsByRound.values) ?round[tipper],
-  ];
+  List<RoundStats> tipperRoundPoints(Tipper tipper) {
+    final matching = [
+      for (final round in _roundStatsByRound.values) ?round[tipper],
+    ];
+    return List.unmodifiable([
+      for (final stats in matching) _copyRoundStats(stats),
+    ]);
+  }
 
   /// Returns [tipper]'s stats for [roundNumber], or a zeroed fallback if none
   /// exist yet.
   RoundStats scoringRoundStats(int roundNumber, Tipper tipper) {
-    if (_roundStatsByRound.isEmpty) {
+    if (!_hasRoundStats) {
       return _emptyRoundStats(0);
     }
-    return _roundStatsByRound[roundNumber]?[tipper] ??
-        _emptyRoundStats(roundNumber);
+    final stats = _roundStatsByRound[roundNumber]?[tipper];
+    return stats == null
+        ? _emptyRoundStats(roundNumber)
+        : _copyRoundStats(stats);
   }
 }
 
@@ -63,8 +109,11 @@ Standings computeStandings({
   required int maxRound,
   required bool Function(Tipper) isInViewersCohort,
 }) {
-  if (roundStats.isEmpty || maxRound <= 0) {
+  if (roundStats.isEmpty) {
     return .empty;
+  }
+  if (maxRound <= 0) {
+    return const Standings._(hasRoundStats: true);
   }
 
   final winners = _calculateRoundWinners(
@@ -85,7 +134,7 @@ Standings computeStandings({
     isInViewersCohort: isInViewersCohort,
   );
 
-  return Standings(
+  return Standings._(
     compLeaderboard: List.unmodifiable(leaderboard),
     roundWinners: Map.unmodifiable({
       for (final entry in winners.entries)
@@ -93,6 +142,7 @@ Standings computeStandings({
     }),
     roundLeaderboards: rankedRounds.roundLeaderboards,
     roundStatsByRound: rankedRounds.roundStatsByRound,
+    hasRoundStats: true,
   );
 }
 
@@ -164,7 +214,9 @@ _rankSingleRound({
 
   final allCopies = <Tipper, RoundStats>{
     for (final entry in rawTipperStats.entries)
-      entry.key: cohortCopies[entry.key] ?? _copyRoundStats(entry.value),
+      entry.key:
+          cohortCopies[entry.key] ??
+          _copyRoundStats(entry.value, rank: 0, rankChange: 0),
   };
 
   return (cohortCopies: cohortCopies, allCopies: allCopies);
@@ -439,11 +491,7 @@ void _applyRoundWinsToLeaderboard(
   }
 }
 
-RoundStats _copyRoundStats(
-  RoundStats source, {
-  int rank = 0,
-  int rankChange = 0,
-}) {
+RoundStats _copyRoundStats(RoundStats source, {int? rank, int? rankChange}) {
   return RoundStats(
     roundNumber: source.roundNumber,
     aflPoints: source.aflPoints,
@@ -454,11 +502,71 @@ RoundStats _copyRoundStats(
     nrlMaxPoints: source.nrlMaxPoints,
     nrlMarginTips: source.nrlMarginTips,
     nrlMarginUPS: source.nrlMarginUPS,
-    rank: rank,
-    rankChange: rankChange,
+    rank: rank ?? source.rank,
+    rankChange: rankChange ?? source.rankChange,
     nrlTipsOutstanding: source.nrlTipsOutstanding,
     aflTipsOutstanding: source.aflTipsOutstanding,
   );
+}
+
+List<LeaderboardEntry> _copyLeaderboardList(List<LeaderboardEntry> source) {
+  return List.unmodifiable([
+    for (final entry in source) _copyLeaderboardEntry(entry),
+  ]);
+}
+
+Map<int, List<RoundWinnerEntry>> _copyRoundWinnersMap(
+  Map<int, List<RoundWinnerEntry>> source,
+) {
+  return Map.unmodifiable({
+    for (final entry in source.entries)
+      entry.key: List<RoundWinnerEntry>.unmodifiable([
+        for (final winner in entry.value) _copyRoundWinnerEntry(winner),
+      ]),
+  });
+}
+
+LeaderboardEntry _copyLeaderboardEntry(LeaderboardEntry source) {
+  return LeaderboardEntry(
+    rank: source.rank,
+    tipper: source.tipper,
+    total: source.total,
+    nRL: source.nRL,
+    aFL: source.aFL,
+    numRoundsWon: source.numRoundsWon,
+    aflMargins: source.aflMargins,
+    aflUPS: source.aflUPS,
+    nrlMargins: source.nrlMargins,
+    nrlUPS: source.nrlUPS,
+    previousRank: source.previousRank,
+    rankChange: source.rankChange,
+  );
+}
+
+RoundWinnerEntry _copyRoundWinnerEntry(RoundWinnerEntry source) {
+  return RoundWinnerEntry(
+    roundNumber: source.roundNumber,
+    tipper: source.tipper,
+    total: source.total,
+    nRL: source.nRL,
+    aFL: source.aFL,
+    aflMargins: source.aflMargins,
+    aflUPS: source.aflUPS,
+    nrlMargins: source.nrlMargins,
+    nrlUPS: source.nrlUPS,
+  );
+}
+
+Map<int, Map<Tipper, RoundStats>> _copyRoundStatsMap(
+  Map<int, Map<Tipper, RoundStats>> source,
+) {
+  return Map.unmodifiable({
+    for (final roundEntry in source.entries)
+      roundEntry.key: Map<Tipper, RoundStats>.unmodifiable({
+        for (final tipperEntry in roundEntry.value.entries)
+          tipperEntry.key: _copyRoundStats(tipperEntry.value),
+      }),
+  });
 }
 
 RoundStats _emptyRoundStats(int roundNumber) {

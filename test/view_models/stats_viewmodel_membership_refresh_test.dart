@@ -218,6 +218,8 @@ void main() {
     var currentViewer = freeViewer;
     var shouldFlipOnRead = false;
     var flipped = false;
+    final observedCohorts = <List<Tipper>>[];
+    final settled = Completer<void>();
 
     when(() => tippersViewModel.selectedTipper).thenAnswer((_) {
       if (shouldFlipOnRead && !flipped) {
@@ -243,12 +245,28 @@ void main() {
     );
     await _pump();
 
+    viewModel.addListener(() {
+      final tippers = [
+        for (final entry in viewModel.standings.compLeaderboard) entry.tipper,
+      ];
+      observedCohorts.add(tippers);
+      if (tippers.length == 1 &&
+          identical(tippers.single, paidTipper) &&
+          !settled.isCompleted) {
+        settled.complete();
+      }
+    });
+
     shouldFlipOnRead = true;
     roundStatsEvents.add(
       _roundPointsEventForKeys(const ['paid-tipper', 'free-tipper']),
     );
-    await _pump();
+    await settled.future.timeout(const Duration(seconds: 2));
 
+    expect(observedCohorts, [
+      [same(freeTipper)],
+      [same(paidTipper)],
+    ]);
     expect(viewModel.standings.compLeaderboard.map((entry) => entry.tipper), [
       same(paidTipper),
     ]);

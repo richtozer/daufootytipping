@@ -1,10 +1,10 @@
 import 'dart:async';
 
+import 'package:daufootytipping/constants/paths.dart' as p;
 import 'package:daufootytipping/models/daucomp.dart';
 import 'package:daufootytipping/models/game.dart';
 import 'package:daufootytipping/models/league.dart';
 import 'package:daufootytipping/models/scoring.dart';
-import 'package:daufootytipping/models/scoring_gamestats.dart';
 import 'package:daufootytipping/models/team.dart';
 import 'package:daufootytipping/models/tipper.dart';
 import 'package:daufootytipping/models/tipperrole.dart';
@@ -150,7 +150,7 @@ void main() {
     }, (error, _) => uncaughtErrors.add(error));
 
     expect(uncaughtErrors, isEmpty);
-    expect(viewModel.gamesStatsEntry, isEmpty);
+    expect(viewModel.gameStatsEntryFor(game), isNull);
     verify(() => database.once()).called(1);
 
     viewModel.dispose();
@@ -512,13 +512,16 @@ void main() {
       fixtureMatchNumber: game.fixtureMatchNumber,
       scoring: Scoring(homeTeamScore: 20, awayTeamScore: 10),
     );
+    final stream = _stubPaidGameStatsStream(database);
+    addTearDown(stream.controller.close);
     final viewModel = StatsViewModel(
       comp,
       gamesViewModel,
       tippersViewModel,
       database: database,
-      signedIn: () => const Stream<bool>.empty(),
+      signedIn: () => Stream.value(true),
     );
+    await stream.listening.future;
 
     when(() => database.once()).thenAnswer((_) async {
       readStarted.complete();
@@ -528,17 +531,33 @@ void main() {
     viewModel.getGamesStatsEntry(completedGame, false);
 
     await readStarted.future;
-    viewModel.gamesStatsEntry[completedGame.dbkey] = GameStatsEntry(
-      percentages: const TipPercentages(
-        homeMargin: 0,
-        home: 1,
-        draw: 0,
-        away: 0,
-        awayMargin: 0,
+    final seeded = Completer<void>();
+    void onSeeded() {
+      if (viewModel.gameStatsEntryFor(completedGame) != null &&
+          !seeded.isCompleted) {
+        seeded.complete();
+      }
+    }
+
+    viewModel.addListener(onSeeded);
+    stream.controller.add(
+      _event(
+        exists: true,
+        value: <String, Object?>{
+          completedGame.dbkey: <String, Object?>{
+            'pctTipA': 0.0,
+            'pctTipB': 1.0,
+            'pctTipC': 0.0,
+            'pctTipD': 0.0,
+            'pctTipE': 0.0,
+            'avgScore': 1.25,
+            'avgScoreTipCount': 1,
+          },
+        },
       ),
-      averagePoints: 1.25,
-      averagePointsTipCount: 1,
     );
+    await seeded.future;
+    viewModel.removeListener(onSeeded);
     completeRead.complete(_event(exists: false, value: null));
     await Future<void>.delayed(.zero);
 
@@ -553,24 +572,44 @@ void main() {
     () async {
       final readAttempted = Completer<void>();
       final listenersNotified = Completer<void>();
+      final stream = _stubPaidGameStatsStream(database);
+      addTearDown(stream.controller.close);
       final viewModel = StatsViewModel(
         comp,
         gamesViewModel,
         tippersViewModel,
         database: database,
-        signedIn: () => const Stream<bool>.empty(),
+        signedIn: () => Stream.value(true),
       );
-      viewModel.gamesStatsEntry[game.dbkey] = GameStatsEntry(
-        percentages: const TipPercentages(
-          homeMargin: 0,
-          home: 1,
-          draw: 0,
-          away: 0,
-          awayMargin: 0,
+      await stream.listening.future;
+
+      final seeded = Completer<void>();
+      void onSeeded() {
+        if (viewModel.gameStatsEntryFor(game) != null && !seeded.isCompleted) {
+          seeded.complete();
+        }
+      }
+
+      viewModel.addListener(onSeeded);
+      stream.controller.add(
+        _event(
+          exists: true,
+          value: <String, Object?>{
+            game.dbkey: <String, Object?>{
+              'pctTipA': 0.0,
+              'pctTipB': 1.0,
+              'pctTipC': 0.0,
+              'pctTipD': 0.0,
+              'pctTipE': 0.0,
+              'avgScore': 1.0,
+              'avgScoreTipCount': 1,
+            },
+          },
         ),
-        averagePoints: 1.0,
-        averagePointsTipCount: 1,
       );
+      await seeded.future;
+      viewModel.removeListener(onSeeded);
+
       viewModel.addListener(() {
         if (!listenersNotified.isCompleted) {
           listenersNotified.complete();
@@ -665,14 +704,36 @@ void main() {
   );
 
   test('getGamesStatsEntry repairs an incomplete cached entry', () async {
+    final stream = _stubPaidGameStatsStream(database);
+    addTearDown(stream.controller.close);
     final viewModel = StatsViewModel(
       comp,
       gamesViewModel,
       tippersViewModel,
       database: database,
-      signedIn: () => const Stream<bool>.empty(),
+      signedIn: () => Stream.value(true),
     );
-    viewModel.gamesStatsEntry[game.dbkey] = GameStatsEntry();
+    await stream.listening.future;
+
+    final seeded = Completer<void>();
+    void onSeeded() {
+      if (viewModel.gameStatsEntryFor(game) != null && !seeded.isCompleted) {
+        seeded.complete();
+      }
+    }
+
+    viewModel.addListener(onSeeded);
+    stream.controller.add(
+      _event(
+        exists: true,
+        value: <String, Object?>{
+          game.dbkey: <String, Object?>{'avgScore': 0.0},
+        },
+      ),
+    );
+    await seeded.future;
+    viewModel.removeListener(onSeeded);
+
     when(() => database.once()).thenAnswer(
       (_) async => _event(
         exists: true,
@@ -766,4 +827,35 @@ MockDatabaseEvent _event({required bool exists, required Object? value}) {
   final snapshot = _snapshot(exists: exists, value: value);
   when(() => event.snapshot).thenReturn(snapshot);
   return event;
+}
+
+({StreamController<DatabaseEvent> controller, Completer<void> listening})
+_stubPaidGameStatsStream(MockDatabaseReference database) {
+  final statsRef = MockDatabaseReference();
+  final compRef = MockDatabaseReference();
+  final roundStatsRef = MockDatabaseReference();
+  final liveScoresRef = MockDatabaseReference();
+  final gameStatsRef = MockDatabaseReference();
+  final paidRef = MockDatabaseReference();
+  final listening = Completer<void>();
+  final controller = StreamController<DatabaseEvent>.broadcast(
+    onListen: () {
+      if (!listening.isCompleted) {
+        listening.complete();
+      }
+    },
+  );
+
+  when(() => database.child(p.statsPathRoot)).thenReturn(statsRef);
+  when(() => statsRef.child('comp-1')).thenReturn(compRef);
+  when(() => compRef.child(p.roundStatsBackendRoot)).thenReturn(roundStatsRef);
+  when(() => compRef.child(p.liveScoresBackendRoot)).thenReturn(liveScoresRef);
+  when(() => compRef.child(p.gameStatsBackendRoot)).thenReturn(gameStatsRef);
+  when(() => gameStatsRef.child('paid')).thenReturn(paidRef);
+  when(() => paidRef.child(any())).thenReturn(database);
+  when(() => roundStatsRef.onValue).thenAnswer((_) => const Stream.empty());
+  when(() => liveScoresRef.onValue).thenAnswer((_) => const Stream.empty());
+  when(() => paidRef.onValue).thenAnswer((_) => controller.stream);
+
+  return (controller: controller, listening: listening);
 }

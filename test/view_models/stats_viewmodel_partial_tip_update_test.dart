@@ -344,6 +344,93 @@ void main() {
       viewModel.dispose();
     },
   );
+
+  test(
+    'clears removed rounds when backend shrinks or deletes round_stats',
+    () async {
+      final roundTwo = DAURound(
+        dAUroundNumber: 2,
+        firstGameKickOffUTC: DateTime.utc(2030, 1, 8),
+        lastGameKickOffUTC: DateTime.utc(2030, 1, 9),
+      );
+      comp.daurounds = [round, roundTwo];
+      final viewModel = StatsViewModel(
+        comp,
+        gamesViewModel,
+        tippersViewModel,
+        database: database,
+        signedIn: () => Stream.value(true),
+      );
+      await _pump();
+
+      roundStatsEvents.add(
+        _databaseEvent(
+          _snapshot(
+            exists: true,
+            value: <String, Object?>{
+              '1': <String, Object?>{'tipper-1': _roundStatsJson(aflPoints: 2)},
+              '2': <String, Object?>{
+                'tipper-1': RoundStats(
+                  roundNumber: 2,
+                  aflPoints: 4,
+                  aflMaxPoints: 4,
+                  aflMarginTips: 0,
+                  aflMarginUPS: 0,
+                  nrlPoints: 0,
+                  nrlMaxPoints: 0,
+                  nrlMarginTips: 0,
+                  nrlMarginUPS: 0,
+                  rank: 1,
+                  rankChange: 0,
+                  nrlTipsOutstanding: 0,
+                  aflTipsOutstanding: 0,
+                ).toJson(),
+              },
+            },
+          ),
+        ),
+      );
+      await _pump();
+
+      expect(viewModel.standings.compLeaderboard.single.total, 6);
+      expect(viewModel.standings.roundWinners.keys, [0, 1]);
+      expect(viewModel.standings.roundLeaderboard(2), contains(alice));
+
+      roundStatsEvents.add(
+        _databaseEvent(
+          _snapshot(
+            exists: true,
+            value: <String, Object?>{
+              '1': <String, Object?>{'tipper-1': _roundStatsJson(aflPoints: 2)},
+            },
+          ),
+        ),
+      );
+      await _pump();
+
+      expect(viewModel.standings.compLeaderboard.single.total, 2);
+      expect(viewModel.standings.roundWinners.keys, [0]);
+      expect(viewModel.standings.roundLeaderboard(2), isEmpty);
+      expect(
+        viewModel.standings.tipperRoundPoints(alice).map((s) => s.roundNumber),
+        [1],
+      );
+      expect(viewModel.standings.scoringRoundStats(2, alice).aflPoints, 0);
+
+      roundStatsEvents.add(
+        _databaseEvent(_snapshot(exists: false, value: null)),
+      );
+      await _pump();
+
+      expect(viewModel.standings.compLeaderboard, isEmpty);
+      expect(viewModel.standings.roundWinners, isEmpty);
+      expect(viewModel.standings.roundLeaderboard(1), isEmpty);
+      expect(viewModel.standings.tipperRoundPoints(alice), isEmpty);
+      expect(viewModel.standings.scoringRoundStats(1, alice).roundNumber, 0);
+
+      viewModel.dispose();
+    },
+  );
 }
 
 Future<void> _pump() async {
@@ -376,7 +463,7 @@ MockDatabaseEvent _databaseEvent(DataSnapshot snapshot) {
   return event;
 }
 
-MockDataSnapshot _snapshot({required bool exists, required Object value}) {
+MockDataSnapshot _snapshot({required bool exists, required Object? value}) {
   final snapshot = MockDataSnapshot();
   when(() => snapshot.exists).thenReturn(exists);
   when(() => snapshot.value).thenReturn(value);

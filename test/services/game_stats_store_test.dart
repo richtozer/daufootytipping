@@ -62,6 +62,7 @@ void main() {
   late Game game;
   late int notifyCount;
   late int refreshCount;
+  late int paidSubscriptionCount;
   late GameStatsStore store;
 
   setUp(() {
@@ -73,7 +74,10 @@ void main() {
     freeRef = _MockDatabaseReference();
     paidGameRef = _MockDatabaseReference();
     freeGameRef = _MockDatabaseReference();
-    paidEvents = StreamController.broadcast();
+    paidSubscriptionCount = 0;
+    paidEvents = StreamController.broadcast(
+      onListen: () => paidSubscriptionCount++,
+    );
     freeEvents = StreamController.broadcast();
     game = _buildGame('nrl-01-001');
     notifyCount = 0;
@@ -164,6 +168,7 @@ void main() {
     // Re-selecting the active cohort does not resubscribe or clear cache.
     await store.setCohort(StatsCohort.paid);
     await _pump();
+    expect(paidSubscriptionCount, 1);
     expect(paidEvents.hasListener, isTrue);
     expect(store.entryFor(game)?.averagePoints, 1.5);
     expect(notifyCount, 1);
@@ -310,6 +315,152 @@ void main() {
     expect(store.entries, isEmpty);
     expect(store.loadStateFor(game), GameStatsLoadState.notRequested);
   });
+
+  test('setCohort clears cache and notifies synchronously while cancellation awaits', () async {
+    final cancelGate = Completer<void>();
+    final delayedPaidEvents = StreamController<DatabaseEvent>.broadcast(
+      onCancel: () => cancelGate.future,
+    );
+    when(() => paidRef.onValue).thenAnswer((_) => delayedPaidEvents.stream);
+
+    await store.setCohort(StatsCohort.paid);
+    await _pump();
+
+    delayedPaidEvents.add(
+      _event(
+        exists: true,
+        value: <String, Object?>{'nrl-01-001': _completeStatsJson()},
+      ),
+    );
+    await _pump();
+    expect(store.entryFor(game)?.averagePoints, 1.5);
+    expect(notifyCount, 1);
+
+    final switchFuture = store.setCohort(StatsCohort.free);
+    expect(store.entries, isEmpty);
+    expect(store.loadStateFor(game), GameStatsLoadState.notRequested);
+    expect(notifyCount, 2);
+
+    delayedPaidEvents.add(
+      _event(
+        exists: true,
+        value: <String, Object?>{'nrl-01-001': _completeStatsJson(avg: 9.0)},
+      ),
+    );
+    await _pump();
+    expect(store.entryFor(game), isNull);
+
+    cancelGate.complete();
+    await switchFuture;
+    await _pump();
+
+    expect(freeEvents.hasListener, isTrue);
+    expect(store.entryFor(game), isNull);
+    await delayedPaidEvents.close();
+  });
+
+  test('setCohort does not attach replacement subscription if disposed inside onChanged', () async {
+    late GameStatsStore reentrantStore;
+    reentrantStore = GameStatsStore(
+      database: db,
+      compDbKey: 'comp-1',
+      initialCohort: StatsCohort.paid,
+      signedIn: () => Stream.value(true),
+      retry: const GameStatsReadRetry(delays: []),
+      onChanged: () => reentrantStore.dispose(),
+    );
+
+    await reentrantStore.setCohort(StatsCohort.free);
+    await _pump();
+
+    expect(freeEvents.hasListener, isFalse);
+    expect(paidEvents.hasListener, isFalse);
+  });
+
+  test(
+    'requestEntry discards a stale read across a paid -> free -> paid cycle',
+    () async {
+      final stalePaidRead = Completer<DatabaseEvent>();
+      final freshPaidRead = Completer<DatabaseEvent>();
+      var readCount = 0;
+      when(() => paidGameRef.once()).thenAnswer((_) {
+        readCount++;
+        return readCount == 1 ? stalePaidRead.future : freshPaidRead.future;
+      });
+
+      store.requestEntry(game, false);
+      await _pump();
+
+      await store.setCohort(StatsCohort.free);
+      await store.setCohort(StatsCohort.paid);
+      expect(store.loadStateFor(game), GameStatsLoadState.notRequested);
+
+      stalePaidRead.complete(
+        _event(exists: true, value: _completeStatsJson(avg: 9.0)),
+      );
+      await _pump();
+
+      expect(store.entryFor(game), isNull);
+      expect(store.loadStateFor(game), GameStatsLoadState.notRequested);
+
+      store.requestEntry(game, false);
+      freshPaidRead.complete(
+        _event(exists: true, value: _completeStatsJson(avg: 2.5)),
+      );
+      await _pump();
+
+      expect(store.entryFor(game)?.averagePoints, 2.5);
+      expect(store.loadStateFor(game), GameStatsLoadState.resolved);
+    },
+  );
+
+  test('stream parses atomically so a malformed row does not partially commit valid rows', () async {
+    await store.setCohort(StatsCohort.paid);
+    await _pump();
+
+    paidEvents.add(
+      _event(
+        exists: true,
+        value: <String, Object?>{
+          'nrl-01-001': _completeStatsJson(avg: 1.5),
+          'nrl-01-002': 'malformed',
+        },
+      ),
+    );
+    await _pump();
+
+    expect(store.entryFor(game), isNull);
+    expect(notifyCount, 0);
+
+    paidEvents.add(
+      _event(
+        exists: true,
+        value: <String, Object?>{'nrl-01-001': _completeStatsJson(avg: 1.5)},
+      ),
+    );
+    await _pump();
+
+    expect(store.entryFor(game)?.averagePoints, 1.5);
+    expect(notifyCount, 1);
+  });
+
+  test(
+    'requestEntry catches non-retryable errors without unhandled zone errors',
+    () async {
+      when(() => paidGameRef.once()).thenThrow(StateError('unexpected'));
+      final uncaught = <Object>[];
+
+      await runZonedGuarded(() async {
+        store.requestEntry(game, false);
+        await _pump();
+      }, (error, _) => uncaught.add(error));
+
+      expect(uncaught, isEmpty);
+      expect(store.entryFor(game), isNull);
+      expect(store.loadStateFor(game), GameStatsLoadState.resolved);
+      expect(notifyCount, 1);
+    },
+  );
 }
 
 Future<void> _pump() async {
