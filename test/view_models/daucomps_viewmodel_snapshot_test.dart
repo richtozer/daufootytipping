@@ -194,6 +194,69 @@ void main() {
     },
   );
 
+  group('a missing active comp is shown once a snapshot holds it', () {
+    late _FakeDauCompsRepository repo;
+    late DAUCompsViewModel viewModel;
+
+    setUp(() {
+      repo = _FakeDauCompsRepository();
+      viewModel = DAUCompsViewModel(
+        'comp-a',
+        repo: repo,
+        children: FakeCompChildViewModels(games),
+      );
+    });
+
+    tearDown(() async {
+      viewModel.dispose();
+      await repo.events.close();
+    });
+
+    test('when the first snapshot lacks the starting comp', () async {
+      repo.events.add(event({'comp-b': compJson('Comp B')}));
+      await pumpEventQueue();
+      expect(viewModel.selectedDAUComp, isNull);
+
+      repo.events.add(
+        event({'comp-a': compJson('Comp A'), 'comp-b': compJson('Comp B')}),
+      );
+      await viewModel.otherViewModelsLoadComplete;
+      expect(viewModel.selectedDAUComp?.dbkey, 'comp-a');
+      expect(viewModel.activeDAUComp, same(viewModel.selectedDAUComp));
+      expect(viewModel.gamesViewModel, same(games));
+    });
+
+    test('when the comps are wiped and restored while it runs', () async {
+      repo.events.add(event({'comp-a': compJson('Comp A')}));
+      await viewModel.otherViewModelsLoadComplete;
+
+      repo.events.add(event(null));
+      await pumpEventQueue();
+      expect(viewModel.selectedDAUComp, isNull);
+      expect(viewModel.gamesViewModel, isNull);
+
+      repo.events.add(event({'comp-a': compJson('Comp A')}));
+      await pumpEventQueue();
+      expect(viewModel.selectedDAUComp?.dbkey, 'comp-a');
+      expect(viewModel.activeDAUComp, same(viewModel.selectedDAUComp));
+      expect(viewModel.gamesViewModel, same(games));
+    });
+
+    test('when a comp made active is not yet in the comps', () async {
+      repo.events.add(event({'comp-b': compJson('Comp B')}));
+      await pumpEventQueue();
+
+      await viewModel.changeActiveComp('comp-c');
+      expect(viewModel.selectedDAUComp, isNull);
+
+      repo.events.add(
+        event({'comp-b': compJson('Comp B'), 'comp-c': compJson('Comp C')}),
+      );
+      await pumpEventQueue();
+      expect(viewModel.selectedDAUComp?.dbkey, 'comp-c');
+    });
+  });
+
   test('a tipper\'s view models attach to the comps view model without registering stats in di', () async {
     final viewModel = DAUCompsViewModel(
       null,

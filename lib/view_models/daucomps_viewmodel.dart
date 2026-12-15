@@ -29,8 +29,9 @@ class DAUCompsViewModel extends ChangeNotifier {
   List<DAUComp> get daucomps => UnmodifiableListView(_daucomps);
   StreamSubscription<DatabaseEvent>? _daucompsStream;
 
-  final String?
-  _initDAUCompDbKey; // the comp to show first, normally the active comp
+  /// The comp to show first and whenever none is shown: the active comp, or
+  /// the first comp when null. [changeActiveComp] changes it.
+  String? _activeCompKey;
 
   DAUComp? _activeDAUComp;
   DAUComp? get activeDAUComp => _activeDAUComp; // this is the comp flagged by admins in the daucomp list as the active comp
@@ -61,11 +62,11 @@ class DAUCompsViewModel extends ChangeNotifier {
   final CompChildViewModels _children;
   final DauCompsRepository _repo;
 
-  /// Shows the comp [_initDAUCompDbKey], or the first comp when it is null.
+  /// Shows the comp [_activeCompKey], or the first comp when it is null.
   /// With [skipInit], loads nothing until a test drives it. Tests may pass
   /// their own [children] and [kickoffRefreshScheduler].
   DAUCompsViewModel(
-    this._initDAUCompDbKey, {
+    this._activeCompKey, {
     bool skipInit = false,
     DauCompsRepository? repo,
     CompChildViewModels children = const CompChildViewModels(),
@@ -74,7 +75,7 @@ class DAUCompsViewModel extends ChangeNotifier {
        _children = children,
        _kickoffRefreshScheduler =
            kickoffRefreshScheduler ?? KickoffRefreshScheduler() {
-    log('DAUCompsViewModel() created with comp: $_initDAUCompDbKey');
+    log('DAUCompsViewModel() created with comp: $_activeCompKey');
     _initDone.complete(skipInit ? null : _init());
   }
 
@@ -98,11 +99,16 @@ class DAUCompsViewModel extends ChangeNotifier {
   Future<void> _init() async {
     _listenToDAUComps();
     await initialDAUCompLoadComplete;
-    final String? compKey = _initDAUCompDbKey;
-    // With no comp key, show the first comp in the list.
+    await _showActiveComp();
+  }
+
+  /// Shows the comp [_activeCompKey] names, when the comps hold it. Until then
+  /// each comps snapshot tries again, while no comp is shown.
+  Future<void> _showActiveComp() async {
+    final String? compKey = _activeCompKey;
     final DAUComp? comp = compKey == null
         ? _daucomps.firstOrNull
-        : await findComp(compKey);
+        : _daucomps.firstWhereOrNull((daucomp) => daucomp.dbkey == compKey);
     if (comp == null) {
       log(
         'DAUComp ${compKey ?? '(first)'} not found. Check AppCheck and the database.',
@@ -131,6 +137,7 @@ class DAUCompsViewModel extends ChangeNotifier {
   /// model started with, so screens holding this view model follow the change.
   Future<void> changeActiveComp(String compDbKey) async {
     await _initDone.future;
+    _activeCompKey = compDbKey;
     final DAUComp? comp = await findComp(compDbKey);
     log(
       'DAUCompsViewModel.changeActiveComp: $compDbKey found: ${comp != null}',
@@ -228,13 +235,14 @@ class DAUCompsViewModel extends ChangeNotifier {
 
   void _handleEvent(DatabaseEvent event) {
     log('DAUCompsViewModel_handleEvent()');
+    final bool firstLoad = !_initialDAUCompLoadCompleter.isCompleted;
     final DAUComp? previousSelected = _selectedDAUComp;
     final outcome = _snapshotApplier.apply(
       event.snapshot.value,
       _daucomps,
       _activeDAUComp,
       _selectedDAUComp,
-      firstLoad: !_initialDAUCompLoadCompleter.isCompleted,
+      firstLoad: firstLoad,
     );
     if (outcome.comps.isEmpty) {
       log('No DAUComps found at database location: $daucompsPath');
@@ -261,6 +269,11 @@ class DAUCompsViewModel extends ChangeNotifier {
       _initialDAUCompLoadCompleter.complete();
     }
     notifyListeners();
+    // The first snapshot is left to _init. A later one may bring back a comp
+    // that was missing or deleted, such as after the comps are restored.
+    if (!firstLoad && _selectedDAUComp == null) {
+      unawaited(_showActiveComp());
+    }
   }
 
   bool _gamesLinked = false;
