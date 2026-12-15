@@ -42,6 +42,12 @@ here's the complete dependency structure between the view models:
   ├── StatsViewModel (via di<DAUCompsViewModel>())
   └── DAUCompsViewModel (via _currentDAUComp)
 
+  AdminCompEditor Tree (session-scoped on DAUCompsEditPage, not in di)
+
+  AdminCompEditor
+  ├── ConfigViewModel
+  └── DAUCompsViewModel (admin session)
+
   📊 Detailed Dependency Matrix
 
   | View Model             | Depends On                                               | Key Relationships      |

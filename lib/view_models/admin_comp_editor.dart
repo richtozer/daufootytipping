@@ -15,6 +15,15 @@ import 'package:flutter/foundation.dart';
 export 'package:daufootytipping/services/comp_draft.dart'
     show AdminUpdateStepSelection, CompField;
 
+typedef _SaveContext = ({
+  CompDraft draft,
+  CompDraft baseline,
+  List<DAURound> baseRounds,
+  DAUComp? targetComp,
+  bool pendingDownload,
+  bool pendingActivation,
+});
+
 /// Creates an admin-scoped [DAUCompsViewModel] wired to [configViewModel].
 @visibleForTesting
 DAUCompsViewModel createAdminDauCompsViewModel({
@@ -82,7 +91,7 @@ class AdminCompEditor extends ChangeNotifier {
   DAUComp? _persistedComp;
   final ConfigViewModel _configViewModel;
   final bool Function() _isSavedActiveProvider;
-  bool _activatedBySave = false;
+  bool _pendingActivation = false;
   final CompDraftValidator _validator;
   final bool _ownsAdminViewModel;
   final DAUCompsViewModel _adminViewModel;
@@ -112,12 +121,12 @@ class AdminCompEditor extends ChangeNotifier {
   /// Whether this session started as a brand-new competition.
   bool get isNewComp => _existingComp == null;
 
-  bool get _isCurrentlySavedActive =>
-      _activatedBySave || _isSavedActiveProvider();
+  bool get _isCurrentlySavedActive => _isSavedActiveProvider();
 
   /// Whether [draft] differs from [baseline] or a saved record still awaits
-  /// initial fixture download.
+  /// activation or initial fixture download.
   bool get unsaved =>
+      _pendingActivation ||
       _pendingFixtureDownload ||
       _draft.hasChangesFrom(_baseline, _baselineRounds);
 
@@ -174,7 +183,7 @@ class AdminCompEditor extends ChangeNotifier {
         field == CompField.aflRegularCompEndDate) {
       return _updateCutoffField(field, value);
     }
-    final next = _withField(field, value);
+    final next = _draft.withField(field, value);
     if (next == _draft) {
       return null;
     }
@@ -186,7 +195,7 @@ class AdminCompEditor extends ChangeNotifier {
   String? _updateCutoffField(CompField field, String value) {
     final trimmed = value.trim();
     if (trimmed.isNotEmpty && !CompDraft.isValidCutoffText(trimmed)) {
-      final next = _withField(field, value);
+      final next = _draft.withField(field, value);
       if (next != _draft) {
         _draft = next;
         notifyListeners();
@@ -194,15 +203,18 @@ class AdminCompEditor extends ChangeNotifier {
       return null;
     }
 
-    final candidate = _withField(field, trimmed.isEmpty ? '' : value);
+    final candidate = _draft.withField(field, trimmed.isEmpty ? '' : value);
     final error = trimmed.isEmpty
         ? null
-        : validate(_withValidCutoffs(candidate), _collectAllGamesSync());
+        : validate(
+            candidate.withFallbackCutoffs(_lastValidCutoffs),
+            _collectAllGamesSync(),
+          );
     if (error != null) {
       final lastValid = field == CompField.nrlRegularCompEndDate
           ? _lastValidCutoffs.nrl
           : _lastValidCutoffs.afl;
-      _applyDraftWithPreview(_withField(field, lastValid));
+      _applyDraftWithPreview(_draft.withField(field, lastValid));
       return error;
     }
 
@@ -221,22 +233,25 @@ class AdminCompEditor extends ChangeNotifier {
         'Another operation is already in progress.',
       );
     }
-    final savingDraft = _draft;
-    final savingBaseline = _baseline;
-    final savingBaseRounds = _liveRounds;
-    final targetComp = _persistedComp;
-    final wasPendingDownload = _pendingFixtureDownload;
-
     _isSaving = true;
-    notifyListeners();
     try {
-      return await _executeSave(
-        savingDraft: savingDraft,
-        savingBaseline: savingBaseline,
-        savingBaseRounds: savingBaseRounds,
-        targetComp: targetComp,
-        wasPendingDownload: wasPendingDownload,
+      final ctx = (
+        draft: _draft,
+        baseline: _baseline,
+        baseRounds: _liveRounds,
+        targetComp: _persistedComp,
+        pendingDownload: _pendingFixtureDownload,
+        pendingActivation: _pendingActivation,
       );
+      notifyListeners();
+      final validationError = await _validateBeforeSave(ctx);
+      if (validationError != null) {
+        return CompSaveOutcome.failed(validationError);
+      }
+      if (_isDisposed) {
+        return const CompSaveOutcome.failed('Save cancelled.');
+      }
+      return await _executeSave(ctx);
     } on Exception catch (e) {
       log('AdminCompEditor.save() failed unexpectedly: $e');
       return const CompSaveOutcome.unexpectedError();
@@ -248,82 +263,79 @@ class AdminCompEditor extends ChangeNotifier {
     }
   }
 
-  Future<CompSaveOutcome> _executeSave({
-    required CompDraft savingDraft,
-    required CompDraft savingBaseline,
-    required List<DAURound> savingBaseRounds,
-    required DAUComp? targetComp,
-    required bool wasPendingDownload,
-  }) async {
-    final validationError = await _validateBeforeSave(
-      draft: savingDraft,
-      baseline: savingBaseline,
-      baseRounds: savingBaseRounds,
-      targetComp: targetComp,
-    );
-    if (validationError != null) {
-      return CompSaveOutcome.failed(validationError);
-    }
-    if (_isDisposed) {
-      return const CompSaveOutcome.failed('Save cancelled.');
-    }
+  Future<CompSaveOutcome> _executeSave(_SaveContext ctx) async {
+    final shouldActivate =
+        ctx.pendingActivation ||
+        (!ctx.baseline.isMarkedActive && ctx.draft.isMarkedActive);
     var markedActive = false;
+    var activationSucceeded = false;
     Future<void> markActiveIfNeeded(String compDbKey) async {
       markedActive = true;
-      if (!savingDraft.isMarkedActive || _isCurrentlySavedActive) {
+      if (!shouldActivate) {
         return;
       }
       await _configViewModel.setConfigCurrentDAUComp(compDbKey);
-      _activatedBySave = true;
+      activationSucceeded = true;
     }
 
     final outcome = await _adminViewModel.processAndSaveDauComp(
-      baseline: savingBaseline,
-      draft: savingDraft,
-      existingComp: targetComp,
-      baseRounds: savingBaseRounds,
+      baseline: ctx.baseline,
+      draft: ctx.draft,
+      existingComp: ctx.targetComp,
+      baseRounds: ctx.baseRounds,
       onCompSaved: markActiveIfNeeded,
-      forceDownload: wasPendingDownload,
+      forceDownload: ctx.pendingDownload,
     );
     if (outcome.success && !markedActive) {
-      final targetKey = targetComp?.dbkey ?? outcome.newComp?.dbkey;
+      final targetKey = ctx.targetComp?.dbkey ?? outcome.newComp?.dbkey;
       if (targetKey != null) {
         await markActiveIfNeeded(targetKey);
       }
     }
-    final needsDownloadAfterSave =
-        wasPendingDownload ||
-        targetComp == null ||
-        savingDraft.fixtureDatesChangedFrom(savingBaseline, savingBaseRounds);
     _applySaveOutcome(
-      outcome: outcome,
-      savingDraft: savingDraft,
-      savingBaseRounds: savingBaseRounds,
-      needsDownloadAfterSave: needsDownloadAfterSave,
+      outcome,
+      ctx,
+      followUp: (
+        download:
+            ctx.pendingDownload ||
+            ctx.targetComp == null ||
+            ctx.draft.fixtureDatesChangedFrom(ctx.baseline, ctx.baseRounds),
+        activate: shouldActivate,
+        activated: activationSucceeded,
+      ),
     );
     return outcome;
   }
 
-  void _applySaveOutcome({
-    required CompSaveOutcome outcome,
-    required CompDraft savingDraft,
-    required List<DAURound> savingBaseRounds,
-    required bool needsDownloadAfterSave,
+  void _applySaveOutcome(
+    CompSaveOutcome outcome,
+    _SaveContext ctx, {
+    required ({bool download, bool activate, bool activated}) followUp,
   }) {
-    if (outcome.success) {
-      _persistedComp ??= outcome.newComp;
-      _pendingFixtureDownload = false;
-      _baseline = savingDraft;
-      _baselineRounds = CompDraft.copyRoundBoundaries(savingBaseRounds);
-      return;
+    if (followUp.activated) {
+      _pendingActivation = false;
+    } else if (outcome.recordSaved && followUp.activate) {
+      _pendingActivation = true;
     }
-    if (!outcome.recordSaved) {
+    if (!outcome.success && !outcome.recordSaved) {
       return;
     }
     _persistedComp ??= outcome.newComp;
-    _baseline = savingDraft.copyWith(isMarkedActive: _isCurrentlySavedActive);
-    _baselineRounds = CompDraft.copyRoundBoundaries(savingBaseRounds);
-    if (needsDownloadAfterSave) {
+    _baselineRounds = CompDraft.previewRounds(
+      liveRounds: ctx.baseRounds,
+      baselineRounds: _baselineRounds,
+      baseline: ctx.baseline,
+      draft: ctx.draft,
+    );
+    if (outcome.success) {
+      _pendingFixtureDownload = false;
+      _baseline = ctx.draft;
+      return;
+    }
+    _baseline = followUp.activate && !followUp.activated
+        ? ctx.draft.copyWith(isMarkedActive: false)
+        : ctx.draft;
+    if (followUp.download) {
       _pendingFixtureDownload = true;
     }
   }
@@ -379,19 +391,14 @@ class AdminCompEditor extends ChangeNotifier {
     }
   }
 
-  Future<String?> _validateBeforeSave({
-    required CompDraft draft,
-    required CompDraft baseline,
-    required List<DAURound> baseRounds,
-    required DAUComp? targetComp,
-  }) async {
-    if (!CompDraft.isValidCutoffText(draft.nrlRegularCompEndDate) ||
-        !CompDraft.isValidCutoffText(draft.aflRegularCompEndDate)) {
+  Future<String?> _validateBeforeSave(_SaveContext ctx) async {
+    if (!CompDraft.isValidCutoffText(ctx.draft.nrlRegularCompEndDate) ||
+        !CompDraft.isValidCutoffText(ctx.draft.aflRegularCompEndDate)) {
       return 'Invalid date format';
     }
     final needsDateValidation =
-        targetComp != null &&
-        draft.fixtureDatesChangedFrom(baseline, baseRounds);
+        ctx.targetComp != null &&
+        ctx.draft.fixtureDatesChangedFrom(ctx.baseline, ctx.baseRounds);
     if (!needsDateValidation) {
       return null;
     }
@@ -400,7 +407,15 @@ class AdminCompEditor extends ChangeNotifier {
       return 'Games are still loading. Please try saving again.';
     }
     try {
-      _loadedGames = await gamesVm.getGames();
+      final games = await gamesVm.getGames();
+      if (gamesVm.lastLoadError != null) {
+        log(
+          'AdminCompEditor._validateBeforeSave() games load failed: '
+          '${gamesVm.lastLoadError}',
+        );
+        return 'Could not load games to validate date changes. Please try again.';
+      }
+      _loadedGames = games;
     } catch (error, stackTrace) {
       log(
         'AdminCompEditor._validateBeforeSave() games read failed: $error',
@@ -410,36 +425,11 @@ class AdminCompEditor extends ChangeNotifier {
       return 'Could not load games to validate date changes. Please try again.';
     }
     return _validator.validate(
-      baseline: baseline,
-      candidate: draft,
-      baseRounds: baseRounds,
+      baseline: ctx.baseline,
+      candidate: ctx.draft,
+      baseRounds: ctx.baseRounds,
       allGames: _collectAllGamesSync(),
     );
-  }
-
-  CompDraft _withValidCutoffs(CompDraft candidate) => candidate.copyWith(
-    regularCompEndDates: (
-      nrl: CompDraft.isValidCutoffText(candidate.nrlRegularCompEndDate)
-          ? candidate.nrlRegularCompEndDate
-          : _lastValidCutoffs.nrl,
-      afl: CompDraft.isValidCutoffText(candidate.aflRegularCompEndDate)
-          ? candidate.aflRegularCompEndDate
-          : _lastValidCutoffs.afl,
-    ),
-  );
-
-  CompDraft _withField(CompField field, String value) {
-    return switch (field) {
-      CompField.name => _draft.copyWith(name: value),
-      CompField.aflFixtureJsonURL => _draft.copyWith(aflFixtureJsonURL: value),
-      CompField.nrlFixtureJsonURL => _draft.copyWith(nrlFixtureJsonURL: value),
-      CompField.nrlRegularCompEndDate => _draft.copyWith(
-        regularCompEndDates: (nrl: value, afl: _draft.aflRegularCompEndDate),
-      ),
-      CompField.aflRegularCompEndDate => _draft.copyWith(
-        regularCompEndDates: (nrl: _draft.nrlRegularCompEndDate, afl: value),
-      ),
-    };
   }
 
   void _applyDraftWithPreview(CompDraft next) {
@@ -458,6 +448,7 @@ class AdminCompEditor extends ChangeNotifier {
       return null;
     }
     _draft = _draft.copyWith(isMarkedActive: isActive);
+    _pendingActivation = isActive;
     notifyListeners();
     return null;
   }
@@ -465,11 +456,15 @@ class AdminCompEditor extends ChangeNotifier {
   /// Applies a draft start override for [roundNumber], returning an error reason
   /// without changing the draft when invalid.
   String? setRoundStart(int roundNumber, DateTime newDate) {
+    _syncLiveRounds([
+      for (final round in _liveRounds)
+        if (round.dAUroundNumber == roundNumber) round,
+    ]);
     final overrides = Map<int, DateTime?>.of(_draft.roundStartOverrides);
     overrides[roundNumber] = newDate.toUtc();
     final candidate = _draft.copyWith(roundStartOverrides: overrides);
     final error = validate(
-      _withValidCutoffs(candidate),
+      candidate.withFallbackCutoffs(_lastValidCutoffs),
       _collectAllGamesSync(),
     );
     if (error != null) {
@@ -493,21 +488,25 @@ class AdminCompEditor extends ChangeNotifier {
     if (_isDisposed) {
       return;
     }
-    _syncInitialBaselineRounds(_liveRounds);
+    _syncLiveRounds(_liveRounds);
     _relinkPreviewSync();
     notifyListeners();
     unawaited(_refreshLoadedGames());
   }
 
-  void _syncInitialBaselineRounds(List<DAURound> liveRounds) {
-    if (_baselineRounds.isNotEmpty ||
-        _persistedComp == null ||
-        liveRounds.isEmpty) {
+  void _syncLiveRounds(List<DAURound> liveRounds) {
+    if (_isSaving || _persistedComp == null || liveRounds.isEmpty) {
       return;
     }
-    _baselineRounds = CompDraft.copyRoundBoundaries(liveRounds);
-    _baseline = _baseline.withMissingRoundOverrides(_baselineRounds);
-    _draft = _draft.withMissingRoundOverrides(_baselineRounds);
+    final synced = CompDraft.syncLiveRounds(
+      liveRounds: liveRounds,
+      baselineRounds: _baselineRounds,
+      baseline: _baseline,
+      draft: _draft,
+    );
+    _baselineRounds = synced.baselineRounds;
+    _baseline = synced.baseline;
+    _draft = synced.draft;
   }
 
   Future<void> _refreshLoadedGames() async {
@@ -524,7 +523,10 @@ class AdminCompEditor extends ChangeNotifier {
           continue;
         }
         try {
-          _loadedGames = await gamesVm.getGames();
+          final games = await gamesVm.getGames();
+          if (gamesVm.lastLoadError == null) {
+            _loadedGames = games;
+          }
         } catch (error, stackTrace) {
           log(
             'AdminCompEditor._refreshLoadedGames() skipping games read: $error',
@@ -553,7 +555,7 @@ class AdminCompEditor extends ChangeNotifier {
       ),
       draft: _draft,
       existingComp: _persistedComp,
-      cutoffs: _withValidCutoffs(_draft).parseCutoffs(),
+      cutoffs: _draft.withFallbackCutoffs(_lastValidCutoffs).parseCutoffs(),
       allGames: _collectAllGamesSync(),
     );
     _draftRounds = preview.draftRounds;

@@ -251,6 +251,55 @@ class CompDraft {
         : live.adminOverrideRoundStartDate;
   }
 
+  /// Reconciles [baseline], [draft], and [baselineRounds] with [liveRounds]:
+  /// present live rounds refresh baseline boundaries and untouched draft
+  /// overrides, while edited draft overrides and vanished rounds stay intact.
+  static ({List<DAURound> baselineRounds, CompDraft baseline, CompDraft draft})
+  syncLiveRounds({
+    required List<DAURound> liveRounds,
+    required List<DAURound> baselineRounds,
+    required CompDraft baseline,
+    required CompDraft draft,
+  }) {
+    final baseByNumber = {
+      for (final round in baselineRounds) round.dAUroundNumber: round,
+    };
+    final nextBaseOverrides = Map<int, DateTime?>.of(
+      baseline.roundStartOverrides,
+    );
+    final nextDraftOverrides = Map<int, DateTime?>.of(
+      draft.roundStartOverrides,
+    );
+    for (final live in liveRounds) {
+      final number = live.dAUroundNumber;
+      final prevBase = baseByNumber[number];
+      final edited =
+          prevBase != null &&
+          !prevBase
+              .roundStartDateWithOverride(nextDraftOverrides[number])
+              .isAtSameMomentAs(
+                prevBase.roundStartDateWithOverride(nextBaseOverrides[number]),
+              );
+      baseByNumber[number] = DAURound(
+        dAUroundNumber: live.dAUroundNumber,
+        firstGameKickOffUTC: live.firstGameKickOffUTC,
+        lastGameKickOffUTC: live.lastGameKickOffUTC,
+        adminOverrideRoundStartDate: live.adminOverrideRoundStartDate,
+      );
+      nextBaseOverrides[number] = live.adminOverrideRoundStartDate;
+      if (!edited) {
+        nextDraftOverrides[number] = live.adminOverrideRoundStartDate;
+      }
+    }
+    final syncedRounds = baseByNumber.values.toList()
+      ..sort((a, b) => a.dAUroundNumber.compareTo(b.dAUroundNumber));
+    return (
+      baselineRounds: syncedRounds,
+      baseline: baseline.copyWith(roundStartOverrides: nextBaseOverrides),
+      draft: draft.copyWith(roundStartOverrides: nextDraftOverrides),
+    );
+  }
+
   /// Comp's editable display name.
   final String name;
 
@@ -291,18 +340,31 @@ class CompDraft {
     roundStartOverrides: roundStartOverrides ?? this.roundStartOverrides,
   );
 
-  /// Returns a copy with [roundStartOverrides] populated from any round in
-  /// [rounds] not already present in [roundStartOverrides].
-  CompDraft withMissingRoundOverrides(List<DAURound> rounds) {
-    final merged = Map<int, DateTime?>.of(roundStartOverrides);
-    for (final round in rounds) {
-      merged.putIfAbsent(
-        round.dAUroundNumber,
-        () => round.adminOverrideRoundStartDate,
+  /// Returns a copy with [field] updated to [value].
+  CompDraft withField(CompField field, String value) => switch (field) {
+    CompField.name => copyWith(name: value),
+    CompField.aflFixtureJsonURL => copyWith(aflFixtureJsonURL: value),
+    CompField.nrlFixtureJsonURL => copyWith(nrlFixtureJsonURL: value),
+    CompField.nrlRegularCompEndDate => copyWith(
+      regularCompEndDates: (nrl: value, afl: aflRegularCompEndDate),
+    ),
+    CompField.aflRegularCompEndDate => copyWith(
+      regularCompEndDates: (nrl: nrlRegularCompEndDate, afl: value),
+    ),
+  };
+
+  /// Returns a copy where any invalid cutoff text is replaced by [fallback].
+  CompDraft withFallbackCutoffs(({String nrl, String afl}) fallback) =>
+      copyWith(
+        regularCompEndDates: (
+          nrl: isValidCutoffText(nrlRegularCompEndDate)
+              ? nrlRegularCompEndDate
+              : fallback.nrl,
+          afl: isValidCutoffText(aflRegularCompEndDate)
+              ? aflRegularCompEndDate
+              : fallback.afl,
+        ),
       );
-    }
-    return copyWith(roundStartOverrides: merged);
-  }
 
   /// Parses both regular-season cutoffs as UTC midnight instants.
   ({DateTime? nrl, DateTime? afl}) parseCutoffs() => (

@@ -1,4 +1,3 @@
-import '../models/daucomp.dart';
 import '../models/dauround.dart';
 import '../models/game.dart';
 import '../models/league.dart';
@@ -159,75 +158,6 @@ class RoundsLinkingService {
   bool _unstartedBeforeCutoff(Game game, DateTime now, DateTime? cutoff) =>
       (cutoff == null || !game.startTimeUTC.isAfter(cutoff)) &&
       now.isBefore(game.startTimeUTC);
-
-  /// Validates an admin start-date override on [editedRoundNumber]. Returns a
-  /// user-facing error message when rejected, or null when valid.
-  String? validateRoundStartDateEdit({
-    required DAUComp comp,
-    required List<DAURound> rounds,
-    required int editedRoundNumber,
-    required DateTime newStartDateUTC,
-    required List<Game> allGames,
-  }) {
-    final editedIndex = rounds.indexWhere(
-      (r) => r.dAUroundNumber == editedRoundNumber,
-    );
-    if (editedIndex == -1) {
-      return 'Round $editedRoundNumber was not found.';
-    }
-
-    if (editedIndex > 0) {
-      final prevRound = rounds[editedIndex - 1];
-      if (!newStartDateUTC.isAfter(prevRound.getRoundStartDate())) {
-        return 'Round $editedRoundNumber start must be after Round ${prevRound.dAUroundNumber} start.';
-      }
-    }
-
-    if (editedIndex + 1 < rounds.length) {
-      final nextRound = rounds[editedIndex + 1];
-      if (!newStartDateUTC.isBefore(nextRound.getRoundStartDate())) {
-        return 'Round $editedRoundNumber start must be before Round ${nextRound.dAUroundNumber} start.';
-      }
-    }
-
-    final candidateRounds = <DAURound>[
-      for (var i = 0; i < rounds.length; i++)
-        if (i == editedIndex)
-          DAURound(
-            dAUroundNumber: rounds[i].dAUroundNumber,
-            firstGameKickOffUTC: rounds[i].firstGameKickOffUTC,
-            lastGameKickOffUTC: rounds[i].lastGameKickOffUTC,
-            adminOverrideRoundStartDate: newStartDateUTC,
-          )
-        else
-          rounds[i],
-    ];
-
-    for (final game in allGames) {
-      if (!game.hasOfficialScore) {
-        continue;
-      }
-      final beforeRound = Game.roundForKickoff(
-        kickoffUTC: game.startTimeUTC,
-        league: game.league,
-        rounds: rounds,
-        aflCutoffUTC: comp.aflRegularCompEndDateUTC,
-        nrlCutoffUTC: comp.nrlRegularCompEndDateUTC,
-      );
-      final afterRound = Game.roundForKickoff(
-        kickoffUTC: game.startTimeUTC,
-        league: game.league,
-        rounds: candidateRounds,
-        aflCutoffUTC: comp.aflRegularCompEndDateUTC,
-        nrlCutoffUTC: comp.nrlRegularCompEndDateUTC,
-      );
-      if (beforeRound?.dAUroundNumber != afterRound?.dAUroundNumber) {
-        return 'Cannot move scored game ${game.dbkey} from Round ${beforeRound?.dAUroundNumber ?? 'none'} to Round ${afterRound?.dAUroundNumber ?? 'none'}.';
-      }
-    }
-
-    return null;
-  }
 
   /// Validates a regular-comp cutoff edit for [league]. Returns a user-facing
   /// error message if it would exclude any officially scored game in [league]

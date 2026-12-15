@@ -35,6 +35,12 @@ class GamesViewModel extends ChangeNotifier {
   final Completer<void> _initialLoadCompleter = Completer();
   Future<void> get initialLoadComplete => _initialLoadCompleter.future;
 
+  Object? _lastLoadError;
+
+  /// The most recent games listener or snapshot-processing error, cleared on
+  /// the next successful snapshot load.
+  Object? get lastLoadError => _lastLoadError;
+
   DAUComp selectedDAUComp;
   final TeamsViewModel _teamsViewModel;
 
@@ -111,6 +117,7 @@ class GamesViewModel extends ChangeNotifier {
           signedIn: _signedIn,
           open: () => gamesReference.onValue,
           onSourceError: (Object error, StackTrace stackTrace) {
+            _lastLoadError = error;
             log(
               'GamesViewModel: games listener failed',
               error: error,
@@ -127,10 +134,10 @@ class GamesViewModel extends ChangeNotifier {
 
   void _queueGamesSnapshotProcessing(DataSnapshot snapshot) {
     _gamesSnapshotProcessing = _gamesSnapshotProcessing
+        .then((_) => _applyGamesSnapshot(snapshot))
         .catchError((Object error, StackTrace stackTrace) {
           log('GamesViewModel_handleEvent: recovering after error: $error');
-        })
-        .then((_) => _applyGamesSnapshot(snapshot));
+        });
   }
 
   Future<void> _applyGamesSnapshot(DataSnapshot snapshot) async {
@@ -149,31 +156,8 @@ class GamesViewModel extends ChangeNotifier {
           'compDbKey': selectedDAUComp.dbkey ?? 'unknown',
         },
       );
-      if (snapshot.exists) {
-        final allGames = snapshot.value as Map<Object?, Object?>;
-        final gamesList = [
-          for (final MapEntry(key: dbKey, value: rawGame) in allGames.entries)
-            _gameFromJson(dbKey as String, rawGame) ??
-                (throw Exception(
-                  'Error in GamesViewModel_handleEvent: homeTeam or awayTeam is null',
-                )),
-        ];
-
-        gamesList.sort();
-        _games = gamesList;
-        final droppedGamesCount = gamesList.length - _seasonGames.length;
-        if (droppedGamesCount > 0) {
-          log(
-            'GamesViewModel: ignored $droppedGamesCount out-of-season games for ${selectedDAUComp.name}.',
-          );
-        }
-        log(
-          'GamesViewModel_handleEvent: received ${_games.length} fixture rows for ${selectedDAUComp.name}',
-        );
-      } else {
-        log('No games found for DAUComp ${selectedDAUComp.name}');
-      }
-
+      _parseSnapshotGames(snapshot);
+      _lastLoadError = null;
       if (!_initialLoadCompleter.isCompleted) {
         _initialLoadCompleter.complete();
         StartupProfiling.instant(
@@ -188,6 +172,7 @@ class GamesViewModel extends ChangeNotifier {
       // Link games with rounds
       await _dauCompsViewModel.linkGamesWithRounds(selectedDAUComp.daurounds);
     } catch (e) {
+      _lastLoadError = e;
       log('Error in GamesViewModel_handleEvent: $e');
       if (!_initialLoadCompleter.isCompleted) _initialLoadCompleter.complete();
       rethrow;
@@ -195,6 +180,32 @@ class GamesViewModel extends ChangeNotifier {
       notifyListeners();
       log('GamesViewModel_handleEvent: notifyListeners()');
     }
+  }
+
+  void _parseSnapshotGames(DataSnapshot snapshot) {
+    if (!snapshot.exists) {
+      log('No games found for DAUComp ${selectedDAUComp.name}');
+      return;
+    }
+    final allGames = snapshot.value as Map<Object?, Object?>;
+    final gamesList = [
+      for (final MapEntry(key: dbKey, value: rawGame) in allGames.entries)
+        _gameFromJson(dbKey as String, rawGame) ??
+            (throw Exception(
+              'Error in GamesViewModel_handleEvent: homeTeam or awayTeam is null',
+            )),
+    ];
+    gamesList.sort();
+    _games = gamesList;
+    final droppedGamesCount = gamesList.length - _seasonGames.length;
+    if (droppedGamesCount > 0) {
+      log(
+        'GamesViewModel: ignored $droppedGamesCount out-of-season games for ${selectedDAUComp.name}.',
+      );
+    }
+    log(
+      'GamesViewModel_handleEvent: received ${_games.length} fixture rows for ${selectedDAUComp.name}',
+    );
   }
 
   Future<List<Game>> getGames() async {

@@ -311,6 +311,54 @@ void main() {
       viewModel.dispose();
     },
   );
+
+  test('records lastLoadError when snapshot processing throws and clears it on next valid snapshot', () async {
+    when(() => teamsViewModel.findTeam('nrl-Home')).thenReturn(null);
+    final viewModel = GamesViewModel(
+      comp,
+      dauCompsViewModel,
+      teamsViewModel: teamsViewModel,
+      signedIn: () => Stream.value(true),
+      database: rootDb,
+    );
+    addTearDown(viewModel.dispose);
+
+    await settleAsyncWork();
+    gamesController.add(
+      _databaseEvent(
+        _snapshot(
+          exists: true,
+          value: <String, Object?>{
+            'nrl-01-001': gameJson(homeScore: null, awayScore: null),
+          },
+        ),
+      ),
+    );
+
+    await viewModel.initialLoadComplete;
+    await settleAsyncWork();
+
+    expect(viewModel.lastLoadError, isNotNull);
+    expect(await viewModel.getGames(), isEmpty);
+
+    when(() => teamsViewModel.findTeam('nrl-Home')).thenReturn(homeTeam);
+    gamesController.add(
+      _databaseEvent(
+        _snapshot(
+          exists: true,
+          value: <String, Object?>{
+            'nrl-01-001': gameJson(homeScore: 14, awayScore: 8),
+          },
+        ),
+      ),
+    );
+    await settleAsyncWork();
+
+    expect(viewModel.lastLoadError, isNull);
+    expect((await viewModel.getGames()).map((game) => game.dbkey), [
+      'nrl-01-001',
+    ]);
+  });
 }
 
 MockDatabaseEvent _databaseEvent(DataSnapshot snapshot) {
