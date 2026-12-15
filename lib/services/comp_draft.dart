@@ -413,8 +413,8 @@ class CompDraft {
 
   /// Whether cutoffs or round starts moved relative to [other].
   bool fixtureDatesChangedFrom(CompDraft other, List<DAURound> baseRounds) =>
-      nrlRegularCompEndDate.trim() != other.nrlRegularCompEndDate.trim() ||
-      aflRegularCompEndDate.trim() != other.aflRegularCompEndDate.trim() ||
+      nrlRegularCompEndDate != other.nrlRegularCompEndDate ||
+      aflRegularCompEndDate != other.aflRegularCompEndDate ||
       roundStartsChangedFrom(other, baseRounds);
 
   @override

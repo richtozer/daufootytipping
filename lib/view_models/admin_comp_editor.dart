@@ -204,7 +204,7 @@ class AdminCompEditor extends ChangeNotifier {
       return null;
     }
 
-    final candidate = _draft.withField(field, trimmed.isEmpty ? '' : value);
+    final candidate = _draft.withField(field, trimmed);
     final error = trimmed.isEmpty
         ? null
         : validate(

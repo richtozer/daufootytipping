@@ -227,6 +227,33 @@ void main() {
     expect(editor.canPop, isTrue);
   });
 
+  test(
+    'a cutoff that differs only by surrounding spaces is not an unsaved change',
+    () {
+      final comp = _comp(
+        rounds: [_round(1, DateTime.utc(2026, 3, 5))],
+        nrlEnd: DateTime.utc(2026, 8, 31),
+      );
+      currentComp = comp;
+      final editor = AdminCompEditor(
+        comp: comp,
+        configViewModel: configViewModel,
+        isSavedActive: () => false,
+        adminViewModel: adminViewModel,
+      );
+      addTearDown(editor.dispose);
+
+      expect(
+        editor.updateField(CompField.nrlRegularCompEndDate, ' 2026-08-31 '),
+        isNull,
+      );
+
+      expect(editor.unsaved, isFalse);
+      expect(editor.canSave, isFalse);
+      expect(editor.canPop, isTrue);
+    },
+  );
+
   test('refuses invalid cutoff or round start with reason and preserves last valid draft', () async {
     final scoredGame = _nrlGame(
       'nrl-01-001',
