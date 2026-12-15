@@ -24,7 +24,6 @@ import 'package:daufootytipping/view_models/games_viewmodel.dart';
 import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/foundation.dart';
-import 'package:synchronized/synchronized.dart';
 
 // Use shared root; keep versioned leaves local to file for clarity
 const String statsPathRootLocal = p.statsPathRoot;
@@ -36,7 +35,14 @@ class StatsViewModel extends ChangeNotifier {
       UnmodifiableMapView(_allTipperRoundStats);
 
   final LiveScoresController _liveScores;
-  final GameStatsStore _gameStatsStore;
+  late final GameStatsStore _gameStatsStore = GameStatsStore(
+    database: _db,
+    compDbKey: _compDbKey,
+    initialCohort: _viewerCohort,
+    signedIn: _signedIn,
+    retry: _gameStatsRetry,
+    onChanged: _notifyIfNotDisposed,
+  );
 
   /// Whether any current scores are based on crowd-sourced live scores
   /// rather than official fixture scores.
@@ -46,19 +52,15 @@ class StatsViewModel extends ChangeNotifier {
   List<Game> get gamesWithLiveScores => _liveScores.gamesWithLiveScores;
 
   final DatabaseReference _db;
-  final Lock _gameStatsListenerLock = Lock();
   StreamSubscription<DatabaseEvent>? _liveScoresStream;
   StreamSubscription<DatabaseEvent>? _allRoundPointsStream;
-  StreamSubscription<DatabaseEvent>? _gameStatsStream;
   bool _hasGamesListener = false;
-  String? _gameStatsListenerSubKey;
   bool _disposed = false;
 
   final DAUComp selectedDAUComp;
 
   String get _roundStatsReadRoot => p.roundStatsBackendRoot;
   String get _liveScoresReadRoot => p.liveScoresBackendRoot;
-  String get _gameStatsReadRoot => p.gameStatsBackendRoot;
 
   /// The selected comp's database key, under which all its stats live.
   String get _compDbKey => _requireCompDbKey(selectedDAUComp);
@@ -85,6 +87,7 @@ class StatsViewModel extends ChangeNotifier {
   bool _hasTippersListener = false;
   bool? _isSelectedTipperPaidUpMember;
   final Stream<bool> Function() _signedIn;
+  final GameStatsReadRetry _gameStatsRetry;
   Completer<void>? _updateLock;
 
   factory StatsViewModel(
@@ -115,23 +118,17 @@ class StatsViewModel extends ChangeNotifier {
     required GameStatsReadRetry gameStatsRetry,
   }) : _db = database,
        _signedIn = signedIn,
+       _gameStatsRetry = gameStatsRetry,
        _liveScores = LiveScoresController(
          database: database,
          compDbKey: () => _requireCompDbKey(selectedDAUComp),
          gamesViewModel: gamesViewModel,
-       ),
-       _gameStatsStore = GameStatsStore(
-         database: database,
-         compDbKey: () => _requireCompDbKey(selectedDAUComp),
-         retry: gameStatsRetry,
        ) {
     _liveScores.onNotify = _notifyIfNotDisposed;
-    _gameStatsStore.onNotify = _notifyIfNotDisposed;
-    _gameStatsStore.resolveSubKey = _resolveCohortSubKey;
     log('StatsViewModel(ALL TIPPERS) for comp: ${selectedDAUComp.dbkey}');
     log(
       'StatsViewModel scoring reads: backend=true '
-      'round=$_roundStatsReadRoot game=$_gameStatsReadRoot '
+      'round=$_roundStatsReadRoot game=${p.gameStatsBackendRoot} '
       'live=$_liveScoresReadRoot',
     );
     _initialize();
@@ -189,8 +186,13 @@ class StatsViewModel extends ChangeNotifier {
           },
         );
 
-    await _listenToGameStats();
+    await _gameStatsStore.setCohort(_viewerCohort);
   }
+
+  StatsCohort get _viewerCohort =>
+      _tippersViewModel.selectedTipper.paidForComp(selectedDAUComp)
+      ? StatsCohort.paid
+      : StatsCohort.free;
 
   Future<bool> _resolveViewerPaidStatus() async {
     final isPaid = _tippersViewModel.selectedTipper.paidForComp(
@@ -200,68 +202,6 @@ class StatsViewModel extends ChangeNotifier {
       _isSelectedTipperPaidUpMember = isPaid;
     }
     return isPaid;
-  }
-
-  Future<String> _resolveCohortSubKey() async {
-    final isPaid = await _resolveViewerPaidStatus();
-    return isPaid ? 'paid' : 'free';
-  }
-
-  Future<void> _listenToGameStats() {
-    return _gameStatsListenerLock.synchronized(() async {
-      final isPaid = await _resolveViewerPaidStatus();
-      if (_disposed) {
-        return;
-      }
-
-      final subKey = isPaid ? 'paid' : 'free';
-      if (_gameStatsStream != null && _gameStatsListenerSubKey == subKey) {
-        return;
-      }
-
-      final cohortChanged =
-          _gameStatsListenerSubKey != null &&
-          _gameStatsListenerSubKey != subKey;
-      final previousGameStatsStream = _gameStatsStream;
-      if (previousGameStatsStream != null) {
-        await previousGameStatsStream.cancel();
-        _gameStatsStream = null;
-      }
-      if (_disposed) {
-        return;
-      }
-
-      if (cohortChanged) {
-        _gameStatsStore.clear();
-        notifyListeners();
-      }
-
-      _gameStatsListenerSubKey = subKey;
-      _gameStatsStream =
-          authAwareStream<DatabaseEvent>(
-            signedIn: _signedIn,
-            open: () => _db
-                .child(statsPathRootLocal)
-                .child(_compDbKey)
-                .child(_gameStatsReadRoot)
-                .child(subKey)
-                .onValue,
-          ).listen(
-            (event) {
-              if (_disposed) {
-                return;
-              }
-              unawaited(_gameStatsStore.handleEvent(event));
-            },
-            onError: (Object error, StackTrace stackTrace) {
-              log(
-                'StatsViewModel() Error listening to game stats: $error',
-                error: error,
-                stackTrace: stackTrace,
-              );
-            },
-          );
-    });
   }
 
   Future<void> _handleEventRoundPoints(DatabaseEvent event) async {
@@ -305,7 +245,7 @@ class StatsViewModel extends ChangeNotifier {
 
   void _handleTippersUpdated() {
     _relinkRoundStatsToCurrentTippers();
-    unawaited(_listenToGameStats());
+    unawaited(_gameStatsStore.setCohort(_viewerCohort));
     unawaited(_updateLeaderAndRoundAndRank());
   }
 
@@ -462,8 +402,6 @@ class StatsViewModel extends ChangeNotifier {
     _allRoundPointsStream = null;
     unawaited(_liveScoresStream?.cancel());
     _liveScoresStream = null;
-    unawaited(_gameStatsStream?.cancel());
-    _gameStatsStream = null;
     _roundStatsByTipperDbKey.clear();
     _allTipperRoundStats.clear();
     _liveScores.dispose();

@@ -50,6 +50,15 @@ DatabaseEvent _event({required bool exists, required Object value}) {
 
 void main() {
   late _MockDatabaseReference db;
+  late _MockDatabaseReference statsRef;
+  late _MockDatabaseReference compRef;
+  late _MockDatabaseReference gameStatsRef;
+  late _MockDatabaseReference paidRef;
+  late _MockDatabaseReference freeRef;
+  late _MockDatabaseReference paidGameRef;
+  late _MockDatabaseReference freeGameRef;
+  late StreamController<DatabaseEvent> paidEvents;
+  late StreamController<DatabaseEvent> freeEvents;
   late Game game;
   late int notifyCount;
   late int refreshCount;
@@ -57,25 +66,50 @@ void main() {
 
   setUp(() {
     db = _MockDatabaseReference();
+    statsRef = _MockDatabaseReference();
+    compRef = _MockDatabaseReference();
+    gameStatsRef = _MockDatabaseReference();
+    paidRef = _MockDatabaseReference();
+    freeRef = _MockDatabaseReference();
+    paidGameRef = _MockDatabaseReference();
+    freeGameRef = _MockDatabaseReference();
+    paidEvents = StreamController.broadcast();
+    freeEvents = StreamController.broadcast();
     game = _buildGame('nrl-01-001');
     notifyCount = 0;
     refreshCount = 0;
 
-    when(() => db.child(any())).thenReturn(db);
-    when(() => db.key).thenReturn('nrl-01-001');
+    when(() => db.child(p.statsPathRoot)).thenReturn(statsRef);
+    when(() => statsRef.child('comp-1')).thenReturn(compRef);
+    when(() => compRef.child(p.gameStatsBackendRoot)).thenReturn(gameStatsRef);
+    when(() => gameStatsRef.child('paid')).thenReturn(paidRef);
+    when(() => gameStatsRef.child('free')).thenReturn(freeRef);
+    when(() => paidRef.child('nrl-01-001')).thenReturn(paidGameRef);
+    when(() => freeRef.child('nrl-01-001')).thenReturn(freeGameRef);
+    when(() => paidGameRef.key).thenReturn('nrl-01-001');
+    when(() => freeGameRef.key).thenReturn('nrl-01-001');
+    when(() => paidRef.onValue).thenAnswer((_) => paidEvents.stream);
+    when(() => freeRef.onValue).thenAnswer((_) => freeEvents.stream);
 
     store = GameStatsStore(
       database: db,
-      compDbKey: () => 'comp-1',
+      compDbKey: 'comp-1',
+      initialCohort: StatsCohort.paid,
+      signedIn: () => Stream.value(true),
       retry: GameStatsReadRetry(
         delays: const [Duration.zero],
         refreshProtectedResourceAccess: () async {
           refreshCount++;
         },
       ),
-      resolveSubKey: () async => 'paid',
-      onNotify: () => notifyCount++,
+      onChanged: () => notifyCount++,
     );
+  });
+
+  tearDown(() async {
+    store.dispose();
+    await paidEvents.close();
+    await freeEvents.close();
   });
 
   test(
@@ -105,11 +139,87 @@ void main() {
     },
   );
 
+  test('setCohort subscribes to the cohort stream, skips redundant calls, and switches cleanly', () async {
+    await store.setCohort(StatsCohort.paid);
+    await _pump();
+    expect(paidEvents.hasListener, isTrue);
+    expect(freeEvents.hasListener, isFalse);
+    expect(notifyCount, 0);
+
+    paidEvents.add(
+      _event(
+        exists: true,
+        value: <String, Object?>{'nrl-01-001': _completeStatsJson()},
+      ),
+    );
+    await _pump();
+    expect(store.entryFor(game)?.averagePoints, 1.5);
+    expect(notifyCount, 1);
+
+    // Re-selecting the active cohort does not resubscribe or clear cache.
+    await store.setCohort(StatsCohort.paid);
+    await _pump();
+    expect(paidEvents.hasListener, isTrue);
+    expect(store.entryFor(game)?.averagePoints, 1.5);
+    expect(notifyCount, 1);
+
+    // Switching cohort cancels the old stream, clears cache, and notifies.
+    await store.setCohort(StatsCohort.free);
+    await _pump();
+    expect(paidEvents.hasListener, isFalse);
+    expect(freeEvents.hasListener, isTrue);
+    expect(store.entries, isEmpty);
+    expect(notifyCount, 2);
+
+    freeEvents.add(
+      _event(
+        exists: true,
+        value: <String, Object?>{'nrl-01-001': _completeStatsJson(avg: 2.0)},
+      ),
+    );
+    await _pump();
+    expect(store.entryFor(game)?.averagePoints, 2.0);
+    expect(notifyCount, 3);
+  });
+
+  test('setCohort pauses stream on sign-out and reopens on sign-in', () async {
+    final auth = StreamController<bool>.broadcast();
+    final authStore = GameStatsStore(
+      database: db,
+      compDbKey: 'comp-1',
+      initialCohort: StatsCohort.free,
+      signedIn: () => auth.stream,
+      retry: const GameStatsReadRetry(delays: []),
+      onChanged: () => notifyCount++,
+    );
+
+    await authStore.setCohort(StatsCohort.free);
+    await _pump();
+    expect(freeEvents.hasListener, isFalse);
+
+    auth.add(true);
+    await _pump();
+    expect(freeEvents.hasListener, isTrue);
+
+    auth.add(false);
+    await _pump();
+    expect(freeEvents.hasListener, isFalse);
+
+    auth.add(true);
+    await _pump();
+    expect(freeEvents.hasListener, isTrue);
+
+    authStore.dispose();
+    await _pump();
+    expect(freeEvents.hasListener, isFalse);
+    await auth.close();
+  });
+
   test(
     'requestEntry deduplicates in-flight reads and updates loadState',
     () async {
       final readResult = Completer<DatabaseEvent>();
-      when(() => db.once()).thenAnswer((_) => readResult.future);
+      when(() => paidGameRef.once()).thenAnswer((_) => readResult.future);
 
       expect(store.loadStateFor(game), GameStatsLoadState.notRequested);
 
@@ -118,7 +228,7 @@ void main() {
 
       expect(store.loadStateFor(game), GameStatsLoadState.loading);
       await Future<void>.delayed(.zero);
-      verify(() => db.once()).called(1);
+      verify(() => paidGameRef.once()).called(1);
 
       readResult.complete(
         _event(exists: true, value: _completeStatsJson(avg: 2.25)),
@@ -131,11 +241,31 @@ void main() {
     },
   );
 
+  test('requestEntry ignores an in-flight read if cohort changes before completion', () async {
+    final readResult = Completer<DatabaseEvent>();
+    when(() => paidGameRef.once()).thenAnswer((_) => readResult.future);
+
+    store.requestEntry(game, false);
+    expect(store.loadStateFor(game), GameStatsLoadState.loading);
+    await _pump();
+
+    await store.setCohort(StatsCohort.free);
+    expect(store.loadStateFor(game), GameStatsLoadState.notRequested);
+
+    readResult.complete(
+      _event(exists: true, value: _completeStatsJson(avg: 2.25)),
+    );
+    await _pump();
+
+    expect(store.entryFor(game), isNull);
+    expect(store.loadStateFor(game), GameStatsLoadState.notRequested);
+  });
+
   test(
     'loadEntry refreshes App Check on permission-denied and retries',
     () async {
       var attempts = 0;
-      when(() => db.once()).thenAnswer((_) async {
+      when(() => paidGameRef.once()).thenAnswer((_) async {
         attempts++;
         if (attempts == 1) {
           throw FirebaseException(
@@ -155,7 +285,7 @@ void main() {
   );
 
   test('loadEntry rethrows non-retryable errors', () async {
-    when(() => db.once()).thenThrow(StateError('unexpected'));
+    when(() => paidGameRef.once()).thenThrow(StateError('unexpected'));
 
     await expectLater(store.loadEntry(game, false), throwsStateError);
   });
@@ -172,4 +302,10 @@ void main() {
     expect(store.entries, isEmpty);
     expect(store.loadStateFor(game), GameStatsLoadState.notRequested);
   });
+}
+
+Future<void> _pump() async {
+  for (var i = 0; i < 4; i++) {
+    await Future<void>.delayed(.zero);
+  }
 }
