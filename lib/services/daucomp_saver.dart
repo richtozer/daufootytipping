@@ -9,6 +9,163 @@ import 'package:daufootytipping/repositories/daucomps_repository.dart';
 import 'package:daufootytipping/services/comp_edit_check.dart';
 import 'package:daufootytipping/services/url_health_checker.dart';
 import 'package:daufootytipping/view_models/games_viewmodel.dart';
+import 'package:flutter/foundation.dart' show immutable, mapEquals;
+import 'package:intl/intl.dart';
+
+/// Immutable snapshot of all editable fields on the admin comp edit form.
+@immutable
+class CompDraft {
+  /// Creates an immutable [CompDraft].
+  factory CompDraft({
+    String name = '',
+    String aflFixtureJsonURL = '',
+    String nrlFixtureJsonURL = '',
+    ({String nrl, String afl}) regularCompEndDates = (nrl: '', afl: ''),
+    bool isMarkedActive = false,
+    Map<int, DateTime?> roundStartOverrides = const {},
+  }) => CompDraft._(
+    name: name,
+    aflFixtureJsonURL: aflFixtureJsonURL,
+    nrlFixtureJsonURL: nrlFixtureJsonURL,
+    regularCompEndDates: regularCompEndDates,
+    isMarkedActive: isMarkedActive,
+    roundStartOverrides: Map.unmodifiable(roundStartOverrides),
+  );
+
+  const CompDraft._({
+    required this.name,
+    required this.aflFixtureJsonURL,
+    required this.nrlFixtureJsonURL,
+    required ({String nrl, String afl}) regularCompEndDates,
+    required this.isMarkedActive,
+    required this.roundStartOverrides,
+  }) : _regularCompEndDates = regularCompEndDates;
+
+  /// Captures a baseline or initial draft from [comp] and [isSavedActive].
+  factory CompDraft.fromComp(DAUComp? comp, {required bool isSavedActive}) {
+    if (comp == null) {
+      return CompDraft(isMarkedActive: isSavedActive);
+    }
+    return CompDraft(
+      name: comp.name,
+      aflFixtureJsonURL: comp.aflFixtureJsonURL.toString(),
+      nrlFixtureJsonURL: comp.nrlFixtureJsonURL.toString(),
+      regularCompEndDates: (
+        nrl: formatEndDate(comp.nrlRegularCompEndDateUTC),
+        afl: formatEndDate(comp.aflRegularCompEndDateUTC),
+      ),
+      isMarkedActive: isSavedActive,
+      roundStartOverrides: {
+        for (final round in comp.daurounds)
+          round.dAUroundNumber: round.adminOverrideRoundStartDate,
+      },
+    );
+  }
+
+  /// Formats [endDateUTC] as `yyyy-MM-dd`, or empty string when unset.
+  static String formatEndDate(DateTime? endDateUTC) =>
+      endDateUTC == null ? '' : DateFormat('yyyy-MM-dd').format(endDateUTC);
+
+  static final RegExp _isoDayPattern = RegExp(r'^\d{4}-\d{2}-\d{2}$');
+
+  /// Parses [text] strictly as 0:00 UTC on `yyyy-MM-dd`, or `null` if blank.
+  static DateTime? parseCutoffStrict(String text) {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) {
+      return null;
+    }
+    if (!_isoDayPattern.hasMatch(trimmed)) {
+      throw const FormatException('Invalid cutoff date');
+    }
+    return DateFormat('yyyy-MM-dd').parseStrict(trimmed, true).toUtc();
+  }
+
+  /// Comp's editable display name.
+  final String name;
+
+  /// AFL fixture JSON URL text.
+  final String aflFixtureJsonURL;
+
+  /// NRL fixture JSON URL text.
+  final String nrlFixtureJsonURL;
+
+  final ({String nrl, String afl}) _regularCompEndDates;
+
+  /// NRL regular season cutoff (`yyyy-MM-dd` or empty).
+  String get nrlRegularCompEndDate => _regularCompEndDates.nrl;
+
+  /// AFL regular season cutoff (`yyyy-MM-dd` or empty).
+  String get aflRegularCompEndDate => _regularCompEndDates.afl;
+
+  /// Whether the comp is marked to become the active comp when saved.
+  final bool isMarkedActive;
+
+  /// Round start overrides keyed by 1-based `dAUroundNumber`.
+  final Map<int, DateTime?> roundStartOverrides;
+
+  /// Returns a copy with any supplied values replaced.
+  CompDraft copyWith({
+    String? name,
+    String? aflFixtureJsonURL,
+    String? nrlFixtureJsonURL,
+    ({String nrl, String afl})? regularCompEndDates,
+    bool? isMarkedActive,
+    Map<int, DateTime?>? roundStartOverrides,
+  }) => CompDraft(
+    name: name ?? this.name,
+    aflFixtureJsonURL: aflFixtureJsonURL ?? this.aflFixtureJsonURL,
+    nrlFixtureJsonURL: nrlFixtureJsonURL ?? this.nrlFixtureJsonURL,
+    regularCompEndDates: regularCompEndDates ?? _regularCompEndDates,
+    isMarkedActive: isMarkedActive ?? this.isMarkedActive,
+    roundStartOverrides: roundStartOverrides ?? this.roundStartOverrides,
+  );
+
+  /// Parses both regular-season cutoffs as UTC midnight instants.
+  ({DateTime? nrl, DateTime? afl}) parseCutoffs() => (
+    nrl: parseCutoffStrict(nrlRegularCompEndDate),
+    afl: parseCutoffStrict(aflRegularCompEndDate),
+  );
+
+  /// Whether any round start in [baseRounds] effectively differs from [other].
+  bool roundStartsChangedFrom(CompDraft other, List<DAURound> baseRounds) =>
+      baseRounds.any(
+        (round) => !round
+            .roundStartDateWithOverride(
+              roundStartOverrides[round.dAUroundNumber],
+            )
+            .isAtSameMomentAs(
+              round.roundStartDateWithOverride(
+                other.roundStartOverrides[round.dAUroundNumber],
+              ),
+            ),
+      );
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) {
+      return true;
+    }
+    return other is CompDraft &&
+        other.name == name &&
+        other.aflFixtureJsonURL == aflFixtureJsonURL &&
+        other.nrlFixtureJsonURL == nrlFixtureJsonURL &&
+        other._regularCompEndDates == _regularCompEndDates &&
+        other.isMarkedActive == isMarkedActive &&
+        mapEquals(other.roundStartOverrides, roundStartOverrides);
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    name,
+    aflFixtureJsonURL,
+    nrlFixtureJsonURL,
+    _regularCompEndDates,
+    isMarkedActive,
+    Object.hashAllUnordered(
+      roundStartOverrides.entries.map((e) => Object.hash(e.key, e.value)),
+    ),
+  );
+}
 
 /// Stages and persists comp and round attribute updates via [DauCompsRepository].
 class DauCompAttributeStore {

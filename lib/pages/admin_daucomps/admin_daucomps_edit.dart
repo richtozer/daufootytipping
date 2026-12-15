@@ -1,50 +1,26 @@
 import 'dart:async';
 import 'dart:developer';
 
-import 'package:daufootytipping/services/admin_function_endpoints.dart';
 import 'package:daufootytipping/models/daucomp.dart';
 import 'package:daufootytipping/models/dauround.dart';
-import 'package:daufootytipping/models/game.dart';
-import 'package:daufootytipping/models/league.dart';
 import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_edit_buttons.dart';
 import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_edit_form.dart';
 import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_edit_rounds_section.dart';
 import 'package:daufootytipping/services/comp_edit_check.dart';
-import 'package:daufootytipping/services/rounds_linking_service.dart';
-import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
+import 'package:daufootytipping/view_models/admin_comp_editor.dart';
 import 'package:daufootytipping/view_models/config_viewmodel.dart';
+import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
 import 'package:daufootytipping/widgets/app_admin_page.dart';
 import 'package:daufootytipping/widgets/app_nav/app_glass_button.dart';
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:watch_it/watch_it.dart';
 
-@visibleForTesting
-DAUCompsViewModel createAdminDauCompsViewModel({
-  required String? compKey,
-  required ConfigViewModel configViewModel,
-  bool skipInit = false,
-  String? cloudFunctionsBaseURLOverride,
-}) {
-  return DAUCompsViewModel(
-    compKey,
-    true,
-    skipInit: skipInit,
-    endpoints: AdminFunctionEndpoints(
-      baseURLOverride: cloudFunctionsBaseURLOverride,
-      baseURLProvider: () => configViewModel.cloudFunctionsBaseURL,
-      rescoreURLProvider: () => configViewModel.adminScoringRescoreURL,
-      rescoreURLLoader: configViewModel.loadAdminScoringRescoreURL,
-      checkFixtureUrlURLProvider: () => configViewModel.adminCheckFixtureUrlURL,
-      checkFixtureUrlURLLoader: configViewModel.loadAdminCheckFixtureUrlURL,
-    ),
-  );
-}
-
+/// Page for creating or editing a competition using an [AdminCompEditor].
 class DAUCompsEditPage extends StatefulWidget {
   final DAUComp? daucomp;
   final DAUCompsViewModel? adminDauCompsViewModel;
 
+  /// Creates an edit page for [daucomp] (or a new competition when null).
   const DAUCompsEditPage(
     this.daucomp, {
     super.key,
@@ -56,16 +32,10 @@ class DAUCompsEditPage extends StatefulWidget {
 }
 
 class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
-  bool disableSaves = true;
-
-  /// Whether anything differs from the saved comp. Back asks first while it
-  /// does, even when Save is off, as after a failed save.
-  bool _hasUnsavedEdits = false;
+  bool _isSaving = false;
   bool disableBack = false;
-  bool _localActiveCompState = false;
-  late final DAUCompsViewModel _pageDauCompsViewModel;
-  late final bool _ownsPageDauCompsViewModel;
-  // Initial value, will be correctly set in initState
+  late final AdminCompEditor _editor;
+
   late final TextEditingController _daucompNameController;
   late final TextEditingController _daucompAflJsonURLController;
   late final TextEditingController _daucompNrlJsonURLController;
@@ -73,62 +43,39 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
   late final TextEditingController _aflRegularCompEndDateController;
 
   final GlobalKey<FormState> _formKey = GlobalKey();
-  final RoundsLinkingService _roundsLinking = const RoundsLinkingService();
-  late final Map<int, DateTime?> _initialRoundStartOverrides;
-  late String _lastValidNrlCutoffText;
-  late String _lastValidAflCutoffText;
   bool _isRevertingCutoff = false;
 
   /// What the Run updates action last showed, so the page rebuilds only when
   /// that changes.
   late ({bool ready, bool busy}) _shownRunUpdates;
 
-  // Controllers for round start dates are managed by AdminDaucompsEditRoundsTable
-
   @override
   void initState() {
     super.initState();
-    _ownsPageDauCompsViewModel = widget.adminDauCompsViewModel == null;
-    _pageDauCompsViewModel =
-        widget.adminDauCompsViewModel ??
-        createAdminDauCompsViewModel(
-          compKey: widget.daucomp?.dbkey,
-          configViewModel: di<ConfigViewModel>(),
-        );
-    _shownRunUpdates = _runUpdatesState();
-    _pageDauCompsViewModel.addListener(_refreshRunUpdatesAction);
-    // The admin view models finish loading without notifying, and Run updates
-    // needs them, so the page checks again once loading is done.
-    unawaited(
-      _pageDauCompsViewModel.otherViewModelsLoadComplete.then(
-        (_) => _refreshRunUpdatesAction(),
-      ),
+    _editor = AdminCompEditor(
+      comp: widget.daucomp,
+      configViewModel: di<ConfigViewModel>(),
+      isSavedActive: _isSavedActive,
+      adminViewModel: widget.adminDauCompsViewModel,
     );
-    _initialRoundStartOverrides = {
-      if (widget.daucomp != null)
-        for (final r in widget.daucomp!.daurounds)
-          r.dAUroundNumber: r.adminOverrideRoundStartDate,
-    };
-    _daucompNameController = TextEditingController(text: widget.daucomp?.name);
+    _shownRunUpdates = _runUpdatesState();
+    _editor.addListener(_refreshRunUpdatesAction);
+
+    final draft = _editor.draft;
+    _daucompNameController = TextEditingController(text: draft.name);
     _daucompAflJsonURLController = TextEditingController(
-      text: widget.daucomp?.aflFixtureJsonURL.toString(),
+      text: draft.aflFixtureJsonURL,
     );
     _daucompNrlJsonURLController = TextEditingController(
-      text: widget.daucomp?.nrlFixtureJsonURL.toString(),
+      text: draft.nrlFixtureJsonURL,
     );
     _nrlRegularCompEndDateController = TextEditingController(
-      text: _endDateText(widget.daucomp?.nrlRegularCompEndDateUTC),
+      text: draft.nrlRegularCompEndDate,
     );
     _aflRegularCompEndDateController = TextEditingController(
-      text: _endDateText(widget.daucomp?.aflRegularCompEndDateUTC),
+      text: draft.aflRegularCompEndDate,
     );
-    _lastValidNrlCutoffText = _nrlRegularCompEndDateController.text;
-    _lastValidAflCutoffText = _aflRegularCompEndDateController.text;
-    // A new comp is not active until it is saved as the active one.
-    _localActiveCompState = _isSavedActive;
-
     _initTextControllersListeners();
-    _updateSaveButtonState(); // Call after _localActiveCompState is set
   }
 
   /// Whether the comp on this page is the active comp as saved.
@@ -136,15 +83,11 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
       widget.daucomp != null &&
       widget.daucomp?.dbkey == di<DAUCompsViewModel>().activeDAUComp?.dbkey;
 
-  /// The text a regular comp end date field shows: empty when there is none.
-  static String _endDateText(DateTime? endDateUTC) =>
-      endDateUTC == null ? '' : DateFormat('yyyy-MM-dd').format(endDateUTC);
-
   @override
   void dispose() {
-    _daucompNameController.removeListener(_updateSaveButtonState);
-    _daucompAflJsonURLController.removeListener(_updateSaveButtonState);
-    _daucompNrlJsonURLController.removeListener(_updateSaveButtonState);
+    _daucompNameController.removeListener(_onNameChanged);
+    _daucompAflJsonURLController.removeListener(_onAflUrlChanged);
+    _daucompNrlJsonURLController.removeListener(_onNrlUrlChanged);
     _nrlRegularCompEndDateController.removeListener(_onNrlCutoffChanged);
     _aflRegularCompEndDateController.removeListener(_onAflCutoffChanged);
     _daucompNameController.dispose();
@@ -152,157 +95,78 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
     _daucompNrlJsonURLController.dispose();
     _nrlRegularCompEndDateController.dispose();
     _aflRegularCompEndDateController.dispose();
-    _pageDauCompsViewModel.removeListener(_refreshRunUpdatesAction);
-    if (_ownsPageDauCompsViewModel) {
-      _pageDauCompsViewModel.dispose();
-    }
+    _editor.removeListener(_refreshRunUpdatesAction);
+    _editor.dispose();
     super.dispose();
   }
 
   void _initTextControllersListeners() {
-    _daucompNameController.addListener(_updateSaveButtonState);
-    _daucompAflJsonURLController.addListener(_updateSaveButtonState);
-    _daucompNrlJsonURLController.addListener(_updateSaveButtonState);
+    _daucompNameController.addListener(_onNameChanged);
+    _daucompAflJsonURLController.addListener(_onAflUrlChanged);
+    _daucompNrlJsonURLController.addListener(_onNrlUrlChanged);
     _nrlRegularCompEndDateController.addListener(_onNrlCutoffChanged);
     _aflRegularCompEndDateController.addListener(_onAflCutoffChanged);
   }
 
+  void _onNameChanged() =>
+      _editor.updateField(CompField.name, _daucompNameController.text);
+
+  void _onAflUrlChanged() => _editor.updateField(
+    CompField.aflFixtureJsonURL,
+    _daucompAflJsonURLController.text,
+  );
+
+  void _onNrlUrlChanged() => _editor.updateField(
+    CompField.nrlFixtureJsonURL,
+    _daucompNrlJsonURLController.text,
+  );
+
   void _onNrlCutoffChanged() => _handleCutoffControllerChanged(
-    League.nrl,
+    CompField.nrlRegularCompEndDate,
     _nrlRegularCompEndDateController,
-    lastValid: _lastValidNrlCutoffText,
-    setLastValid: (value) => _lastValidNrlCutoffText = value,
   );
 
   void _onAflCutoffChanged() => _handleCutoffControllerChanged(
-    League.afl,
+    CompField.aflRegularCompEndDate,
     _aflRegularCompEndDateController,
-    lastValid: _lastValidAflCutoffText,
-    setLastValid: (value) => _lastValidAflCutoffText = value,
   );
 
   void _handleCutoffControllerChanged(
-    League league,
-    TextEditingController controller, {
-    required String lastValid,
-    required void Function(String value) setLastValid,
-  }) {
-    if (_isRevertingCutoff) return;
-    final text = controller.text.trim();
-    if (text.isEmpty) {
-      setLastValid('');
-      _updateSaveButtonState();
+    CompField field,
+    TextEditingController controller,
+  ) {
+    if (_isRevertingCutoff) {
       return;
     }
-    DateTime? parsed;
-    try {
-      parsed = DateFormat('yyyy-MM-dd').parseStrict(text, true);
-    } on FormatException {
-      return;
-    }
-    final error = _roundsLinking.validateLeagueCutoffEdit(
-      league: league,
-      oldCutoffUTC: league == League.nrl
-          ? widget.daucomp?.nrlRegularCompEndDateUTC?.toUtc()
-          : widget.daucomp?.aflRegularCompEndDateUTC?.toUtc(),
-      newCutoffUTC: parsed.toUtc(),
-      allGames: _allGamesForValidation(_pageDauCompsViewModel),
-    );
+    final error = _editor.updateField(field, controller.text);
     if (error != null) {
       _isRevertingCutoff = true;
-      controller.text = lastValid;
+      controller.text = field == CompField.nrlRegularCompEndDate
+          ? _editor.draft.nrlRegularCompEndDate
+          : _editor.draft.aflRegularCompEndDate;
       _isRevertingCutoff = false;
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(error), backgroundColor: Colors.red),
         );
       }
-      return;
     }
-    setLastValid(controller.text);
-    _updateSaveButtonState();
-  }
-
-  List<Game> _allGamesForValidation(DAUCompsViewModel viewModel) {
-    final rounds = viewModel.selectedDAUComp?.daurounds ?? const <DAURound>[];
-    final seen = <String>{};
-    final games = <Game>[];
-    for (final r in rounds) {
-      for (final g in r.games) {
-        if (seen.add(g.dbkey)) games.add(g);
-      }
-    }
-    for (final g in viewModel.unassignedGames) {
-      if (seen.add(g.dbkey)) games.add(g);
-    }
-    return games;
-  }
-
-  /// Works out whether anything differs from the saved comp, and whether it
-  /// can be saved: a new comp needs its name and both fixture links first.
-  void _updateSaveButtonState() {
-    final comp = widget.daucomp;
-    final textFields = [
-      _daucompNameController,
-      _daucompAflJsonURLController,
-      _daucompNrlJsonURLController,
-      _nrlRegularCompEndDateController,
-      _aflRegularCompEndDateController,
-    ];
-    final bool hasEdits;
-    final bool canSave;
-    if (comp == null) {
-      hasEdits =
-          _localActiveCompState || textFields.any((c) => c.text.isNotEmpty);
-      canSave = textFields.take(3).every((c) => c.text.isNotEmpty);
-    } else {
-      final rounds =
-          _pageDauCompsViewModel.selectedDAUComp?.daurounds ?? comp.daurounds;
-      final roundStartsChanged = rounds.any(
-        (r) => !r.getRoundStartDate().isAtSameMomentAs(
-          r.roundStartDateWithOverride(
-            _initialRoundStartOverrides[r.dAUroundNumber],
-          ),
-        ),
-      );
-      final savedText = [
-        comp.name,
-        comp.aflFixtureJsonURL.toString(),
-        comp.nrlFixtureJsonURL.toString(),
-        _endDateText(comp.nrlRegularCompEndDateUTC),
-        _endDateText(comp.aflRegularCompEndDateUTC),
-      ];
-      hasEdits =
-          roundStartsChanged ||
-          _localActiveCompState != _isSavedActive ||
-          textFields.indexed.any(
-            (field) => field.$2.text != savedText[field.$1],
-          );
-      canSave = hasEdits;
-    }
-
-    if (disableSaves == !canSave && _hasUnsavedEdits == hasEdits) return;
-    setState(() {
-      disableSaves = !canSave;
-      _hasUnsavedEdits = hasEdits;
-    });
   }
 
   /// Validates the form and saves it, holding Back until the save ends.
-  /// Save stays off afterwards: a successful save closes the page.
   Future<void> _onSave() async {
     final isValid = _formKey.currentState?.validate() ?? false;
     if (!isValid) return;
     setState(() {
-      disableSaves = true;
+      _isSaving = true;
       disableBack = true;
     });
 
-    await _saveDAUComp(_pageDauCompsViewModel, context);
+    await _saveDAUComp(_editor.adminViewModel, context);
 
     if (!mounted) return;
     setState(() {
-      disableSaves = true;
+      _isSaving = false;
       disableBack = false;
     });
   }
@@ -313,19 +177,20 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
   ) async {
     final progress = compSaveProgressDialog(dauCompsViewModel)..show(context);
     try {
-      final nrlEndDate = _nrlRegularCompEndDateController.text;
-      final aflEndDate = _aflRegularCompEndDateController.text;
+      final draft = _editor.draft;
+      final nrlEndDate = draft.nrlRegularCompEndDate;
+      final aflEndDate = draft.aflRegularCompEndDate;
       final result = await dauCompsViewModel.processAndSaveDauComp(
         DAUCompEdits(
-          name: _daucompNameController.text,
-          aflFixtureJsonURL: _daucompAflJsonURLController.text,
-          nrlFixtureJsonURL: _daucompNrlJsonURLController.text,
+          name: draft.name,
+          aflFixtureJsonURL: draft.aflFixtureJsonURL,
+          nrlFixtureJsonURL: draft.nrlFixtureJsonURL,
           nrlRegularCompEndDate: nrlEndDate.isNotEmpty ? nrlEndDate : null,
           aflRegularCompEndDate: aflEndDate.isNotEmpty ? aflEndDate : null,
         ),
         existingComp: widget.daucomp,
-        currentRounds: dauCompsViewModel.selectedDAUComp?.daurounds ?? [],
-        initialRoundStartOverrides: _initialRoundStartOverrides,
+        currentRounds: _editor.draftRounds,
+        initialRoundStartOverrides: _editor.baseline.roundStartOverrides,
       );
       if (!context.mounted) return;
       await progress.close(context);
@@ -365,7 +230,9 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
   /// Makes the saved comp the active one when the admin marked it active
   /// and it is not already. A comp cannot be made inactive this way.
   Future<void> _makeActiveIfMarked(String? targetCompDbKey) async {
-    if (targetCompDbKey == null || !_localActiveCompState || _isSavedActive) {
+    if (targetCompDbKey == null ||
+        !_editor.draft.isMarkedActive ||
+        _isSavedActive) {
       return;
     }
     await di<ConfigViewModel>().setConfigCurrentDAUComp(targetCompDbKey);
@@ -386,89 +253,59 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
     );
   }
 
-  /// Any edit in the form may change whether there is anything to save.
-  void _onFormInteracted() => _updateSaveButtonState();
+  void _onFormInteracted() {}
 
   /// The active switch. The active comp cannot be switched off here: another
   /// comp is made active instead, so the switch stays on.
   void _onActiveStatusChanged(BuildContext context, bool newValue) {
-    setState(() {
-      if (!newValue && _isSavedActive) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'You cannot turn off the active comp. Instead, edit another comp to be active.',
-            ),
-            backgroundColor: Colors.orange,
-          ),
-        );
-      } else {
-        _localActiveCompState = newValue;
-        _updateSaveButtonState();
-      }
-    });
+    final error = _editor.setActive(newValue);
+    if (error != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error), backgroundColor: Colors.orange),
+      );
+    }
   }
 
   /// A new start date for [round], refused with the reason when it would
   /// move a scored game or put the rounds out of order.
   void _onRoundDateChanged(
     BuildContext context,
-    DAUCompsViewModel dauCompsViewModel,
     DAURound round,
     DateTime newDate,
   ) {
-    final comp = dauCompsViewModel.selectedDAUComp ?? widget.daucomp;
-    if (comp == null) return;
-    final error = _roundsLinking.validateRoundStartDateEdit(
-      comp: comp,
-      rounds: comp.daurounds,
-      editedRoundNumber: round.dAUroundNumber,
-      newStartDateUTC: newDate.toUtc(),
-      allGames: _allGamesForValidation(dauCompsViewModel),
-    );
+    final error = _editor.setRoundStart(round.dAUroundNumber, newDate);
     if (error != null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(error), backgroundColor: Colors.red),
       );
       setState(() {});
-      return;
-    }
-    setState(() => round.adminOverrideRoundStartDate = newDate);
-    _updateSaveButtonState();
-    // Re-link the games so the round counts follow the new start. The view
-    // model logs and absorbs its own errors.
-    final rounds = dauCompsViewModel.selectedDAUComp?.daurounds ?? const [];
-    if (rounds.isNotEmpty) {
-      unawaited(dauCompsViewModel.linkGamesWithRounds(rounds));
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    // Back is the floating control's maybePop. It leaves at once only when
-    // nothing is running and nothing is unsaved; with unsaved edits it asks
-    // first, and while a save or an admin update runs it waits.
-    return PopScope(
-      canPop: !disableBack && !_hasUnsavedEdits,
-      onPopInvokedWithResult: (didPop, result) =>
-          _confirmDiscardChanges(didPop),
-      child: AppAdminPage(
-        title: 'Edit DAU Comp',
-        actions: [
-          ?_runUpdatesAction(),
-          AppGlassAction(
-            icon: Icons.save,
-            label: 'Save',
-            onPressed: disableSaves ? null : _onSave,
-          ),
-        ],
-        body: Padding(
-          padding: const EdgeInsets.all(16),
-          child: SingleChildScrollView(
-            child: ListenableBuilder(
-              listenable: _pageDauCompsViewModel,
-              builder: (context, child) {
-                return Column(
+    return ListenableBuilder(
+      listenable: _editor,
+      builder: (context, _) {
+        final saveEnabled = !_isSaving && _editor.canSave;
+        return PopScope(
+          canPop: !_isSaving && !disableBack && _editor.canPop,
+          onPopInvokedWithResult: (didPop, result) =>
+              _confirmDiscardChanges(didPop),
+          child: AppAdminPage(
+            title: 'Edit DAU Comp',
+            actions: [
+              ?_runUpdatesAction(),
+              AppGlassAction(
+                icon: Icons.save,
+                label: 'Save',
+                onPressed: saveEnabled ? _onSave : null,
+              ),
+            ],
+            body: Padding(
+              padding: const EdgeInsets.all(16),
+              child: SingleChildScrollView(
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     AdminDaucompsEditForm(
@@ -481,30 +318,27 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
                           _nrlRegularCompEndDateController,
                       aflRegularCompEndDateController:
                           _aflRegularCompEndDateController,
-                      dauCompsViewModel: _pageDauCompsViewModel,
+                      dauCompsViewModel: _editor.adminViewModel,
                       onFormInteracted: _onFormInteracted,
-                      isLocallyMarkedActive: _localActiveCompState,
+                      isLocallyMarkedActive: _editor.draft.isMarkedActive,
                       onActiveStatusChangedLocally: (bool newValue) =>
                           _onActiveStatusChanged(context, newValue),
                     ),
-                    if (widget.daucomp != null)
+                    if (!(_editor.isNewComp && _editor.draftRounds.isEmpty))
                       AdminDaucompsEditRoundsSection(
-                        dauCompsViewModel: _pageDauCompsViewModel,
+                        rounds: _editor.draftRounds,
+                        unassignedGames: _editor.unassignedGames,
+                        splitRoundGames: _editor.splitRoundGames,
                         onRoundDateChanged: (round, newDate) =>
-                            _onRoundDateChanged(
-                              context,
-                              _pageDauCompsViewModel,
-                              round,
-                              newDate,
-                            ),
+                            _onRoundDateChanged(context, round, newDate),
                       ),
                   ],
-                );
-              },
+                ),
+              ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
@@ -524,7 +358,7 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
           ? null
           : () => runAdminUpdates(
               context: context,
-              dauCompsViewModel: _pageDauCompsViewModel,
+              dauCompsViewModel: _editor.adminViewModel,
               daucomp: daucomp,
               onDisableBack: (bool disabled) =>
                   setState(() => disableBack = disabled),
@@ -535,16 +369,12 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
   /// Whether Run updates has anything to run against yet, and whether an
   /// update is already under way.
   ({bool ready, bool busy}) _runUpdatesState() {
-    if (_pageDauCompsViewModel.gamesViewModel == null) {
+    if (!_editor.ready) {
       return (ready: false, busy: false);
     }
-    return (ready: true, busy: _pageDauCompsViewModel.isDownloading);
+    return (ready: true, busy: _editor.isDownloading);
   }
 
-  /// The action sits in the app bar, outside the page's ListenableBuilder, so
-  /// nothing
-  /// rebuilds it when the view model loads or a download starts. Without this
-  /// it stayed disabled until an unrelated edit rebuilt the page.
   void _refreshRunUpdatesAction() {
     if (!mounted) {
       return;

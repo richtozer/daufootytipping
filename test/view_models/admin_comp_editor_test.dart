@@ -1,0 +1,388 @@
+import 'dart:async';
+
+import 'package:daufootytipping/constants/paths.dart' as p;
+import 'package:daufootytipping/models/daucomp.dart';
+import 'package:daufootytipping/models/dauround.dart';
+import 'package:daufootytipping/models/game.dart';
+import 'package:daufootytipping/models/league.dart';
+import 'package:daufootytipping/models/scoring.dart';
+import 'package:daufootytipping/models/team.dart';
+import 'package:daufootytipping/repositories/daucomps_repository.dart';
+import 'package:daufootytipping/services/selection_init_coordinator.dart';
+import 'package:daufootytipping/view_models/admin_comp_editor.dart';
+import 'package:daufootytipping/view_models/config_viewmodel.dart';
+import 'package:daufootytipping/view_models/daucomps_collaborators.dart';
+import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
+import 'package:daufootytipping/view_models/games_viewmodel.dart';
+import 'package:firebase_database/firebase_database.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
+
+class _MockConfigViewModel extends Mock implements ConfigViewModel {}
+
+class _MockDauCompsViewModel extends Mock implements DAUCompsViewModel {}
+
+class _MockGamesViewModel extends Mock implements GamesViewModel {}
+
+class _MockDatabaseEvent extends Mock implements DatabaseEvent {}
+
+class _MockDataSnapshot extends Mock implements DataSnapshot {}
+
+class _FakeDauCompsRepository implements DauCompsRepository {
+  final StreamController<DatabaseEvent> events = StreamController.broadcast();
+
+  @override
+  Stream<DatabaseEvent> streamDauComps(String daucompsPath) => events.stream;
+
+  @override
+  Future<void> update(Map<String, dynamic> updates) async {}
+
+  @override
+  Future<String> newCompKey(String daucompsPath) async => 'new-comp';
+}
+
+class _FakeAdminSelectionInitCoordinator extends SelectionInitCoordinator {
+  const _FakeAdminSelectionInitCoordinator(this.gamesViewModel);
+
+  final GamesViewModel gamesViewModel;
+
+  @override
+  Future<SelectionInitResult> initializeAdmin({
+    required GamesViewModel Function() createGamesViewModel,
+  }) async => SelectionInitResult(
+    gamesViewModel: gamesViewModel,
+    statsViewModel: null,
+    tipsViewModel: null,
+  );
+}
+
+DAUComp _comp({required List<DAURound> rounds, required DateTime nrlEnd}) =>
+    DAUComp(
+      dbkey: 'comp-1',
+      name: 'Comp 1',
+      aflFixtureJsonURL: Uri.parse('https://example.com/afl'),
+      nrlFixtureJsonURL: Uri.parse('https://example.com/nrl'),
+      daurounds: rounds,
+      nrlRegularCompEndDateUTC: nrlEnd,
+    );
+
+DAURound _round(int number, DateTime start, {List<Game> games = const []}) =>
+    DAURound(
+      dAUroundNumber: number,
+      firstGameKickOffUTC: start,
+      lastGameKickOffUTC: start.add(const Duration(days: 2)),
+      games: games,
+    );
+
+Game _nrlGame(
+  String dbkey,
+  DateTime kickoffUTC, {
+  int roundNumber = 1,
+  bool scored = false,
+}) => Game(
+  dbkey: dbkey,
+  league: League.nrl,
+  homeTeam: Team(dbkey: 'nrl-home', name: 'Home', league: League.nrl),
+  awayTeam: Team(dbkey: 'nrl-away', name: 'Away', league: League.nrl),
+  location: 'Stadium',
+  startTimeUTC: kickoffUTC,
+  fixtureRoundNumber: roundNumber,
+  fixtureMatchNumber: 1,
+  scoring: scored ? Scoring(homeTeamScore: 12, awayTeamScore: 6) : null,
+);
+
+void main() {
+  late _MockConfigViewModel configViewModel;
+  late _MockDauCompsViewModel adminViewModel;
+  late _MockGamesViewModel gamesViewModel;
+  late DAUComp? currentComp;
+  late List<Game> loadedGames;
+
+  setUpAll(() {
+    registerFallbackValue(_round(1, DateTime.utc(2026, 3, 1)));
+  });
+
+  setUp(() {
+    configViewModel = _MockConfigViewModel();
+    adminViewModel = _MockDauCompsViewModel();
+    gamesViewModel = _MockGamesViewModel();
+    currentComp = null;
+    loadedGames = const [];
+
+    when(() => adminViewModel.addListener(any())).thenReturn(null);
+    when(() => adminViewModel.removeListener(any())).thenReturn(null);
+    when(() => adminViewModel.dispose()).thenReturn(null);
+    when(() => adminViewModel.selectedDAUComp).thenAnswer((_) => currentComp);
+    when(() => adminViewModel.unassignedGames).thenReturn(const []);
+    when(() => adminViewModel.splitRoundGames).thenReturn(const []);
+    when(() => adminViewModel.isDownloading).thenReturn(false);
+    when(() => adminViewModel.otherViewModelsLoadComplete)
+        .thenAnswer((_) async {});
+    when(() => adminViewModel.gamesViewModel).thenReturn(gamesViewModel);
+    when(() => gamesViewModel.getGames()).thenAnswer((_) async => loadedGames);
+  });
+
+  test('new comp tracks unsaved, canSave, and canPop across field edits', () {
+    final editor = AdminCompEditor(
+      comp: null,
+      configViewModel: configViewModel,
+      isSavedActive: false,
+      adminViewModel: adminViewModel,
+    );
+    addTearDown(editor.dispose);
+
+    expect(editor.isNewComp, isTrue);
+    expect(editor.unsaved, isFalse);
+    expect(editor.canSave, isFalse);
+    expect(editor.canPop, isTrue);
+
+    editor.updateField(CompField.name, '2027 Comp');
+    expect(editor.unsaved, isTrue);
+    expect(editor.canSave, isFalse);
+    expect(editor.canPop, isFalse);
+
+    editor.updateField(CompField.aflFixtureJsonURL, 'https://example.com/afl');
+    expect(editor.canSave, isFalse);
+
+    editor.updateField(CompField.nrlFixtureJsonURL, 'https://example.com/nrl');
+    expect(editor.canSave, isTrue);
+    expect(editor.canPop, isFalse);
+
+    editor.updateField(CompField.name, '');
+    expect(editor.unsaved, isTrue);
+    expect(editor.canSave, isFalse);
+
+    editor.updateField(CompField.aflFixtureJsonURL, '');
+    editor.updateField(CompField.nrlFixtureJsonURL, '');
+    expect(editor.unsaved, isFalse);
+    expect(editor.canPop, isTrue);
+  });
+
+  test('existing comp tracks edits, reverts back to clean state, and respects busy', () {
+    final comp = _comp(
+      rounds: [_round(1, DateTime.utc(2026, 3, 5))],
+      nrlEnd: DateTime.utc(2026, 8, 31),
+    );
+    currentComp = comp;
+
+    final editor = AdminCompEditor(
+      comp: comp,
+      configViewModel: configViewModel,
+      isSavedActive: true,
+      adminViewModel: adminViewModel,
+    );
+    addTearDown(editor.dispose);
+
+    expect(editor.isNewComp, isFalse);
+    expect(editor.unsaved, isFalse);
+    expect(editor.canSave, isFalse);
+    expect(editor.canPop, isTrue);
+
+    expect(
+      editor.setActive(false),
+      'You cannot turn off the active comp. Instead, edit another comp to be active.',
+    );
+    expect(editor.draft.isMarkedActive, isTrue);
+    expect(editor.unsaved, isFalse);
+
+    editor.updateField(CompField.name, 'Renamed Comp');
+    expect(editor.unsaved, isTrue);
+    expect(editor.canSave, isTrue);
+    expect(editor.canPop, isFalse);
+
+    when(() => adminViewModel.isDownloading).thenReturn(true);
+    expect(editor.busy, isTrue);
+    expect(editor.canSave, isFalse);
+    expect(editor.canPop, isFalse);
+    when(() => adminViewModel.isDownloading).thenReturn(false);
+
+    editor.updateField(CompField.name, 'Comp 1');
+    expect(editor.unsaved, isFalse);
+    expect(editor.canSave, isFalse);
+    expect(editor.canPop, isTrue);
+  });
+
+  test('refuses invalid cutoff or round start with reason and preserves last valid draft', () async {
+    final scoredGame = _nrlGame(
+      'nrl-01-001',
+      DateTime.utc(2026, 3, 10, 9),
+      roundNumber: 1,
+      scored: true,
+    );
+    final round1 = _round(1, DateTime.utc(2026, 3, 5, 9), games: [scoredGame]);
+    final round2 = _round(2, DateTime.utc(2026, 3, 15, 9));
+    final comp = _comp(
+      rounds: [round1, round2],
+      nrlEnd: DateTime.utc(2026, 8, 31),
+    );
+    currentComp = comp;
+    loadedGames = [scoredGame];
+
+    final editor = AdminCompEditor(
+      comp: comp,
+      configViewModel: configViewModel,
+      isSavedActive: false,
+      adminViewModel: adminViewModel,
+    );
+    addTearDown(editor.dispose);
+    await Future<void>.delayed(.zero);
+
+    final cutoffError = editor.updateField(
+      CompField.nrlRegularCompEndDate,
+      '2026-03-01',
+    );
+    expect(
+      cutoffError,
+      'NRL cutoff cannot be earlier than scored game nrl-01-001.',
+    );
+    expect(editor.draft.nrlRegularCompEndDate, '2026-08-31');
+
+    final roundStartError = editor.setRoundStart(2, DateTime.utc(2026, 3, 10));
+    expect(
+      roundStartError,
+      'Cannot move scored game nrl-01-001 from Round 1 to Round 2.',
+    );
+    expect(editor.draft.roundStartOverrides[2], isNull);
+
+    final orderError = editor.setRoundStart(2, DateTime.utc(2026, 3, 4));
+    expect(orderError, 'Round 2 start must be after Round 1 start.');
+    expect(editor.draft.roundStartOverrides[2], isNull);
+  });
+
+  test('preview links against draft round starts and draft end dates without mutating comp', () async {
+    final round1Game = _nrlGame(
+      'nrl-01-001',
+      DateTime.utc(2026, 3, 6, 9),
+      roundNumber: 1,
+    );
+    final boundaryGame = _nrlGame(
+      'nrl-02-001',
+      DateTime.utc(2026, 3, 10, 9),
+      roundNumber: 2,
+    );
+    final lateGame = _nrlGame(
+      'nrl-10-001',
+      DateTime.utc(2026, 9, 5, 9),
+      roundNumber: 10,
+    );
+    final round1 = _round(1, DateTime.utc(2026, 3, 5, 9));
+    final round2 = _round(2, DateTime.utc(2026, 3, 12, 9));
+    final comp = _comp(
+      rounds: [round1, round2],
+      nrlEnd: DateTime.utc(2026, 9, 10),
+    );
+    currentComp = comp;
+    loadedGames = [round1Game, boundaryGame, lateGame];
+
+    final editor = AdminCompEditor(
+      comp: comp,
+      configViewModel: configViewModel,
+      isSavedActive: false,
+      adminViewModel: adminViewModel,
+    );
+    addTearDown(editor.dispose);
+    await Future<void>.delayed(.zero);
+
+    expect(editor.draftRounds[0].nrlGameCount, 2);
+    expect(editor.draftRounds[1].nrlGameCount, 1);
+
+    // Move Round 2 earlier so boundaryGame moves from Round 1 to Round 2.
+    expect(editor.setRoundStart(2, DateTime.utc(2026, 3, 10)), isNull);
+    expect(editor.draftRounds[0].nrlGameCount, 1);
+    expect(editor.draftRounds[1].nrlGameCount, 2);
+    expect(round2.adminOverrideRoundStartDate, isNull);
+
+    // Shorten NRL cutoff before lateGame so it moves out of Round 2, without becoming unassigned.
+    expect(
+      editor.updateField(CompField.nrlRegularCompEndDate, '2026-09-01'),
+      isNull,
+    );
+    expect(editor.draftRounds[1].nrlGameCount, 1);
+    expect(editor.unassignedGames, isEmpty);
+
+    // Extend NRL cutoff past lateGame again so it returns to Round 2.
+    expect(
+      editor.updateField(CompField.nrlRegularCompEndDate, '2026-09-10'),
+      isNull,
+    );
+    expect(editor.draftRounds[1].nrlGameCount, 2);
+  });
+
+  test(
+    'incoming comps snapshot does not overwrite draft round start overrides',
+    () async {
+      final repo = _FakeDauCompsRepository();
+      addTearDown(repo.events.close);
+      when(() => gamesViewModel.getGamesForRound(any()))
+          .thenAnswer((_) async => []);
+
+      DatabaseEvent snapshotEvent({String? lastFixtureUpdate}) {
+        final snapshot = _MockDataSnapshot();
+        when(() => snapshot.exists).thenReturn(true);
+        when(() => snapshot.value).thenReturn(<String, Object?>{
+          'comp-1': <String, Object?>{
+            p.compNameKey: 'Comp 1',
+            p.aflFixtureJsonURLKey: 'https://example.com/afl',
+            p.nrlFixtureJsonURLKey: 'https://example.com/nrl',
+            p.lastFixtureUTCKey: ?lastFixtureUpdate,
+            p.combinedRoundsPath: [
+              <String, Object?>{
+                p.roundStartDateKey: '2026-03-05T08:00:00Z',
+                p.roundEndDateKey: '2026-03-08T08:00:00Z',
+              },
+            ],
+          },
+        });
+        final event = _MockDatabaseEvent();
+        when(() => snapshot.key).thenReturn(p.daucompsPath);
+        when(() => event.snapshot).thenReturn(snapshot);
+        return event;
+      }
+
+      final realAdminVm = DAUCompsViewModel(
+        'comp-1',
+        true,
+        repo: repo,
+        collaborators: DauCompsCollaborators(
+          selectionInit: _FakeAdminSelectionInitCoordinator(gamesViewModel),
+        ),
+      );
+      addTearDown(realAdminVm.dispose);
+
+      repo.events.add(snapshotEvent());
+      await realAdminVm.initialDAUCompLoadComplete;
+      await realAdminVm.otherViewModelsLoadComplete;
+
+      final liveComp = realAdminVm.selectedDAUComp;
+      if (liveComp == null) {
+        fail('Expected comp to load');
+      }
+
+      final editor = AdminCompEditor(
+        comp: liveComp,
+        configViewModel: configViewModel,
+        isSavedActive: false,
+        adminViewModel: realAdminVm,
+      );
+      addTearDown(editor.dispose);
+
+      expect(editor.setRoundStart(1, DateTime.utc(2026, 3, 4)), isNull);
+      expect(
+        editor.draftRounds.single.getRoundStartDate(),
+        DateTime.utc(2026, 3, 4),
+      );
+      expect(editor.unsaved, isTrue);
+
+      repo.events.add(snapshotEvent(lastFixtureUpdate: '2026-03-06T00:00:00Z'));
+      await Future<void>.delayed(.zero);
+      await Future<void>.delayed(.zero);
+
+      expect(
+        editor.draftRounds.single.getRoundStartDate(),
+        DateTime.utc(2026, 3, 4),
+      );
+      expect(editor.unsaved, isTrue);
+      expect(liveComp.daurounds.single.adminOverrideRoundStartDate, isNull);
+    },
+  );
+}

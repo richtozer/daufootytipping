@@ -6,6 +6,7 @@ import 'package:daufootytipping/models/game.dart';
 import 'package:daufootytipping/models/league.dart';
 import 'package:daufootytipping/models/team.dart';
 import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_edit.dart';
+import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_edit_datetimepickerfield.dart';
 import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_edit_form.dart';
 import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_edit_rounds_table.dart';
 import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_edit_warning.dart';
@@ -74,6 +75,7 @@ void main() {
         .thenAnswer((_) async {});
     when(() => gamesViewModel.addListener(any())).thenAnswer((_) {});
     when(() => gamesViewModel.removeListener(any())).thenAnswer((_) {});
+    when(gamesViewModel.getGames).thenAnswer((_) async => const []);
     di.registerSingleton<DAUCompsViewModel>(globalDauCompsViewModel);
     configViewModel = _MockConfigViewModel();
     when(() => configViewModel.setConfigCurrentDAUComp(any()))
@@ -132,8 +134,18 @@ void main() {
     await openPage(tester, viewedComp);
     expect(find.text(kUnassignedGamesWarningTitle), findsNothing);
 
-    when(() => pageDauCompsViewModel.unassignedGames)
-        .thenReturn(viewedRound.games);
+    when(() => pageDauCompsViewModel.unassignedGames).thenReturn([
+      Game(
+        dbkey: 'nrl-00-001',
+        league: League.nrl,
+        homeTeam: Team(dbkey: 'home-0', name: 'Home', league: League.nrl),
+        awayTeam: Team(dbkey: 'away-0', name: 'Away', league: League.nrl),
+        location: 'Test Stadium',
+        startTimeUTC: DateTime.utc(2024, 3, 1),
+        fixtureRoundNumber: 0,
+        fixtureMatchNumber: 1,
+      ),
+    ]);
     for (final listener in List.of(listeners)) {
       listener();
     }
@@ -239,20 +251,30 @@ void main() {
     expect(saveAction(tester).onPressed, isNull);
   });
 
-  testWidgets('an accepted round start turns Save on', (tester) async {
-    await openPage(tester, viewedComp);
+  testWidgets(
+    'an accepted round start turns Save on without mutating the comp',
+    (tester) async {
+      await openPage(tester, viewedComp);
 
-    tester
-        .widget<AdminDaucompsEditRoundsTable>(
-          find.byType(AdminDaucompsEditRoundsTable),
-        )
-        .onRoundDateChanged(viewedRound, DateTime.utc(2024, 3, 13));
-    await tester.pump();
+      tester
+          .widget<AdminDaucompsEditRoundsTable>(
+            find.byType(AdminDaucompsEditRoundsTable),
+          )
+          .onRoundDateChanged(viewedRound, DateTime.utc(2024, 3, 13));
+      await tester.pump();
 
-    expect(viewedRound.adminOverrideRoundStartDate, DateTime.utc(2024, 3, 13));
-    expect(saveAction(tester).onPressed, isNotNull);
-    verify(() => pageDauCompsViewModel.linkGamesWithRounds(any())).called(1);
-  });
+      expect(
+        tester
+            .widget<DateTimePickerField>(find.byKey(const ValueKey('start-3')))
+            .controller
+            .text,
+        'Wed 13/3',
+      );
+      expect(viewedRound.adminOverrideRoundStartDate, isNull);
+      expect(saveAction(tester).onPressed, isNotNull);
+      verifyNever(() => pageDauCompsViewModel.linkGamesWithRounds(any()));
+    },
+  );
 
   testWidgets('the information button explains the round start dates', (
     tester,
@@ -346,8 +368,8 @@ void main() {
       await tester.pump();
       await tester.pump();
 
-      // The edit failed to save, so Back still asks before dropping it.
-      expect(saveAction(tester).onPressed, isNull);
+      // The failed save leaves unsaved edits intact, so Save and Back prompt stay active.
+      expect(saveAction(tester).onPressed, isNotNull);
       expect(canLeave(tester), isFalse);
       final snackBar = tester.widget<SnackBar>(find.byType(SnackBar));
       expect(snackBar.backgroundColor, Colors.red);

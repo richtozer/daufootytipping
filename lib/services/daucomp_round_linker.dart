@@ -24,6 +24,52 @@ class DauCompRoundLinker {
 
   static const RoundsLinkingService _roundsLinking = RoundsLinkingService();
 
+  /// Synchronously assigns [allGames] to [allRounds] using [comp]'s cutoffs,
+  /// then computes unassigned and split-round games for draft previews.
+  DauCompRoundLinkResult linkGames({
+    required List<DAURound> allRounds,
+    required DAUComp comp,
+    required List<Game> allGames,
+    DateTime? now,
+  }) {
+    final roundGames = <int, List<Game>>{
+      for (final round in allRounds) round.dAUroundNumber: <Game>[],
+    };
+    for (final game in allGames) {
+      final matched = Game.roundForKickoff(
+        kickoffUTC: game.startTimeUTC,
+        league: game.league,
+        rounds: allRounds,
+        aflCutoffUTC: comp.aflRegularCompEndDateUTC,
+        nrlCutoffUTC: comp.nrlRegularCompEndDateUTC,
+      );
+      if (matched != null) {
+        roundGames[matched.dAUroundNumber]?.add(game);
+      }
+    }
+    for (final round in allRounds) {
+      round.games = roundGames[round.dAUroundNumber] ?? const [];
+    }
+
+    final unassignedGames = _roundsLinking.finalizeRoundsAndComputeUnassigned(
+      rounds: allRounds,
+      allGames: allGames,
+      nrlCutoff: comp.nrlRegularCompEndDateUTC,
+      aflCutoff: comp.aflRegularCompEndDateUTC,
+      now: now,
+    );
+    final splitRoundGames = _roundsLinking.computeSplitRoundGames(
+      rounds: allRounds,
+      nrlCutoff: comp.nrlRegularCompEndDateUTC,
+      aflCutoff: comp.aflRegularCompEndDateUTC,
+      now: now,
+    );
+    return DauCompRoundLinkResult(
+      unassignedGames: unassignedGames,
+      splitRoundGames: splitRoundGames,
+    );
+  }
+
   /// Links [allRounds] with games from [gamesViewModel] for [selectedComp].
   ///
   /// Both are read afresh after each wait: a comp change while linking
