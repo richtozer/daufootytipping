@@ -32,7 +32,7 @@ void main() {
   }
 
   setUp(() {
-    opened = <Uri>[];
+    opened = [];
     reloads = 0;
     storeOpens = true;
   });

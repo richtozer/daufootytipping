@@ -16,7 +16,7 @@ import 'package:watch_it/watch_it.dart';
 class FirebaseMessagingService {
   static const String outstandingTipsBadgeMessageType =
       'outstanding_tips_badge';
-  final FirebaseMessaging _firebaseMessaging = FirebaseMessaging.instance;
+  final FirebaseMessaging _firebaseMessaging = .instance;
   DeviceTokenRegistrar? _tokens;
 
   /// Tells the server which push tokens are the signed-in tipper's.
@@ -26,10 +26,10 @@ class FirebaseMessagingService {
   );
   Future<void>? _initializationFuture;
 
-  final Completer<void> _initialLoadCompleter = Completer<void>();
+  final Completer<void> _initialLoadCompleter = Completer();
   Future<void> get initialLoadComplete => _initialLoadCompleter.future;
 
-  final FirebaseAuth auth = FirebaseAuth.instance;
+  final FirebaseAuth auth = .instance;
   String? _fbmToken; // Initialize with null
   String? _registeredToken;
 
@@ -52,21 +52,9 @@ class FirebaseMessagingService {
       }
 
       // Listening for token refresh events
-      _firebaseMessaging.onTokenRefresh.listen((newToken) async {
-        log('New messaging token received, updating the server.');
-        final oldToken = _registeredToken;
-        _fbmToken = newToken;
-        if (oldToken != null && oldToken != newToken) {
-          try {
-            await _registrar.unregister(oldToken);
-          } on IdentityFailure catch (failure) {
-            // The old token is dead anyway; the server drops it the first time a
-            // send reports it dead.
-            log('Could not remove the old messaging token: ${failure.code}');
-          }
-        }
-        await _registerTokenIfLinked(newToken);
-      });
+      _firebaseMessaging.onTokenRefresh.listen(
+        (newToken) => unawaited(_onTokenRefresh(newToken)),
+      );
 
       // Handle foreground messages
       FirebaseMessaging.onMessage.listen((RemoteMessage message) {
@@ -86,6 +74,24 @@ class FirebaseMessagingService {
       _initializationFuture = null;
       rethrow;
     }
+  }
+
+  /// Moves the registration from the old token to [newToken]. Nothing awaits
+  /// this, so it throws nothing: [_registerTokenIfLinked] logs its own failures.
+  Future<void> _onTokenRefresh(String newToken) async {
+    log('New messaging token received, updating the server.');
+    final oldToken = _registeredToken;
+    _fbmToken = newToken;
+    if (oldToken != null && oldToken != newToken) {
+      try {
+        await _registrar.unregister(oldToken);
+      } on Object catch (error) {
+        // The old token is dead anyway; the server drops it the first time a
+        // send reports it dead.
+        log('Could not remove the old messaging token: $error');
+      }
+    }
+    await _registerTokenIfLinked(newToken);
   }
 
   Future<void> _retrieveToken() async {

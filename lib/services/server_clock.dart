@@ -25,7 +25,7 @@ class ServerClock {
     );
   }
 
-  Duration _offset = Duration.zero;
+  Duration _offset = .zero;
   StreamSubscription<Duration>? _subscription;
 
   /// How far the server's clock is ahead of this device's (negative if behind).

@@ -125,18 +125,15 @@ const TableRow _roundsHeaderRow = TableRow(
     ),
     TableCell(
       verticalAlignment: TableCellVerticalAlignment.bottom,
-      child: Text(
-        'Round Start (UTC)',
-        style: TextStyle(fontWeight: FontWeight.bold),
-      ),
+      child: Text('Round Start (UTC)', style: TextStyle(fontWeight: .bold)),
     ),
     TableCell(
       verticalAlignment: TableCellVerticalAlignment.bottom,
-      child: Text('NRL', style: TextStyle(fontWeight: FontWeight.bold)),
+      child: Text('NRL', style: TextStyle(fontWeight: .bold)),
     ),
     TableCell(
       verticalAlignment: TableCellVerticalAlignment.bottom,
-      child: Text('AFL', style: TextStyle(fontWeight: FontWeight.bold)),
+      child: Text('AFL', style: TextStyle(fontWeight: .bold)),
     ),
   ],
 );

@@ -1,7 +1,7 @@
 import 'package:firebase_core/firebase_core.dart' show FirebaseException;
 import 'package:daufootytipping/models/crowdsourcedscore.dart';
 import 'package:daufootytipping/models/tip.dart';
-import 'package:daufootytipping/view_models/stats_viewmodel.dart';
+import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
 import 'package:flutter/material.dart';
 import 'package:watch_it/watch_it.dart';
 
@@ -22,13 +22,18 @@ String liveScoreSaveFailureMessage(Object error) {
 class LiveScoringModal extends StatefulWidget {
   final Tip tip;
 
-  const LiveScoringModal(this.tip, {super.key});
+  /// Key of the competition [tip] belongs to; defaults to the currently
+  /// selected competition when mounted.
+  final String? compKey;
+
+  const LiveScoringModal(this.tip, {this.compKey, super.key});
 
   @override
   State<LiveScoringModal> createState() => _LiveScoringModalState();
 }
 
 class _LiveScoringModalState extends State<LiveScoringModal> {
+  late final String? _compKey;
   late String homeScore;
   late String awayScore;
   late String originalHomeScore;
@@ -44,6 +49,11 @@ class _LiveScoringModalState extends State<LiveScoringModal> {
   @override
   void initState() {
     super.initState();
+    _compKey =
+        widget.compKey ??
+        (di.isRegistered<DAUCompsViewModel>()
+            ? di<DAUCompsViewModel>().selectedDAUComp?.dbkey
+            : null);
     homeScore = (widget.tip.game.scoring?.currentScore(ScoringTeam.home) ?? 0)
         .toString();
     awayScore = (widget.tip.game.scoring?.currentScore(ScoringTeam.away) ?? 0)
@@ -71,7 +81,7 @@ class _LiveScoringModalState extends State<LiveScoringModal> {
                 Text(
                   'Enter final or\ninterim score',
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
+                  style: TextStyle(fontSize: 20, fontWeight: .w900),
                 ),
               ],
             ),
@@ -85,10 +95,7 @@ class _LiveScoringModalState extends State<LiveScoringModal> {
           activeField: activeScoreField,
           onChoose: _choose,
         ),
-        const Text(
-          'Enter score:',
-          style: TextStyle(fontWeight: FontWeight.w900),
-        ),
+        const Text('Enter score:', style: TextStyle(fontWeight: .w900)),
         _Keypad(
           onDigit: _onDigit,
           backspaceReady: activeScoreField != null,
@@ -114,11 +121,28 @@ class _LiveScoringModalState extends State<LiveScoringModal> {
 
   /// Saves the scores and closes the modal, or says why they were not saved.
   Future<void> _submit() async {
+    final comps = di<DAUCompsViewModel>();
+    if (comps.selectedDAUComp?.dbkey != _compKey) {
+      if (mounted) {
+        final messenger = ScaffoldMessenger.of(context);
+        Navigator.pop(context);
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text('Competition changed — live score was not saved.'),
+          ),
+        );
+      }
+      return;
+    }
     setState(() {
       isSubmitting = true;
     });
     try {
-      await di<StatsViewModel>().submitLiveScores(
+      final stats = comps.statsViewModel;
+      if (stats == null) {
+        throw StateError('No stats view model available.');
+      }
+      await stats.submitLiveScores(
         tip: widget.tip,
         homeScore: homeScore,
         awayScore: awayScore,
@@ -248,7 +272,7 @@ class _KeypadButton extends StatelessWidget {
         },
         child: Text(
           digit,
-          style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w900),
+          style: const TextStyle(fontSize: 26, fontWeight: .w900),
         ),
       ),
     );
@@ -356,10 +380,7 @@ class _ScoreButton extends StatelessWidget {
               child: Text(
                 score,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 26,
-                  fontWeight: FontWeight.w900,
-                ),
+                style: const TextStyle(fontSize: 26, fontWeight: .w900),
               ),
             ),
           ],

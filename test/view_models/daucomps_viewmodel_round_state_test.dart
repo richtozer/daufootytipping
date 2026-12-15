@@ -13,86 +13,93 @@ import 'package:daufootytipping/view_models/games_viewmodel.dart';
 class MockGamesViewModel extends Mock implements GamesViewModel {}
 
 void main() {
-  group('DAUCompsViewModel round state via linkGamesWithRounds', () {
+  group('DAUCompsViewModel round state after linking', () {
     late DAUCompsViewModel vm;
     late MockGamesViewModel mockGamesVM;
     late Team home;
     late Team away;
 
     setUp(() {
-      vm = DAUCompsViewModel(null, false, skipInit: true);
+      vm = DAUCompsViewModel(null, skipInit: true);
       mockGamesVM = MockGamesViewModel();
       vm.gamesViewModel = mockGamesVM;
-      vm.completeOtherViewModelsForTest();
+      addTearDown(vm.dispose);
       home = Team(dbkey: 'nrl-h', name: 'H', league: League.nrl);
       away = Team(dbkey: 'nrl-a', name: 'A', league: League.nrl);
+    });
+
+    /// Shows a comp holding only [round], and links [games] into it as a
+    /// games change does.
+    void link(DAURound round, List<Game> games) {
       final comp = DAUComp(
         dbkey: 'c',
         name: 'Comp',
         aflFixtureJsonURL: Uri.parse('https://afl'),
         nrlFixtureJsonURL: Uri.parse('https://nrl'),
-        daurounds: <DAURound>[],
+        daurounds: [round],
       );
       vm.setSelectedCompForTest(comp);
-    });
+      when(() => mockGamesVM.selectedDAUComp).thenReturn(comp);
+      when(() => mockGamesVM.loadedGames).thenReturn(games);
+      vm.gamesViewModelUpdatedForTest();
+    }
 
     Game g(DateTime start, {Scoring? scoring}) => Game(
-          dbkey: 'nrl-01-001',
-          league: League.nrl,
-          homeTeam: home,
-          awayTeam: away,
-          location: 'X',
-          startTimeUTC: start.toUtc(),
-          fixtureRoundNumber: 1,
-          fixtureMatchNumber: 1,
-          scoring: scoring,
-        );
+      dbkey: 'nrl-01-001',
+      league: League.nrl,
+      homeTeam: home,
+      awayTeam: away,
+      location: 'X',
+      startTimeUTC: start.toUtc(),
+      fixtureRoundNumber: 1,
+      fixtureMatchNumber: 1,
+      scoring: scoring,
+    );
 
-    test('allGamesEnded when all games have official scores and >2h past', () async {
+    test('allGamesEnded when all games have official scores and >2h past', () {
       final round = DAURound(
         dAUroundNumber: 1,
-        firstGameKickOffUTC: DateTime.now().toUtc().subtract(const Duration(days: 1)),
-        lastGameKickOffUTC: DateTime.now().toUtc().subtract(const Duration(hours: 10)),
+        firstGameKickOffUTC: DateTime.now().toUtc().subtract(
+          const Duration(days: 1),
+        ),
+        lastGameKickOffUTC: DateTime.now().toUtc().subtract(
+          const Duration(hours: 10),
+        ),
       );
-      // getGamesForRound returns one finished game
-      when(() => mockGamesVM.getGames()).thenAnswer((_) async => <Game>[]);
-      when(() => mockGamesVM.getGamesForRound(round)).thenAnswer((_) async => [
-            g(DateTime.now().toUtc().subtract(const Duration(hours: 5)),
-                scoring: Scoring(homeTeamScore: 12, awayTeamScore: 3))
-          ]);
-
-      await vm.linkGamesWithRounds([round]);
+      link(round, [
+        g(
+          DateTime.now().toUtc().subtract(const Duration(hours: 5)),
+          scoring: Scoring(homeTeamScore: 12, awayTeamScore: 3),
+        ),
+      ]);
       expect(round.roundState, RoundState.allGamesEnded);
     });
 
-    test('started when any game started but no official result', () async {
+    test('started when any game started but no official result', () {
       final round = DAURound(
         dAUroundNumber: 1,
-        firstGameKickOffUTC: DateTime.now().toUtc().subtract(const Duration(days: 1)),
+        firstGameKickOffUTC: DateTime.now().toUtc().subtract(
+          const Duration(days: 1),
+        ),
         lastGameKickOffUTC: DateTime.now().toUtc().add(const Duration(days: 1)),
       );
-      when(() => mockGamesVM.getGames()).thenAnswer((_) async => <Game>[]);
       // game started 1 hour ago, no official scores
-      when(() => mockGamesVM.getGamesForRound(round)).thenAnswer((_) async => [
-            g(DateTime.now().toUtc().subtract(const Duration(hours: 1)))
-          ]);
-
-      await vm.linkGamesWithRounds([round]);
+      link(round, [
+        g(DateTime.now().toUtc().subtract(const Duration(hours: 1))),
+      ]);
       expect(round.roundState, RoundState.started);
     });
 
-    test('noGames when round has no games', () async {
+    test('noGames when round has no games', () {
       final round = DAURound(
         dAUroundNumber: 1,
-        firstGameKickOffUTC: DateTime.now().toUtc().add(const Duration(days: 3)),
+        firstGameKickOffUTC: DateTime.now().toUtc().add(
+          const Duration(days: 3),
+        ),
         lastGameKickOffUTC: DateTime.now().toUtc().add(const Duration(days: 4)),
       );
-      when(() => mockGamesVM.getGames()).thenAnswer((_) async => <Game>[]);
-      when(() => mockGamesVM.getGamesForRound(round)).thenAnswer((_) async => <Game>[]);
-
-      await vm.linkGamesWithRounds([round]);
+      link(round, const []);
       expect(round.roundState, RoundState.noGames);
     });
   });
 }
-

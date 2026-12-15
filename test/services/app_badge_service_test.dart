@@ -17,7 +17,7 @@ void main() {
 
     setUp(() {
       service = AppBadgeService();
-      calls = <MethodCall>[];
+      calls = [];
       debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, (MethodCall call) async {
@@ -172,7 +172,7 @@ void main() {
 
 Tipper _tipper({
   bool isAnonymous = false,
-  List<DAUComp> compsPaidFor = const <DAUComp>[],
+  List<DAUComp> compsPaidFor = const [],
 }) {
   return Tipper(
     dbkey: 'tipper',
@@ -186,7 +186,7 @@ Tipper _tipper({
 }
 
 class _RecordingBadgeWriter implements BadgeCountWriter {
-  final List<int> counts = <int>[];
+  final List<int> counts = [];
   bool result = true;
 
   @override

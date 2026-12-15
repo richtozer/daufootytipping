@@ -65,15 +65,15 @@ class _FakeTipsDatabase {
   final controllers = <String, StreamController<DatabaseEvent>>{};
 
   Future<void> emit(String path, Object? value) async {
-    await Future<void>.delayed(Duration.zero); // wait for the auth event
+    await Future<void>.delayed(.zero); // wait for the auth event
     _controllerAt(controllers, path).add(_event(value));
-    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(.zero);
   }
 
   Future<void> fail(String path) async {
-    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(.zero);
     _controllerAt(controllers, path).addError(Exception('permission-denied'));
-    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(.zero);
   }
 }
 
@@ -154,7 +154,7 @@ void main() {
         await database.emit(path, null);
         await tips.initialLoadCompleted;
         auth.add(false);
-        await Future<void>.delayed(Duration.zero);
+        await Future<void>.delayed(.zero);
         expect(database.controllers[path]?.hasListener, isFalse);
         auth.add(true);
         await database.emit(path, null);
@@ -172,7 +172,7 @@ void main() {
       await database.emit(tipPath(started), {'r': 'b', 't': 1700000000});
       await loaded;
       auth.add(false);
-      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(.zero);
       expect(database.controllers[tipPath(started)]?.hasListener, isFalse);
       auth.add(true);
       await database.emit(tipPath(started), {'r': 'd', 't': 1700000001});
@@ -440,7 +440,7 @@ void main() {
       await loaded;
 
       tips.dispose();
-      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(.zero);
       expect(database.controllers[tipPath(started)]?.hasListener, isFalse);
       expect(database.controllers[tipPath(alsoStarted)]?.hasListener, isFalse);
     });
@@ -482,5 +482,51 @@ void main() {
       expect(tip?.game, same(started));
       expect(tip?.tip, GameResult.b);
     });
+  });
+
+  test('a tip whose game was missing when the tips loaded is matched once '
+      'the games return', () async {
+    final gamesListeners = <void Function()>[];
+    when(() => games.addListener(any())).thenAnswer(
+      (invocation) => gamesListeners.add(
+        invocation.positionalArguments.first as void Function(),
+      ),
+    );
+    // The games node is empty when the tips load.
+    when(() => games.getGames()).thenAnswer((_) async => []);
+    when(() => games.loadedGames).thenReturn([]);
+    final tips = TipsViewModel.forTipper(
+      comp,
+      games,
+      tipper,
+      signedIn: () => Stream.value(true),
+      database: database.root,
+    );
+    addTearDown(tips.dispose);
+
+    await database.emit('${p.tipsPathRoot}/${comp.dbkey}/${tipper.dbkey}', {
+      started.dbkey: {'r': 'b', 't': 1700000000},
+      // A tip for a game that never comes back.
+      'game-gone': {'r': 'a', 't': 1700000000},
+    });
+    await tips.initialLoadCompleted;
+    expect(tips.submittedTipForGame(started.dbkey, tipper), isNull);
+    expect(tips.getTipsForTipper(tipper), isEmpty);
+
+    // The games come back, with no change to the tips.
+    when(() => games.getGames()).thenAnswer((_) async => [started]);
+    when(() => games.loadedGames).thenReturn([started]);
+    for (final listener in gamesListeners) {
+      listener();
+    }
+
+    final tip = tips.submittedTipForGame(started.dbkey, tipper);
+    expect(tip?.game, same(started));
+    expect(tip?.tip, GameResult.b);
+    // The tip whose game is still missing is left out.
+    expect(tips.getTipsForTipper(tipper).map((tip) => tip.game.dbkey), [
+      started.dbkey,
+    ]);
+    expect(tips.submittedTipForGame('game-gone', tipper), isNull);
   });
 }

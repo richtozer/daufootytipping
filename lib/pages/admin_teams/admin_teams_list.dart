@@ -131,28 +131,29 @@ class _TeamsListPageState extends State<TeamsListPage> {
                     (!_noLogoOnly || _logos.svgFor(team.dbkey) == null))
                   team,
             ];
-            return Column(
-              children: [
-                _FilterRow(
-                  leagues: _leagues,
-                  noLogoOnly: _noLogoOnly,
-                  onLeague: (league, on) => setState(
-                    () => on ? _leagues.add(league) : _leagues.remove(league),
-                  ),
-                  onNoLogo: (on) => setState(() => _noLogoOnly = on),
-                  shown: shown.length,
-                  total: seasonTeams.length,
+            final rows = _rows(shown);
+            // The frame holds the toggles to the table's own width, which is
+            // narrower than the page and centred in it.
+            return AppTableFrame(
+              columns: _columns,
+              rows: rows,
+              heading: _FilterRow(
+                leagues: _leagues,
+                noLogoOnly: _noLogoOnly,
+                onLeague: (league, on) => setState(
+                  () => on ? _leagues.add(league) : _leagues.remove(league),
                 ),
-                Expanded(
-                  child: AppTable(
-                    columns: _columns,
-                    rows: _rows(shown),
-                    sort: AppSort(column: _sortColumn, ascending: _ascending),
-                    onSort: _onSort,
-                    empty: const Center(child: Text('No teams')),
-                  ),
-                ),
-              ],
+                onNoLogo: (on) => setState(() => _noLogoOnly = on),
+                shown: shown.length,
+                total: seasonTeams.length,
+              ),
+              table: AppTable(
+                columns: _columns,
+                rows: rows,
+                sort: AppSort(column: _sortColumn, ascending: _ascending),
+                onSort: _onSort,
+                empty: const Center(child: Text('No teams')),
+              ),
             );
           },
         ),

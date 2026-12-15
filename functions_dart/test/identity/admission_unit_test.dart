@@ -18,7 +18,7 @@ void main() {
   setUp(() {
     rtdb = InMemoryRtdbClient();
     database = rtdb.openDatabase();
-    log = <String>[];
+    log = [];
   });
 
   void setMode(String? mode) {

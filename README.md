@@ -32,16 +32,20 @@ here's the complete dependency structure between the view models:
       │   └── GamesViewModel (shared)
       └── StatsViewModel
           ├── GamesViewModel (shared)
-          ├── TippersViewModel (shared)
-          └── TipsViewModel (shared)
+          └── TippersViewModel (shared)
 
-  GameTipViewModel Tree
+  TipSubmitter (app-scoped service, registered at startup)
 
-  GameTipViewModel
-  ├── TipsViewModel
-  │   └── GamesViewModel
-  ├── StatsViewModel (via di<TippersViewModel>())
-  └── DAUCompsViewModel (via _currentDAUComp)
+  TipSubmitter
+  └── UnconfirmedTipsService
+      (each tap hands it the comp's TipsViewModel and StatsViewModel to follow)
+
+  AdminCompEditor Tree (session-scoped on DAUCompsEditPage, not in di)
+
+  AdminCompEditor
+  ├── ConfigViewModel (via CompAdminActions)
+  ├── DAUCompsViewModel (the app's, for the comp's saved rounds)
+  └── GamesViewModel (its own, for the edited comp)
 
   📊 Detailed Dependency Matrix
 
@@ -54,7 +58,8 @@ here's the complete dependency structure between the view models:
   | TipsViewModel 💡       | GamesViewModel, DAUCompsViewModel                        | Core game/tip linkage        |
   | StatsViewModel 📊      | GamesViewModel, TippersViewModel                         | Reads the scores the backend calculates  |
   | TeamsViewModel 📋      | None (data layer)                                        | Provides teams to GamesViewModel        |
-  | GameTipViewModel 🎯    | TipsViewModel + all its dependencies                     | Higher-level tip management        |
+  | TipSubmitter 🎯        | UnconfirmedTipsService (startup service, not a view model) | Tipping rules and saving a tip     |
+  | AdminCompEditor ✏️     | ConfigViewModel, DAUCompsViewModel, own GamesViewModel   | Session-scoped comp editing with immutable CompDraft |
   | SearchQueryProvider 🔍 | None (UI state only)                                     | Independent utility        |
 
   🔗 Service Registration Patterns
@@ -63,14 +68,19 @@ here's the complete dependency structure between the view models:
   - ConfigViewModel - Always registered first
   - TippersViewModel - Registered with Config parameter
   - DAUCompsViewModel - Registered with Config parameters
-  - StatsViewModel - Dynamically registered by DAUCompsViewModel
-  - GamesViewModel - Created per DAUComp instance
+
+  Competition-owned child view models (held on DAUCompsViewModel):
+  - StatsViewModel - Created per DAUComp
+  - GamesViewModel - Created per DAUComp
   - TipsViewModel - Created per DAUComp/Tipper combo
+
+  Page-owned session view models (not registered in di):
+  - AdminCompEditor - Created and disposed by DAUCompsEditPage per editing session
 
   📈 Data Flow Architecture
 
   1. Initialization Order:
-  Config → DAUComps → Tippers → (Games, Tips, Stats dynamically)
+  Config → Tippers → DAUComps (Games, Tips, and Stats live on DAUCompsViewModel)
   2. Communication Patterns:
     - Database-driven: Config, Teams, DAUComps from DB
     - State management: ChangeNotifier with ListenableBuilder

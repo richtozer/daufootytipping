@@ -7,9 +7,7 @@ void main() {
   testWidgets('shows initials when no image URL is available', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(
-          body: circleAvatarWithFallback(text: 'Ada Lovelace'),
-        ),
+        home: Scaffold(body: circleAvatarWithFallback(text: 'Ada Lovelace')),
       ),
     );
 
@@ -33,7 +31,7 @@ void main() {
           (avatar.onForegroundImageError ??
           fail('The avatar has no image error handler'))(
             const FormatException('decode failed'),
-            StackTrace.empty,
+            .empty,
           ),
       returnsNormally,
     );

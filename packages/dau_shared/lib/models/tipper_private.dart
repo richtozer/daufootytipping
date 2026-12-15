@@ -2,7 +2,7 @@ import 'tipperrole.dart';
 
 /// The fields of a tipper record that every signed-in user may read. They stay
 /// at `/AllTippers/{tipperId}`.
-const List<String> tipperPublicFieldNames = <String>[
+const List<String> tipperPublicFieldNames = [
   'name',
   'photoURL',
   'compsParticipatedIn',
@@ -11,7 +11,7 @@ const List<String> tipperPublicFieldNames = <String>[
 /// The fields only the tipper and administrators may read. They live at
 /// `/TipperPrivate/{tipperId}`. Every field the app writes is in exactly one of
 /// the two lists.
-const List<String> tipperPrivateFieldNames = <String>[
+const List<String> tipperPrivateFieldNames = [
   'authuid',
   'tipperRole',
   'email',
@@ -72,7 +72,7 @@ class TipperPrivate {
   /// The record as stored. Absent values are left out, as the database would
   /// drop them anyway.
   Map<String, Object?> toJson() {
-    return <String, Object?>{
+    return {
       if (authuid != null) 'authuid': authuid,
       'tipperRole': tipperRole.name,
       if (email != null) 'email': email,

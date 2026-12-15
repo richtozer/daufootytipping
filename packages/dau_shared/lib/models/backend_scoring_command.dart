@@ -98,7 +98,7 @@ class BackendScoringCommand {
     );
   }
 
-  Map<String, dynamic> toJson() => <String, dynamic>{
+  Map<String, dynamic> toJson() => {
     'commandType': commandType.apiValue,
     'compKey': compKey,
     if (roundNumber != null) 'roundNumber': roundNumber,
@@ -158,7 +158,7 @@ class BackendScoringIdempotencyRecord {
     );
   }
 
-  Map<String, dynamic> toJson() => <String, dynamic>{
+  Map<String, dynamic> toJson() => {
     'status': status.apiValue,
     'commandId': commandId,
     'commandType': commandType,

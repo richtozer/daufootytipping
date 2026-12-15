@@ -7,7 +7,7 @@ import 'package:http/http.dart' as http;
 ///
 /// Supports GET (with `etag`), PUT (with `if-match`), PATCH, and DELETE.
 class InMemoryRtdbClient extends http.BaseClient {
-  InMemoryRtdbClient({Map<String, Object?> initial = const <String, Object?>{}})
+  InMemoryRtdbClient({Map<String, Object?> initial = const {}})
     : _root = _cloneMap(initial);
 
   Map<String, Object?> _root;
@@ -44,7 +44,7 @@ class InMemoryRtdbClient extends http.BaseClient {
       bodyText,
     );
     return http.StreamedResponse(
-      Stream<List<int>>.value(utf8.encode(response.body)),
+      Stream.value(utf8.encode(response.body)),
       response.statusCode,
       headers: response.headers,
     );
@@ -106,7 +106,7 @@ class InMemoryRtdbClient extends http.BaseClient {
           .split('/')
           .where((s) => s.isNotEmpty)
           .toList();
-      _set(<String>[...segments, ...rel], _clone(entry.value));
+      _set([...segments, ...rel], _clone(entry.value));
     }
     return http.Response(bodyText, 200);
   }
@@ -170,9 +170,7 @@ class InMemoryRtdbClient extends http.BaseClient {
   }
 }
 
-Map<String, Object?> _cloneMap(
-  Map<Object?, Object?> source,
-) => <String, Object?>{
+Map<String, Object?> _cloneMap(Map<Object?, Object?> source) => {
   for (final entry in source.entries) entry.key.toString(): _clone(entry.value),
 };
 

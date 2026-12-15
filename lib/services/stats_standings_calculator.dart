@@ -1,12 +1,205 @@
-import 'package:daufootytipping/models/dauround.dart';
 import 'package:daufootytipping/models/scoring_leaderboard.dart';
 import 'package:daufootytipping/models/scoring_roundstats.dart';
 import 'package:daufootytipping/models/scoring_roundwinners.dart';
 import 'package:daufootytipping/models/tipper.dart';
+import 'package:flutter/foundation.dart' show immutable, visibleForTesting;
 
-/// Builds the competition leaderboard for the viewer's cohort up to
-/// [maxRoundNumber]. Returns an empty list if no round has any scoring yet.
-List<LeaderboardEntry> calculateCompLeaderboard({
+/// Immutable snapshot of competition standings for the viewer's cohort.
+@immutable
+class Standings {
+  /// An empty standings snapshot shown before any round stats arrive.
+  static const Standings empty = Standings._();
+
+  /// Creates a snapshot from ready-made values, as tests need.
+  @visibleForTesting
+  factory Standings({
+    List<LeaderboardEntry> compLeaderboard = const [],
+    Map<int, List<RoundWinnerEntry>> roundWinners = const {},
+    Map<int, Map<Tipper, RoundStats>> roundLeaderboards = const {},
+    Map<int, Map<Tipper, RoundStats>>? roundStatsByRound,
+  }) {
+    final byRound = roundStatsByRound ?? roundLeaderboards;
+    return Standings._(
+      compLeaderboard: compLeaderboard,
+      roundWinners: roundWinners,
+      roundLeaderboards: roundLeaderboards,
+      roundStatsByRound: byRound,
+      hasRoundStats: byRound.isNotEmpty,
+    );
+  }
+
+  const Standings._({
+    this.compLeaderboard = const [],
+    this.roundWinners = const {},
+    Map<int, Map<Tipper, RoundStats>> roundLeaderboards = const {},
+    Map<int, Map<Tipper, RoundStats>> roundStatsByRound = const {},
+    bool hasRoundStats = false,
+  }) : _roundLeaderboards = roundLeaderboards,
+       _roundStatsByRound = roundStatsByRound,
+       _hasRoundStats = hasRoundStats;
+
+  /// Overall competition leaderboard for the viewer's cohort, including round
+  /// win counts.
+  final List<LeaderboardEntry> compLeaderboard;
+
+  /// Winners of each scored round within the viewer's cohort, keyed by
+  /// zero-based round index.
+  final Map<int, List<RoundWinnerEntry>> roundWinners;
+
+  /// Cohort-filtered ranked copies, keyed by 1-based round number.
+  final Map<int, Map<Tipper, RoundStats>> _roundLeaderboards;
+
+  /// All tippers' copies up to maxRound (cohort tippers ranked), keyed by
+  /// 1-based round number in ascending round order.
+  final Map<int, Map<Tipper, RoundStats>> _roundStatsByRound;
+
+  final bool _hasRoundStats;
+
+  /// Returns the round stats map for [roundNumber] filtered to the viewer's
+  /// cohort.
+  Map<Tipper, RoundStats> roundLeaderboard(int roundNumber) {
+    assert(roundNumber != -1);
+    return _roundLeaderboards[roundNumber] ?? const {};
+  }
+
+  /// Returns [tipper]'s round stats across all comp rounds included in this
+  /// snapshot.
+  List<RoundStats> tipperRoundPoints(Tipper tipper) => List.unmodifiable([
+    for (final round in _roundStatsByRound.values) ?round[tipper],
+  ]);
+
+  /// Returns [tipper]'s stats for [roundNumber], or a zeroed fallback if none
+  /// exist yet.
+  RoundStats scoringRoundStats(int roundNumber, Tipper tipper) {
+    if (!_hasRoundStats) {
+      return _emptyRoundStats(0);
+    }
+    return _roundStatsByRound[roundNumber]?[tipper] ??
+        _emptyRoundStats(roundNumber);
+  }
+}
+
+/// Computes an immutable [Standings] snapshot for the viewer's cohort up to
+/// [maxRound] without mutating any [RoundStats] in [roundStats].
+Standings computeStandings({
+  required Map<int, Map<Tipper, RoundStats>> roundStats,
+  required int maxRound,
+  required bool Function(Tipper) isInViewersCohort,
+}) {
+  if (roundStats.isEmpty) {
+    return .empty;
+  }
+  if (maxRound <= 0) {
+    return const Standings._(hasRoundStats: true);
+  }
+
+  final winners = _calculateRoundWinners(
+    allTipperRoundStats: roundStats,
+    maxRoundNumber: maxRound,
+    isInViewersCohort: isInViewersCohort,
+  );
+  final leaderboard = _calculateCompLeaderboard(
+    allTipperRoundStats: roundStats,
+    maxRoundNumber: maxRound,
+    isInViewersCohort: isInViewersCohort,
+  );
+  _applyRoundWinsToLeaderboard(leaderboard, winners);
+
+  final rankedRounds = _buildRankedRoundMaps(
+    roundStats: roundStats,
+    maxRound: maxRound,
+    isInViewersCohort: isInViewersCohort,
+  );
+
+  return Standings._(
+    compLeaderboard: List.unmodifiable(leaderboard),
+    roundWinners: Map.unmodifiable({
+      for (final entry in winners.entries)
+        entry.key: List<RoundWinnerEntry>.unmodifiable(entry.value),
+    }),
+    roundLeaderboards: rankedRounds.roundLeaderboards,
+    roundStatsByRound: rankedRounds.roundStatsByRound,
+    hasRoundStats: true,
+  );
+}
+
+({
+  Map<int, Map<Tipper, RoundStats>> roundLeaderboards,
+  Map<int, Map<Tipper, RoundStats>> roundStatsByRound,
+})
+_buildRankedRoundMaps({
+  required Map<int, Map<Tipper, RoundStats>> roundStats,
+  required int maxRound,
+  required bool Function(Tipper) isInViewersCohort,
+}) {
+  final roundLeaderboards = <int, Map<Tipper, RoundStats>>{};
+  final roundStatsByRound = <int, Map<Tipper, RoundStats>>{};
+  final sortedRoundIndices = roundStats.keys.toList()..sort();
+
+  for (final roundIndex in sortedRoundIndices) {
+    final roundNumber = roundIndex + 1;
+    if (roundNumber < 1 || roundNumber > maxRound) {
+      continue;
+    }
+    final ranked = _rankSingleRound(
+      rawTipperStats: roundStats[roundIndex] ?? const {},
+      previousCohortRound: roundLeaderboards[roundNumber - 1] ?? const {},
+      isInViewersCohort: isInViewersCohort,
+    );
+    roundLeaderboards[roundNumber] = Map.unmodifiable(ranked.cohortCopies);
+    roundStatsByRound[roundNumber] = Map.unmodifiable(ranked.allCopies);
+  }
+
+  return (
+    roundLeaderboards: Map.unmodifiable(roundLeaderboards),
+    roundStatsByRound: Map.unmodifiable(roundStatsByRound),
+  );
+}
+
+({Map<Tipper, RoundStats> cohortCopies, Map<Tipper, RoundStats> allCopies})
+_rankSingleRound({
+  required Map<Tipper, RoundStats> rawTipperStats,
+  required Map<Tipper, RoundStats> previousCohortRound,
+  required bool Function(Tipper) isInViewersCohort,
+}) {
+  final cohortEntries = <({Tipper tipper, RoundStats stats, int points})>[
+    for (final entry in rawTipperStats.entries)
+      if (isInViewersCohort(entry.key))
+        (
+          tipper: entry.key,
+          stats: entry.value,
+          points: entry.value.aflPoints + entry.value.nrlPoints,
+        ),
+  ]..sort((a, b) => b.points.compareTo(a.points));
+
+  final ranks = _competitionRanks([
+    for (final entry in cohortEntries) entry.points,
+  ]);
+
+  final cohortCopies = <Tipper, RoundStats>{};
+  for (var i = 0; i < cohortEntries.length; i++) {
+    final (:tipper, :stats, points: _) = cohortEntries[i];
+    final rank = ranks[i];
+    final previousStats = previousCohortRound[tipper];
+    final rankChange = previousStats == null ? 0 : previousStats.rank - rank;
+    cohortCopies[tipper] = _copyRoundStats(
+      stats,
+      rank: rank,
+      rankChange: rankChange,
+    );
+  }
+
+  final allCopies = <Tipper, RoundStats>{
+    for (final entry in rawTipperStats.entries)
+      entry.key:
+          cohortCopies[entry.key] ??
+          _copyRoundStats(entry.value, rank: 0, rankChange: 0),
+  };
+
+  return (cohortCopies: cohortCopies, allCopies: allCopies);
+}
+
+List<LeaderboardEntry> _calculateCompLeaderboard({
   required Map<int, Map<Tipper, RoundStats>> allTipperRoundStats,
   required int maxRoundNumber,
   required bool Function(Tipper) isInViewersCohort,
@@ -17,7 +210,7 @@ List<LeaderboardEntry> calculateCompLeaderboard({
   );
   // A tip writes an all-zero round row; wait for a scored game (live too).
   if (latestScoredRound == 0) {
-    return <LeaderboardEntry>[];
+    return const [];
   }
 
   final previousRankRound = latestScoredRound - 1;
@@ -175,9 +368,7 @@ List<LeaderboardEntry> _rankedLeaderboard(Iterable<LeaderboardEntry> entries) {
   );
 }
 
-/// Identifies the winner(s) of each scored round up to [maxRoundNumber] within
-/// the viewer's cohort.
-Map<int, List<RoundWinnerEntry>> calculateRoundWinners({
+Map<int, List<RoundWinnerEntry>> _calculateRoundWinners({
   required Map<int, Map<Tipper, RoundStats>> allTipperRoundStats,
   required int maxRoundNumber,
   required bool Function(Tipper) isInViewersCohort,
@@ -260,8 +451,7 @@ List<RoundWinnerEntry> _collectWinnersForRound({
   return winners;
 }
 
-/// Updates `numRoundsWon` on each entry in [leaderboard] from [roundWinners].
-void applyRoundWinsToLeaderboard(
+void _applyRoundWinsToLeaderboard(
   List<LeaderboardEntry> leaderboard,
   Map<int, List<RoundWinnerEntry>> roundWinners,
 ) {
@@ -278,171 +468,43 @@ void applyRoundWinsToLeaderboard(
   }
 }
 
-/// Ranks tippers in each scored round up to [maxRoundNumber] and computes each
-/// tipper's rank change from the previous round.
-void rankTippersPerRound({
-  required Map<int, Map<Tipper, RoundStats>> allTipperRoundStats,
-  required int maxRoundNumber,
-  required bool Function(Tipper) isInViewersCohort,
+RoundStats _copyRoundStats(
+  RoundStats source, {
+  required int rank,
+  required int rankChange,
 }) {
-  if (allTipperRoundStats.isEmpty) {
-    return;
-  }
-
-  final sortedRoundIndices = allTipperRoundStats.keys.toList()..sort();
-  for (final roundIndex in sortedRoundIndices) {
-    if (roundIndex + 1 > maxRoundNumber) {
-      continue;
-    }
-    _rankSingleRound(
-      allTipperRoundStats: allTipperRoundStats,
-      roundIndex: roundIndex,
-      isInViewersCohort: isInViewersCohort,
-    );
-  }
-}
-
-void _rankSingleRound({
-  required Map<int, Map<Tipper, RoundStats>> allTipperRoundStats,
-  required int roundIndex,
-  required bool Function(Tipper) isInViewersCohort,
-}) {
-  final tipperStats = allTipperRoundStats[roundIndex] ?? const {};
-  final roundPoints = <({Tipper tipper, RoundStats stats, int points})>[
-    for (final entry in tipperStats.entries)
-      if (isInViewersCohort(entry.key))
-        (
-          tipper: entry.key,
-          stats: entry.value,
-          points: entry.value.aflPoints + entry.value.nrlPoints,
-        ),
-  ]..sort((a, b) => b.points.compareTo(a.points));
-
-  final ranks = _competitionRanks([
-    for (final entry in roundPoints) entry.points,
-  ]);
-  for (var i = 0; i < roundPoints.length; i++) {
-    final (:tipper, :stats, points: _) = roundPoints[i];
-    final rank = ranks[i];
-    stats.rank = rank;
-
-    // A tipper with no stats for the previous round has no rank change.
-    if (allTipperRoundStats[roundIndex - 1]?[tipper]
-        case final previousStats?) {
-      stats.rankChange = previousStats.rank - rank;
-    }
-  }
-}
-
-/// Returns a copy of [roundWinners] sorted by [sortColumnIndex] and
-/// [ascending].
-Map<int, List<RoundWinnerEntry>> sortRoundWinners(
-  Map<int, List<RoundWinnerEntry>> roundWinners, {
-  required int sortColumnIndex,
-  required bool ascending,
-}) {
-  final sortedEntries = roundWinners.entries.toList()
-    ..sort(
-      (a, b) => _compareRoundWinnerEntries(
-        a,
-        b,
-        sortColumnIndex: sortColumnIndex,
-        ascending: ascending,
-      ),
-    );
-  return Map<int, List<RoundWinnerEntry>>.fromEntries(sortedEntries);
-}
-
-int _compareRoundWinnerEntries(
-  MapEntry<int, List<RoundWinnerEntry>> a,
-  MapEntry<int, List<RoundWinnerEntry>> b, {
-  required int sortColumnIndex,
-  required bool ascending,
-}) {
-  final direction = ascending ? 1 : -1;
-  final comparison = switch (sortColumnIndex) {
-    1 => a.value[0].tipper.name.toLowerCase().compareTo(
-      b.value[0].tipper.name.toLowerCase(),
-    ),
-    2 => a.value[0].total.compareTo(b.value[0].total),
-    3 => a.value[0].nRL.compareTo(b.value[0].nRL),
-    4 => a.value[0].aFL.compareTo(b.value[0].aFL),
-    5 => (a.value[0].aflMargins + a.value[0].nrlMargins).compareTo(
-      b.value[0].aflMargins + b.value[0].nrlMargins,
-    ),
-    6 => (a.value[0].aflUPS + a.value[0].nrlUPS).compareTo(
-      b.value[0].aflUPS + b.value[0].nrlUPS,
-    ),
-    _ => a.key.compareTo(b.key),
-  };
-  return direction * comparison;
-}
-
-/// Returns the round stats map for [roundNumber] filtered to the viewer's
-/// cohort.
-Map<Tipper, RoundStats> getRoundLeaderBoard({
-  required Map<int, Map<Tipper, RoundStats>> allTipperRoundStats,
-  required int roundNumber,
-  required bool Function(Tipper) isInViewersCohort,
-}) {
-  assert(roundNumber != -1);
-  // A round nobody has tipped yet has no stats, even when a later one does.
-  final roundStats = allTipperRoundStats[roundNumber - 1] ?? const {};
-  return {
-    for (final tipperEntry in roundStats.entries)
-      if (isInViewersCohort(tipperEntry.key))
-        tipperEntry.key: tipperEntry.value,
-  };
-}
-
-/// Returns [tipper]'s round stats across all comp rounds up to
-/// [maxRoundNumber].
-List<RoundStats> getTipperRoundPointsForComp({
-  required Map<int, Map<Tipper, RoundStats>> allTipperRoundStats,
-  required Tipper tipper,
-  required int maxRoundNumber,
-}) {
-  final tipperRoundPoints = <RoundStats>[];
-  for (final round in allTipperRoundStats.entries) {
-    if (round.key + 1 > maxRoundNumber) {
-      continue;
-    }
-    if (round.value[tipper] case final roundStats?) {
-      tipperRoundPoints.add(roundStats);
-    }
-  }
-  return tipperRoundPoints;
-}
-
-/// Returns [selectedTipper]'s stats for [dauRound], or a zeroed fallback if
-/// none exist yet.
-RoundStats getScoringRoundStats({
-  required Map<int, Map<Tipper, RoundStats>> allTipperRoundStats,
-  required DAURound dauRound,
-  required Tipper selectedTipper,
-}) {
-  if (allTipperRoundStats.isEmpty) {
-    return _emptyRoundStats(0);
-  }
-  return allTipperRoundStats[dauRound.dAUroundNumber - 1]?[selectedTipper] ??
-      _emptyRoundStats(dauRound.dAUroundNumber);
+  return RoundStats(
+    roundNumber: source.roundNumber,
+    aflPoints: source.aflPoints,
+    aflMaxPoints: source.aflMaxPoints,
+    aflMarginTips: source.aflMarginTips,
+    aflMarginUPS: source.aflMarginUPS,
+    nrlPoints: source.nrlPoints,
+    nrlMaxPoints: source.nrlMaxPoints,
+    nrlMarginTips: source.nrlMarginTips,
+    nrlMarginUPS: source.nrlMarginUPS,
+    rank: rank,
+    rankChange: rankChange,
+    nrlTipsOutstanding: source.nrlTipsOutstanding,
+    aflTipsOutstanding: source.aflTipsOutstanding,
+  );
 }
 
 RoundStats _emptyRoundStats(int roundNumber) {
   return RoundStats(
     roundNumber: roundNumber,
     aflPoints: 0,
-    nrlPoints: 0,
     aflMaxPoints: 0,
-    nrlMaxPoints: 0,
     aflMarginTips: 0,
-    nrlMarginTips: 0,
     aflMarginUPS: 0,
+    nrlPoints: 0,
+    nrlMaxPoints: 0,
+    nrlMarginTips: 0,
     nrlMarginUPS: 0,
-    aflTipsOutstanding: 0,
-    nrlTipsOutstanding: 0,
     rank: 0,
     rankChange: 0,
+    nrlTipsOutstanding: 0,
+    aflTipsOutstanding: 0,
   );
 }
 

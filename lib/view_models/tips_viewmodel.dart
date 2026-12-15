@@ -7,6 +7,7 @@ import 'package:daufootytipping/models/dauround.dart';
 import 'package:daufootytipping/models/game.dart';
 import 'package:daufootytipping/models/league.dart';
 import 'package:daufootytipping/models/scoring.dart';
+import 'package:daufootytipping/services/condition_waits.dart';
 import 'package:daufootytipping/services/configured_realtime_database.dart';
 import 'package:daufootytipping/services/cross_comp_tip_lookup.dart';
 import 'package:daufootytipping/services/auth_aware_stream.dart';
@@ -20,7 +21,7 @@ import 'package:dau_shared/services/outstanding_tips_calculator.dart';
 import 'package:daufootytipping/constants/paths.dart' as p;
 
 class TipsViewModel extends ChangeNotifier {
-  List<Tip?> _listOfTips = [];
+  List<Tip> _listOfTips = [];
   Map<String, Map<String, Tip>>? _tipsByGameAndTipper;
   final DatabaseReference _db;
   final Stream<bool> Function() _signedIn;
@@ -41,7 +42,6 @@ class TipsViewModel extends ChangeNotifier {
     for (var i = 0; i < games.length; i++) {
       final hasTip = _listOfTips.any(
         (tip) =>
-            tip != null &&
             _matchesGame(tip.game, games[i]) &&
             tip.tipper.dbkey == tipper.dbkey,
       );
@@ -54,7 +54,6 @@ class TipsViewModel extends ChangeNotifier {
   final Tipper _tipper;
 
   final GamesViewModel _gamesViewModel;
-  GamesViewModel get gamesViewModel => _gamesViewModel;
 
   //constructor - this will get all tips from db for a specific tipper - less expensive and quicker db read
   TipsViewModel.forTipper(
@@ -238,7 +237,14 @@ class TipsViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// The games changed: matches the stored tips to them again, so a tip whose
+  /// game had gone shows once its game is back, and clears the caches.
   void _update() {
+    if (!_perGame) {
+      if (_gamesViewModel.loadedGames case final games?) {
+        _matchStoredTips(games);
+      }
+    }
     _tipsByGameAndTipper = null;
     _crossCompTips.clear();
     notifyListeners(); //notify our consumers that the data may have changed to gamesViewModel.games data that we have a dependency on
@@ -274,7 +280,8 @@ class TipsViewModel extends ChangeNotifier {
         await _loadTipsFrom(snapshot);
       } else {
         log('TipsViewModel._handleEvent() No tips found in realtime database');
-        _listOfTips = <Tip?>[];
+        _storedTips = {};
+        _listOfTips = [];
       }
     } finally {
       _tipsByGameAndTipper = null;
@@ -293,32 +300,22 @@ class TipsViewModel extends ChangeNotifier {
     }
   }
 
+  /// The tipper's tips as last read, by game key, kept so that they can be
+  /// matched to the games again whenever the games change.
+  Map<String, Map<Object?, Object?>> _storedTips = {};
+
   /// Reads the tipper's tips from [snapshot], each matched to its game.
   Future<void> _loadTipsFrom(DataSnapshot snapshot) async {
     log('_handleEvent deserializing tips for tipper ${_tipper.dbkey}');
     final stopwatch = Stopwatch()..start();
-    final dbData = Map<String, dynamic>.from(snapshot.value as Map);
-    log(
-      '_handleEvent (Tipper ${_tipper.dbkey}) - number of tips to deserialize: ${dbData.length}',
-    );
-    // Pre-load game map for instant O(1) lookups
-    final games = await _gamesViewModel.getGames();
-    final Map<String, Game> gameMap = {
-      for (final game in games) game.dbkey: game,
+    _storedTips = {
+      for (final MapEntry(:key, :value) in (snapshot.value as Map).entries)
+        key as String: value as Map<Object?, Object?>,
     };
-
-    _listOfTips = dbData.entries.map((tipEntry) {
-      final game = gameMap[tipEntry.key];
-      if (game == null) {
-        assert(game != null);
-        log(
-          'TipsViewModel._handleEvent() Game not found for tip ${tipEntry.key}',
-        );
-        return null;
-      }
-      final entryValue = Map<String, dynamic>.from(tipEntry.value as Map);
-      return Tip.fromJson(entryValue, tipEntry.key, _tipper, game);
-    }).toList();
+    log(
+      '_handleEvent (Tipper ${_tipper.dbkey}) - number of tips to deserialize: ${_storedTips.length}',
+    );
+    _matchStoredTips(await _gamesViewModel.getGames());
     stopwatch.stop();
     log(
       'Single tipper tip loading completed in ${stopwatch.elapsedMilliseconds}ms for ${_listOfTips.length} tips',
@@ -330,6 +327,25 @@ class TipsViewModel extends ChangeNotifier {
         'tipCount': _listOfTips.length,
       },
     );
+  }
+
+  /// Builds the tips from [_storedTips], each matched to its game in [games].
+  /// A tip whose game is not there is left out until the games hold it, as
+  /// after a games node is deleted and restored.
+  void _matchStoredTips(List<Game> games) {
+    final Map<String, Game> gameMap = {
+      for (final game in games) game.dbkey: game,
+    };
+    final List<Tip> tips = [];
+    for (final MapEntry(key: gameKey, value: tipJson) in _storedTips.entries) {
+      final Game? game = gameMap[gameKey];
+      if (game == null) {
+        log('TipsViewModel: no game $gameKey for a stored tip yet');
+        continue;
+      }
+      tips.add(Tip.fromJson(tipJson, gameKey, _tipper, game));
+    }
+    _listOfTips = tips;
   }
 
   bool _matchesGame(Game cachedGame, Game lookupGame) {
@@ -371,7 +387,14 @@ class TipsViewModel extends ChangeNotifier {
 
   Future<Tip?> findTip(Game game, Tipper tipper) async {
     await initialLoadCompleted;
+    return tipFor(game, tipper);
+  }
 
+  /// [tipper]'s tip for [game], bound to [game] as given (its scoring), or a
+  /// default tip once the game has started untipped. Null until the tips have
+  /// loaded, so a tipper's tip is never shown as a default while it loads.
+  Tip? tipFor(Game game, Tipper tipper) {
+    if (!isInitialLoadComplete) return null;
     Tip? foundTip = _tipsForGameByTipper(game)[tipper.dbkey];
 
     if (foundTip == null && _gameBelongsToComp(game, selectedDAUComp)) {
@@ -389,10 +412,7 @@ class TipsViewModel extends ChangeNotifier {
 
   Tip? _findCurrentCompTipByGameKey(Game game, Tipper tipper) {
     return _listOfTips.firstWhereOrNull(
-      (tip) =>
-          tip != null &&
-          tip.game.dbkey == game.dbkey &&
-          tip.tipper.dbkey == tipper.dbkey,
+      (tip) => tip.game.dbkey == game.dbkey && tip.tipper.dbkey == tipper.dbkey,
     );
   }
 
@@ -405,7 +425,7 @@ class TipsViewModel extends ChangeNotifier {
   Map<String, Map<String, Tip>> _buildTipsByGameAndTipper() {
     final index = <String, Map<String, Tip>>{};
     for (final tip in _listOfTips) {
-      if (tip == null || tip.tipper.dbkey == null) {
+      if (tip.tipper.dbkey == null) {
         continue;
       }
       final gameKey = _gameTipCacheKey(tip.game);
@@ -464,37 +484,41 @@ class TipsViewModel extends ChangeNotifier {
     return _defaultTipIfGameStarted(game, tipper);
   }
 
-  /// Waits for a specific tip to be updated in the in-memory cache after database changes
-  /// This ensures stats calculations run on current data, not stale cache
-  Future<void> waitForTipUpdate(Tip expectedTip) async {
-    await initialLoadCompleted;
+  /// How long [waitForTipUpdate] waits by default.
+  static const Duration tipUpdateWaitLimit = Duration(seconds: 10);
 
-    // Wait for the database streaming listener to process the change
-    await Future.doWhile(() async {
-      await Future.delayed(const Duration(milliseconds: 50));
+  /// Waits until the cache holds [expectedTip] (same game, tipper, choice and
+  /// second of submission), so stats are worked out from it. Returns false if
+  /// it has not arrived within [limit], or this view model is disposed first.
+  Future<bool> waitForTipUpdate(
+    Tip expectedTip, {
+    Duration limit = tipUpdateWaitLimit,
+  }) => _disposed
+      ? Future.value(false)
+      : _tipWaits.waitFor(
+          () => isInitialLoadComplete && _hasTip(expectedTip),
+          limit,
+        );
 
-      Tip? foundTip = _listOfTips.firstWhereOrNull(
-        (tip) =>
-            tip != null &&
-            _matchesGame(tip.game, expectedTip.game) &&
-            tip.tipper.dbkey == expectedTip.tipper.dbkey,
-      );
+  final ConditionWaits _tipWaits = ConditionWaits();
 
-      // Continue waiting if tip not found or tip data doesn't match
-      if (foundTip == null) {
-        return true; // Keep waiting
-      }
-
-      // Check if the tip data matches (comparing key fields)
-      bool tipMatches =
-          foundTip.tip == expectedTip.tip &&
-          // Compare at second precision to accommodate compact epoch seconds storage
-          (foundTip.submittedTimeUTC.millisecondsSinceEpoch ~/ 1000) ==
-              (expectedTip.submittedTimeUTC.millisecondsSinceEpoch ~/ 1000);
-
-      return !tipMatches; // Stop waiting when tips match
-    });
+  @override
+  void notifyListeners() {
+    super.notifyListeners();
+    // Every change to the cache is announced here, so the waits check it here.
+    _tipWaits.check();
   }
+
+  bool _hasTip(Tip expected) => _listOfTips.any(
+    (tip) =>
+        // By game key: the fixture may move the kickoff while the tip saves.
+        tip.game.dbkey == expected.game.dbkey &&
+        tip.tipper.dbkey == expected.tipper.dbkey &&
+        tip.tip == expected.tip &&
+        // Second precision: the database keeps epoch seconds.
+        tip.submittedTimeUTC.millisecondsSinceEpoch ~/ 1000 ==
+            expected.submittedTimeUTC.millisecondsSinceEpoch ~/ 1000,
+  );
 
   // returns true if the supplied tipper has submitted at least one tip for the comp
   // Outstanding tips for games that have not started yet (includes startingSoon).
@@ -504,10 +528,7 @@ class TipsViewModel extends ChangeNotifier {
   ) {
     return OutstandingTipsCalculator.countUpcomingUntippedGames(
       games: round.getGamesForLeague(league),
-      submittedGameKeys: _listOfTips
-          .whereType<Tip>()
-          .map((tip) => tip.game.dbkey)
-          .toSet(),
+      submittedGameKeys: _listOfTips.map((tip) => tip.game.dbkey).toSet(),
       now: DateTime.now().toUtc(),
     );
   }
@@ -517,7 +538,7 @@ class TipsViewModel extends ChangeNotifier {
     DAURound round,
     League league,
   ) {
-    return _listOfTips.nonNulls
+    return _listOfTips
         .where(
           (tip) =>
               tip.game.getDAURound(selectedDAUComp) == round &&
@@ -533,17 +554,15 @@ class TipsViewModel extends ChangeNotifier {
   /// is shown too.
   Tip? submittedTipForGame(String gameKey, Tipper tipper) {
     for (final tip in _listOfTips) {
-      if (tip != null &&
-          tip.game.dbkey == gameKey &&
-          tip.tipper.dbkey == tipper.dbkey) {
+      if (tip.game.dbkey == gameKey && tip.tipper.dbkey == tipper.dbkey) {
         return tip;
       }
     }
     return null;
   }
 
-  List<Tip?> getTipsForTipper(Tipper tipper) {
-    return _listOfTips.nonNulls
+  List<Tip> getTipsForTipper(Tipper tipper) {
+    return _listOfTips
         .where((tip) => tip.tipper.dbkey == tipper.dbkey)
         .toList();
   }
@@ -559,13 +578,15 @@ class TipsViewModel extends ChangeNotifier {
     }
     _gameStreams.clear();
     _gamesViewModel.removeListener(_update);
+    _tipWaits.endAll();
     super.dispose();
   }
 
   @visibleForTesting
-  void setTipsForTest(List<Tip?> tips) {
-    _listOfTips = List<Tip?>.of(tips);
+  void setTipsForTest(List<Tip> tips) {
+    _listOfTips = List.of(tips);
     _tipsByGameAndTipper = null;
     _completeInitialLoadIfNeeded();
+    notifyListeners();
   }
 }

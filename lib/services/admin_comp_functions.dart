@@ -7,8 +7,8 @@ import 'package:daufootytipping/services/admin_function_endpoints.dart';
 
 /// Builds an [HttpsCallable] for an admin Cloud Function.
 typedef AdminCallableFactory = HttpsCallable Function(
-  String functionName,
-  String configuredURL, {
+  String functionName, {
+  required String configuredURL,
   required Duration timeout,
 });
 
@@ -29,7 +29,11 @@ class AdminCompFunctions {
     required Duration timeout,
   }) {
     if (_callableFactory case final factory?) {
-      return factory(functionName, configuredURL, timeout: timeout);
+      return factory(
+        functionName,
+        configuredURL: configuredURL,
+        timeout: timeout,
+      );
     }
 
     final uri = Uri.parse(configuredURL);

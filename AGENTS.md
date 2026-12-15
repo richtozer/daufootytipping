@@ -34,7 +34,7 @@ This document defines how the human maintainer and the coding agent collaborate 
 - Regenerating coverage: Maintainer may request `flutter test --coverage` (agent will ask approval first).
 - Reading coverage: The agent may summarize coverage by file/area from `coverage/lcov.info`.
 - Philosophy: Add small characterization tests before refactors to lock current behavior.
-- Location: Service tests live under `test/services/`; ViewModel tests under `test/view_models/`.
+- Location: Tests target the public seam of a module (`test/view_models/` for ViewModels; `test/services/` for services that expose their own public contract or cross a system/I/O boundary). Pure internal helper classes extracted for readability or file size are tested through their owning module's interface without adding mock seams or unused constructor parameters.
 - Gate: Treat a clean analyzer run and a green test suite as gates before merging further refactors.
 
 ## Driving the Running App
@@ -64,8 +64,8 @@ This document defines how the human maintainer and the coding agent collaborate 
 - Documentation: Update inline docs or this file if workflows or expectations change.
 
 ### View model services
-- `DAUCompsViewModel` and `StatsViewModel` keep their state and listeners, and delegate the work to services in `lib/services/` (snapshot handling, round linking, saving, ladder cache, standings, live scores, game stats), each with its own unit tests.
-- DI pattern: New services are constructor‑injected with safe defaults. Tests can inject fakes/mocks without touching global DI.
+- `DAUCompsViewModel` keeps its state and listeners and delegates work to services in `lib/services/` (snapshot handling, round linking, ladder cache); `StatsViewModel` owns the round-stats stream and synchronous `computeStandings` calculation, while `GameStatsStore` and `LiveScoresController` own their own streams, paths, and listeners, each with unit tests; `AdminCompEditor` owns the session-scoped `CompDraft` editing flow (draft preview, validation, save, and run updates) for `DAUCompsEditPage`, using `CompDraftValidator` (backed by `DauCompRoundLinker`), `CompAdminActions` (saving through `DauCompSaver`, fixture download and rescore), the app's `DAUCompsViewModel` for the comp's saved rounds, and its own `GamesViewModel` for the comp's games.
+- DI pattern: Services crossing system or I/O boundaries (Firebase, network, clocks, stores) are constructor‑injected with safe defaults so tests can inject fakes/mocks without touching global DI. Keep pure internal helpers concrete unless two real implementations vary across the seam.
 - Behavior gates: Public APIs on the view models must remain stable. `notifyListeners` semantics and single‑flight guards are preserved.
 
 ## Safe Command Policy
@@ -94,7 +94,7 @@ Current Repo Notes (subject to change)
 - Flutter project with tests in `test/` and app code in `lib/`.
 - Coverage file: `coverage/lcov.info`.
 - DAUCompsViewModel composes Games/Stats/Tips/Tippers ViewModels; mock these in tests. Fixture downloads run only in the admin-fixture-download Cloud Function; the client has no local import.
-- Snapshot processing is delegated to services (see Refactors section); prefer adding tests at the service layer first.
+- Extraction vs. testing: Delegate Firebase/network/boundary responsibilities to services tested in `test/services/`, while testing extracted pure internal helpers through the owning ViewModel/service public seam.
 
 If you want any of these defaults changed, edit this file and the agent will follow it going forward.
 

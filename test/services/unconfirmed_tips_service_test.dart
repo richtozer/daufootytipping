@@ -48,7 +48,7 @@ void main() {
 
   UnconfirmedTipsService build() => UnconfirmedTipsService(clock: () => now);
 
-  setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
+  setUp(() => SharedPreferences.setMockInitialValues({}));
 
   group('remembering queued tips', () {
     test('keeps a queued tip across runs of the app', () async {
@@ -110,7 +110,7 @@ void main() {
     });
 
     test('a damaged store is treated as empty, never thrown', () async {
-      SharedPreferences.setMockInitialValues(<String, Object>{
+      SharedPreferences.setMockInitialValues({
         UnconfirmedTipsService.storageKey: 'not json',
       });
 
@@ -260,8 +260,8 @@ void main() {
     }
 
     setUp(() {
-      connection = StreamController<bool?>.broadcast();
-      shown = <String, ShownTip>{};
+      connection = StreamController.broadcast();
+      shown = {};
       service = UnconfirmedTipsService(
         clock: () => now,
         connectionStates: connection.stream,

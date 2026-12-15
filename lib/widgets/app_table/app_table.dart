@@ -72,7 +72,7 @@ class _AppTableState extends State<AppTable> {
     final theme = Theme.of(context);
     final body = theme.textTheme.bodyMedium ?? const TextStyle(fontSize: 14);
     final heading = body.copyWith(
-      fontWeight: FontWeight.w700,
+      fontWeight: .w700,
       color: kTableHeaderTextColor,
     );
     final metrics = _measurements.measure(

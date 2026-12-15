@@ -13,16 +13,15 @@ final DateTime _kickoff = DateTime.utc(2027, 3, 7, 2, 30);
 
 String _livePath() => '/Stats/$_comp/${paths.liveScoresBackendRoot}/$_game';
 
-BackendScoringCommand _command() =>
-    BackendScoringCommand.fromJson(<String, dynamic>{
-      'commandType': 'liveScoreHistoryWritten',
-      'compKey': _comp,
-      'gameKey': _game,
-      'sourceEventId': 'event-1',
-      'sourcePath': '${_livePath()}/history',
-      'scopeKey': 'comp:$_comp/game:$_game',
-      'commandId': 'event_1',
-    });
+BackendScoringCommand _command() => BackendScoringCommand.fromJson({
+  'commandType': 'liveScoreHistoryWritten',
+  'compKey': _comp,
+  'gameKey': _game,
+  'sourceEventId': 'event-1',
+  'sourcePath': '${_livePath()}/history',
+  'scopeKey': 'comp:$_comp/game:$_game',
+  'commandId': 'event_1',
+});
 
 /// The worker's side of the M5 wiring: a `liveScoreHistoryWritten` command, as
 /// the trigger sends it, runs the aggregator. (The trigger, the HTTP request and
@@ -37,7 +36,7 @@ void main() {
         BackendScoringCommandType.liveScoreHistoryWritten,
       );
       expect(
-        () => BackendScoringCommand.fromJson(<String, dynamic>{
+        () => BackendScoringCommand.fromJson({
           'commandType': 'liveScoreHistoryWritten',
           'compKey': _comp,
           'sourceEventId': 'event-1',

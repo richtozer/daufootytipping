@@ -31,8 +31,8 @@ void main() {
   late AppRootNavigator rootNavigator;
 
   setUp(() {
-    navigatorKey = GlobalKey<NavigatorState>();
-    events = <String>[];
+    navigatorKey = GlobalKey();
+    events = [];
     rootNavigator = AppRootNavigator(
       navigatorKey: navigatorKey,
       rootBuilder: (context) {
@@ -79,7 +79,7 @@ void main() {
     tester,
   ) async {
     await pumpApp(tester);
-    await pushPages(tester, <String>['profile', 'help', 'sign out']);
+    await pushPages(tester, ['profile', 'help', 'sign out']);
     expect(navigatorOf(tester).canPop(), isTrue);
 
     rootNavigator.returnToRoot();
@@ -111,7 +111,7 @@ void main() {
     'releases only after the old pages have faded out and been disposed',
     (tester) async {
       await pumpApp(tester);
-      await pushPages(tester, <String>['profile']);
+      await pushPages(tester, ['profile']);
 
       rootNavigator.returnToRoot();
       await tester.pump();
@@ -134,7 +134,7 @@ void main() {
     await pumpApp(tester);
 
     for (int signOut = 0; signOut < 3; signOut++) {
-      await pushPages(tester, <String>['signed in $signOut']);
+      await pushPages(tester, ['signed in $signOut']);
       rootNavigator.returnToRoot();
       await tester.pumpAndSettle();
     }

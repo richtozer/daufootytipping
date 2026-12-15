@@ -1,10 +1,8 @@
 {
-  "largeFiles": {
-    "functions/src/backend_scoring.ts": 628
-  },
+  "largeFiles": {},
   "counts": {
     "Provider widgets in lib": 0,
-    "dynamic in lib": 33,
-    "service locator in view models": 29
+    "dynamic in lib": 25,
+    "service locator in view models": 9
   }
 }

@@ -52,9 +52,9 @@ void main() {
 
   group('judged by the server clock', () {
     Future<ServerClock> clockAhead(Duration offset) async {
-      final clock = ServerClock(Stream<Duration>.value(offset));
+      final clock = ServerClock(Stream.value(offset));
       di.registerSingleton<ServerClock>(clock);
-      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(.zero);
       return clock;
     }
 
@@ -103,6 +103,18 @@ void main() {
       },
     );
 
+    test('a timer for the deadline is set by the phone\'s clock', () async {
+      // The phone is 60 s fast, so the server's deadline reads 60 s later on
+      // the phone, and a timer set by the phone's clock must wait for that.
+      await clockAhead(const Duration(seconds: -60));
+      final DateTime kickoff = DateTime.utc(2027, 3, 1, 10);
+
+      expect(
+        tippingDeadlineByDeviceClock(kickoff),
+        kickoff.add(const Duration(seconds: 180)),
+      );
+    });
+
     test('the offset is followed as the database reports it', () async {
       final offsets = StreamController<Duration>();
       final clock = ServerClock(offsets.stream);
@@ -113,7 +125,7 @@ void main() {
       expect(clock.offset, Duration.zero);
 
       offsets.add(const Duration(milliseconds: 1500));
-      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(.zero);
 
       expect(clock.offset, const Duration(milliseconds: 1500));
       final Duration drift =

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:daufootytipping/constants/paths.dart' as p;
 import 'package:daufootytipping/models/crowdsourcedscore.dart';
 import 'package:daufootytipping/models/game.dart';
@@ -10,6 +12,7 @@ import 'package:daufootytipping/models/tipperrole.dart';
 import 'package:daufootytipping/services/live_scores_controller.dart';
 import 'package:daufootytipping/view_models/games_viewmodel.dart';
 import 'package:firebase_database/firebase_database.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
@@ -36,7 +39,7 @@ Game _buildGame({required String dbKey, int? homeScore, int? awayScore}) {
 }
 
 Map<String, Object?> _liveScoreJson(int homeScore, int awayScore) {
-  return <String, Object?>{
+  return {
     'current': <String, Object?>{
       'homeInterimScore': homeScore,
       'awayInterimScore': awayScore,
@@ -78,6 +81,8 @@ void main() {
   late _MockDatabaseReference compRef;
   late _MockDatabaseReference liveScoresRef;
   late _MockGamesViewModel gamesViewModel;
+  late StreamController<DatabaseEvent> liveScoresEvents;
+  late VoidCallback gamesListener;
   late LiveScoresController controller;
   late int notifyCount;
   late Game activeGame;
@@ -90,6 +95,7 @@ void main() {
     compRef = _MockDatabaseReference();
     liveScoresRef = _MockDatabaseReference();
     gamesViewModel = _MockGamesViewModel();
+    liveScoresEvents = StreamController.broadcast();
     notifyCount = 0;
 
     activeGame = _buildGame(dbKey: 'nrl-04-025');
@@ -112,7 +118,13 @@ void main() {
     when(() => statsRef.child('comp-1')).thenReturn(compRef);
     when(() => compRef.child(p.liveScoresBackendRoot))
         .thenReturn(liveScoresRef);
+    when(() => liveScoresRef.onValue)
+        .thenAnswer((_) => liveScoresEvents.stream);
     when(() => liveScoresRef.update(any())).thenAnswer((_) async {});
+    when(() => gamesViewModel.addListener(any())).thenAnswer((invocation) {
+      gamesListener = invocation.positionalArguments.single as VoidCallback;
+    });
+    when(() => gamesViewModel.removeListener(any())).thenReturn(null);
     when(() => gamesViewModel.findGame(any())).thenAnswer((invocation) async {
       switch (invocation.positionalArguments.single as String) {
         case 'nrl-04-025':
@@ -126,14 +138,22 @@ void main() {
 
     controller = LiveScoresController(
       database: rootDb,
-      compDbKey: () => 'comp-1',
+      compDbKey: 'comp-1',
+      signedIn: () => Stream.value(true),
       gamesViewModel: gamesViewModel,
-      onNotify: () => notifyCount++,
+      onChanged: () => notifyCount++,
     );
   });
 
+  tearDown(() async {
+    controller.dispose();
+    await liveScoresEvents.close();
+  });
+
   test('ignores live scores for games with official fixture scores', () async {
-    await controller.handleLiveScoresEvent(
+    controller.start();
+    await _pump();
+    liveScoresEvents.add(
       _event(
         exists: true,
         value: <String, Object?>{
@@ -142,6 +162,7 @@ void main() {
         },
       ),
     );
+    await _pump();
 
     expect(controller.hasLiveScoresInUse, isTrue);
     expect(controller.gamesWithLiveScores, <Game>[activeGame]);
@@ -152,21 +173,88 @@ void main() {
   });
 
   test('clears live scores when a subsequent snapshot removes them', () async {
-    await controller.handleLiveScoresEvent(
+    controller.start();
+    await _pump();
+    liveScoresEvents.add(
       _event(
         exists: true,
         value: <String, Object?>{'nrl-04-025': _liveScoreJson(14, 8)},
       ),
     );
+    await _pump();
     expect(controller.hasPendingOrActiveLiveScores, isTrue);
 
-    await controller.handleLiveScoresEvent(_event(exists: false, value: null));
+    liveScoresEvents.add(_event(exists: false, value: null));
+    await _pump();
 
     expect(controller.hasLiveScoresInUse, isFalse);
     expect(controller.hasPendingOrActiveLiveScores, isFalse);
     expect(activeGame.scoring?.crowdSourcedScores, isNull);
     verify(() => gamesViewModel.liveScoresUpdated()).called(2);
   });
+
+  test('start attaches games listener to reconcile replacement games and skips when empty', () async {
+    Game replacementGame = activeGame;
+    when(() => gamesViewModel.findGame('nrl-04-025'))
+        .thenAnswer((_) async => replacementGame);
+
+    controller.start();
+    await _pump();
+
+    // No cached or active live scores yet: games update does not reconcile.
+    gamesListener();
+    await _pump();
+    verifyNever(() => gamesViewModel.findGame(any()));
+
+    liveScoresEvents.add(
+      _event(
+        exists: true,
+        value: <String, Object?>{'nrl-04-025': _liveScoreJson(18, 12)},
+      ),
+    );
+    await _pump();
+    expect(activeGame.scoring?.currentScore(ScoringTeam.home), 18);
+
+    replacementGame = _buildGame(dbKey: 'nrl-04-025');
+    gamesListener();
+    await _pump();
+
+    expect(replacementGame.scoring?.currentScore(ScoringTeam.home), 18);
+    expect(controller.gamesWithLiveScores, [same(replacementGame)]);
+
+    // Also callable directly via reconcileWithCurrentGames.
+    replacementGame = _buildGame(dbKey: 'nrl-04-025');
+    await controller.reconcileWithCurrentGames();
+    expect(replacementGame.scoring?.currentScore(ScoringTeam.home), 18);
+  });
+
+  test(
+    'dispose removes games listener and cancels live scores stream',
+    () async {
+      final auth = StreamController<bool>.broadcast();
+      final authController = LiveScoresController(
+        database: rootDb,
+        compDbKey: 'comp-1',
+        signedIn: () => auth.stream,
+        gamesViewModel: gamesViewModel,
+        onChanged: () => notifyCount++,
+      );
+
+      authController.start();
+      await _pump();
+      expect(liveScoresEvents.hasListener, isFalse);
+
+      auth.add(true);
+      await _pump();
+      expect(liveScoresEvents.hasListener, isTrue);
+
+      authController.dispose();
+      await _pump();
+      expect(liveScoresEvents.hasListener, isFalse);
+      verify(() => gamesViewModel.removeListener(any())).called(1);
+      await auth.close();
+    },
+  );
 
   test('submitLiveScores writes history entries directly without di<StatsViewModel>', () async {
     await controller.submitLiveScores(
@@ -210,15 +298,24 @@ void main() {
   });
 
   test('clear empties cached live score state', () async {
-    await controller.handleLiveScoresEvent(
+    controller.start();
+    await _pump();
+    liveScoresEvents.add(
       _event(
         exists: true,
         value: <String, Object?>{'nrl-04-025': _liveScoreJson(14, 8)},
       ),
     );
+    await _pump();
     controller.clear();
 
     expect(controller.hasLiveScoresInUse, isFalse);
     expect(controller.hasPendingOrActiveLiveScores, isFalse);
   });
+}
+
+Future<void> _pump() async {
+  for (var i = 0; i < 4; i++) {
+    await Future<void>.delayed(.zero);
+  }
 }

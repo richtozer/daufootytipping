@@ -165,7 +165,7 @@ class AppTableHeadingStrip extends StatelessWidget {
             // width, and this does the same.
             child: OverflowBox(
               alignment: AlignmentDirectional.centerStart,
-              maxWidth: double.infinity,
+              maxWidth: .infinity,
               child: AnimatedBuilder(
                 animation: horizontal,
                 builder: (context, child) => Transform.translate(

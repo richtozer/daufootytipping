@@ -5,19 +5,14 @@ import 'package:daufootytipping/constants/paths.dart' as p;
 class DaucompsRoundsParser {
   const DaucompsRoundsParser();
 
-  List<DAURound> parseRounds(
-    Map<Object?, Object?> daucompAsJSON, {
-    String combinedRoundsPath = p.combinedRoundsPath,
-  }) {
+  List<DAURound> parseRounds(Map<Object?, Object?> daucompAsJSON) {
     final daurounds = <DAURound>[];
-    final combinedRounds = daucompAsJSON[combinedRoundsPath] as List<Object?>?;
+    final combinedRounds =
+        daucompAsJSON[p.combinedRoundsPath] as List<Object?>?;
     if (combinedRounds != null) {
       for (var i = 0; i < combinedRounds.length; i++) {
         daurounds.add(
-          DAURound.fromJson(
-            Map<String, dynamic>.from(combinedRounds[i] as Map),
-            i + 1,
-          ),
+          DAURound.fromJson(Map.from(combinedRounds[i] as Map), i + 1),
         );
       }
     }
@@ -39,6 +34,8 @@ class DaucompsRoundsParser {
   void applyCutoffFilter(DAUComp comp) {
     final greaterEndDate = computeGreaterEndDate(comp);
     if (greaterEndDate == null) return;
-    comp.daurounds.removeWhere((round) => round.getRoundStartDate().isAfter(greaterEndDate));
+    comp.daurounds.removeWhere(
+      (round) => round.getRoundStartDate().isAfter(greaterEndDate),
+    );
   }
 }

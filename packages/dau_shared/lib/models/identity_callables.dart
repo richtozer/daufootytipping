@@ -55,9 +55,7 @@ class LinkOrCreateTipperRequest {
     return LinkOrCreateTipperRequest(alias: _optionalText(map, 'alias'));
   }
 
-  Map<String, Object?> toJson() => <String, Object?>{
-    if (alias != null) 'alias': alias,
-  };
+  Map<String, Object?> toJson() => {if (alias != null) 'alias': alias};
 }
 
 /// The answer from `link-or-create-tipper`. [tipperId] names the linked record
@@ -88,7 +86,7 @@ class LinkOrCreateTipperResult {
     );
   }
 
-  Map<String, Object?> toJson() => <String, Object?>{
+  Map<String, Object?> toJson() => {
     if (tipperId != null) 'tipperId': tipperId,
     'outcome': outcome.wire,
   };
@@ -105,7 +103,7 @@ class UpdateTipperAliasRequest {
     return UpdateTipperAliasRequest(alias: _requiredText(map, 'alias'));
   }
 
-  Map<String, Object?> toJson() => <String, Object?>{'alias': alias};
+  Map<String, Object?> toJson() => {'alias': alias};
 }
 
 class UpdateTipperAliasResult {
@@ -124,10 +122,7 @@ class UpdateTipperAliasResult {
     );
   }
 
-  Map<String, Object?> toJson() => <String, Object?>{
-    'tipperId': tipperId,
-    'alias': alias,
-  };
+  Map<String, Object?> toJson() => {'tipperId': tipperId, 'alias': alias};
 }
 
 /// `register-device-token` and `unregister-device-token`.
@@ -147,7 +142,7 @@ class DeviceTokenRequest {
     return DeviceTokenRequest(token: token);
   }
 
-  Map<String, Object?> toJson() => <String, Object?>{'token': token};
+  Map<String, Object?> toJson() => {'token': token};
 }
 
 class RegisterDeviceTokenResult {
@@ -160,7 +155,7 @@ class RegisterDeviceTokenResult {
         tipperId: _requiredText(_asMap(raw, 'the result'), 'tipperId'),
       );
 
-  Map<String, Object?> toJson() => <String, Object?>{'tipperId': tipperId};
+  Map<String, Object?> toJson() => {'tipperId': tipperId};
 }
 
 class UnregisterDeviceTokenResult {
@@ -178,7 +173,7 @@ class UnregisterDeviceTokenResult {
     return UnregisterDeviceTokenResult(removed: removed);
   }
 
-  Map<String, Object?> toJson() => <String, Object?>{'removed': removed};
+  Map<String, Object?> toJson() => {'removed': removed};
 }
 
 /// `unlink-my-account`. It takes nothing: the account is the caller's, from the
@@ -189,7 +184,7 @@ class UnlinkMyAccountRequest {
   factory UnlinkMyAccountRequest.fromJson(Object? _) =>
       const UnlinkMyAccountRequest();
 
-  Map<String, Object?> toJson() => const <String, Object?>{};
+  Map<String, Object?> toJson() => const {};
 }
 
 class UnlinkMyAccountResult {
@@ -207,7 +202,7 @@ class UnlinkMyAccountResult {
     return UnlinkMyAccountResult(unlinked: unlinked);
   }
 
-  Map<String, Object?> toJson() => <String, Object?>{'unlinked': unlinked};
+  Map<String, Object?> toJson() => {'unlinked': unlinked};
 }
 
 /// `admin-update-tipper`: an administrator changes another tipper's name,
@@ -253,7 +248,7 @@ class AdminUpdateTipperRequest {
     );
   }
 
-  Map<String, Object?> toJson() => <String, Object?>{
+  Map<String, Object?> toJson() => {
     'tipperId': tipperId,
     if (name != null) 'name': name,
     if (email != null) 'email': email,
@@ -285,10 +280,7 @@ class AdminUpdateTipperResult {
     );
   }
 
-  Map<String, Object?> toJson() => <String, Object?>{
-    'tipperId': tipperId,
-    'changed': changed,
-  };
+  Map<String, Object?> toJson() => {'tipperId': tipperId, 'changed': changed};
 }
 
 /// `admin-merge-tippers`: merges the `original` tipper record into the `target`
@@ -329,7 +321,7 @@ class AdminMergeTippersRequest {
     );
   }
 
-  Map<String, Object?> toJson() => <String, Object?>{
+  Map<String, Object?> toJson() => {
     'originalId': originalId,
     'targetId': targetId,
     'mergeTips': mergeTips,
@@ -384,7 +376,7 @@ class AdminMergeTippersResult {
     );
   }
 
-  Map<String, Object?> toJson() => <String, Object?>{
+  Map<String, Object?> toJson() => {
     'targetId': targetId,
     'tipsMoved': tipsMoved,
     'tipsReplaced': tipsReplaced,

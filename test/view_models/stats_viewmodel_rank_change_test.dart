@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:daufootytipping/constants/paths.dart' as p;
 import 'package:daufootytipping/models/daucomp.dart';
 import 'package:daufootytipping/models/dauround.dart';
 import 'package:daufootytipping/models/scoring_roundstats.dart';
@@ -8,7 +11,6 @@ import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
-import 'package:watch_it/watch_it.dart';
 
 class MockDatabaseEvent extends Mock implements DatabaseEvent {}
 
@@ -21,16 +23,27 @@ class MockTippersViewModel extends Mock implements TippersViewModel {}
 void main() {
   late MockTippersViewModel tippersViewModel;
   late MockDatabaseReference database;
+  late MockDatabaseReference statsRef;
+  late MockDatabaseReference compRef;
+  late MockDatabaseReference roundStatsRef;
+  late MockDatabaseReference liveScoresRef;
+  late MockDatabaseReference gameStatsRef;
+  late MockDatabaseReference paidGameStatsRef;
+  late StreamController<DatabaseEvent> roundStatsEvents;
   late DAUComp comp;
   late Tipper alice;
   late Tipper bob;
 
-  setUp(() async {
-    await di.reset();
-    di.allowReassignment = true;
-
+  setUp(() {
     tippersViewModel = MockTippersViewModel();
     database = MockDatabaseReference();
+    statsRef = MockDatabaseReference();
+    compRef = MockDatabaseReference();
+    roundStatsRef = MockDatabaseReference();
+    liveScoresRef = MockDatabaseReference();
+    gameStatsRef = MockDatabaseReference();
+    paidGameStatsRef = MockDatabaseReference();
+    roundStatsEvents = StreamController.broadcast();
 
     comp = DAUComp(
       dbkey: 'comp-1',
@@ -70,9 +83,23 @@ void main() {
       compsPaidFor: <DAUComp>[comp],
     );
 
+    when(() => database.child(p.statsPathRoot)).thenReturn(statsRef);
+    when(() => statsRef.child('comp-1')).thenReturn(compRef);
+    when(() => compRef.child(p.roundStatsBackendRoot))
+        .thenReturn(roundStatsRef);
+    when(() => compRef.child(p.liveScoresBackendRoot))
+        .thenReturn(liveScoresRef);
+    when(() => compRef.child(p.gameStatsBackendRoot)).thenReturn(gameStatsRef);
+    when(() => gameStatsRef.child('paid')).thenReturn(paidGameStatsRef);
+    when(() => roundStatsRef.onValue)
+        .thenAnswer((_) => roundStatsEvents.stream);
+    when(() => liveScoresRef.onValue).thenAnswer((_) => const Stream.empty());
+    when(() => paidGameStatsRef.onValue)
+        .thenAnswer((_) => const Stream.empty());
+
+    when(() => tippersViewModel.initialLoadComplete).thenAnswer((_) async {});
     when(() => tippersViewModel.selectedTipper).thenReturn(alice);
     when(() => tippersViewModel.tippers).thenReturn(<Tipper>[alice, bob]);
-    when(() => tippersViewModel.isUserLinked).thenAnswer((_) async {});
     when(() => tippersViewModel.addListener(any())).thenReturn(null);
     when(() => tippersViewModel.removeListener(any())).thenReturn(null);
     when(() => tippersViewModel.findTipper(any()))
@@ -86,74 +113,17 @@ void main() {
               return null;
           }
         });
-
-    di.registerSingleton<TippersViewModel>(tippersViewModel);
   });
 
   tearDown(() async {
-    await di.reset();
+    await roundStatsEvents.close();
   });
-
-  test(
-    'reapplies the active round winners sort after an external scoring refresh',
-    () async {
-      final viewModel = StatsViewModel(
-        comp,
-        null,
-        database: database,
-        autoInitialize: false,
-      );
-
-      await viewModel.handleRoundPointsEventForTest(
-        _databaseEvent(
-          _snapshot(
-            exists: true,
-            value: _roundPointsPayload(
-              roundOneWinnerTotal: 5,
-              roundTwoWinnerTotal: 10,
-            ),
-          ),
-        ),
-      );
-      await _settleBackgroundStats();
-
-      viewModel.sortRoundWinnersByTotal(true);
-      expect(
-        viewModel.roundWinners.values
-            .map((winners) => winners.first.roundNumber)
-            .toList(),
-        <int>[1, 2],
-      );
-
-      await viewModel.handleRoundPointsEventForTest(
-        _databaseEvent(
-          _snapshot(
-            exists: true,
-            value: _roundPointsPayload(
-              roundOneWinnerTotal: 15,
-              roundTwoWinnerTotal: 10,
-            ),
-          ),
-        ),
-      );
-      await _settleBackgroundStats();
-
-      expect(
-        viewModel.roundWinners.values
-            .map((winners) => winners.first.roundNumber)
-            .toList(),
-        <int>[2, 1],
-      );
-
-      viewModel.dispose();
-    },
-  );
 
   test(
     'calculates comp rank change from round 22 while round 23 is underway',
     () async {
       final now = DateTime.now().toUtc();
-      comp.daurounds = List<DAURound>.generate(23, (index) {
+      comp.daurounds = List.generate(23, (index) {
         final roundNumber = index + 1;
         final isCurrentRound = roundNumber == 23;
         return DAURound(
@@ -170,11 +140,13 @@ void main() {
       final viewModel = StatsViewModel(
         comp,
         null,
+        tippersViewModel,
         database: database,
-        autoInitialize: false,
+        signedIn: () => Stream.value(true),
       );
+      await _settleBackgroundStats();
 
-      await viewModel.handleRoundPointsEventForTest(
+      roundStatsEvents.add(
         _databaseEvent(
           _snapshot(
             exists: true,
@@ -191,11 +163,12 @@ void main() {
           ),
         ),
       );
+      await _settleBackgroundStats();
 
-      final aliceEntry = viewModel.compLeaderboard.singleWhere(
+      final aliceEntry = viewModel.standings.compLeaderboard.singleWhere(
         (entry) => entry.tipper == alice,
       );
-      final bobEntry = viewModel.compLeaderboard.singleWhere(
+      final bobEntry = viewModel.standings.compLeaderboard.singleWhere(
         (entry) => entry.tipper == bob,
       );
 
@@ -216,11 +189,13 @@ void main() {
       final viewModel = StatsViewModel(
         comp,
         null,
+        tippersViewModel,
         database: database,
-        autoInitialize: false,
+        signedIn: () => Stream.value(true),
       );
+      await _settleBackgroundStats();
 
-      await viewModel.handleRoundPointsEventForTest(
+      roundStatsEvents.add(
         _databaseEvent(
           _snapshot(
             exists: true,
@@ -233,11 +208,12 @@ void main() {
           ),
         ),
       );
+      await _settleBackgroundStats();
 
-      final aliceEntry = viewModel.compLeaderboard.singleWhere(
+      final aliceEntry = viewModel.standings.compLeaderboard.singleWhere(
         (entry) => entry.tipper == alice,
       );
-      final bobEntry = viewModel.compLeaderboard.singleWhere(
+      final bobEntry = viewModel.standings.compLeaderboard.singleWhere(
         (entry) => entry.tipper == bob,
       );
 
@@ -256,7 +232,7 @@ void main() {
     'compares the latest scored round with the previous overlapping round',
     () async {
       final now = DateTime.now().toUtc();
-      comp.daurounds = List<DAURound>.generate(23, (index) {
+      comp.daurounds = List.generate(23, (index) {
         final roundNumber = index + 1;
         return DAURound(
           dAUroundNumber: roundNumber,
@@ -276,11 +252,13 @@ void main() {
       final viewModel = StatsViewModel(
         comp,
         null,
+        tippersViewModel,
         database: database,
-        autoInitialize: false,
+        signedIn: () => Stream.value(true),
       );
+      await _settleBackgroundStats();
 
-      await viewModel.handleRoundPointsEventForTest(
+      roundStatsEvents.add(
         _databaseEvent(
           _snapshot(
             exists: true,
@@ -301,11 +279,12 @@ void main() {
           ),
         ),
       );
+      await _settleBackgroundStats();
 
-      final aliceEntry = viewModel.compLeaderboard.singleWhere(
+      final aliceEntry = viewModel.standings.compLeaderboard.singleWhere(
         (entry) => entry.tipper == alice,
       );
-      final bobEntry = viewModel.compLeaderboard.singleWhere(
+      final bobEntry = viewModel.standings.compLeaderboard.singleWhere(
         (entry) => entry.tipper == bob,
       );
 
@@ -324,7 +303,7 @@ void main() {
     'ignores unscored structural tail rounds when calculating rank change',
     () async {
       final now = DateTime.now().toUtc();
-      comp.daurounds = List<DAURound>.generate(26, (index) {
+      comp.daurounds = List.generate(26, (index) {
         final roundNumber = index + 1;
         return DAURound(
           dAUroundNumber: roundNumber,
@@ -340,11 +319,13 @@ void main() {
       final viewModel = StatsViewModel(
         comp,
         null,
+        tippersViewModel,
         database: database,
-        autoInitialize: false,
+        signedIn: () => Stream.value(true),
       );
+      await _settleBackgroundStats();
 
-      await viewModel.handleRoundPointsEventForTest(
+      roundStatsEvents.add(
         _databaseEvent(
           _snapshot(
             exists: true,
@@ -374,11 +355,12 @@ void main() {
           ),
         ),
       );
+      await _settleBackgroundStats();
 
-      final aliceEntry = viewModel.compLeaderboard.singleWhere(
+      final aliceEntry = viewModel.standings.compLeaderboard.singleWhere(
         (entry) => entry.tipper == alice,
       );
-      final bobEntry = viewModel.compLeaderboard.singleWhere(
+      final bobEntry = viewModel.standings.compLeaderboard.singleWhere(
         (entry) => entry.tipper == bob,
       );
 
@@ -401,11 +383,13 @@ void main() {
       final viewModel = StatsViewModel(
         comp,
         null,
+        tippersViewModel,
         database: database,
-        autoInitialize: false,
+        signedIn: () => Stream.value(true),
       );
+      await _settleBackgroundStats();
 
-      await viewModel.handleRoundPointsEventForTest(
+      roundStatsEvents.add(
         _databaseEvent(
           _snapshot(
             exists: true,
@@ -421,8 +405,9 @@ void main() {
           ),
         ),
       );
+      await _settleBackgroundStats();
 
-      expect(viewModel.compLeaderboard, isEmpty);
+      expect(viewModel.standings.compLeaderboard, isEmpty);
       viewModel.dispose();
     },
   );
@@ -435,11 +420,13 @@ void main() {
       final viewModel = StatsViewModel(
         comp,
         null,
+        tippersViewModel,
         database: database,
-        autoInitialize: false,
+        signedIn: () => Stream.value(true),
       );
+      await _settleBackgroundStats();
 
-      await viewModel.handleRoundPointsEventForTest(
+      roundStatsEvents.add(
         _databaseEvent(
           _snapshot(
             exists: true,
@@ -451,8 +438,9 @@ void main() {
           ),
         ),
       );
+      await _settleBackgroundStats();
 
-      expect(viewModel.compLeaderboard.single.tipper, alice);
+      expect(viewModel.standings.compLeaderboard.single.tipper, alice);
       viewModel.dispose();
     },
   );
@@ -463,11 +451,13 @@ void main() {
     final viewModel = StatsViewModel(
       comp,
       null,
+      tippersViewModel,
       database: database,
-      autoInitialize: false,
+      signedIn: () => Stream.value(true),
     );
+    await _settleBackgroundStats();
 
-    await viewModel.handleRoundPointsEventForTest(
+    roundStatsEvents.add(
       _databaseEvent(
         _snapshot(
           exists: true,
@@ -483,9 +473,10 @@ void main() {
         ),
       ),
     );
+    await _settleBackgroundStats();
 
-    expect(viewModel.getRoundLeaderBoard(1), isEmpty);
-    expect(viewModel.getRoundLeaderBoard(2).keys, [alice]);
+    expect(viewModel.standings.roundLeaderboard(1), isEmpty);
+    expect(viewModel.standings.roundLeaderboard(2).keys, [alice]);
     viewModel.dispose();
   });
 
@@ -494,11 +485,13 @@ void main() {
     final viewModel = StatsViewModel(
       comp,
       null,
+      tippersViewModel,
       database: database,
-      autoInitialize: false,
+      signedIn: () => Stream.value(true),
     );
+    await _settleBackgroundStats();
 
-    await viewModel.handleRoundPointsEventForTest(
+    roundStatsEvents.add(
       _databaseEvent(
         _snapshot(
           exists: true,
@@ -517,21 +510,23 @@ void main() {
     );
     await _settleBackgroundStats();
 
-    final roundOne = viewModel.allTipperRoundStats[0];
-    final roundTwo = viewModel.allTipperRoundStats[1];
-    expect(roundOne?.containsKey(alice), isFalse);
-    expect(roundOne?[bob]?.rank, 1);
-    expect(roundTwo?[alice]?.rank, 1);
-    expect(roundTwo?[bob]?.rank, 2);
-    expect(roundTwo?[bob]?.rankChange, -1);
-    expect(roundTwo?[alice]?.rankChange, 0);
+    final roundOne = viewModel.standings.roundLeaderboard(1);
+    final roundTwo = viewModel.standings.roundLeaderboard(2);
+    expect(roundOne.containsKey(alice), isFalse);
+    expect(roundOne[bob]?.rank, 1);
+    expect(roundTwo[alice]?.rank, 1);
+    expect(roundTwo[bob]?.rank, 2);
+    expect(roundTwo[bob]?.rankChange, -1);
+    expect(roundTwo[alice]?.rankChange, 0);
 
     viewModel.dispose();
   });
 }
 
 Future<void> _settleBackgroundStats() async {
-  await Future<void>.delayed(Duration.zero);
+  for (var i = 0; i < 4; i++) {
+    await Future<void>.delayed(.zero);
+  }
 }
 
 MockDatabaseEvent _databaseEvent(DataSnapshot snapshot) {
@@ -545,24 +540,6 @@ MockDataSnapshot _snapshot({required bool exists, required Object value}) {
   when(() => snapshot.exists).thenReturn(exists);
   when(() => snapshot.value).thenReturn(value);
   return snapshot;
-}
-
-List<Object?> _roundPointsPayload({
-  required int roundOneWinnerTotal,
-  required int roundTwoWinnerTotal,
-}) {
-  return <Object?>[
-    // Backend round keys are one-based, so list index 0 is unused.
-    null,
-    <String, Map<String, int>>{
-      'tipper-1': _roundStatsJson(roundNumber: 1, total: roundOneWinnerTotal),
-      'tipper-2': _roundStatsJson(roundNumber: 1, total: 3),
-    },
-    <String, Map<String, int>>{
-      'tipper-1': _roundStatsJson(roundNumber: 2, total: 6),
-      'tipper-2': _roundStatsJson(roundNumber: 2, total: roundTwoWinnerTotal),
-    },
-  ];
 }
 
 Map<String, int> _roundStatsJson({

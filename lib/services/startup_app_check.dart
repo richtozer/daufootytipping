@@ -39,9 +39,8 @@ class StartupAppCheckSupport {
     assert(maxAttempts > 0);
 
     for (int attempt = 1; attempt <= maxAttempts; attempt++) {
-      final bool forceRefresh = attempt > 1;
-
       try {
+        final bool forceRefresh = attempt > 1;
         final String? token = await getToken(forceRefresh);
         if (token != null && token.isNotEmpty) {
           log('FirebaseAppCheck token warmed up on attempt $attempt.');

@@ -10,7 +10,6 @@ import 'package:daufootytipping/models/scoring.dart';
 import 'package:daufootytipping/models/tip.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
 import 'package:daufootytipping/view_models/games_viewmodel.dart';
-import 'package:daufootytipping/view_models/gametip_viewmodel.dart';
 import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
 import 'package:daufootytipping/view_models/tips_viewmodel.dart';
 import 'package:flutter/material.dart';
@@ -405,13 +404,13 @@ class _MatchupsTableBody extends StatelessWidget {
         padding: const EdgeInsets.all(16.0),
         child: Center(
           child: Column(
+            spacing: 8,
             children: [
               Text(
                 'Error loading historical data: $error',
                 style: const TextStyle(color: Colors.red),
                 textAlign: TextAlign.center,
               ),
-              const SizedBox(height: 8),
               ElevatedButton(onPressed: onRetry, child: const Text('Retry')),
             ],
           ),
@@ -476,4 +475,44 @@ String tippedTeamName(Game game, Tip? tip) {
     GameResult.c => 'Draw',
     GameResult.z => '',
   };
+}
+
+/// One past meeting of the two teams, as the historical matchups table shows
+/// it.
+class HistoricalMatchupUIData {
+  /// The season, as shown.
+  final String year;
+
+  /// The month played, shown for matches in the current season.
+  final String month;
+
+  /// The winner's name, or the draw label.
+  final String winningTeamName;
+
+  /// "Home", "Away" or "Draw".
+  final String winType;
+
+  /// The team the tipper tipped, or empty if they did not.
+  final String userTipTeamName;
+
+  /// Whether the match was in the current season.
+  final bool isCurrentYear;
+
+  /// The match itself, for its scores and teams.
+  final Game pastGame;
+
+  /// Where it was played.
+  final String location;
+
+  /// One row of the table.
+  HistoricalMatchupUIData({
+    required this.year,
+    required this.month,
+    required this.winningTeamName,
+    required this.winType,
+    required this.userTipTeamName,
+    required this.isCurrentYear,
+    required this.pastGame,
+    required this.location,
+  });
 }

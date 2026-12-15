@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:daufootytipping/constants/paths.dart' as p;
 import 'package:daufootytipping/models/daucomp.dart';
 import 'package:daufootytipping/models/dauround.dart';
 import 'package:daufootytipping/models/scoring_roundstats.dart';
@@ -9,7 +12,6 @@ import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
-import 'package:watch_it/watch_it.dart';
 
 class _MockDatabaseReference extends Mock implements DatabaseReference {}
 
@@ -64,9 +66,9 @@ DatabaseEvent _roundPointsEvent(Map<String, Object?> rounds) {
 /// wins, and only the tippers whose paid status matches the viewer's.
 void main() {
   late StatsViewModel viewModel;
+  late StreamController<DatabaseEvent> roundStatsEvents;
 
   setUp(() async {
-    await di.reset();
     final comp = DAUComp(
       dbkey: 'comp-1',
       name: 'Test Comp',
@@ -91,28 +93,45 @@ void main() {
       _tipper('free'),
     ];
     final database = _MockDatabaseReference();
+    final statsRef = _MockDatabaseReference();
+    final compRef = _MockDatabaseReference();
+    final roundStatsRef = _MockDatabaseReference();
+    final liveScoresRef = _MockDatabaseReference();
+    final gameStatsRef = _MockDatabaseReference();
+    final paidGameStatsRef = _MockDatabaseReference();
+    roundStatsEvents = StreamController.broadcast();
     final tippersViewModel = _MockTippersViewModel();
     final gamesViewModel = _MockGamesViewModel();
-    when(() => database.child(any())).thenReturn(database);
-    when(() => database.onValue).thenAnswer((_) => const Stream.empty());
+    when(() => database.child(p.statsPathRoot)).thenReturn(statsRef);
+    when(() => statsRef.child('comp-1')).thenReturn(compRef);
+    when(() => compRef.child(p.roundStatsBackendRoot))
+        .thenReturn(roundStatsRef);
+    when(() => compRef.child(p.liveScoresBackendRoot))
+        .thenReturn(liveScoresRef);
+    when(() => compRef.child(p.gameStatsBackendRoot)).thenReturn(gameStatsRef);
+    when(() => gameStatsRef.child('paid')).thenReturn(paidGameStatsRef);
+    when(() => roundStatsRef.onValue)
+        .thenAnswer((_) => roundStatsEvents.stream);
+    when(() => liveScoresRef.onValue).thenAnswer((_) => const Stream.empty());
+    when(() => paidGameStatsRef.onValue)
+        .thenAnswer((_) => const Stream.empty());
     when(() => gamesViewModel.addListener(any())).thenReturn(null);
     when(() => gamesViewModel.removeListener(any())).thenReturn(null);
     when(() => tippersViewModel.initialLoadComplete).thenAnswer((_) async {});
-    when(() => tippersViewModel.isUserLinked).thenAnswer((_) async {});
     when(() => tippersViewModel.selectedTipper).thenReturn(tippers.first);
     when(() => tippersViewModel.tippers).thenReturn(tippers);
     when(() => tippersViewModel.addListener(any())).thenReturn(null);
     when(() => tippersViewModel.removeListener(any())).thenReturn(null);
-    di.registerSingleton<TippersViewModel>(tippersViewModel);
 
     viewModel = StatsViewModel(
       comp,
       gamesViewModel,
+      tippersViewModel,
       signedIn: () => Stream.value(true),
       database: database,
     );
-    await Future<void>.delayed(Duration.zero);
-    await viewModel.handleRoundPointsEventForTest(
+    await _pump();
+    roundStatsEvents.add(
       _roundPointsEvent({
         '1': {
           'viewer': _stats(1, afl: 2, nrl: 3),
@@ -132,17 +151,18 @@ void main() {
         '3': {'viewer': _stats(3, afl: 50)},
       }),
     );
+    await _pump();
   });
 
   tearDown(() async {
     viewModel.dispose();
-    await di.reset();
+    await roundStatsEvents.close();
   });
 
   test('ranks the leaderboard with ties sharing a rank, then by name', () {
     expect(
       [
-        for (final entry in viewModel.compLeaderboard)
+        for (final entry in viewModel.standings.compLeaderboard)
           (
             entry.tipper.name,
             entry.rank,
@@ -165,7 +185,8 @@ void main() {
   test('ranks each round with ties sharing a rank, and the change since '
       'the round before', () {
     Map<String, (int, int)> roundRanks(int roundNumber) => {
-      for (final entry in viewModel.getRoundLeaderBoard(roundNumber).entries)
+      for (final entry
+          in viewModel.standings.roundLeaderboard(roundNumber).entries)
         entry.key.name: (entry.value.rank, entry.value.rankChange),
     };
 
@@ -184,13 +205,13 @@ void main() {
   });
 
   test('adds up margins and upsets across the rounds', () {
-    final alice = viewModel.compLeaderboard.first;
+    final alice = viewModel.standings.compLeaderboard.first;
 
     expect(
       (alice.aflMargins, alice.aflUPS, alice.nrlMargins, alice.nrlUPS),
       (7, 0, 0, 0),
     );
-    final viewer = viewModel.compLeaderboard[2];
+    final viewer = viewModel.standings.compLeaderboard[2];
     expect(
       (viewer.aflMargins, viewer.aflUPS, viewer.nrlMargins, viewer.nrlUPS),
       (2, 0, 0, 4),
@@ -200,7 +221,7 @@ void main() {
   test('names every tipper on the top score as a round winner', () {
     expect(
       {
-        for (final round in viewModel.roundWinners.entries)
+        for (final round in viewModel.standings.roundWinners.entries)
           round.key: {
             for (final winner in round.value)
               (winner.tipper.name, winner.roundNumber, winner.total),
@@ -213,10 +234,16 @@ void main() {
     );
     expect(
       {
-        for (final entry in viewModel.compLeaderboard)
+        for (final entry in viewModel.standings.compLeaderboard)
           entry.tipper.name: entry.numRoundsWon,
       },
       {'alice': 1, 'bob': 1, 'viewer': 1, 'zed': 1},
     );
   });
+}
+
+Future<void> _pump() async {
+  for (var i = 0; i < 4; i++) {
+    await Future<void>.delayed(.zero);
+  }
 }

@@ -8,12 +8,15 @@ import 'package:daufootytipping/models/tip.dart';
 import 'package:daufootytipping/models/tipper.dart';
 import 'package:daufootytipping/models/tipperrole.dart';
 import 'package:daufootytipping/pages/user_home/user_home_tips_livescoring_modal.dart';
+import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
 import 'package:daufootytipping/view_models/stats_viewmodel.dart';
 import 'package:firebase_core/firebase_core.dart' show FirebaseException;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:watch_it/watch_it.dart';
+
+class _MockDAUCompsViewModel extends Mock implements DAUCompsViewModel {}
 
 class _MockStatsViewModel extends Mock implements StatsViewModel {}
 
@@ -90,8 +93,10 @@ void main() {
 
     setUp(() async {
       await di.reset();
+      final comps = _MockDAUCompsViewModel();
       stats = _MockStatsViewModel();
-      di.registerSingleton<StatsViewModel>(stats);
+      when(() => comps.statsViewModel).thenReturn(stats);
+      di.registerSingleton<DAUCompsViewModel>(comps);
       tip = _tip();
     });
     tearDown(di.reset);

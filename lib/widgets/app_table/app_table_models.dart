@@ -52,7 +52,7 @@ class AppCell {
     String value, {
     this.style,
     this.leading,
-    this.leadingSize = Size.zero,
+    this.leadingSize = .zero,
     this.maxLines = 1,
     this.laterLinesStyle,
     String? semanticLabel,
@@ -63,7 +63,7 @@ class AppCell {
 
   /// A column's total, set in bold so it stands out from the figures it sums.
   const AppCell.total(String value)
-    : this.text(value, style: const TextStyle(fontWeight: FontWeight.w700));
+    : this.text(value, style: const TextStyle(fontWeight: .w700));
   const AppCell.widget(
     Widget widget, {
     required this.intrinsicSize,

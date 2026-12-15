@@ -31,7 +31,7 @@ const LinkAccount _alice = LinkAccount(
   photoUrl: 'g.png',
 );
 
-Future<void> _settle() => Future<void>.delayed(Duration.zero);
+Future<void> _settle() => Future.delayed(.zero);
 
 void main() {
   late _MockService service;
@@ -57,9 +57,9 @@ void main() {
 
   setUp(() {
     service = _MockService();
-    adopted = <Tipper>[];
-    photos = <String?>[];
-    phases = <LinkPhase>[];
+    adopted = [];
+    photos = [];
+    phases = [];
     controller = make();
   });
 

@@ -48,7 +48,7 @@ class TipsTeamDisplay {
     Color onHighlight = kOnSelectionLightColor,
   }) {
     final scoreStyle = (theme.titleMedium ?? const TextStyle()).copyWith(
-      fontWeight: FontWeight.bold,
+      fontWeight: .bold,
     );
     return TextSpan(
       style: theme.titleMedium,
@@ -69,7 +69,7 @@ class TipsTeamDisplay {
         ] else if (score != null)
           TextSpan(
             text: ' $score',
-            style: const TextStyle(fontWeight: FontWeight.bold),
+            style: const TextStyle(fontWeight: .bold),
           ),
       ],
     );
@@ -146,8 +146,10 @@ class TipsCardDisplay {
       style: theme.bodyMedium,
       children: [
         TextSpan(
+          // split falls just after an ASCII colon, so it cannot cut a character.
+          // ignore: substring_of_display_text
           text: text.substring(0, split),
-          style: const TextStyle(fontWeight: FontWeight.w700),
+          style: const TextStyle(fontWeight: .w700),
         ),
         TextSpan(text: text.substring(split)),
       ],
@@ -299,7 +301,7 @@ class _StatusRibbon extends StatelessWidget {
       TipsStatus.today => ('Game today', Colors.orange),
       TipsStatus.live => ('Live', League.afl.colour),
       TipsStatus.interim => ('* Interim', Colors.grey.shade600),
-      _ => ('', Colors.transparent),
+      TipsStatus.upcoming || TipsStatus.finalScore => ('', Colors.transparent),
     };
     if (message.isEmpty) return child;
     return Banner(

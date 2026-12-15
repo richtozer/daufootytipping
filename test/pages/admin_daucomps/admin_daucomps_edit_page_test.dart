@@ -1,69 +1,75 @@
 import 'dart:async';
 
+import 'package:daufootytipping/constants/paths.dart' as p;
 import 'package:daufootytipping/models/daucomp.dart';
+import 'package:daufootytipping/services/comp_admin_actions.dart';
 import 'package:daufootytipping/models/dauround.dart';
 import 'package:daufootytipping/models/game.dart';
 import 'package:daufootytipping/models/league.dart';
 import 'package:daufootytipping/models/team.dart';
 import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_edit.dart';
+import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_edit_datetimepickerfield.dart';
 import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_edit_rounds_table.dart';
 import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_edit_warning.dart';
-import 'package:daufootytipping/services/comp_edit_check.dart';
-import 'package:daufootytipping/services/rounds_linking_service.dart';
+import 'package:daufootytipping/repositories/daucomps_repository.dart';
+import 'package:daufootytipping/services/daucomp_saver.dart';
 import 'package:daufootytipping/view_models/app_controls_viewmodel.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
 import 'package:daufootytipping/view_models/config_viewmodel.dart';
-import 'package:daufootytipping/view_models/stats_viewmodel.dart';
+import 'package:daufootytipping/view_models/games_viewmodel.dart';
+import 'package:daufootytipping/widgets/app_admin_page.dart';
+import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:watch_it/watch_it.dart';
 
+import '../../support/fake_comp_child_view_models.dart';
+
 import '../../support/app_controls_test_app.dart';
+
+class _MockCompAdminActions extends Mock implements CompAdminActions {}
 
 class MockGlobalDauCompsViewModel extends Mock implements DAUCompsViewModel {}
 
-class MockStatsViewModel extends Mock implements StatsViewModel {}
+class MockGamesViewModel extends Mock implements GamesViewModel {}
 
 class MockConfigViewModel extends Mock implements ConfigViewModel {}
 
+class _MockDatabaseEvent extends Mock implements DatabaseEvent {}
+
+class _MockDataSnapshot extends Mock implements DataSnapshot {}
+
+class _FakeDauCompsRepository implements DauCompsRepository {
+  final StreamController<DatabaseEvent> events = StreamController.broadcast();
+
+  @override
+  Stream<DatabaseEvent> streamDauComps(String daucompsPath) => events.stream;
+
+  @override
+  Future<void> update(Map<String, dynamic> updates) async {}
+
+  @override
+  Future<String> newCompKey(String daucompsPath) async => 'new-comp';
+}
+
 void main() {
   late MockGlobalDauCompsViewModel globalDauCompsViewModel;
-  late MockGlobalDauCompsViewModel pageDauCompsViewModel;
+  late _MockCompAdminActions compAdminActions;
   late DAUComp activeComp;
   late DAUComp viewedComp;
   late DAURound activeRound;
   late DAURound viewedRound;
-  late MockStatsViewModel pageStatsViewModel;
+  late MockGamesViewModel pageGamesViewModel;
   late AppControlsViewModel appControls;
-
-  test('admin view model receives the shared config providers', () async {
-    final configViewModel = MockConfigViewModel();
-    when(() => configViewModel.cloudFunctionsBaseURL)
-        .thenReturn('https://fixture.example.com');
-    when(() => configViewModel.adminScoringRescoreURL)
-        .thenReturn('https://rescore.example.com');
-    when(() => configViewModel.loadAdminScoringRescoreURL())
-        .thenAnswer((_) async => 'https://rescore.example.com');
-
-    final viewModel = createAdminDauCompsViewModel(
-      compKey: 'comp-2026',
-      configViewModel: configViewModel,
-      skipInit: true,
-      cloudFunctionsBaseURLOverride: 'not-a-url',
-    );
-
-    expect(viewModel.endpoints.baseURL, 'https://fixture.example.com');
-    expect(viewModel.endpoints.rescoreURL, 'https://rescore.example.com');
-  });
 
   setUp(() async {
     await di.reset();
     appControls = registerAppControlsViewModel();
 
     globalDauCompsViewModel = MockGlobalDauCompsViewModel();
-    pageDauCompsViewModel = MockGlobalDauCompsViewModel();
-    pageStatsViewModel = MockStatsViewModel();
+    compAdminActions = _MockCompAdminActions();
+    pageGamesViewModel = MockGamesViewModel();
     activeRound = _buildRound(
       26,
       DateTime.utc(2026, 3, 1),
@@ -90,33 +96,44 @@ void main() {
     when(
       () => globalDauCompsViewModel.changeDisplayedDAUComp(activeComp, false),
     ).thenAnswer((_) async {});
-    when(() => globalDauCompsViewModel.linkGamesWithRounds(any()))
-        .thenAnswer((_) async {});
+    when(() => globalDauCompsViewModel.daucomps)
+        .thenAnswer((_) => [activeComp, viewedComp]);
     when(() => globalDauCompsViewModel.addListener(any())).thenAnswer((_) {});
     when(() => globalDauCompsViewModel.removeListener(any()))
         .thenAnswer((_) {});
 
-    when(() => pageDauCompsViewModel.addListener(any())).thenAnswer((_) {});
-    when(() => pageDauCompsViewModel.removeListener(any())).thenAnswer((_) {});
-    when(() => pageDauCompsViewModel.activeDAUComp).thenReturn(activeComp);
-    when(() => pageDauCompsViewModel.selectedDAUComp).thenReturn(viewedComp);
-    when(() => pageDauCompsViewModel.unassignedGames).thenReturn(const []);
-    when(() => pageDauCompsViewModel.splitRoundGames).thenReturn(const []);
-    when(() => pageDauCompsViewModel.isDownloading).thenReturn(false);
-    when(() => pageDauCompsViewModel.otherViewModelsLoadComplete)
-        .thenAnswer((_) async {});
-    when(() => pageDauCompsViewModel.statsViewModel)
-        .thenReturn(pageStatsViewModel);
-    when(() => pageDauCompsViewModel.linkGamesWithRounds(any()))
-        .thenAnswer((_) async {});
-    when(() => pageStatsViewModel.addListener(any())).thenAnswer((_) {});
-    when(() => pageStatsViewModel.removeListener(any())).thenAnswer((_) {});
+    when(() => compAdminActions.isDownloading).thenReturn(false);
+    when(() => pageGamesViewModel.addListener(any())).thenAnswer((_) {});
+    when(() => pageGamesViewModel.removeListener(any())).thenAnswer((_) {});
+    when(pageGamesViewModel.getGames).thenAnswer((_) async => const []);
 
     di.registerSingleton<DAUCompsViewModel>(globalDauCompsViewModel);
+    final configViewModel = MockConfigViewModel();
+    when(() => configViewModel.setConfigCurrentDAUComp(any()))
+        .thenAnswer((_) async {});
+    di.registerSingleton<ConfigViewModel>(configViewModel);
   });
 
   tearDown(() async {
     await di.reset();
+  });
+
+  testWidgets('follows the app\'s comps view model rather than building '
+      'another', (tester) async {
+    await tester.pumpWidget(
+      appWithControls(
+        appControls,
+        home: DAUCompsEditPage(
+          viewedComp,
+          gamesViewModel: pageGamesViewModel,
+          actions: compAdminActions,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    verify(() => globalDauCompsViewModel.addListener(any())).called(1);
+    verify(() => pageGamesViewModel.addListener(any())).called(1);
   });
 
   testWidgets(
@@ -133,7 +150,8 @@ void main() {
                     MaterialPageRoute(
                       builder: (_) => DAUCompsEditPage(
                         viewedComp,
-                        adminDauCompsViewModel: pageDauCompsViewModel,
+                        gamesViewModel: pageGamesViewModel,
+                        actions: compAdminActions,
                       ),
                     ),
                   );
@@ -172,7 +190,8 @@ void main() {
           MaterialPageRoute<void>(
             builder: (_) => DAUCompsEditPage(
               viewedComp,
-              adminDauCompsViewModel: pageDauCompsViewModel,
+              gamesViewModel: pageGamesViewModel,
+              actions: compAdminActions,
             ),
           ),
         );
@@ -195,7 +214,8 @@ void main() {
             MaterialPageRoute<void>(
               builder: (_) => DAUCompsEditPage(
                 viewedComp,
-                adminDauCompsViewModel: pageDauCompsViewModel,
+                gamesViewModel: pageGamesViewModel,
+                actions: compAdminActions,
               ),
             ),
           );
@@ -213,33 +233,14 @@ void main() {
         .onTap;
 
     testWidgets(
-      'is available as soon as the admin view models have loaded, with no form edit',
+      'is available as soon as an existing comp opens, with no form edit',
       (tester) async {
-        // The admin view models load after the page opens, and loading does
-        // not notify listeners; the stats view model simply appears.
-        final loaded = Completer<void>();
-        StatsViewModel? loadedStats;
-        when(() => pageDauCompsViewModel.statsViewModel)
-            .thenAnswer((_) => loadedStats);
-        when(() => pageDauCompsViewModel.otherViewModelsLoadComplete)
-            .thenAnswer((_) => loaded.future);
-
         await openEditPage(tester);
-        expect(
-          runUpdatesOnTap(tester),
-          isNull,
-          reason: 'nothing to run updates against until loading finishes',
-        );
-
-        loadedStats = pageStatsViewModel;
-        loaded.complete();
-        await tester.pumpAndSettle();
 
         expect(
           runUpdatesOnTap(tester),
           isNotNull,
-          reason:
-              'Run updates must not wait for an unrelated change to the form',
+          reason: 'downloads and rescores need nothing loaded first',
         );
       },
     );
@@ -248,7 +249,7 @@ void main() {
       'follows the download, disabled while it runs and enabled after',
       (tester) async {
         final listeners = <VoidCallback>[];
-        when(() => pageDauCompsViewModel.addListener(any())).thenAnswer((
+        when(() => compAdminActions.addListener(any())).thenAnswer((
           invocation,
         ) {
           listeners.add(invocation.positionalArguments.first as VoidCallback);
@@ -257,7 +258,7 @@ void main() {
         await openEditPage(tester);
         expect(runUpdatesOnTap(tester), isNotNull);
 
-        when(() => pageDauCompsViewModel.isDownloading).thenReturn(true);
+        when(() => compAdminActions.isDownloading).thenReturn(true);
         for (final listener in List<VoidCallback>.of(listeners)) {
           listener();
         }
@@ -268,7 +269,7 @@ void main() {
           reason: 'a download is running',
         );
 
-        when(() => pageDauCompsViewModel.isDownloading).thenReturn(false);
+        when(() => compAdminActions.isDownloading).thenReturn(false);
         for (final listener in List<VoidCallback>.of(listeners)) {
           listener();
         }
@@ -279,13 +280,14 @@ void main() {
   });
 
   testWidgets(
-    'admin edit uses the viewed comp rounds and relinks through the page view model',
+    'admin edit displays the viewed comp rounds and updates the draft preview without mutating live rounds',
     (tester) async {
       await tester.pumpWidget(
         MaterialApp(
           home: DAUCompsEditPage(
             viewedComp,
-            adminDauCompsViewModel: pageDauCompsViewModel,
+            gamesViewModel: pageGamesViewModel,
+            actions: compAdminActions,
           ),
         ),
       );
@@ -299,13 +301,17 @@ void main() {
         find.byType(AdminDaucompsEditRoundsTable),
       );
       // A different date from the round's current start (14 March).
-      roundsTable.onRoundDateChanged(viewedRound, DateTime.utc(2024, 3, 13));
+      roundsTable.onRoundDateChanged(
+        roundsTable.rounds.first,
+        DateTime.utc(2024, 3, 13),
+      );
       await tester.pump();
 
-      verify(
-        () => pageDauCompsViewModel.linkGamesWithRounds(viewedComp.daurounds),
-      ).called(1);
-      verifyNever(() => globalDauCompsViewModel.linkGamesWithRounds(any()));
+      final picker = tester.widget<DateTimePickerField>(
+        find.byKey(const ValueKey('start-3')),
+      );
+      expect(picker.controller.text, 'Wed 13/3');
+      expect(viewedRound.adminOverrideRoundStartDate, isNull);
     },
   );
 
@@ -320,8 +326,8 @@ void main() {
       daurounds: viewedComp.daurounds,
       nrlRegularCompEndDateUTC: DateTime.utc(2024, 8, 31),
     );
-    when(() => pageDauCompsViewModel.selectedDAUComp)
-        .thenReturn(compWithEndDate);
+    when(() => globalDauCompsViewModel.daucomps)
+        .thenReturn([activeComp, compWithEndDate]);
 
     await tester.pumpWidget(
       appWithControls(appControls, home: const SizedBox.shrink()),
@@ -332,7 +338,8 @@ void main() {
           MaterialPageRoute<void>(
             builder: (_) => DAUCompsEditPage(
               compWithEndDate,
-              adminDauCompsViewModel: pageDauCompsViewModel,
+              gamesViewModel: pageGamesViewModel,
+              actions: compAdminActions,
             ),
           ),
         );
@@ -375,20 +382,18 @@ void main() {
             MaterialPageRoute<void>(
               builder: (_) => DAUCompsEditPage(
                 viewedComp,
-                adminDauCompsViewModel: pageDauCompsViewModel,
+                gamesViewModel: pageGamesViewModel,
+                actions: compAdminActions,
               ),
             ),
           );
       await tester.pumpAndSettle();
 
       VoidCallback? saveOnTap() => tester
-          .widget<InkResponse>(
-            find.ancestor(
-              of: find.byIcon(Icons.save),
-              matching: find.byType(InkResponse),
-            ),
-          )
-          .onTap;
+          .widget<AppAdminPage>(find.byType(AppAdminPage))
+          .actions
+          .singleWhere((action) => action.label == 'Save')
+          .onPressed;
 
       expect(saveOnTap(), isNull);
 
@@ -486,48 +491,18 @@ void main() {
         rounds: [round1, round2],
       );
 
-      const linking = RoundsLinkingService();
-      var currentUnassigned = <Game>[unassignedGame];
-      var currentSplit = linking.computeSplitRoundGames(
-        rounds: splitComp.daurounds,
-        now: DateTime.utc(2030, 1, 1),
+      when(() => globalDauCompsViewModel.daucomps).thenReturn([splitComp]);
+      when(pageGamesViewModel.getGames).thenAnswer(
+        (_) async => [unassignedGame, earlyGame, homeGame1, homeGame2],
       );
-
-      when(() => pageDauCompsViewModel.selectedDAUComp).thenReturn(splitComp);
-      when(() => pageDauCompsViewModel.unassignedGames)
-          .thenAnswer((_) => currentUnassigned);
-      when(() => pageDauCompsViewModel.splitRoundGames)
-          .thenAnswer((_) => currentSplit);
-      when(() => pageDauCompsViewModel.linkGamesWithRounds(any())).thenAnswer((
-        invocation,
-      ) async {
-        final rounds = invocation.positionalArguments.first as List<DAURound>;
-        final all = <Game>[unassignedGame, earlyGame, homeGame1, homeGame2];
-        for (final r in rounds) {
-          r.games = all
-              .where(
-                (g) =>
-                    g.getDAURound(splitComp)?.dAUroundNumber ==
-                    r.dAUroundNumber,
-              )
-              .toList();
-        }
-        currentUnassigned = linking.finalizeRoundsAndComputeUnassigned(
-          rounds: rounds,
-          allGames: all,
-        );
-        currentSplit = linking.computeSplitRoundGames(
-          rounds: rounds,
-          now: DateTime.utc(2030, 1, 1),
-        );
-      });
 
       await tester.pumpWidget(
         appWithControls(
           appControls,
           home: DAUCompsEditPage(
             splitComp,
-            adminDauCompsViewModel: pageDauCompsViewModel,
+            gamesViewModel: pageGamesViewModel,
+            actions: compAdminActions,
           ),
         ),
       );
@@ -544,7 +519,10 @@ void main() {
         find.byType(AdminDaucompsEditRoundsTable),
       );
       // Move Round 2 start back before earlyGame -> earlyGame joins Round 2.
-      roundsTable.onRoundDateChanged(round2, DateTime.utc(2030, 3, 9, 8, 0));
+      roundsTable.onRoundDateChanged(
+        roundsTable.rounds[1],
+        DateTime.utc(2030, 3, 9, 8, 0),
+      );
       await tester.pumpAndSettle();
 
       expect(find.text(kUnassignedGamesWarningTitle), findsOneWidget);
@@ -554,25 +532,21 @@ void main() {
 
   group('Save', () {
     setUpAll(() {
-      registerFallbackValue(
-        const DAUCompEdits(
-          name: '',
-          aflFixtureJsonURL: '',
-          nrlFixtureJsonURL: '',
-        ),
-      );
+      registerFallbackValue(CompDraft());
     });
 
     Future<void> renameAndSave(
       WidgetTester tester,
-      DAUCompSaveResult result,
+      CompSaveOutcome result,
     ) async {
       when(
-        () => pageDauCompsViewModel.processAndSaveDauComp(
-          any(),
+        () => compAdminActions.save(
+          baseline: any(named: 'baseline'),
+          draft: any(named: 'draft'),
           existingComp: any(named: 'existingComp'),
-          currentRounds: any(named: 'currentRounds'),
-          initialRoundStartOverrides: any(named: 'initialRoundStartOverrides'),
+          baseRounds: any(named: 'baseRounds'),
+          onCompSaved: any(named: 'onCompSaved'),
+          forceDownload: any(named: 'forceDownload'),
         ),
       ).thenAnswer((_) async => result);
       await tester.pumpWidget(
@@ -584,7 +558,8 @@ void main() {
             MaterialPageRoute<void>(
               builder: (_) => DAUCompsEditPage(
                 viewedComp,
-                adminDauCompsViewModel: pageDauCompsViewModel,
+                gamesViewModel: pageGamesViewModel,
+                actions: compAdminActions,
               ),
             ),
           );
@@ -600,28 +575,28 @@ void main() {
     ) async {
       await renameAndSave(
         tester,
-        const DAUCompSaveResult.saved('DAUComp record saved'),
+        const CompSaveOutcome.saved('DAUComp record saved'),
       );
 
-      final edits =
+      final draft =
           verify(
-                () => pageDauCompsViewModel.processAndSaveDauComp(
-                  captureAny(),
+                () => compAdminActions.save(
+                  baseline: any(named: 'baseline'),
+                  draft: captureAny(named: 'draft'),
                   existingComp: viewedComp,
-                  currentRounds: viewedComp.daurounds,
-                  initialRoundStartOverrides: any(
-                    named: 'initialRoundStartOverrides',
-                  ),
+                  baseRounds: viewedComp.daurounds,
+                  onCompSaved: any(named: 'onCompSaved'),
+                  forceDownload: any(named: 'forceDownload'),
                 ),
               ).captured.single
-              as DAUCompEdits;
+              as CompDraft;
       expect(
         (
-          edits.name,
-          edits.aflFixtureJsonURL,
-          edits.nrlFixtureJsonURL,
-          edits.nrlRegularCompEndDate,
-          edits.aflRegularCompEndDate,
+          draft.name,
+          draft.aflFixtureJsonURL,
+          draft.nrlFixtureJsonURL,
+          draft.parseCutoffs().nrl,
+          draft.parseCutoffs().afl,
         ),
         (
           'Renamed Comp',
@@ -639,7 +614,7 @@ void main() {
     ) async {
       await renameAndSave(
         tester,
-        const DAUCompSaveResult.failed(
+        const CompSaveOutcome.failed(
           'Round 3 start must be after Round 2 start.',
         ),
       );
@@ -651,6 +626,114 @@ void main() {
       expect(find.byType(DAUCompsEditPage), findsOneWidget);
     });
   });
+
+  testWidgets(
+    'an incoming comps snapshot mid-edit does not wipe an unsaved round start',
+    (tester) async {
+      final repo = _FakeDauCompsRepository();
+      addTearDown(repo.events.close);
+      final adminGames = MockGamesViewModel();
+      registerFallbackValue(
+        _buildRound(1, DateTime.utc(2026, 3, 1), DateTime.utc(2026, 3, 2)),
+      );
+      when(() => adminGames.addListener(any())).thenReturn(null);
+      when(() => adminGames.removeListener(any())).thenReturn(null);
+      when(adminGames.dispose).thenReturn(null);
+      when(adminGames.getGames).thenAnswer((_) async => []);
+      when(() => adminGames.getGamesForRound(any()))
+          .thenAnswer((_) async => []);
+
+      DatabaseEvent snapshotEvent({String? lastFixtureUpdate}) {
+        final snapshot = _MockDataSnapshot();
+        when(() => snapshot.exists).thenReturn(true);
+        when(() => snapshot.value).thenReturn(<String, Object?>{
+          'viewed-comp': <String, Object?>{
+            p.compNameKey: 'DAU Footy Tipping 2026',
+            p.aflFixtureJsonURLKey: 'https://example.com/afl',
+            p.nrlFixtureJsonURLKey: 'https://example.com/nrl',
+            p.lastFixtureUTCKey: ?lastFixtureUpdate,
+            p.combinedRoundsPath: [
+              <String, Object?>{
+                p.roundStartDateKey: '2026-03-05T08:00:00Z',
+                p.roundEndDateKey: '2026-03-08T08:00:00Z',
+              },
+            ],
+          },
+        });
+        final event = _MockDatabaseEvent();
+        when(() => snapshot.key).thenReturn(p.daucompsPath);
+        when(() => event.snapshot).thenReturn(snapshot);
+        return event;
+      }
+
+      final compsVm = DAUCompsViewModel(
+        'viewed-comp',
+        repo: repo,
+        children: FakeCompChildViewModels(adminGames),
+      );
+      addTearDown(compsVm.dispose);
+      when(() => adminGames.selectedDAUComp)
+          .thenAnswer((_) => compsVm.selectedDAUComp ?? viewedComp);
+      when(() => adminGames.loadedGames).thenReturn(const []);
+      await di.unregister<DAUCompsViewModel>();
+      di.registerSingleton<DAUCompsViewModel>(compsVm);
+
+      repo.events.add(snapshotEvent());
+      await compsVm.initialDAUCompLoadComplete;
+      await compsVm.otherViewModelsLoadComplete;
+
+      final liveComp = compsVm.selectedDAUComp;
+      if (liveComp == null) {
+        fail('Expected liveComp to load from snapshot');
+      }
+
+      await tester.pumpWidget(
+        appWithControls(
+          appControls,
+          home: DAUCompsEditPage(
+            liveComp,
+            gamesViewModel: adminGames,
+            actions: compAdminActions,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      DateTimePickerField roundOnePicker() => tester
+          .widget<DateTimePickerField>(find.byKey(const ValueKey('start-1')));
+
+      VoidCallback? saveOnTap() => tester
+          .widget<AppAdminPage>(find.byType(AppAdminPage))
+          .actions
+          .singleWhere((action) => action.label == 'Save')
+          .onPressed;
+
+      expect(roundOnePicker().controller.text, 'Thu 5/3');
+      expect(saveOnTap(), isNull);
+
+      final roundsTable = tester.widget<AdminDaucompsEditRoundsTable>(
+        find.byType(AdminDaucompsEditRoundsTable),
+      );
+      roundsTable.onRoundDateChanged(
+        roundsTable.rounds.first,
+        DateTime.utc(2026, 3, 4),
+      );
+      await tester.pumpAndSettle();
+
+      expect(roundOnePicker().controller.text, 'Wed 4/3');
+      expect(saveOnTap(), isNotNull);
+
+      // Simulate an unrelated DB write (e.g. fixture download timestamp update)
+      // while Round 1 still has no saved admin override in the database.
+      repo.events.add(snapshotEvent(lastFixtureUpdate: '2026-03-06T00:00:00Z'));
+      await tester.runAsync(() => Future<void>.delayed(.zero));
+      await tester.pumpAndSettle();
+
+      expect(roundOnePicker().controller.text, 'Wed 4/3');
+      expect(saveOnTap(), isNotNull);
+      expect(liveComp.daurounds.first.adminOverrideRoundStartDate, isNull);
+    },
+  );
 }
 
 DAUComp _buildComp(

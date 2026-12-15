@@ -3,7 +3,7 @@ import 'package:test/test.dart';
 
 void main() {
   test('a view model that never started listening disposes cleanly', () {
-    final viewModel = DAUCompsViewModel(null, false, skipInit: true);
+    final viewModel = DAUCompsViewModel(null, skipInit: true);
 
     expect(viewModel.dispose, returnsNormally);
   });

@@ -17,7 +17,7 @@ class _Account implements DeletableAccount {
   _Account(this.events);
 
   final List<String> events;
-  final List<Object> deleteFailures = <Object>[];
+  final List<Object> deleteFailures = [];
 
   @override
   DateTime? get lastSignInTime => DateTime.now();
@@ -129,7 +129,7 @@ void main() {
       tipperId = _requiredId((await ann.signUp('Ann')).dbkey);
       registrar = DeviceTokenRegistrar(identity: ann.identity);
       await registrar.register(_token);
-      events = <String>[];
+      events = [];
       account = _Account(events);
     });
 

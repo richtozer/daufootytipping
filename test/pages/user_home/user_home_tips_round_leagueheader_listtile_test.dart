@@ -8,6 +8,7 @@ import 'package:daufootytipping/models/team.dart';
 import 'package:daufootytipping/models/tipper.dart';
 import 'package:daufootytipping/models/tipperrole.dart';
 import 'package:daufootytipping/pages/user_home/user_home_tips_round_leagueheader_listtile.dart';
+import 'package:daufootytipping/services/stats_standings_calculator.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
 import 'package:daufootytipping/view_models/stats_viewmodel.dart';
 import 'package:daufootytipping/view_models/tips_viewmodel.dart';
@@ -394,8 +395,13 @@ Future<void> _pumpHeader(WidgetTester tester, _Header header) async {
   ).thenReturn(marginTips);
   when(() => statsViewModel.addListener(any())).thenReturn(null);
   when(() => statsViewModel.removeListener(any())).thenReturn(null);
-  when(() => statsViewModel.getScoringRoundStats(round, tipper))
-      .thenReturn(roundStats);
+  when(() => statsViewModel.standings).thenReturn(
+    Standings(
+      roundStatsByRound: {
+        round.dAUroundNumber: {tipper: roundStats},
+      },
+    ),
+  );
   when(() => compsViewModel.statsViewModel)
       .thenReturn(withStats ? statsViewModel : null);
 

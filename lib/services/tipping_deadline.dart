@@ -20,6 +20,12 @@ DateTime tippingNow() =>
 DateTime tippingDeadline(DateTime kickoff) =>
     tipDeadlineFor(kickoff, configuredTipGracePeriodSeconds);
 
+/// When [kickoff]'s tipping deadline (by the server's clock) falls by this
+/// device's clock, which is the clock a [Timer] runs by.
+DateTime tippingDeadlineByDeviceClock(DateTime kickoff) => tippingDeadline(
+  kickoff,
+).subtract(di.isRegistered<ServerClock>() ? di<ServerClock>().offset : .zero);
+
 bool tippingIsOpen(DateTime kickoff, {DateTime? now, int? graceSeconds}) =>
     !tippingHasClosed(
       kickoff,

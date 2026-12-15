@@ -56,7 +56,7 @@ void main() {
     fixtureMatchNumber: 1,
   );
 
-  /// The write the app makes for a tip, as `GameTipViewModel.addTip` builds it.
+  /// The write the app makes for a tip, as `TipSubmitter` builds it.
   Map<String, Object?> tipUpdate(
     Tipper tipper,
     String gameKey,

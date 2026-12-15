@@ -9,12 +9,8 @@ import 'package:daufootytipping/models/tip.dart';
 import 'package:daufootytipping/models/tipper.dart';
 import 'package:daufootytipping/models/tipperrole.dart';
 import 'package:daufootytipping/pages/user_home/user_home_tips_card_adapter.dart';
-import 'package:daufootytipping/view_models/gametip_viewmodel.dart';
 import 'package:daufootytipping/widgets/tips/adaptive_tips_card.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mocktail/mocktail.dart';
-
-class _GameModel extends Mock implements GameTipViewModel {}
 
 Game _game({
   required DateTime startTimeUTC,
@@ -38,18 +34,12 @@ TipsCardDisplay _display(
   String awayRank = '',
   GameStatsEntry? gameStatsEntry,
   Tip? tip,
-}) {
-  final model = _GameModel();
-  when(() => model.game).thenReturn(game);
-  when(() => model.tip).thenReturn(tip);
-  when(() => model.savingTip).thenReturn(false);
-  return tipsCardDisplayFor(
-    gameTipViewModel: model,
-    homeRank: homeRank,
-    awayRank: awayRank,
-    gameStatsEntry: gameStatsEntry,
-  );
-}
+}) => tipsCardDisplayFor(
+  game: game,
+  tip: tip,
+  ranks: (home: homeRank, away: awayRank),
+  gameStatsEntry: gameStatsEntry,
+);
 
 Tip _tip(Game game) => Tip(
   game: game,

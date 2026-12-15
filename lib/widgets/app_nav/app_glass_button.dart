@@ -159,7 +159,7 @@ class _ActionContent extends StatelessWidget {
               style: TextStyle(
                 color: foreground,
                 fontSize: 12,
-                fontWeight: FontWeight.w600,
+                fontWeight: .w600,
                 height: kGlassLabelLineHeight,
               ),
             ),

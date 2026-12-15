@@ -100,7 +100,7 @@ Map<String, Tip> _parseTips(
   Map<String, Game> gamesByKey,
 ) {
   if (rawTips is! Map) {
-    return <String, Tip>{};
+    return {};
   }
   final tipsByGameKey = <String, Tip>{};
   for (final entry in Map<String, dynamic>.from(rawTips).entries) {

@@ -251,12 +251,12 @@ void main() {
         if (game.league == League.afl &&
             aflCutoffUTC != null &&
             game.startTimeUTC.isAfter(aflCutoffUTC)) {
-          return const <int>[];
+          return const [];
         }
         if (game.league == League.nrl &&
             nrlCutoffUTC != null &&
             game.startTimeUTC.isAfter(nrlCutoffUTC)) {
-          return const <int>[];
+          return const [];
         }
         final matches = <int>[];
         for (var i = 0; i < rawRounds.length; i++) {

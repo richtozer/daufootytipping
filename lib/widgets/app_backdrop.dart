@@ -78,6 +78,7 @@ class AppBackdrop extends StatelessWidget {
         fit: BoxFit.cover,
         alignment: viewport,
         filterQuality: FilterQuality.high,
+        excludeFromSemantics: true,
       ),
     );
   }

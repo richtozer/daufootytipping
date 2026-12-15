@@ -254,6 +254,7 @@ class _PercentTippedHeading extends StatelessWidget {
         children: [
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
+            spacing: 12,
             children: [
               Hero(
                 tag: 'percentage',
@@ -263,12 +264,11 @@ class _PercentTippedHeading extends StatelessWidget {
                   color: appPanelTextColor(context),
                 ),
               ),
-              const SizedBox(width: 12),
               Expanded(
                 child: Text(
                   'Percentage Tipped',
                   style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.bold,
+                    fontWeight: .bold,
                     color: appPanelTextColor(context),
                   ),
                 ),

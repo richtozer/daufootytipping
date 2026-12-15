@@ -7,7 +7,7 @@ import 'package:flutter/material.dart';
 /// and only what sits on it changes. The platform transition instead fades both
 /// pages over the theme's surface colour, which flashes the backdrop pale.
 PageRouteBuilder<T> authFadeRoute<T>(WidgetBuilder builder) {
-  return PageRouteBuilder<T>(
+  return PageRouteBuilder(
     pageBuilder: (context, animation, secondaryAnimation) => builder(context),
     transitionsBuilder: (context, animation, secondaryAnimation, child) =>
         FadeTransition(opacity: animation, child: child),

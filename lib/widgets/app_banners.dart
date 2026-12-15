@@ -143,13 +143,13 @@ class _CornerRibbon extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
-                textScaler: TextScaler.noScaling,
+                textScaler: .noScaling,
                 style: TextStyle(
                   color: textColor,
                   fontSize: _ribbonThickness * 0.85,
-                  fontWeight: FontWeight.w900,
+                  fontWeight: .w900,
                   height: 1,
-                  decoration: TextDecoration.none,
+                  decoration: .none,
                   fontFamily: Theme.of(context)
                       .textTheme
                       .bodyMedium

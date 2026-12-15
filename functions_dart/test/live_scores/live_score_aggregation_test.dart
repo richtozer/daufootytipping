@@ -45,7 +45,7 @@ void main() {
     setUp(() async {
       await clearEmulatorDatabase(db);
       recorder.requests.clear();
-      log = <String>[];
+      log = [];
     });
 
     Future<void> putHistory(List<CrowdSourcedScore> scores) async {
@@ -123,7 +123,7 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 100));
 
         // ...while history grows and a newer run writes first.
-        await putHistory(<CrowdSourcedScore>[_score(4, ScoringTeam.away, 10)]);
+        await putHistory([_score(4, ScoringTeam.away, 10)]);
         final newer = await run();
         expect(newer, AggregationOutcome.written);
         expect((await currentNow())?['basedOnCount'], 4);

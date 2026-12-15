@@ -14,10 +14,7 @@ import 'package:daufootytipping/services/serial_queue.dart';
 class DeviceTokenRegistrar {
   DeviceTokenRegistrar({
     required IdentityService identity,
-    this.retryDelays = const <Duration>[
-      Duration(seconds: 5),
-      Duration(seconds: 30),
-    ],
+    this.retryDelays = const [Duration(seconds: 5), Duration(seconds: 30)],
     Future<void> Function(Duration delay)? wait,
     String? Function()? currentAccount,
   }) : _identity = identity,
@@ -37,7 +34,7 @@ class DeviceTokenRegistrar {
   /// For each token, how many times it has been taken off the tipper. A
   /// registration that was asked for before the latest removal is void, so a
   /// retry waiting out a delay cannot undo a removal made in the meantime.
-  final Map<String, int> _removals = <String, int>{};
+  final Map<String, int> _removals = {};
 
   /// Registers [token] with the signed-in tipper. True if the server did it.
   ///

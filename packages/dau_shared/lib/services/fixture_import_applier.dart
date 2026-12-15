@@ -24,7 +24,7 @@ typedef _RoundGame = ({DateTime kickoff, bool scored});
 class FixtureImportApplier {
   const FixtureImportApplier();
 
-  static const Set<String> _persistedGameAttributeKeys = <String>{
+  static const Set<String> _persistedGameAttributeKeys = {
     'League',
     'HomeTeam',
     'AwayTeam',
@@ -39,7 +39,7 @@ class FixtureImportApplier {
   List<GameUpdate> buildGameUpdates(
     List<Object?> nrlGames,
     List<Object?> aflGames, {
-    Map<String, dynamic> existingGames = const <String, dynamic>{},
+    Map<String, dynamic> existingGames = const {},
     DateTime? now,
     void Function(String message)? log,
   }) {
@@ -164,13 +164,13 @@ class FixtureImportApplier {
   Map<int, String> recalculateRoundEndDates({
     required DAUComp comp,
     required List<GameUpdate> gameUpdates,
-    Map<String, dynamic> existingGames = const <String, dynamic>{},
+    Map<String, dynamic> existingGames = const {},
     List<DAURound>? roundsOverride,
     bool forceWriteAll = false,
   }) {
     final rounds = roundsOverride ?? comp.daurounds;
     if (rounds.isEmpty) {
-      return const <int, String>{};
+      return const {};
     }
     final sortedRounds = [...rounds]
       ..sort((a, b) => a.dAUroundNumber.compareTo(b.dAUroundNumber));
@@ -209,14 +209,11 @@ class FixtureImportApplier {
     final mergedByKey = <String, Map<String, dynamic>>{};
     existingGames.forEach((dbkey, raw) {
       if (raw is Map) {
-        mergedByKey[dbkey] = Map<String, dynamic>.from(raw);
+        mergedByKey[dbkey] = Map.from(raw);
       }
     });
     for (final op in gameUpdates) {
-      mergedByKey[op.dbkey] = <String, dynamic>{
-        ...?mergedByKey[op.dbkey],
-        ...op.attributes,
-      };
+      mergedByKey[op.dbkey] = {...?mergedByKey[op.dbkey], ...op.attributes};
     }
     return mergedByKey;
   }

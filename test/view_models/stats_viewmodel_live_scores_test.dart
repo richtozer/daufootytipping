@@ -18,7 +18,6 @@ import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
-import 'package:watch_it/watch_it.dart';
 
 class MockDatabaseReference extends Mock implements DatabaseReference {}
 
@@ -34,11 +33,17 @@ void main() {
   late MockDatabaseReference rootDb;
   late MockDatabaseReference statsRef;
   late MockDatabaseReference compRef;
+  late MockDatabaseReference roundStatsRef;
+  late MockDatabaseReference gameStatsRef;
+  late MockDatabaseReference paidGameStatsRef;
   late MockDatabaseReference liveScoresRef;
   late MockDatabaseReference staleGameRef;
   late MockDatabaseReference activeGameRef;
   late MockGamesViewModel gamesViewModel;
   late MockTippersViewModel tippersViewModel;
+  late StreamController<DatabaseEvent> liveScoreEvents;
+  late StreamController<DatabaseEvent> paidGameStatsEvents;
+  late VoidCallback gamesListener;
   late DAUComp comp;
   late Game staleGame;
   late Game activeGame;
@@ -95,7 +100,7 @@ void main() {
       },
     ];
 
-    return <String, Object?>{
+    return {
       'current': <String, Object?>{
         'homeInterimScore': homeScore,
         'awayInterimScore': awayScore,
@@ -107,17 +112,20 @@ void main() {
     };
   }
 
-  setUp(() async {
-    await di.reset();
-
+  setUp(() {
     rootDb = MockDatabaseReference();
     statsRef = MockDatabaseReference();
     compRef = MockDatabaseReference();
+    roundStatsRef = MockDatabaseReference();
+    gameStatsRef = MockDatabaseReference();
+    paidGameStatsRef = MockDatabaseReference();
     liveScoresRef = MockDatabaseReference();
     staleGameRef = MockDatabaseReference();
     activeGameRef = MockDatabaseReference();
     gamesViewModel = MockGamesViewModel();
     tippersViewModel = MockTippersViewModel();
+    liveScoreEvents = StreamController.broadcast();
+    paidGameStatsEvents = StreamController.broadcast();
 
     const compKey = 'comp-1';
     comp = DAUComp(
@@ -158,7 +166,7 @@ void main() {
       fixtureMatchNumber: 26,
       score: (home: null, away: null),
     );
-    comp.daurounds = <DAURound>[
+    comp.daurounds = [
       DAURound(
         dAUroundNumber: 4,
         firstGameKickOffUTC: DateTime.utc(2026, 3, 26),
@@ -167,18 +175,38 @@ void main() {
       ),
     ];
 
-    when(() => rootDb.child('/Stats')).thenReturn(statsRef);
+    when(() => rootDb.child(p.statsPathRoot)).thenReturn(statsRef);
     when(() => statsRef.child(compKey)).thenReturn(compRef);
+    when(() => compRef.child(p.roundStatsBackendRoot))
+        .thenReturn(roundStatsRef);
+    when(() => compRef.child(p.gameStatsBackendRoot)).thenReturn(gameStatsRef);
+    when(() => gameStatsRef.child('paid')).thenReturn(paidGameStatsRef);
     when(() => compRef.child(p.liveScoresBackendRoot))
         .thenReturn(liveScoresRef);
+    when(() => roundStatsRef.onValue)
+        .thenAnswer((_) => const Stream<DatabaseEvent>.empty());
+    when(() => paidGameStatsRef.onValue)
+        .thenAnswer((_) => paidGameStatsEvents.stream);
+    when(() => liveScoresRef.onValue).thenAnswer((_) => liveScoreEvents.stream);
     when(() => liveScoresRef.child('afl-03-022')).thenReturn(staleGameRef);
     when(() => liveScoresRef.child('nrl-04-025')).thenReturn(activeGameRef);
     when(() => staleGameRef.remove()).thenAnswer((_) async {});
     when(() => activeGameRef.remove()).thenAnswer((_) async {});
     when(() => liveScoresRef.update(any())).thenAnswer((_) async {});
+    when(() => tippersViewModel.initialLoadComplete).thenAnswer((_) async {});
     when(() => tippersViewModel.selectedTipper).thenReturn(alice);
     when(() => tippersViewModel.tippers).thenReturn(<Tipper>[alice]);
-    when(() => tippersViewModel.isUserLinked).thenAnswer((_) async {});
+    when(() => tippersViewModel.addListener(any())).thenReturn(null);
+    when(() => tippersViewModel.removeListener(any())).thenReturn(null);
+    when(() => gamesViewModel.addListener(any())).thenAnswer((invocation) {
+      gamesListener = invocation.positionalArguments.single as VoidCallback;
+    });
+    when(() => gamesViewModel.removeListener(any())).thenReturn(null);
+
+    addTearDown(() async {
+      await liveScoreEvents.close();
+      await paidGameStatsEvents.close();
+    });
 
     when(() => gamesViewModel.findGame(any())).thenAnswer((invocation) async {
       final gameDbKey = invocation.positionalArguments.single as String;
@@ -193,24 +221,19 @@ void main() {
           return null;
       }
     });
-
-    di.registerSingleton<TippersViewModel>(tippersViewModel);
-  });
-
-  tearDown(() async {
-    await di.reset();
   });
 
   test('filters stale live score entries when official fixture scores already exist', () async {
     final viewModel = StatsViewModel(
       comp,
       gamesViewModel,
+      tippersViewModel,
       signedIn: () => Stream.value(true),
       database: rootDb,
-      autoInitialize: false,
     );
+    await _settleAsyncWork();
 
-    await viewModel.handleLiveScoresEventForTest(
+    liveScoreEvents.add(
       _databaseEvent(
         _snapshot(
           exists: true,
@@ -221,6 +244,7 @@ void main() {
         ),
       ),
     );
+    await _settleAsyncWork();
 
     expect(viewModel.hasLiveScoresInUse, isTrue);
     expect(
@@ -244,10 +268,11 @@ void main() {
       final viewModel = StatsViewModel(
         comp,
         gamesViewModel,
+        tippersViewModel,
         signedIn: () => Stream.value(true),
         database: rootDb,
-        autoInitialize: false,
       );
+      await _settleAsyncWork();
 
       when(() => gamesViewModel.findGame('nrl-04-025')).thenAnswer(
         (_) async => buildGame(
@@ -259,7 +284,7 @@ void main() {
         ),
       );
 
-      await viewModel.handleLiveScoresEventForTest(
+      liveScoreEvents.add(
         _databaseEvent(
           _snapshot(
             exists: true,
@@ -270,6 +295,7 @@ void main() {
           ),
         ),
       );
+      await _settleAsyncWork();
 
       expect(viewModel.hasLiveScoresInUse, isFalse);
       expect(viewModel.gamesWithLiveScores, isEmpty);
@@ -286,12 +312,13 @@ void main() {
       final viewModel = StatsViewModel(
         comp,
         gamesViewModel,
+        tippersViewModel,
         signedIn: () => Stream.value(true),
         database: rootDb,
-        autoInitialize: false,
       );
+      await _settleAsyncWork();
 
-      await viewModel.handleLiveScoresEventForTest(
+      liveScoreEvents.add(
         _databaseEvent(
           _snapshot(
             exists: true,
@@ -301,6 +328,7 @@ void main() {
           ),
         ),
       );
+      await _settleAsyncWork();
 
       expect(viewModel.gameStatsEntryFor(activeGame), isNull);
 
@@ -315,12 +343,13 @@ void main() {
     final viewModel = StatsViewModel(
       comp,
       gamesViewModel,
+      tippersViewModel,
       signedIn: () => Stream.value(true),
       database: rootDb,
-      autoInitialize: false,
     );
+    await _settleAsyncWork();
 
-    await viewModel.handleLiveScoresEventForTest(
+    liveScoreEvents.add(
       _databaseEvent(
         _snapshot(
           exists: true,
@@ -330,6 +359,7 @@ void main() {
         ),
       ),
     );
+    await _settleAsyncWork();
     expect(canonicalGame.scoring?.currentScore(ScoringTeam.home), 24);
     expect(canonicalGame.scoring?.currentScore(ScoringTeam.away), 44);
 
@@ -340,7 +370,8 @@ void main() {
       fixtureMatchNumber: 25,
       score: (home: null, away: null),
     );
-    await viewModel.reconcileLiveScoresWithCurrentGamesForTest();
+    gamesListener();
+    await _settleAsyncWork();
 
     expect(canonicalGame.scoring?.currentScore(ScoringTeam.home), 24);
     expect(canonicalGame.scoring?.currentScore(ScoringTeam.away), 44);
@@ -355,13 +386,14 @@ void main() {
     final viewModel = StatsViewModel(
       comp,
       gamesViewModel,
+      tippersViewModel,
       signedIn: () => Stream.value(true),
       database: rootDb,
-      autoInitialize: false,
     );
     addTearDown(viewModel.dispose);
+    await _settleAsyncWork();
 
-    await viewModel.handleLiveScoresEventForTest(
+    liveScoreEvents.add(
       _databaseEvent(
         _snapshot(
           exists: true,
@@ -372,9 +404,10 @@ void main() {
         ),
       ),
     );
+    await _settleAsyncWork();
     expect(viewModel.gamesWithLiveScores, [same(activeGame)]);
 
-    await viewModel.handleLiveScoresEventForTest(
+    liveScoreEvents.add(
       _databaseEvent(
         _snapshot(
           exists: true,
@@ -384,6 +417,7 @@ void main() {
         ),
       ),
     );
+    await _settleAsyncWork();
 
     expect(viewModel.gamesWithLiveScores, [same(secondActiveGame)]);
     expect(activeGame.scoring?.crowdSourcedScores, isNull);
@@ -395,13 +429,14 @@ void main() {
     final viewModel = StatsViewModel(
       comp,
       gamesViewModel,
+      tippersViewModel,
       signedIn: () => Stream.value(true),
       database: rootDb,
-      autoInitialize: false,
     );
     addTearDown(viewModel.dispose);
+    await _settleAsyncWork();
 
-    await viewModel.handleLiveScoresEventForTest(
+    liveScoreEvents.add(
       _databaseEvent(
         _snapshot(
           exists: true,
@@ -413,6 +448,7 @@ void main() {
         ),
       ),
     );
+    await _settleAsyncWork();
 
     verify(() => gamesViewModel.liveScoresUpdated()).called(1);
   });
@@ -422,13 +458,14 @@ void main() {
     final viewModel = StatsViewModel(
       comp,
       gamesViewModel,
+      tippersViewModel,
       signedIn: () => Stream.value(true),
       database: rootDb,
-      autoInitialize: false,
     );
     addTearDown(viewModel.dispose);
+    await _settleAsyncWork();
 
-    await viewModel.handleLiveScoresEventForTest(
+    liveScoreEvents.add(
       _databaseEvent(
         _snapshot(
           exists: true,
@@ -438,6 +475,7 @@ void main() {
         ),
       ),
     );
+    await _settleAsyncWork();
 
     expect(secondActiveGame.scoring?.currentScore(ScoringTeam.home), 2);
     expect(secondActiveGame.scoring?.currentScore(ScoringTeam.away), 0);
@@ -446,46 +484,14 @@ void main() {
   test(
     'automatically reapplies cached live scores when the games listener fires',
     () async {
-      final roundStatsListenerRef = MockDatabaseReference();
-      final gameStatsRef = MockDatabaseReference();
-      final paidGameStatsRef = MockDatabaseReference();
-      final liveScoreEvents = StreamController<DatabaseEvent>.broadcast();
-      addTearDown(liveScoreEvents.close);
-      late VoidCallback gamesListener;
       Game canonicalGame = activeGame;
-
-      when(
-        () => rootDb.child(
-          '$statsPathRootLocal/${comp.dbkey}/${p.roundStatsBackendRoot}',
-        ),
-      ).thenReturn(roundStatsListenerRef);
-      when(
-        () => rootDb.child(
-          '$statsPathRootLocal/${comp.dbkey}/${p.liveScoresBackendRoot}',
-        ),
-      ).thenReturn(liveScoresRef);
-      when(() => roundStatsListenerRef.onValue)
-          .thenAnswer((_) => const Stream<DatabaseEvent>.empty());
-      when(() => liveScoresRef.onValue)
-          .thenAnswer((_) => liveScoreEvents.stream);
-      when(() => compRef.child(p.gameStatsBackendRoot))
-          .thenReturn(gameStatsRef);
-      when(() => gameStatsRef.child('paid')).thenReturn(paidGameStatsRef);
-      when(() => paidGameStatsRef.onValue)
-          .thenAnswer((_) => const Stream<DatabaseEvent>.empty());
-      when(() => tippersViewModel.initialLoadComplete).thenAnswer((_) async {});
-      when(() => tippersViewModel.addListener(any())).thenReturn(null);
-      when(() => tippersViewModel.removeListener(any())).thenReturn(null);
-      when(() => gamesViewModel.addListener(any())).thenAnswer((invocation) {
-        gamesListener = invocation.positionalArguments.single as VoidCallback;
-      });
-      when(() => gamesViewModel.removeListener(any())).thenReturn(null);
       when(() => gamesViewModel.findGame('nrl-04-025'))
           .thenAnswer((_) async => canonicalGame);
 
       final viewModel = StatsViewModel(
         comp,
         gamesViewModel,
+        tippersViewModel,
         signedIn: () => Stream.value(true),
         database: rootDb,
       );
@@ -526,13 +532,13 @@ void main() {
       final viewModel = StatsViewModel(
         comp,
         gamesViewModel,
+        tippersViewModel,
         signedIn: () => Stream.value(true),
         database: rootDb,
-        autoInitialize: false,
       );
-      di.registerSingleton<StatsViewModel>(viewModel);
+      await _settleAsyncWork();
 
-      await viewModel.handleLiveScoresEventForTest(
+      liveScoreEvents.add(
         _databaseEvent(
           _snapshot(
             exists: true,
@@ -543,6 +549,7 @@ void main() {
           ),
         ),
       );
+      await _settleAsyncWork();
 
       await viewModel.submitLiveScores(
         tip: Tip(
@@ -558,6 +565,7 @@ void main() {
         originalAwayScore: '4',
       );
 
+      verify(() => liveScoresRef.onValue).called(1);
       final payload =
           verify(() => liveScoresRef.update(captureAny())).captured.single
               as Map;
@@ -603,10 +611,10 @@ void main() {
         final viewModel = StatsViewModel(
           comp,
           gamesViewModel,
+          tippersViewModel,
+          signedIn: () => const Stream<bool>.empty(),
           database: rootDb,
-          autoInitialize: false,
         );
-        di.registerSingleton<StatsViewModel>(viewModel);
         final write = viewModel.submitLiveScores(
           tip: Tip(
             game: game,
@@ -635,11 +643,10 @@ void main() {
     final viewModel = StatsViewModel(
       comp,
       gamesViewModel,
-      signedIn: () => Stream.value(true),
+      tippersViewModel,
+      signedIn: () => const Stream<bool>.empty(),
       database: rootDb,
-      autoInitialize: false,
     );
-    di.registerSingleton<StatsViewModel>(viewModel);
 
     await viewModel.submitLiveScores(
       tip: Tip(
@@ -673,11 +680,10 @@ void main() {
     final viewModel = StatsViewModel(
       comp,
       gamesViewModel,
-      signedIn: () => Stream.value(true),
+      tippersViewModel,
+      signedIn: () => const Stream<bool>.empty(),
       database: rootDb,
-      autoInitialize: false,
     );
-    di.registerSingleton<StatsViewModel>(viewModel);
 
     await viewModel.submitLiveScores(
       tip: Tip(
@@ -716,10 +722,10 @@ void main() {
       viewModel = StatsViewModel(
         comp,
         gamesViewModel,
+        tippersViewModel,
+        signedIn: () => const Stream<bool>.empty(),
         database: rootDb,
-        autoInitialize: false,
       );
-      di.registerSingleton<StatsViewModel>(viewModel);
     });
 
     tearDown(() => viewModel.dispose());
@@ -813,12 +819,13 @@ void main() {
     final viewModel = StatsViewModel(
       comp,
       gamesViewModel,
+      tippersViewModel,
       signedIn: () => Stream.value(true),
       database: rootDb,
-      autoInitialize: false,
     );
+    await _settleAsyncWork();
 
-    await viewModel.handleGameStatsEventForTest(
+    paidGameStatsEvents.add(
       _databaseEvent(
         _snapshot(
           exists: true,
@@ -836,6 +843,7 @@ void main() {
         ),
       ),
     );
+    await _settleAsyncWork();
 
     expect(viewModel.gameStatsEntryFor(activeGame)?.averagePoints, 2.0);
     expect(viewModel.gameStatsEntryFor(activeGame)?.averagePointsTipCount, 1);
@@ -847,12 +855,13 @@ void main() {
     final viewModel = StatsViewModel(
       comp,
       gamesViewModel,
+      tippersViewModel,
       signedIn: () => Stream.value(true),
       database: rootDb,
-      autoInitialize: false,
     );
+    await _settleAsyncWork();
 
-    await viewModel.handleGameStatsEventForTest(
+    paidGameStatsEvents.add(
       _databaseEvent(
         _snapshot(
           exists: true,
@@ -868,9 +877,17 @@ void main() {
         ),
       ),
     );
+    await _settleAsyncWork();
 
+    final unloadedGame = buildGame(
+      dbKey: 'nrl-04-999',
+      league: League.nrl,
+      fixtureRoundNumber: 4,
+      fixtureMatchNumber: 999,
+      score: (home: null, away: null),
+    );
     expect(
-      viewModel.gamesStatsEntry['nrl-04-999']?.percentageTippedHome,
+      viewModel.gameStatsEntryFor(unloadedGame)?.percentageTippedHome,
       0.625,
     );
     verifyNever(() => gamesViewModel.findGame('nrl-04-999'));
@@ -894,6 +911,6 @@ MockDataSnapshot _snapshot({required bool exists, required Object value}) {
 
 Future<void> _settleAsyncWork() async {
   for (var i = 0; i < 6; i++) {
-    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(.zero);
   }
 }

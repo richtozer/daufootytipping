@@ -35,7 +35,7 @@ Future<AtomicUpdateResult> _runAtomicUpdate(
     return AtomicUpdateResult(applied: false, value: currentValue);
   }
   if (onWrite != null && next is Map) {
-    onWrite(Map<String, dynamic>.from(next));
+    onWrite(Map.from(next));
   }
   return AtomicUpdateResult(applied: true, value: next);
 }
@@ -2887,7 +2887,8 @@ void main() {
                       fail('No started idempotency record'))['expiresAt']
                   as String,
             ).toUtc(),
-            DateTime.parse('2026-01-04T12:00:00Z'),
+            // The worker's 300-second timeout plus a margin.
+            DateTime.parse('2026-01-03T12:10:00Z'),
           );
 
           verifyNever(() => mockOtherRoundStatsRef.set(any()));

@@ -559,9 +559,7 @@ void main() {
       await tester.pumpAndSettle();
 
       verify(
-        () => mockTippersViewModel.updatePaidComps('tipper-1', <String>[
-          'comp-2026',
-        ]),
+        () => mockTippersViewModel.updatePaidComps('tipper-1', ['comp-2026']),
       ).called(1);
     });
 
@@ -629,9 +627,7 @@ void main() {
             email: 'updated@example.com',
             role: null,
           ),
-          () => mockTippersViewModel.updatePaidComps('tipper-1', <String>[
-            'comp-2026',
-          ]),
+          () => mockTippersViewModel.updatePaidComps('tipper-1', ['comp-2026']),
         ]);
       },
     );
@@ -682,9 +678,7 @@ void main() {
         ),
       );
       verify(
-        () => mockTippersViewModel.updatePaidComps('tipper-1', <String>[
-          'comp-2026',
-        ]),
+        () => mockTippersViewModel.updatePaidComps('tipper-1', ['comp-2026']),
       ).called(1);
     });
 

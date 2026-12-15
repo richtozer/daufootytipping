@@ -58,16 +58,19 @@ ConfigViewModel (root)
     │   └── GamesViewModel (shared)
     └── StatsViewModel
         ├── GamesViewModel (shared)
-        ├── TippersViewModel (shared)
-        └── TipsViewModel (shared)
+        └── TippersViewModel (shared)
 
-GameTipViewModel
-├── TipsViewModel (+ its dependencies)
-├── StatsViewModel (via di<TippersViewModel>())
-└── DAUCompsViewModel
+TipSubmitter (app-scoped service, registered at startup)
+└── UnconfirmedTipsService
+    (each tap hands it the comp's TipsViewModel and StatsViewModel to follow)
+
+AdminCompEditor (session-scoped on DAUCompsEditPage, not in di)
+├── ConfigViewModel (via CompAdminActions)
+├── DAUCompsViewModel (the app's, for the comp's saved rounds)
+└── GamesViewModel (its own, for the edited comp)
 ```
 
-Service locator (watch_it) registration order: Config → DAUComps → Tippers → (Games, Tips, Stats dynamically)
+Service locator (watch_it) registration order: Config → Tippers → DAUComps (Games, Tips, and Stats live on DAUCompsViewModel; `AdminCompEditor` is created and disposed by `DAUCompsEditPage`). `TipSubmitter` is registered with the startup services, before Config.
 
 ### Development Commands
 ```bash
@@ -147,6 +150,14 @@ with the client version currently on `main`.
 The analysis gate is `scripts/assay-gate.sh`, which runs `assay gate` (https://assay-docs.vercel.app) —
 assay's rules, the SDK lints and the compiler — in place of `flutter analyze` (which can exit
 before assay's analyzer plugin finishes checking the root Flutter package), with no baseline.
+- Advisory violations fail the gate as blocking ones do (`assay.gate.fail_on_advisory` in
+  `analysis_options.yaml`).
+- `analysis_options.yaml` adopts assay's `strict` preset, then switches off what the code does not
+  meet yet (the strict language modes, some SDK lints and assay rules) and keeps the `recommended`
+  size limits. Switching one of those back on means clearing its findings first.
+- The script also fails on any finding of assay's cross-file checks (duplicated code, unused code,
+  files and localization entries, unnecessary nullable parameters), project-file checks (the Android
+  and iOS config) and asset checks, which assay itself reports without failing.
 - A suppression (`// ignore: <rule>`) needs a plain comment beside it giving the reason; assay's
   `suppression_requires_justification` rule fails one without.
 - The ratchet still applies: assay has no rule for service locator calls or Provider widgets, and its
@@ -311,4 +322,19 @@ Would you like me to [specific improvement]?"
 - Use Flutter's built-in widgets before creating custom ones
 
 Avoid complex abstractions or "clever" code. The simple, obvious solution is probably better, and my guidance helps you stay focused on what matters.
+
+## Agent skills
+
+### Issue tracker
+
+Issues and specs are tracked in GitHub Issues (`richtozer/daufootytipping`) via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default five canonical triage role labels (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context layout (`GLOSSARY.md` and `docs/adr/` at the repo root). See `docs/agents/domain.md`.
+
 

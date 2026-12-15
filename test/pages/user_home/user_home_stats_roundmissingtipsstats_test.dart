@@ -3,6 +3,8 @@ import 'package:daufootytipping/models/scoring_roundstats.dart';
 import 'package:daufootytipping/models/tipper.dart';
 import 'package:daufootytipping/models/tipperrole.dart';
 import 'package:daufootytipping/pages/user_home/user_home_stats_roundmissingtipsstats.dart';
+import 'package:daufootytipping/services/stats_standings_calculator.dart';
+import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
 import 'package:daufootytipping/view_models/stats_viewmodel.dart';
 import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
 import 'package:daufootytipping/widgets/app_table/app_table.dart';
@@ -14,6 +16,8 @@ import 'package:watch_it/watch_it.dart';
 import '../../support/app_controls_test_app.dart';
 
 class _MockStatsViewModel extends Mock implements StatsViewModel {}
+
+class _MockDAUCompsViewModel extends Mock implements DAUCompsViewModel {}
 
 class _MockTippersViewModel extends Mock implements TippersViewModel {}
 
@@ -58,6 +62,7 @@ RoundStats _stats(_Line line) => RoundStats(
 );
 
 void main() {
+  late _MockDAUCompsViewModel comps;
   late _MockStatsViewModel statsViewModel;
   late List<VoidCallback> listeners;
   late List<_Line> board;
@@ -67,20 +72,27 @@ void main() {
     registerAppControlsViewModel();
     statsViewModel = _MockStatsViewModel();
     final tippersViewModel = _MockTippersViewModel();
+    comps = _MockDAUCompsViewModel();
     listeners = [];
     board = _lines;
-    when(() => statsViewModel.addListener(any())).thenAnswer(
+    // The comps view model passes on every stats change.
+    when(() => comps.addListener(any())).thenAnswer(
       (invocation) =>
           listeners.add(invocation.positionalArguments.first as VoidCallback),
     );
-    when(() => statsViewModel.removeListener(any())).thenAnswer((_) {});
-    when(() => statsViewModel.getRoundLeaderBoard(3)).thenAnswer(
-      (_) => {for (final line in board) _tipper(line.name): _stats(line)},
+    when(() => comps.removeListener(any())).thenAnswer((_) {});
+    when(() => comps.statsViewModel).thenReturn(statsViewModel);
+    when(() => statsViewModel.standings).thenAnswer(
+      (_) => Standings(
+        roundLeaderboards: {
+          3: {for (final line in board) _tipper(line.name): _stats(line)},
+        },
+      ),
     );
     when(() => tippersViewModel.selectedTipper)
         .thenReturn(_tipper('Someone else'));
-    di.registerSingleton<StatsViewModel>(statsViewModel);
     di.registerSingleton<TippersViewModel>(tippersViewModel);
+    di.registerSingleton<DAUCompsViewModel>(comps);
   });
 
   tearDown(() => di.reset());
@@ -105,75 +117,33 @@ void main() {
 
   testWidgets('opens with the most tips needed first', (tester) async {
     await pumpPage(tester);
-    expect(names(tester), ['Dave', 'carol', 'bob', 'Alice', 'Eve']);
+    expect(names(tester), ['carol', 'Dave', 'Alice', 'bob', 'Eve']);
     expect(table(tester).sort?.column, 1);
     expect(table(tester).sort?.ascending, isFalse);
   });
 
-  // Each sort runs from names A to Z and from Z to A. No column breaks ties,
-  // so tied tippers stay in the order they were, which differs between the
-  // two starts.
-  const sorts = <(int, bool, List<String>, List<String>)>[
-    (
-      0,
-      true,
-      ['Alice', 'bob', 'carol', 'Dave', 'Eve'],
-      ['Alice', 'bob', 'carol', 'Dave', 'Eve'],
-    ),
-    (
-      0,
-      false,
-      ['Eve', 'Dave', 'carol', 'bob', 'Alice'],
-      ['Eve', 'Dave', 'carol', 'bob', 'Alice'],
-    ),
-    (
-      1,
-      true,
-      ['Alice', 'bob', 'Eve', 'carol', 'Dave'],
-      ['Eve', 'bob', 'Alice', 'Dave', 'carol'],
-    ),
-    (
-      1,
-      false,
-      ['carol', 'Dave', 'Alice', 'bob', 'Eve'],
-      ['Dave', 'carol', 'Eve', 'bob', 'Alice'],
-    ),
-    (
-      2,
-      true,
-      ['carol', 'Eve', 'Alice', 'Dave', 'bob'],
-      ['Eve', 'carol', 'Dave', 'Alice', 'bob'],
-    ),
-    (
-      2,
-      false,
-      ['bob', 'Alice', 'Dave', 'carol', 'Eve'],
-      ['bob', 'Dave', 'Alice', 'Eve', 'carol'],
-    ),
-    (
-      3,
-      true,
-      ['bob', 'Alice', 'Dave', 'Eve', 'carol'],
-      ['bob', 'Alice', 'Eve', 'Dave', 'carol'],
-    ),
-    (
-      3,
-      false,
-      ['carol', 'Dave', 'Eve', 'Alice', 'bob'],
-      ['carol', 'Eve', 'Dave', 'Alice', 'bob'],
-    ),
+  // Each sort runs on the tippers as listed and reversed, and comes out the
+  // same from both: every column breaks ties by name from A to Z.
+  const sorts = <(int, bool, List<String>)>[
+    (0, true, ['Alice', 'bob', 'carol', 'Dave', 'Eve']),
+    (0, false, ['Eve', 'Dave', 'carol', 'bob', 'Alice']),
+    (1, true, ['Alice', 'bob', 'Eve', 'carol', 'Dave']),
+    (1, false, ['carol', 'Dave', 'Alice', 'bob', 'Eve']),
+    (2, true, ['carol', 'Eve', 'Alice', 'Dave', 'bob']),
+    (2, false, ['bob', 'Alice', 'Dave', 'carol', 'Eve']),
+    (3, true, ['bob', 'Alice', 'Dave', 'Eve', 'carol']),
+    (3, false, ['carol', 'Dave', 'Eve', 'Alice', 'bob']),
   ];
-  for (final (column, ascending, fromAToZ, fromZToA) in sorts) {
-    for (final (namesAscending, expected) in [
-      (true, fromAToZ),
-      (false, fromZToA),
+  for (final (column, ascending, expected) in sorts) {
+    for (final (order, lines) in [
+      ('as listed', _lines),
+      ('reversed', _lines.reversed.toList()),
     ]) {
-      final start = namesAscending ? 'A to Z' : 'Z to A';
       testWidgets(
-        'column $column ${ascending ? 'up' : 'down'} from $start sorts $expected',
+        'column $column ${ascending ? 'up' : 'down'} with tippers $order sorts $expected',
         (tester) async {
+          board = lines;
           await pumpPage(tester);
-          await sortBy(tester, 0, namesAscending);
           await sortBy(tester, column, ascending);
           expect(names(tester), expected);
           expect(table(tester).sort?.column, column);
@@ -182,6 +152,21 @@ void main() {
       );
     }
   }
+
+  testWidgets('a comp change shows the new comp\'s stats', (tester) async {
+    await pumpPage(tester);
+    final newStats = _MockStatsViewModel();
+    when(() => newStats.addListener(any())).thenAnswer((_) {});
+    when(() => newStats.removeListener(any())).thenAnswer((_) {});
+    when(() => newStats.hasLiveScoresInUse).thenReturn(false);
+    when(() => newStats.standings).thenReturn(Standings.empty);
+    when(() => comps.statsViewModel).thenReturn(newStats);
+    for (final listener in listeners) {
+      listener();
+    }
+    await tester.pump();
+    expect(find.text('No one has tipped round 3 yet.'), findsOneWidget);
+  });
 
   testWidgets('a fresh leaderboard keeps the chosen sort', (tester) async {
     await pumpPage(tester);
@@ -207,7 +192,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(home: Center(child: row.cells.first.leading)),
     );
-    expect(tester.widget<Hero>(find.byType(Hero)).tag, '3-key-Dave');
+    expect(tester.widget<Hero>(find.byType(Hero)).tag, '3-key-carol');
     expect(tester.getSize(find.byType(CircleAvatar)), const Size(30, 30));
   });
 }

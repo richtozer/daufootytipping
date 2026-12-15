@@ -59,10 +59,7 @@ Future<Map<String, Team>> _loadTeamsByKey(RestDatabase db) async {
   final teamsRaw = Map<String, dynamic>.from(teamsValue);
   for (final MapEntry(:key, :value) in teamsRaw.entries) {
     if (value is Map) {
-      teamsByKey[key.toLowerCase()] = Team.fromJson(
-        Map<String, dynamic>.from(value),
-        key,
-      );
+      teamsByKey[key.toLowerCase()] = Team.fromJson(Map.from(value), key);
     }
   }
   return teamsByKey;

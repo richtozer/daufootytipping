@@ -18,7 +18,7 @@ void main() {
         return 'token';
       },
       maxAttempts: 3,
-      retryDelay: Duration.zero,
+      retryDelay: .zero,
     );
 
     expect(token, 'token');
@@ -34,25 +34,28 @@ void main() {
         throw Exception('bad api key');
       },
       maxAttempts: 3,
-      retryDelay: Duration.zero,
+      retryDelay: .zero,
     );
 
     expect(token, isNull);
     expect(attempts, 1);
   });
 
-  test('protected resource retry classification matches app check style failures', () {
-    expect(
-      StartupAppCheckSupport.isRetryableProtectedResourceError(
-        '[firebase_database/permission-denied] App Check token rejected.',
-      ),
-      isTrue,
-    );
-    expect(
-      StartupAppCheckSupport.isRetryableProtectedResourceError(
-        Exception('unexpected parsing failure'),
-      ),
-      isFalse,
-    );
-  });
+  test(
+    'protected resource retry classification matches app check style failures',
+    () {
+      expect(
+        StartupAppCheckSupport.isRetryableProtectedResourceError(
+          '[firebase_database/permission-denied] App Check token rejected.',
+        ),
+        isTrue,
+      );
+      expect(
+        StartupAppCheckSupport.isRetryableProtectedResourceError(
+          Exception('unexpected parsing failure'),
+        ),
+        isFalse,
+      );
+    },
+  );
 }

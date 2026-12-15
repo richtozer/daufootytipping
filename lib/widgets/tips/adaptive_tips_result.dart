@@ -158,7 +158,7 @@ class TipsResultPanel extends StatelessWidget {
 bool _resultPairsFit(BuildContext context, List<TextSpan> lines, double width) {
   final style = DefaultTextStyle.of(context).style
       .merge(lines.firstOrNull?.style)
-      .copyWith(fontWeight: FontWeight.bold);
+      .copyWith(fontWeight: .bold);
   final scaler = MediaQuery.textScalerOf(context);
   double widthOf(String text) {
     final painter = TextPainter(
@@ -247,9 +247,9 @@ class _ResultLine extends StatelessWidget {
       padding: const EdgeInsets.all(2),
       child: Row(
         mainAxisSize: MainAxisSize.min,
+        spacing: 2,
         children: [
           Flexible(child: Text.rich(tinted, textAlign: TextAlign.center)),
-          const SizedBox(width: 2),
           InkWell(
             onTap: () => _showDefaultTipNote(context),
             child: Icon(Icons.info_outline, size: 18, color: colour),

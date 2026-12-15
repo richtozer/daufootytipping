@@ -2,19 +2,58 @@ import 'dart:async';
 
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:daufootytipping/models/daucomp.dart';
+import 'package:daufootytipping/services/comp_admin_actions.dart';
 import 'package:daufootytipping/models/league.dart';
 import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_edit_buttons.dart';
+import 'package:daufootytipping/view_models/admin_comp_editor.dart';
+import 'package:daufootytipping/view_models/config_viewmodel.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
+import 'package:daufootytipping/view_models/games_viewmodel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
+class _MockCompAdminActions extends Mock implements CompAdminActions {}
+
 class _MockDAUCompsViewModel extends Mock implements DAUCompsViewModel {}
+
+class _MockConfigViewModel extends Mock implements ConfigViewModel {}
+
+class _MockGamesViewModel extends Mock implements GamesViewModel {}
+
+class _OwnedRunUpdatesButton extends StatefulWidget {
+  const _OwnedRunUpdatesButton({required this.editor});
+
+  final AdminCompEditor editor;
+
+  @override
+  State<_OwnedRunUpdatesButton> createState() => _OwnedRunUpdatesButtonState();
+}
+
+class _OwnedRunUpdatesButtonState extends State<_OwnedRunUpdatesButton> {
+  @override
+  void dispose() {
+    widget.editor.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return TextButton(
+      onPressed: () => runAdminUpdates(context: context, editor: widget.editor),
+      child: const Text('Run Updates'),
+    );
+  }
+}
 
 /// The checks, steps, messages and errors of the manual admin update flow.
 void main() {
   late _MockDAUCompsViewModel viewModel;
+  late _MockCompAdminActions compAdminActions;
+  late _MockConfigViewModel configViewModel;
+  late _MockGamesViewModel gamesViewModel;
   late DAUComp comp;
+  late AdminCompEditor editor;
   late List<bool> holds;
 
   setUpAll(() {
@@ -31,6 +70,9 @@ void main() {
 
   setUp(() {
     viewModel = _MockDAUCompsViewModel();
+    compAdminActions = _MockCompAdminActions();
+    configViewModel = _MockConfigViewModel();
+    gamesViewModel = _MockGamesViewModel();
     holds = [];
     comp = DAUComp(
       dbkey: 'comp-1',
@@ -39,34 +81,41 @@ void main() {
       nrlFixtureJsonURL: Uri.parse('https://example.com/nrl'),
       daurounds: const [],
     );
-    when(() => viewModel.isDownloading).thenReturn(false);
-    when(() => viewModel.getNetworkFixtureData(comp))
+    when(() => viewModel.addListener(any())).thenReturn(null);
+    when(() => viewModel.removeListener(any())).thenReturn(null);
+    when(() => viewModel.dispose()).thenReturn(null);
+    when(() => viewModel.daucomps).thenReturn([comp]);
+    when(() => compAdminActions.isDownloading).thenReturn(false);
+    when(() => viewModel.otherViewModelsLoadComplete).thenAnswer((_) async {});
+    when(() => viewModel.gamesViewModel).thenReturn(gamesViewModel);
+    when(gamesViewModel.getGames).thenAnswer((_) async => const []);
+    when(() => compAdminActions.downloadFixtures(comp))
         .thenAnswer((_) async => 'Fixture download complete.');
-    when(() => viewModel.rescoreWithBackend(comp))
+    when(() => compAdminActions.rescore(comp))
         .thenAnswer((_) async => 'Backend rescore complete.');
+
+    editor =
+        AdminCompEditor(
+          comp: comp,
+          configViewModel: configViewModel,
+          isSavedActive: () => false,
+          compsViewModel: viewModel,
+          gamesViewModel: gamesViewModel,
+          actions: compAdminActions,
+        )..addListener(() {
+          if (holds.isEmpty || holds.last != editor.busy) {
+            if (editor.busy || holds.isNotEmpty) {
+              holds.add(editor.busy);
+            }
+          }
+        });
   });
 
   /// Opens the steps dialog from a page that stands in for the edit page.
-  /// [onDisableBack] stands in for the page's hold, which records by default.
-  Future<void> openSteps(
-    WidgetTester tester, {
-    ValueChanged<bool>? onDisableBack,
-  }) async {
+  Future<void> openSteps(WidgetTester tester) async {
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(
-          body: Builder(
-            builder: (context) => TextButton(
-              onPressed: () => runAdminUpdates(
-                context: context,
-                dauCompsViewModel: viewModel,
-                daucomp: comp,
-                onDisableBack: onDisableBack ?? holds.add,
-              ),
-              child: const Text('Run Updates'),
-            ),
-          ),
-        ),
+        home: Scaffold(body: _OwnedRunUpdatesButton(editor: editor)),
       ),
     );
     await tester.tap(find.text('Run Updates'));
@@ -87,15 +136,15 @@ void main() {
       tester.widget<SnackBar>(find.byType(SnackBar));
 
   void expectNothingRan() {
-    verifyNever(() => viewModel.getNetworkFixtureData(any()));
-    verifyNever(() => viewModel.rescoreWithBackend(any()));
+    verifyNever(() => compAdminActions.downloadFixtures(any()));
+    verifyNever(() => compAdminActions.rescore(any()));
     expect(holds, isEmpty);
   }
 
   testWidgets('a download already running stops it before the dialog', (
     tester,
   ) async {
-    when(() => viewModel.isDownloading).thenReturn(true);
+    when(() => compAdminActions.isDownloading).thenReturn(true);
 
     await openSteps(tester);
 
@@ -141,7 +190,7 @@ void main() {
     tester,
   ) async {
     final download = Completer<String>();
-    when(() => viewModel.getNetworkFixtureData(comp))
+    when(() => compAdminActions.downloadFixtures(comp))
         .thenAnswer((_) => download.future);
     await openSteps(tester);
     await toggle(tester, 'Download fixtures');
@@ -156,7 +205,7 @@ void main() {
     download.complete('Fixture download complete.');
     await tester.pumpAndSettle();
 
-    verifyNever(() => viewModel.rescoreWithBackend(any()));
+    verifyNever(() => compAdminActions.rescore(any()));
     expect(find.text('Running updates'), findsNothing);
     expect(find.text('Fixture download complete.'), findsOneWidget);
     expect(snackBar(tester).backgroundColor, Colors.green);
@@ -172,8 +221,8 @@ void main() {
 
     await run(tester);
 
-    verify(() => viewModel.getNetworkFixtureData(comp)).called(1);
-    verifyNever(() => viewModel.rescoreWithBackend(any()));
+    verify(() => compAdminActions.downloadFixtures(comp)).called(1);
+    verifyNever(() => compAdminActions.rescore(any()));
     expect(find.text('Fixture download complete.'), findsOneWidget);
     expect(find.text('Backend rescore complete.'), findsNothing);
   });
@@ -182,7 +231,7 @@ void main() {
     tester,
   ) async {
     final rescore = Completer<String>();
-    when(() => viewModel.rescoreWithBackend(comp))
+    when(() => compAdminActions.rescore(comp))
         .thenAnswer((_) => rescore.future);
     await openSteps(tester);
     await tester.tap(find.text('Run'));
@@ -190,23 +239,23 @@ void main() {
     await tester.pump(const Duration(milliseconds: 150));
 
     expect(find.text('Updating scores...'), findsOneWidget);
-    verifyNever(() => viewModel.getNetworkFixtureData(any()));
+    verifyNever(() => compAdminActions.downloadFixtures(any()));
 
     rescore.complete('Backend rescore complete.');
     await tester.pumpAndSettle();
-    verify(() => viewModel.rescoreWithBackend(comp)).called(1);
+    verify(() => compAdminActions.rescore(comp)).called(1);
     expect(find.text('Backend rescore complete.'), findsOneWidget);
   });
 
   testWidgets('a failed download stops the rescore', (tester) async {
-    when(() => viewModel.getNetworkFixtureData(comp))
+    when(() => compAdminActions.downloadFixtures(comp))
         .thenAnswer((_) async => throw Exception('socket closed'));
     await openSteps(tester);
     await toggle(tester, 'Download fixtures');
 
     await run(tester);
 
-    verifyNever(() => viewModel.rescoreWithBackend(any()));
+    verifyNever(() => compAdminActions.rescore(any()));
     expect(
       find.text('Could not update scores. Please try again.'),
       findsOneWidget,
@@ -215,7 +264,7 @@ void main() {
 
   testWidgets('an error while the progress shows closes it', (tester) async {
     final rescore = Completer<String>();
-    when(() => viewModel.rescoreWithBackend(comp))
+    when(() => compAdminActions.rescore(comp))
         .thenAnswer((_) => rescore.future);
     await openSteps(tester);
     await tester.tap(find.text('Run'));
@@ -234,32 +283,28 @@ void main() {
     );
   });
 
-  testWidgets('an error before the progress shows leaves the page open', (
-    tester,
-  ) async {
-    await openSteps(
-      tester,
-      onDisableBack: (hold) {
-        holds.add(hold);
-        if (hold) throw StateError('cannot hold');
-      },
-    );
+  testWidgets(
+    'a StateError during update closes progress and leaves page open',
+    (tester) async {
+      when(() => compAdminActions.rescore(comp))
+          .thenThrow(StateError('cannot hold'));
+      await openSteps(tester);
 
-    await run(tester);
+      await run(tester);
 
-    expect(find.text('Running updates'), findsNothing);
-    expect(find.text('Run Updates'), findsOneWidget);
-    expect(
-      find.text('Could not update scores (cannot hold). Please try again.'),
-      findsOneWidget,
-    );
-    expect(holds, [true, false]);
-    verifyNever(() => viewModel.rescoreWithBackend(any()));
-  });
+      expect(find.text('Running updates'), findsNothing);
+      expect(find.text('Run Updates'), findsOneWidget);
+      expect(
+        find.text('Could not update scores (cannot hold). Please try again.'),
+        findsOneWidget,
+      );
+      expect(holds, [true, false]);
+    },
+  );
 
   testWidgets('a page closed mid-update is left alone', (tester) async {
     final rescore = Completer<String>();
-    when(() => viewModel.rescoreWithBackend(comp))
+    when(() => compAdminActions.rescore(comp))
         .thenAnswer((_) => rescore.future);
     await openSteps(tester);
     await tester.tap(find.text('Run'));
@@ -283,14 +328,34 @@ void main() {
     expect(holds, [true]);
   });
 
+  testWidgets('a page closed before the progress dialog opens skips updates', (
+    tester,
+  ) async {
+    await openSteps(tester);
+    await tester.tap(find.text('Run'));
+    await tester.pump();
+    await tester.pumpWidget(
+      const Directionality(
+        textDirection: TextDirection.ltr,
+        child: Text('elsewhere'),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 150));
+
+    expect(tester.takeException(), isNull);
+    verifyNever(() => compAdminActions.downloadFixtures(any()));
+    verifyNever(() => compAdminActions.rescore(any()));
+    expect(holds, isEmpty);
+  });
+
   group('a failed update closes the progress and says why', () {
     Future<void> failWith(
       WidgetTester tester,
       Object error, {
       bool fixturesOnly = false,
     }) async {
-      when(() => viewModel.rescoreWithBackend(comp)).thenThrow(error);
-      when(() => viewModel.getNetworkFixtureData(comp)).thenThrow(error);
+      when(() => compAdminActions.rescore(comp)).thenThrow(error);
+      when(() => compAdminActions.downloadFixtures(comp)).thenThrow(error);
       await openSteps(tester);
       if (fixturesOnly) {
         await toggle(tester, 'Download fixtures');

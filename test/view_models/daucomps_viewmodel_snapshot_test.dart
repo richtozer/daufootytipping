@@ -1,11 +1,9 @@
 import 'dart:async';
 
-import 'package:daufootytipping/view_models/daucomps_collaborators.dart';
 import 'package:daufootytipping/constants/paths.dart' as p;
 import 'package:daufootytipping/models/daucomp.dart';
 import 'package:daufootytipping/models/dauround.dart';
 import 'package:daufootytipping/repositories/daucomps_repository.dart';
-import 'package:daufootytipping/services/selection_init_coordinator.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
 import 'package:daufootytipping/view_models/games_viewmodel.dart';
 import 'package:daufootytipping/view_models/stats_viewmodel.dart';
@@ -14,6 +12,8 @@ import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:watch_it/watch_it.dart';
+
+import '../support/fake_comp_child_view_models.dart';
 
 class _MockGamesViewModel extends Mock implements GamesViewModel {}
 
@@ -26,7 +26,11 @@ class _MockDatabaseEvent extends Mock implements DatabaseEvent {}
 class _MockDataSnapshot extends Mock implements DataSnapshot {}
 
 class _FakeDauCompsRepository implements DauCompsRepository {
-  final StreamController<DatabaseEvent> events = StreamController();
+  /// With [sync], a snapshot is handled inside [StreamController.add].
+  _FakeDauCompsRepository({bool sync = false})
+    : events = StreamController(sync: sync);
+
+  final StreamController<DatabaseEvent> events;
 
   @override
   Stream<DatabaseEvent> streamDauComps(String daucompsPath) => events.stream;
@@ -36,35 +40,6 @@ class _FakeDauCompsRepository implements DauCompsRepository {
 
   @override
   Future<String> newCompKey(String daucompsPath) async => 'new-comp';
-}
-
-/// Hands back ready-made child view models instead of building real ones.
-class _FakeSelectionInitCoordinator extends SelectionInitCoordinator {
-  const _FakeSelectionInitCoordinator(this.result);
-
-  final SelectionInitResult result;
-
-  @override
-  Future<SelectionInitResult> initializeUser({
-    required DAUComp selectedComp,
-    required GamesViewModel Function() createGamesViewModel,
-    required Future<void> Function() awaitTippersReady,
-    required StatsViewModel Function(DAUComp, GamesViewModel)
-    createStatsViewModel,
-    required TipsViewModel Function(GamesViewModel) createTipsViewModel,
-  }) async => result;
-
-  @override
-  Future<SelectionInitResult> initializeAdmin({
-    required DAUComp selectedComp,
-    required GamesViewModel Function() createGamesViewModel,
-    required StatsViewModel Function(DAUComp, GamesViewModel)
-    createStatsViewModel,
-  }) async => SelectionInitResult(
-    gamesViewModel: result.gamesViewModel,
-    statsViewModel: result.statsViewModel,
-    tipsViewModel: null,
-  );
 }
 
 void main() {
@@ -103,8 +78,16 @@ void main() {
       when(() => listenable.removeListener(any())).thenReturn(null);
       when(listenable.dispose).thenReturn(null);
     }
-    when(() => games.getGamesForRound(any())).thenAnswer((_) async => []);
-    when(games.getGames).thenAnswer((_) async => []);
+    when(() => games.loadedGames).thenReturn(const []);
+    when(() => games.selectedDAUComp).thenReturn(
+      DAUComp(
+        dbkey: 'comp-a',
+        name: 'Comp A',
+        aflFixtureJsonURL: Uri.parse('https://example.com/afl'),
+        nrlFixtureJsonURL: Uri.parse('https://example.com/nrl'),
+        daurounds: const [],
+      ),
+    );
   });
 
   tearDown(() async => di.reset());
@@ -121,19 +104,11 @@ void main() {
 
   test('each comps snapshot keeps the selected comp current and relinks it only when it changes', () async {
     final repo = _FakeDauCompsRepository();
+    final children = FakeCompChildViewModels(games);
     final viewModel = DAUCompsViewModel(
       'comp-a',
-      true,
       repo: repo,
-      collaborators: DauCompsCollaborators(
-        selectionInit: _FakeSelectionInitCoordinator(
-          SelectionInitResult(
-            gamesViewModel: games,
-            statsViewModel: stats,
-            tipsViewModel: null,
-          ),
-        ),
-      ),
+      children: children,
     );
 
     repo.events.add(
@@ -144,6 +119,9 @@ void main() {
     expect(viewModel.daucomps, hasLength(2));
 
     // A renamed comp is a new object, so the selection follows it.
+    final gamesAtEachNotify = <GamesViewModel?>[];
+    void recordGames() => gamesAtEachNotify.add(viewModel.gamesViewModel);
+    viewModel.addListener(recordGames);
     repo.events.add(
       event({
         'comp-a': compJson('Comp A renamed'),
@@ -154,7 +132,17 @@ void main() {
     expect(viewModel.selectedDAUComp?.name, 'Comp A renamed');
     expect(viewModel.activeDAUComp, same(viewModel.selectedDAUComp));
     expect(viewModel.gamesLinked, isTrue);
-    verify(games.getGames).called(1);
+    // The child view models are rebuilt for the new comp object, and linked
+    // each time they attach.
+    expect(children.gamesBuiltFor.map((comp) => comp.name), [
+      'Comp A',
+      'Comp A renamed',
+    ]);
+    expect(children.gamesBuiltFor.last, same(viewModel.selectedDAUComp));
+    // The rebuilt view models are announced once they are attached.
+    expect(gamesAtEachNotify.last, same(games));
+    viewModel.removeListener(recordGames);
+    verify(() => games.loadedGames).called(2);
 
     repo.events.add(
       event({
@@ -164,10 +152,12 @@ void main() {
       }),
     );
     await pumpEventQueue();
-    verifyNever(games.getGames);
+    verifyNever(() => games.loadedGames);
 
     repo.events.add(event({'comp-b': compJson('Comp B')}));
     await pumpEventQueue();
+    // A deleted comp's child view models stop with it.
+    expect(viewModel.gamesViewModel, isNull);
     expect(viewModel.selectedDAUComp, isNull);
     expect(viewModel.activeDAUComp, isNull);
     expect(viewModel.daucomps.map((comp) => comp.dbkey), ['comp-b']);
@@ -187,17 +177,8 @@ void main() {
       final repo = _FakeDauCompsRepository();
       final viewModel = DAUCompsViewModel(
         'comp-a',
-        true,
         repo: repo,
-        collaborators: DauCompsCollaborators(
-          selectionInit: _FakeSelectionInitCoordinator(
-            SelectionInitResult(
-              gamesViewModel: games,
-              statsViewModel: stats,
-              tipsViewModel: null,
-            ),
-          ),
-        ),
+        children: FakeCompChildViewModels(games),
       );
 
       // Asked before the comps have even loaded.
@@ -217,22 +198,131 @@ void main() {
     },
   );
 
-  test('a tipper\'s view models replace the registered stats view model and are listened to', () async {
-    final previousStats = _MockStatsViewModel();
-    di.registerSingleton<StatsViewModel>(previousStats);
+  group('a missing active comp is shown once a snapshot holds it', () {
+    late _FakeDauCompsRepository repo;
+    late DAUCompsViewModel viewModel;
+
+    setUp(() {
+      repo = _FakeDauCompsRepository();
+      viewModel = DAUCompsViewModel(
+        'comp-a',
+        repo: repo,
+        children: FakeCompChildViewModels(games),
+      );
+    });
+
+    tearDown(() async {
+      viewModel.dispose();
+      await repo.events.close();
+    });
+
+    test('when the first snapshot lacks the starting comp', () async {
+      repo.events.add(event({'comp-b': compJson('Comp B')}));
+      await pumpEventQueue();
+      expect(viewModel.selectedDAUComp, isNull);
+
+      repo.events.add(
+        event({'comp-a': compJson('Comp A'), 'comp-b': compJson('Comp B')}),
+      );
+      await viewModel.otherViewModelsLoadComplete;
+      expect(viewModel.selectedDAUComp?.dbkey, 'comp-a');
+      expect(viewModel.activeDAUComp, same(viewModel.selectedDAUComp));
+      expect(viewModel.gamesViewModel, same(games));
+    });
+
+    test('when the comps are wiped and restored while it runs', () async {
+      repo.events.add(event({'comp-a': compJson('Comp A')}));
+      await viewModel.otherViewModelsLoadComplete;
+
+      repo.events.add(event(null));
+      await pumpEventQueue();
+      expect(viewModel.selectedDAUComp, isNull);
+      expect(viewModel.gamesViewModel, isNull);
+
+      repo.events.add(event({'comp-a': compJson('Comp A')}));
+      await pumpEventQueue();
+      expect(viewModel.selectedDAUComp?.dbkey, 'comp-a');
+      expect(viewModel.activeDAUComp, same(viewModel.selectedDAUComp));
+      expect(viewModel.gamesViewModel, same(games));
+    });
+
+    test('when a comp made active is not yet in the comps', () async {
+      repo.events.add(event({'comp-b': compJson('Comp B')}));
+      await pumpEventQueue();
+
+      await viewModel.changeActiveComp('comp-c');
+      expect(viewModel.selectedDAUComp, isNull);
+
+      repo.events.add(
+        event({'comp-b': compJson('Comp B'), 'comp-c': compJson('Comp C')}),
+      );
+      await pumpEventQueue();
+      expect(viewModel.selectedDAUComp?.dbkey, 'comp-c');
+      expect(viewModel.activeDAUComp, same(viewModel.selectedDAUComp));
+    });
+
+    test('when a comp made active is not yet in the comps while another is '
+        'shown', () async {
+      repo.events.add(event({'comp-a': compJson('Comp A')}));
+      await viewModel.otherViewModelsLoadComplete;
+
+      await viewModel.changeActiveComp('comp-c');
+      expect(viewModel.selectedDAUComp?.dbkey, 'comp-a');
+
+      repo.events.add(
+        event({'comp-a': compJson('Comp A'), 'comp-c': compJson('Comp C')}),
+      );
+      await pumpEventQueue();
+      expect(viewModel.selectedDAUComp?.dbkey, 'comp-c');
+      expect(viewModel.activeDAUComp, same(viewModel.selectedDAUComp));
+    });
+
+    test('when the active comp is deleted and restored while a past comp is '
+        'viewed', () async {
+      repo.events.add(
+        event({'comp-a': compJson('Comp A'), 'comp-b': compJson('Comp B')}),
+      );
+      await viewModel.otherViewModelsLoadComplete;
+      final pastComp = viewModel.daucomps.firstWhere(
+        (c) => c.dbkey == 'comp-b',
+      );
+      await viewModel.changeDisplayedDAUComp(pastComp, false);
+
+      repo.events.add(event({'comp-b': compJson('Comp B')}));
+      await pumpEventQueue();
+      expect(viewModel.activeDAUComp, isNull);
+
+      repo.events.add(
+        event({'comp-a': compJson('Comp A'), 'comp-b': compJson('Comp B')}),
+      );
+      await pumpEventQueue();
+      expect(viewModel.activeDAUComp?.dbkey, 'comp-a');
+    });
+  });
+
+  test('disposing before startup has shown the first comp builds nothing', () async {
+    final repo = _FakeDauCompsRepository(sync: true);
+    final children = FakeCompChildViewModels(games);
+    final viewModel = DAUCompsViewModel(
+      'comp-a',
+      repo: repo,
+      children: children,
+    );
+
+    // The snapshot is handled at once, so dispose lands before startup resumes.
+    repo.events.add(event({'comp-a': compJson('Comp A')}));
+    viewModel.dispose();
+    await pumpEventQueue();
+
+    expect(children.gamesBuiltFor, isEmpty);
+    await repo.events.close();
+  });
+
+  test('a tipper\'s view models attach to the comps view model without registering stats in di', () async {
     final viewModel = DAUCompsViewModel(
       null,
-      false,
       skipInit: true,
-      collaborators: DauCompsCollaborators(
-        selectionInit: _FakeSelectionInitCoordinator(
-          SelectionInitResult(
-            gamesViewModel: games,
-            statsViewModel: stats,
-            tipsViewModel: tips,
-          ),
-        ),
-      ),
+      children: FakeCompChildViewModels(games, stats: stats, tips: tips),
     )..completeInitialDAUCompLoadForTest();
 
     await viewModel.changeDisplayedDAUComp(
@@ -246,12 +336,50 @@ void main() {
       true,
     );
 
-    expect(di<StatsViewModel>(), same(stats));
+    expect(di.isRegistered<StatsViewModel>(), isFalse);
     expect(viewModel.gamesViewModel, same(games));
     expect(viewModel.statsViewModel, same(stats));
     expect(viewModel.selectedTipperTipsViewModel, same(tips));
     for (final listenable in [games, stats, tips]) {
       verify(() => listenable.addListener(any())).called(1);
     }
+  });
+
+  test('a snapshot that adds a round to the shown comp relinks it and '
+      'recomputes the standings', () async {
+    final repo = _FakeDauCompsRepository();
+    when(stats.roundsChanged).thenReturn(null);
+    final viewModel = DAUCompsViewModel(
+      'comp-a',
+      repo: repo,
+      children: FakeCompChildViewModels(games, stats: stats),
+    );
+    addTearDown(() async {
+      viewModel.dispose();
+      await repo.events.close();
+    });
+
+    repo.events.add(event({'comp-a': compJson('Comp A')}));
+    await viewModel.otherViewModelsLoadComplete;
+    final shownComp = viewModel.selectedDAUComp;
+    verifyNever(stats.roundsChanged);
+
+    final twoRounds = compJson('Comp A')
+      ..[p.combinedRoundsPath] = [
+        {
+          p.roundStartDateKey: '2026-03-01T00:00:00Z',
+          p.roundEndDateKey: '2026-03-02T00:00:00Z',
+        },
+        {
+          p.roundStartDateKey: '2026-03-08T00:00:00Z',
+          p.roundEndDateKey: '2026-03-09T00:00:00Z',
+        },
+      ];
+    repo.events.add(event({'comp-a': twoRounds}));
+    await pumpEventQueue();
+
+    expect(viewModel.selectedDAUComp, same(shownComp));
+    expect(shownComp?.daurounds, hasLength(2));
+    verify(stats.roundsChanged).called(1);
   });
 }

@@ -91,19 +91,19 @@ class IdentityFailure implements Exception {
   /// Whether trying again shortly is reasonable.
   bool get isRetryable => kind == IdentityFailureKind.transient;
 
-  static const Set<String> _transientReasons = <String>{
+  static const Set<String> _transientReasons = {
     reasons.identityReasonBusy,
     reasons.identityReasonUnavailable,
   };
 
-  static const Set<String> _transientCodes = <String>{
+  static const Set<String> _transientCodes = {
     'unavailable',
     'deadline-exceeded',
     'aborted',
     'resource-exhausted',
   };
 
-  static const Set<String> _refusedCodes = <String>{
+  static const Set<String> _refusedCodes = {
     'invalid-argument',
     'failed-precondition',
     'permission-denied',

@@ -4,7 +4,7 @@ import 'package:test/test.dart';
 void main() {
   group('Tipper.fromJson reads a purged public record', () {
     test('a record with only the public fields is a tipper', () {
-      final tipper = Tipper.fromJson(<String, dynamic>{
+      final tipper = Tipper.fromJson({
         'name': 'Alice',
         'photoURL': 'a.png',
         'compsParticipatedIn': <String>['c1'],
@@ -22,7 +22,7 @@ void main() {
     });
 
     test('a record in the legacy shape still reads as before', () {
-      final tipper = Tipper.fromJson(<String, dynamic>{
+      final tipper = Tipper.fromJson({
         'name': 'Alice',
         'authuid': 'uidA',
         'tipperRole': 'admin',
@@ -131,7 +131,7 @@ void main() {
     });
 
     test('an unreadable value is ignored, not a crash', () {
-      final tipper = Tipper.fromJson(<String, dynamic>{
+      final tipper = Tipper.fromJson({
         'name': 'Bob',
         tipperAccountDeletedField: 'not a time',
       }, 't1');
@@ -139,10 +139,8 @@ void main() {
     });
 
     test('an administrator\'s view of the record carries it', () {
-      final publicOnly = Tipper.fromJson(<String, dynamic>{
-        'name': deletedTipperName,
-      }, 't1');
-      final merged = publicOnly.withPrivateRecord(<String, dynamic>{
+      final publicOnly = Tipper.fromJson({'name': deletedTipperName}, 't1');
+      final merged = publicOnly.withPrivateRecord({
         tipperAccountDeletedField: '2026-11-11 09:00:00.000Z',
       });
       expect(merged.accountDeletedUTC, DateTime.utc(2026, 11, 11, 9));
@@ -150,7 +148,7 @@ void main() {
     });
 
     test('is never written into the cache', () {
-      final tipper = Tipper.fromJson(<String, dynamic>{
+      final tipper = Tipper.fromJson({
         'name': 'Bob',
         tipperAccountDeletedField: '2026-11-11 09:00:00.000Z',
       }, 't1');
@@ -175,7 +173,7 @@ void main() {
     test(
       'lays the identity fields of the private record over the public ones',
       () {
-        final merged = publicOnly().withPrivateRecord(<String, dynamic>{
+        final merged = publicOnly().withPrivateRecord({
           'authuid': 'uidA',
           'tipperRole': 'admin',
           'email': 'a@example.test',
@@ -196,7 +194,7 @@ void main() {
     );
 
     test('keeps the public name, photo, paid competitions and key', () {
-      final merged = publicOnly().withPrivateRecord(<String, dynamic>{
+      final merged = publicOnly().withPrivateRecord({
         'authuid': 'uidA',
         'tipperRole': 'admin',
       });
@@ -207,9 +205,7 @@ void main() {
     });
 
     test('a private record without a role is an ordinary tipper', () {
-      final merged = publicOnly().withPrivateRecord(<String, dynamic>{
-        'authuid': 'uidA',
-      });
+      final merged = publicOnly().withPrivateRecord({'authuid': 'uidA'});
 
       expect(merged.tipperRole, TipperRole.tipper);
     });
@@ -219,7 +215,7 @@ void main() {
     test(
       'takes the identity of the signed-in tipper and the public fields of the list\'s copy',
       () {
-        final fromList = Tipper.fromJson(<String, dynamic>{
+        final fromList = Tipper.fromJson({
           'name': 'Alice (renamed)',
           'photoURL': 'new.png',
         }, 't1');

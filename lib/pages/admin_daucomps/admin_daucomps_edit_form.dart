@@ -1,7 +1,7 @@
+import 'package:daufootytipping/models/daucomp.dart';
+import 'package:daufootytipping/services/comp_draft.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:daufootytipping/models/daucomp.dart';
-import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
 
 class AdminDaucompsEditForm extends StatelessWidget {
   final GlobalKey<FormState> formKey;
@@ -11,10 +11,6 @@ class AdminDaucompsEditForm extends StatelessWidget {
   final TextEditingController daucompNrlJsonURLController;
   final TextEditingController nrlRegularCompEndDateController;
   final TextEditingController aflRegularCompEndDateController;
-
-  /// The edit page's own view model, for the comp being edited.
-  final DAUCompsViewModel dauCompsViewModel;
-  final VoidCallback onFormInteracted;
   final bool isLocallyMarkedActive; // New
   final Function(bool newValue) onActiveStatusChangedLocally; // New
 
@@ -27,8 +23,6 @@ class AdminDaucompsEditForm extends StatelessWidget {
     required this.daucompNrlJsonURLController,
     required this.nrlRegularCompEndDateController,
     required this.aflRegularCompEndDateController,
-    required this.dauCompsViewModel,
-    required this.onFormInteracted,
     required this.isLocallyMarkedActive, // New
     required this.onActiveStatusChangedLocally, // New
   });
@@ -63,13 +57,11 @@ class AdminDaucompsEditForm extends StatelessWidget {
               label: 'NRL Regular Comp Cutoff: ',
               controller: nrlRegularCompEndDateController,
               savedCutoff: existingComp.nrlRegularCompEndDateUTC,
-              onChanged: onFormInteracted,
             ),
             _CutoffRow(
               label: 'AFL Regular Comp Cutoff: ',
               controller: aflRegularCompEndDateController,
               savedCutoff: existingComp.aflRegularCompEndDateUTC,
-              onChanged: onFormInteracted,
             ),
           ],
           const SizedBox(height: 20.0),
@@ -97,7 +89,7 @@ class _BoldText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      Text(text, style: const TextStyle(fontWeight: FontWeight.bold));
+      Text(text, style: const TextStyle(fontWeight: .bold));
 }
 
 /// The comp's name, with the active switch before it for an existing comp.
@@ -185,7 +177,6 @@ class _CutoffRow extends StatelessWidget {
     required this.label,
     required this.controller,
     required this.savedCutoff,
-    required this.onChanged,
   });
 
   final String label;
@@ -193,9 +184,6 @@ class _CutoffRow extends StatelessWidget {
 
   /// The comp's stored cutoff, where the calendar opens; today when unset.
   final DateTime? savedCutoff;
-
-  /// Called after the calendar or the clear button changes the cutoff.
-  final VoidCallback onChanged;
 
   Future<void> _pickDate(BuildContext context) async {
     FocusScope.of(context).requestFocus(FocusNode());
@@ -207,20 +195,12 @@ class _CutoffRow extends StatelessWidget {
     );
     if (date != null) {
       controller.text = DateFormat(_cutoffPattern).format(date);
-      onChanged();
     }
   }
 
   static String? _validate(String? value) {
-    if (value != null && value.isNotEmpty) {
-      try {
-        DateFormat(_cutoffPattern).parse(value);
-      } on FormatException {
-        return 'Invalid date format';
-      } on ArgumentError {
-        // A year past DateTime's range, such as 280000.
-        return 'Invalid date format';
-      }
+    if (value != null && !CompDraft.isValidCutoffText(value)) {
+      return 'Invalid date format';
     }
     return null;
   }
@@ -241,13 +221,7 @@ class _CutoffRow extends StatelessWidget {
             validator: _validate,
           ),
         ),
-        IconButton(
-          icon: const Icon(Icons.clear),
-          onPressed: () {
-            controller.clear();
-            onChanged();
-          },
-        ),
+        IconButton(icon: const Icon(Icons.clear), onPressed: controller.clear),
       ],
     );
   }

@@ -161,7 +161,7 @@ class AppPageWidth extends StatelessWidget {
 /// A route whose page keeps the app's content width. Use in place of
 /// [MaterialPageRoute] so detail pages match the tabs they were opened from.
 MaterialPageRoute<T> appPageRoute<T>(WidgetBuilder builder) {
-  return MaterialPageRoute<T>(
+  return MaterialPageRoute(
     builder: (context) => AppPageWidth(child: builder(context)),
   );
 }

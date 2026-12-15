@@ -41,7 +41,7 @@ class ScoreBadgeSpan extends WidgetSpan {
              child: Text(
                score,
                style: scoreStyle.copyWith(color: textColor),
-               textScaler: TextScaler.noScaling,
+               textScaler: .noScaling,
              ),
            ),
          ),

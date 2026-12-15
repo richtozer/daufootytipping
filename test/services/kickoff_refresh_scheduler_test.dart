@@ -11,7 +11,7 @@ void main() {
 
     setUp(() {
       now = DateTime.utc(2030, 1, 1, 12);
-      timers = <_ScheduledTimer>[];
+      timers = [];
       scheduler = KickoffRefreshScheduler(
         now: () => now,
         createTimer: (delay, callback) {
@@ -26,34 +26,37 @@ void main() {
       scheduler.dispose();
     });
 
-    test('refreshes at the nearest kickoff and schedules the following game', () {
-      final firstKickoff = now.add(const Duration(minutes: 30));
-      final secondKickoff = now.add(const Duration(hours: 2));
-      var refreshCount = 0;
+    test(
+      'refreshes at the nearest kickoff and schedules the following game',
+      () {
+        final firstKickoff = now.add(const Duration(minutes: 30));
+        final secondKickoff = now.add(const Duration(hours: 2));
+        var refreshCount = 0;
 
-      scheduler.schedule(
-        kickoffTimes: () => <DateTime>[secondKickoff, firstKickoff],
-        onRefresh: () => refreshCount++,
-      );
+        scheduler.schedule(
+          refreshTimes: () => <DateTime>[secondKickoff, firstKickoff],
+          onRefresh: () => refreshCount++,
+        );
 
-      expect(timers.single.delay, const Duration(minutes: 30));
+        expect(timers.single.delay, const Duration(minutes: 30));
 
-      now = firstKickoff;
-      timers.single.fire();
+        now = firstKickoff;
+        timers.single.fire();
 
-      expect(refreshCount, 1);
-      expect(timers.last.delay, const Duration(minutes: 90));
-    });
+        expect(refreshCount, 1);
+        expect(timers.last.delay, const Duration(minutes: 90));
+      },
+    );
 
     test('rescheduling and disposal cancel their active timers', () {
       scheduler.schedule(
-        kickoffTimes: () => <DateTime>[now.add(const Duration(hours: 1))],
+        refreshTimes: () => <DateTime>[now.add(const Duration(hours: 1))],
         onRefresh: () {},
       );
       final firstTimer = timers.single;
 
       scheduler.schedule(
-        kickoffTimes: () => <DateTime>[now.add(const Duration(hours: 2))],
+        refreshTimes: () => <DateTime>[now.add(const Duration(hours: 2))],
         onRefresh: () {},
       );
       final secondTimer = timers.last;

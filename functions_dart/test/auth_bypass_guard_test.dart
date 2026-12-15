@@ -6,20 +6,18 @@ void main() {
 
   group('assertNoDebugFeaturesOutsideEmulator', () {
     test('a deployed function with no debug features starts', () {
-      assertNoDebugFeaturesOutsideEmulator(<String, String>{
+      assertNoDebugFeaturesOutsideEmulator({
         'K_SERVICE': 'link-or-create-tipper',
         'K_REVISION': 'link-or-create-tipper-00012-abc',
         'K_CONFIGURATION': 'link-or-create-tipper',
       });
-      assertNoDebugFeaturesOutsideEmulator(const <String, String>{});
-      assertNoDebugFeaturesOutsideEmulator(<String, String>{
-        'FIREBASE_DEBUG_FEATURES': '  ',
-      });
+      assertNoDebugFeaturesOutsideEmulator(const {});
+      assertNoDebugFeaturesOutsideEmulator({'FIREBASE_DEBUG_FEATURES': '  '});
     });
 
     test('the switch outside the emulator is refused', () {
       expect(
-        () => assertNoDebugFeaturesOutsideEmulator(<String, String>{
+        () => assertNoDebugFeaturesOutsideEmulator({
           'FIREBASE_DEBUG_FEATURES': bypass,
         }),
         throwsStateError,
@@ -36,7 +34,7 @@ void main() {
           '{}',
         ]) {
           expect(
-            () => assertNoDebugFeaturesOutsideEmulator(<String, String>{
+            () => assertNoDebugFeaturesOutsideEmulator({
               'FIREBASE_DEBUG_FEATURES': value,
             }),
             throwsStateError,
@@ -50,7 +48,7 @@ void main() {
       'the switch on a deployed service is refused even if it claims to be the emulator',
       () {
         expect(
-          () => assertNoDebugFeaturesOutsideEmulator(<String, String>{
+          () => assertNoDebugFeaturesOutsideEmulator({
             'FIREBASE_DEBUG_FEATURES': bypass,
             'FUNCTIONS_EMULATOR': 'true',
             'K_SERVICE': 'link-or-create-tipper',
@@ -64,7 +62,7 @@ void main() {
     );
 
     test('the switch inside the emulator is allowed', () {
-      assertNoDebugFeaturesOutsideEmulator(<String, String>{
+      assertNoDebugFeaturesOutsideEmulator({
         'FIREBASE_DEBUG_FEATURES': bypass,
         'FUNCTIONS_EMULATOR': 'true',
       });
@@ -77,7 +75,7 @@ void main() {
         // name) and a K_REVISION of "1", but no K_CONFIGURATION. The first
         // version of this guard required K_SERVICE to be absent and so refused
         // to start the worker in the local emulator.
-        assertNoDebugFeaturesOutsideEmulator(<String, String>{
+        assertNoDebugFeaturesOutsideEmulator({
           'FIREBASE_DEBUG_FEATURES':
               '{"skipTokenVerification":true,"enableCors":true}',
           'FIREBASE_DEBUG_MODE': 'true',
@@ -90,7 +88,7 @@ void main() {
 
     test('the message names the variable and says what to remove', () {
       expect(
-        () => assertNoDebugFeaturesOutsideEmulator(<String, String>{
+        () => assertNoDebugFeaturesOutsideEmulator({
           'FIREBASE_DEBUG_FEATURES': bypass,
         }),
         throwsA(

@@ -58,7 +58,7 @@ class DAUCompsListPage extends StatelessWidget with WatchItMixin {
             // Rows sit at the bottom, within thumb reach.
             return AppBottomAlignedScroll(
               child: SizedBox(
-                width: double.infinity,
+                width: .infinity,
                 child: Column(
                   children: [
                     for (final daucomp in daucomps)

@@ -111,9 +111,7 @@ class EmulatorDatabase {
   Uri _uri(String path, {String? userToken}) {
     final cleaned = path.replaceAll(RegExp(r'^/+'), '');
     final auth = userToken == null ? '' : '&auth=$userToken';
-    return Uri.parse(
-      'http://$_host/$cleaned.json?ns=$emulatorNamespace$auth',
-    );
+    return Uri.parse('http://$_host/$cleaned.json?ns=$emulatorNamespace$auth');
   }
 
   Future<DbResult> _send(
@@ -132,7 +130,7 @@ class EmulatorDatabase {
     if (userToken == null) {
       request.headers.set('Authorization', 'Bearer owner');
     }
-    request.headers.contentType = ContentType.json;
+    request.headers.contentType = .json;
     if (body != null) {
       request.write(jsonEncode(body));
     }
@@ -169,7 +167,7 @@ class EmulatorDatabase {
     final request = await _http.putUrl(uri);
     request.headers
       ..set('Authorization', 'Bearer owner')
-      ..contentType = ContentType.json;
+      ..contentType = .json;
     request.write(_rulesFile.readAsStringSync());
     final response = await request.close();
     final text = await utf8.decodeStream(response);
@@ -195,10 +193,8 @@ class EmulatorDatabase {
   /// Gives the tipper the administrator role, as it already is on a database that
   /// has administrators: in the private record, which is what the functions and
   /// the rules both read.
-  Future<void> makeAdministrator(String tipperId) => adminPut(
-    '${paths.tipperPrivatePath}/$tipperId/tipperRole',
-    'admin',
-  );
+  Future<void> makeAdministrator(String tipperId) =>
+      adminPut('${paths.tipperPrivatePath}/$tipperId/tipperRole', 'admin');
 
   /// This database as [account] sees it, under the rules in force.
   ClientDatabase as(Account account) => ClientDatabase._(this, account);
@@ -269,7 +265,7 @@ class HttpIdentityCallableInvoker implements IdentityCallableInvoker {
   final HttpClient _http = HttpClient();
 
   /// How many calls were made, by endpoint.
-  final Map<String, int> calls = <String, int>{};
+  final Map<String, int> calls = {};
 
   @override
   Future<Object?> call(
@@ -285,12 +281,12 @@ class HttpIdentityCallableInvoker implements IdentityCallableInvoker {
       request.headers
         ..set('Authorization', 'Bearer ${account.idToken}')
         ..set('X-Firebase-AppCheck', Account.appCheckToken)
-        ..contentType = ContentType.json;
+        ..contentType = .json;
       request.write(jsonEncode({'data': data}));
       final response = await request.close().timeout(timeout);
       status = response.statusCode;
       final text = await utf8.decodeStream(response);
-      reply = Map<String, dynamic>.from(jsonDecode(text) as Map);
+      reply = Map.from(jsonDecode(text) as Map);
     } on Exception catch (error) {
       throw IdentityFailure.network(error);
     }

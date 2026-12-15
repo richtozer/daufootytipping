@@ -76,7 +76,7 @@ void main() {
       );
       games.dispose();
       teamsLoaded.complete();
-      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(.zero);
 
       verifyNever(() => database.child(any()));
     },

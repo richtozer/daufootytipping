@@ -72,8 +72,11 @@ void main() {
     appControls.dispose();
   });
 
-  Future<void> openPage(WidgetTester tester) async {
-    tester.view.physicalSize = const Size(390, 844);
+  Future<void> openPage(
+    WidgetTester tester, {
+    Size size = const Size(390, 844),
+  }) async {
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -164,5 +167,19 @@ void main() {
 
     expect(shownTeams(tester), hasLength(5));
     expect(find.text('5 of 5'), findsOneWidget);
+  });
+
+  testWidgets('on a wide screen the toggles line up with the table, not the '
+      'page', (tester) async {
+    await openPage(tester, size: const Size(768, 1024));
+
+    // The table keeps its own width and sits centred, so a toggle row
+    // spanning the page started well left of the table and ended well right.
+    final firstChip = tester.getRect(find.widgetWithText(FilterChip, 'NRL'));
+    final teamHeading = tester.getRect(find.text('Team'));
+    final arrow = tester.getRect(find.byIcon(Icons.arrow_forward).first);
+    final count = tester.getRect(find.text('3 of 3'));
+    expect((firstChip.left - teamHeading.left).abs(), lessThan(24));
+    expect((count.right - arrow.right).abs(), lessThan(24));
   });
 }

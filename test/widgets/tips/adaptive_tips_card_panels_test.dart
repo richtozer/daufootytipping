@@ -5,7 +5,6 @@ import 'package:daufootytipping/widgets/tips/adaptive_tips_card.dart';
 import 'package:daufootytipping/widgets/tips/tips_card_layout.dart';
 import 'package:flex_color_scheme/flex_color_scheme.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/adaptive_tips_samples.dart';
@@ -58,7 +57,7 @@ void main() {
     final bool percentStats = panel == TipsPanel.percentages;
     final layout = TipsCardLayout.measure(
       width: 390,
-      textScaler: TextScaler.noScaling,
+      textScaler: .noScaling,
       textTheme: theme.textTheme,
       textDirection: TextDirection.ltr,
       cards: [card.content(theme.textTheme)],
@@ -124,7 +123,7 @@ void main() {
       chosen.color?.resolve({WidgetState.selected}),
       selectedTipColor(true),
     );
-    expect(other.color?.resolve(<WidgetState>{}), kChipDarkColor);
+    expect(other.color?.resolve({}), kChipDarkColor);
     expect(chosen.surfaceTintColor, Colors.transparent);
     expect(chosen.selectedColor, isNull);
     expect(chosen.labelStyle?.color, Colors.white);
@@ -220,11 +219,11 @@ void main() {
     Focus.of(tester.element(find.byType(CarouselSlider))).requestFocus();
     await tester.pump();
 
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.sendKeyEvent(.arrowRight);
     await tester.pumpAndSettle();
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.sendKeyEvent(.arrowLeft);
     await tester.pumpAndSettle();
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.sendKeyEvent(.arrowUp);
     await tester.pumpAndSettle();
 
     expect(panels, [TipsPanel.info, TipsPanel.tips]);

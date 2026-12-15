@@ -32,7 +32,7 @@ class _PluginError extends FirebaseFunctionsException {
     : super(code: code, message: message, details: details);
 }
 
-List<Map<String, Object?>> _info(String reason) => <Map<String, Object?>>[
+List<Map<String, Object?>> _info(String reason) => [
   <String, Object?>{
     '@type': 'type.googleapis.com/google.rpc.ErrorInfo',
     'reason': reason,
@@ -316,11 +316,7 @@ void main() {
     test('linkOrCreateTipper without an alias sends an empty request and reads the result', () async {
       invoker.answer = <String, Object?>{'tipperId': 't1', 'outcome': 'linked'};
       final result = await service.linkOrCreateTipper();
-      _expectSingleCall(
-        invoker,
-        linkOrCreateTipperEndpoint,
-        <String, Object?>{},
-      );
+      _expectSingleCall(invoker, linkOrCreateTipperEndpoint, {});
       expect(result.tipperId, 't1');
       expect(result.outcome, LinkOutcome.linked);
     });
@@ -338,7 +334,7 @@ void main() {
         'outcome': 'created',
       };
       final result = await service.linkOrCreateTipper(alias: 'The Oracle');
-      _expectSingleCall(invoker, linkOrCreateTipperEndpoint, <String, Object?>{
+      _expectSingleCall(invoker, linkOrCreateTipperEndpoint, {
         'alias': 'The Oracle',
       });
       expect(result.outcome, LinkOutcome.created);
@@ -347,9 +343,7 @@ void main() {
     test('updateTipperAlias', () async {
       invoker.answer = <String, Object?>{'tipperId': 't1', 'alias': 'New'};
       final result = await service.updateTipperAlias('New');
-      _expectSingleCall(invoker, updateTipperAliasEndpoint, <String, Object?>{
-        'alias': 'New',
-      });
+      _expectSingleCall(invoker, updateTipperAliasEndpoint, {'alias': 'New'});
       expect(result.alias, 'New');
     });
 
@@ -371,7 +365,7 @@ void main() {
     test('unlinkMyAccount', () async {
       invoker.answer = <String, Object?>{'unlinked': true};
       expect((await service.unlinkMyAccount()).unlinked, true);
-      _expectSingleCall(invoker, unlinkMyAccountEndpoint, <String, Object?>{});
+      _expectSingleCall(invoker, unlinkMyAccountEndpoint, {});
     });
 
     test('adminUpdateTipper sends only what is given', () async {
@@ -383,7 +377,7 @@ void main() {
         tipperId: 't1',
         role: TipperRole.admin,
       );
-      _expectSingleCall(invoker, adminUpdateTipperEndpoint, <String, Object?>{
+      _expectSingleCall(invoker, adminUpdateTipperEndpoint, {
         'tipperId': 't1',
         'role': 'admin',
       });
@@ -405,7 +399,7 @@ void main() {
         mergeTips: true,
         dryRun: true,
       );
-      _expectSingleCall(invoker, adminMergeTippersEndpoint, <String, Object?>{
+      _expectSingleCall(invoker, adminMergeTippersEndpoint, {
         'originalId': 't1',
         'targetId': 't2',
         'mergeTips': true,

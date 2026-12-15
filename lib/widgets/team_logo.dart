@@ -113,7 +113,7 @@ class TeamInitialsBadge extends StatelessWidget {
               initialsOf(teamName),
               style: TextStyle(
                 color: colors.onSecondaryContainer,
-                fontWeight: FontWeight.w700,
+                fontWeight: .w700,
               ),
             ),
           ),

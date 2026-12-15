@@ -1,4 +1,8 @@
 import {onSchedule} from "firebase-functions/v2/scheduler";
+import {
+  BACKEND_SCORING_COMMAND_SECRET_HEADER,
+  resolveBackendScoringCommandSecret,
+} from "./backend_scoring";
 import {resolveLocalDartFunctionUrl} from "./local_emulator_functions";
 
 export interface ScheduledFixtureDownloadLoggerLike {
@@ -16,9 +20,6 @@ export interface ScheduledFixtureDownloadDependencies {
 }
 
 const COMMAND_URL_ENV_KEY = "DART_FIXTURE_DOWNLOAD_COMMAND_URL";
-const COMMAND_SECRET_ENV_KEY = "BACKEND_SCORING_COMMAND_SECRET";
-
-const FIXTURE_DOWNLOAD_COMMAND_SECRET_HEADER = "x-backend-scoring-secret";
 const FIXTURE_DOWNLOAD_SCHEDULE = "0 16 * * *";
 
 /**
@@ -56,11 +57,7 @@ export async function forwardScheduledFixtureDownload(
       environment,
     );
   const commandSecret =
-    deps.commandSecret ??
-    resolveScheduledFixtureDownloadEnv(
-      COMMAND_SECRET_ENV_KEY,
-      environment,
-    );
+    deps.commandSecret ?? resolveBackendScoringCommandSecret(environment);
 
   if (commandUrl == null || commandUrl.length === 0) {
     throw new Error("Scheduled fixture download URL is not configured");
@@ -75,7 +72,7 @@ export async function forwardScheduledFixtureDownload(
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      [FIXTURE_DOWNLOAD_COMMAND_SECRET_HEADER]: commandSecret,
+      [BACKEND_SCORING_COMMAND_SECRET_HEADER]: commandSecret,
     },
     body: JSON.stringify({}),
   });

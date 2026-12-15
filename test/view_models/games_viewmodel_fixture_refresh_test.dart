@@ -46,9 +46,9 @@ void main() {
   late Team awayTeam;
 
   Future<void> settleAsyncWork() async {
-    await Future<void>.delayed(Duration.zero);
-    await Future<void>.delayed(Duration.zero);
-    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(.zero);
+    await Future<void>.delayed(.zero);
+    await Future<void>.delayed(.zero);
   }
 
   Map<String, Object?> gameJson({
@@ -57,7 +57,7 @@ void main() {
     String dateUtc = '2026-04-06 18:00:00Z',
     int matchNumber = 1,
   }) {
-    return <String, Object?>{
+    return {
       'AwayTeam': 'Away',
       'AwayTeamScore': awayScore,
       'DateUtc': dateUtc,
@@ -83,7 +83,7 @@ void main() {
 
     rootDb = MockDatabaseReference();
     gamesRef = MockDatabaseReference();
-    gamesController = StreamController<DatabaseEvent>.broadcast();
+    gamesController = StreamController.broadcast();
     dauCompsViewModel = MockDAUCompsViewModel();
     teamsViewModel = MockTeamsViewModel();
 
@@ -115,8 +115,6 @@ void main() {
     );
 
     when(() => dauCompsViewModel.initialDAUCompLoadComplete)
-        .thenAnswer((_) async {});
-    when(() => dauCompsViewModel.linkGamesWithRounds(any()))
         .thenAnswer((_) async {});
 
     when(() => teamsViewModel.initialLoadComplete).thenAnswer((_) async {});
@@ -311,6 +309,90 @@ void main() {
       viewModel.dispose();
     },
   );
+
+  test('records lastLoadError and withholds loadedGames when snapshot processing throws and clears it on next valid snapshot', () async {
+    when(() => teamsViewModel.findTeam('nrl-Home')).thenReturn(null);
+    final viewModel = GamesViewModel(
+      comp,
+      dauCompsViewModel,
+      teamsViewModel: teamsViewModel,
+      signedIn: () => Stream.value(true),
+      database: rootDb,
+    );
+    addTearDown(viewModel.dispose);
+
+    await settleAsyncWork();
+    expect(viewModel.loadedGames, isNull, reason: 'nothing has loaded yet');
+    gamesController.add(
+      _databaseEvent(
+        _snapshot(
+          exists: true,
+          value: <String, Object?>{
+            'nrl-01-001': gameJson(homeScore: null, awayScore: null),
+          },
+        ),
+      ),
+    );
+
+    await viewModel.initialLoadComplete;
+    await settleAsyncWork();
+
+    expect(viewModel.lastLoadError, isNotNull);
+    expect(await viewModel.getGames(), isEmpty);
+    expect(viewModel.loadedGames, isNull, reason: 'the load failed');
+
+    when(() => teamsViewModel.findTeam('nrl-Home')).thenReturn(homeTeam);
+    gamesController.add(
+      _databaseEvent(
+        _snapshot(
+          exists: true,
+          value: <String, Object?>{
+            'nrl-01-001': gameJson(homeScore: 14, awayScore: 8),
+          },
+        ),
+      ),
+    );
+    await settleAsyncWork();
+
+    expect(viewModel.lastLoadError, isNull);
+    expect((await viewModel.getGames()).map((game) => game.dbkey), [
+      'nrl-01-001',
+    ]);
+    expect(viewModel.loadedGames?.map((game) => game.dbkey), ['nrl-01-001']);
+  });
+
+  test('a deleted games node leaves the comp with no games', () async {
+    when(() => teamsViewModel.findTeam('nrl-Home')).thenReturn(homeTeam);
+    final viewModel = GamesViewModel(
+      comp,
+      dauCompsViewModel,
+      teamsViewModel: teamsViewModel,
+      signedIn: () => Stream.value(true),
+      database: rootDb,
+    );
+    addTearDown(viewModel.dispose);
+
+    await settleAsyncWork();
+    gamesController.add(
+      _databaseEvent(
+        _snapshot(
+          exists: true,
+          value: <String, Object?>{
+            'nrl-01-001': gameJson(homeScore: 14, awayScore: 8),
+          },
+        ),
+      ),
+    );
+    await viewModel.initialLoadComplete;
+    await settleAsyncWork();
+    expect(viewModel.loadedGames, hasLength(1));
+
+    gamesController.add(_databaseEvent(_snapshot(exists: false, value: null)));
+    await settleAsyncWork();
+
+    expect(viewModel.loadedGames, isEmpty);
+    expect(await viewModel.getGames(), isEmpty);
+  });
 }
 
 MockDatabaseEvent _databaseEvent(DataSnapshot snapshot) {
@@ -319,7 +401,7 @@ MockDatabaseEvent _databaseEvent(DataSnapshot snapshot) {
   return event;
 }
 
-MockDataSnapshot _snapshot({required bool exists, required Object value}) {
+MockDataSnapshot _snapshot({required bool exists, required Object? value}) {
   final snapshot = MockDataSnapshot();
   when(() => snapshot.exists).thenReturn(exists);
   when(() => snapshot.value).thenReturn(value);

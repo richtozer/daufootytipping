@@ -24,6 +24,7 @@ import 'package:daufootytipping/pages/user_home/user_home_stats_roundmissingtips
 import 'package:daufootytipping/pages/user_home/user_home_stats_roundpointsfortipper.dart';
 import 'package:daufootytipping/pages/user_home/user_home_stats_roundwinners.dart';
 import 'package:daufootytipping/pages/user_home/user_home_team_games_history_page.dart';
+import 'package:daufootytipping/services/stats_standings_calculator.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
 import 'package:daufootytipping/view_models/games_viewmodel.dart';
 import 'package:daufootytipping/view_models/stats_viewmodel.dart';
@@ -67,6 +68,10 @@ class _StatsTableTestEnv {
   final MockStatsViewModel statsViewModel = MockStatsViewModel();
   final MockTeamsViewModel teamsViewModel = MockTeamsViewModel();
   final MockTippersViewModel tippersViewModel = MockTippersViewModel();
+  List<LeaderboardEntry> compLeaderboard = const [];
+  Map<int, List<RoundWinnerEntry>> roundWinners = const {};
+  Map<int, Map<Tipper, RoundStats>> roundLeaderboards = const {};
+  Map<int, Map<Tipper, RoundStats>> roundStatsByRound = const {};
   final DAUComp selectedComp = DAUComp(
     dbkey: 'comp-2026',
     name: 'Test Competition 2026',
@@ -108,24 +113,25 @@ Future<_StatsTableTestEnv> _setUpStatsTableEnv() async {
       .thenReturn(env.selectedComp);
   when(() => env.dauCompsViewModel.isSelectedCompActiveComp()).thenReturn(true);
   when(() => env.dauCompsViewModel.gamesViewModel).thenReturn(null);
+  when(() => env.dauCompsViewModel.statsViewModel)
+      .thenReturn(env.statsViewModel);
 
   when(() => env.statsViewModel.addListener(any())).thenAnswer((_) {});
   when(() => env.statsViewModel.removeListener(any())).thenAnswer((_) {});
-  when(() => env.statsViewModel.compLeaderboard)
-      .thenReturn(<LeaderboardEntry>[]);
-  when(() => env.statsViewModel.getRoundLeaderBoard(any())).thenReturn({});
-  when(() => env.statsViewModel.roundWinners).thenReturn({});
-  when(() => env.statsViewModel.getTipperRoundPointsForComp(env.selectedTipper))
-      .thenReturn([]);
+  when(() => env.statsViewModel.standings).thenAnswer(
+    (_) => Standings(
+      compLeaderboard: env.compLeaderboard,
+      roundWinners: env.roundWinners,
+      roundLeaderboards: env.roundLeaderboards,
+      roundStatsByRound: env.roundStatsByRound,
+    ),
+  );
   when(() => env.statsViewModel.hasLiveScoresInUse).thenReturn(false);
-  when(() => env.statsViewModel.sortRoundWinnersByRoundNumber(any()))
-      .thenAnswer((_) {});
 
   when(() => env.tippersViewModel.selectedTipper)
       .thenReturn(env.selectedTipper);
 
   di.registerSingleton<DAUCompsViewModel>(env.dauCompsViewModel);
-  di.registerSingleton<StatsViewModel>(env.statsViewModel);
   di.registerSingleton<TippersViewModel>(env.tippersViewModel);
   return env;
 }
@@ -152,8 +158,9 @@ Map<Tipper, RoundStats> _populateRound(_StatsTableTestEnv env) {
       'nMu': i % 3,
     })..rank = i + 1;
   }
-  when(() => env.statsViewModel.getRoundLeaderBoard(any()))
-      .thenAnswer((_) => data);
+  env.roundLeaderboards = {
+    for (final round in const [1, 2, 24, 25]) round: data,
+  };
   return data;
 }
 
@@ -205,7 +212,7 @@ Map<int, List<RoundWinnerEntry>> _populateWinners(_StatsTableTestEnv env) {
           ),
       ],
   };
-  when(() => env.statsViewModel.roundWinners).thenAnswer((_) => winners);
+  env.roundWinners = winners;
   return winners;
 }
 
@@ -240,12 +247,12 @@ List<RoundStats> _populatePoints(_StatsTableTestEnv env) {
         'nMu': round % 5,
       }),
   ];
-  // The view model ranks each round after loading them.
   for (final point in points) {
     point.rank = point.roundNumber % 5 + 1;
   }
-  when(() => env.statsViewModel.getTipperRoundPointsForComp(env.selectedTipper))
-      .thenAnswer((_) => List.of(points));
+  env.roundStatsByRound = {
+    for (final point in points) point.roundNumber: {env.selectedTipper: point},
+  };
   return points;
 }
 
@@ -473,7 +480,7 @@ void main() {
       AppTable table() => tester.widget<AppTable>(find.byType(AppTable));
       final original = table().rows;
       final listeners = verify(
-        () => env.statsViewModel.addListener(captureAny()),
+        () => env.dauCompsViewModel.addListener(captureAny()),
       ).captured.cast<VoidCallback>();
       void notify() {
         for (final listener in listeners) {
@@ -515,7 +522,7 @@ void main() {
       await tester.pump();
       expect(table().rows.first.cells[3].text, '30');
       final listeners = verify(
-        () => env.statsViewModel.addListener(captureAny()),
+        () => env.dauCompsViewModel.addListener(captureAny()),
       ).captured;
       for (final listener in listeners.cast<VoidCallback>()) {
         listener();
@@ -550,11 +557,18 @@ void main() {
   });
 
   testWidgets('round change refreshes the retained page state', (tester) async {
-    _populateRound(env);
+    final data = _populateRound(env);
+    final roundTwoEntry = data.entries.last;
+    env.roundLeaderboards = {
+      1: data,
+      2: {roundTwoEntry.key: roundTwoEntry.value},
+    };
     await _pumpRound(tester);
+    expect(find.text('Test Tipper'), findsOneWidget);
     await _pumpRound(tester, round: 2);
-    verify(() => env.statsViewModel.getRoundLeaderBoard(2)).called(1);
     expect(find.text('Round 2 Leaderboard'), findsOneWidget);
+    expect(find.text('Test Tipper'), findsNothing);
+    expect(find.text('Member 23'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -587,7 +601,7 @@ void main() {
   });
 
   testWidgets('competition leaderboard renders its AppTable', (tester) async {
-    when(() => env.statsViewModel.compLeaderboard).thenReturn([
+    env.compLeaderboard = [
       LeaderboardEntry(
         rank: 1,
         tipper: env.selectedTipper,
@@ -600,7 +614,7 @@ void main() {
         aflUPS: 0,
         nrlUPS: 0,
       ),
-    ]);
+    ];
     await _expectPageRendersTable(tester, const StatCompLeaderboard());
   });
 
@@ -627,9 +641,9 @@ void main() {
     await _pumpRound(tester, width: 680, page: const StatRoundWinners());
     AppTable table() => tester.widget<AppTable>(find.byType(AppTable));
     final original = table().rows;
-    final listeners = verify(() => env.statsViewModel.addListener(captureAny()))
-        .captured
-        .cast<VoidCallback>();
+    final listeners = verify(
+      () => env.dauCompsViewModel.addListener(captureAny()),
+    ).captured.cast<VoidCallback>();
     void notify() {
       for (final listener in listeners) {
         listener();
@@ -644,14 +658,12 @@ void main() {
     (winners[24] ?? fail('No winners for round 24')).first.total = 99;
     notify();
     await tester.pump();
-    expect(table().rows.first.cells[2].text, '99');
-    expect(table().rows[1].colour, isNot(table().rows[3].colour));
-    when(() => env.statsViewModel.sortRoundWinnersByTotal(any()))
-        .thenAnswer((_) {});
+    expect(table().rows[1].cells[2].text, '99');
+    expect(table().rows[0].colour, isNot(table().rows[2].colour));
     sortOf(table())(2, true);
     await tester.pump();
-    verify(() => env.statsViewModel.sortRoundWinnersByTotal(true)).called(1);
     expect(table().sort?.column, 2);
+    expect(table().rows.last.cells[2].text, '99');
     // Total and name both lead to the same round leaderboard.
     tapOf(table().rows.first)();
     await tester.pumpAndSettle();
@@ -659,10 +671,91 @@ void main() {
       tester
           .widget<StatRoundLeaderboard>(find.byType(StatRoundLeaderboard))
           .roundNumberToDisplay,
-      24,
+      1,
     );
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'winners refresh after sorting keeps sort column, reorders rows and re-bands',
+    (tester) async {
+      final listeners = <VoidCallback>[];
+      when(() => env.dauCompsViewModel.addListener(any())).thenAnswer(
+        (invocation) =>
+            listeners.add(invocation.positionalArguments.first as VoidCallback),
+      );
+      Tipper winnerTipper(String name) => Tipper(
+        dbkey: 'winner-$name',
+        compsPaidFor: const [],
+        authuid: 'auth-$name',
+        email: '$name@example.com',
+        name: name,
+        tipperRole: TipperRole.tipper,
+      );
+      RoundWinnerEntry winner(int round, Tipper tipper, int total) =>
+          RoundWinnerEntry(
+            roundNumber: round,
+            tipper: tipper,
+            total: total,
+            nRL: total ~/ 2,
+            aFL: total - (total ~/ 2),
+            aflMargins: 0,
+            nrlMargins: 0,
+            aflUPS: 0,
+            nrlUPS: 0,
+          );
+      final alice = winnerTipper('Alice');
+      final bob = winnerTipper('Bob');
+      final carol = winnerTipper('Carol');
+      final dave = winnerTipper('Dave');
+      var winners = <int, List<RoundWinnerEntry>>{
+        1: [winner(1, alice, 8)],
+        2: [winner(2, bob, 10)],
+        3: [winner(3, carol, 12)],
+      };
+      env.roundWinners = winners;
+
+      await _pumpRound(tester, width: 680, page: const StatRoundWinners());
+      AppTable table() => tester.widget<AppTable>(find.byType(AppTable));
+      final band = Theme.of(tester.element(find.byType(AppTable)))
+          .colorScheme
+          .surfaceContainerHigh;
+
+      sortOf(table())(2, true);
+      await tester.pump();
+      expect((table().sort?.column, table().sort?.ascending), (2, true));
+      expect(
+        table().rows.map((r) => (r.cells.first.text, r.cells[1].text)).toList(),
+        [('1', 'Alice'), ('2', 'Bob'), ('3', 'Carol')],
+      );
+      expect(table().rows.map((r) => r.colour).toList(), [
+        Colors.transparent,
+        band,
+        Colors.transparent,
+      ]);
+
+      winners = {
+        1: [winner(1, alice, 20)],
+        2: [winner(2, bob, 10), winner(2, dave, 10)],
+      };
+      env.roundWinners = winners;
+      for (final listener in List<VoidCallback>.of(listeners)) {
+        listener();
+      }
+      await tester.pump();
+
+      expect((table().sort?.column, table().sort?.ascending), (2, true));
+      expect(
+        table().rows.map((r) => (r.cells.first.text, r.cells[1].text)).toList(),
+        [('2', 'Bob'), ('2', 'Dave'), ('1', 'Alice')],
+      );
+      expect(table().rows.map((r) => r.colour).toList(), [
+        Colors.transparent,
+        Colors.transparent,
+        band,
+      ]);
+    },
+  );
 
   testWidgets(
     'winners band rounds in pale green and mark the tipper in selection green',
@@ -680,13 +773,11 @@ void main() {
         aflUPS: 1,
         nrlUPS: 2,
       );
-      when(() => env.statsViewModel.roundWinners).thenAnswer(
-        (_) => {
-          3: [entry(3, other)],
-          2: [entry(2, env.selectedTipper), entry(2, other)],
-          1: [entry(1, other)],
-        },
-      );
+      env.roundWinners = {
+        3: [entry(3, other)],
+        2: [entry(2, env.selectedTipper), entry(2, other)],
+        1: [entry(1, other)],
+      };
       await _pumpRound(tester, width: 680, page: const StatRoundWinners());
       final context = tester.element(find.byType(AppTable));
       final band = Theme.of(context).colorScheme.surfaceContainerHigh;
@@ -697,8 +788,8 @@ void main() {
           .toList();
       expect(colours, [
         Colors.transparent,
-        appSelectionColor(context),
         band,
+        appSelectionColor(context),
         Colors.transparent,
       ]);
       expect(band, isNot(appSelectionColor(context)));
@@ -752,6 +843,78 @@ void main() {
     expect(find.text('Round Winners'), findsOneWidget);
   });
 
+  testWidgets(
+    'a comp change shows the new comp\'s round winners and live scores card',
+    (tester) async {
+      final listeners = <VoidCallback>[];
+      when(() => env.dauCompsViewModel.addListener(any())).thenAnswer(
+        (invocation) =>
+            listeners.add(invocation.positionalArguments.first as VoidCallback),
+      );
+      Tipper winnerTipper(String name) => Tipper(
+        dbkey: 'winner-$name',
+        compsPaidFor: const [],
+        authuid: 'auth-$name',
+        email: '$name@example.com',
+        name: name,
+        tipperRole: TipperRole.tipper,
+      );
+      RoundWinnerEntry winner(String name) => RoundWinnerEntry(
+        roundNumber: 1,
+        tipper: winnerTipper(name),
+        total: 10,
+        nRL: 6,
+        aFL: 4,
+        aflMargins: 0,
+        nrlMargins: 0,
+        aflUPS: 0,
+        nrlUPS: 0,
+      );
+      env.roundWinners = {
+        1: [winner('Old Winner')],
+      };
+      when(() => env.statsViewModel.hasLiveScoresInUse).thenReturn(false);
+      when(() => env.statsViewModel.gamesWithLiveScores).thenReturn(const []);
+
+      await _pumpRound(tester, page: const StatRoundWinners());
+      expect(find.text('Old Winner'), findsOneWidget);
+      expect(find.textContaining('live scores'), findsNothing);
+
+      final liveGame = Game(
+        dbkey: 'nrl-01-001',
+        league: League.nrl,
+        homeTeam: env.homeTeam,
+        awayTeam: env.awayTeam,
+        location: 'Stadium',
+        startTimeUTC: DateTime.utc(2026, 3, 1),
+        fixtureRoundNumber: 1,
+        fixtureMatchNumber: 1,
+      );
+      final newStats = MockStatsViewModel();
+      when(() => newStats.addListener(any())).thenAnswer((_) {});
+      when(() => newStats.removeListener(any())).thenAnswer((_) {});
+      when(() => newStats.standings).thenReturn(
+        Standings(
+          roundWinners: {
+            1: [winner('New Winner')],
+          },
+        ),
+      );
+      when(() => newStats.hasLiveScoresInUse).thenReturn(true);
+      when(() => newStats.gamesWithLiveScores).thenReturn([liveGame]);
+
+      when(() => env.dauCompsViewModel.statsViewModel).thenReturn(newStats);
+      for (final listener in List<VoidCallback>.of(listeners)) {
+        listener();
+      }
+      await tester.pump();
+
+      expect(find.text('New Winner'), findsOneWidget);
+      expect(find.text('Old Winner'), findsNothing);
+      expect(find.textContaining('live scores for 1 game'), findsOneWidget);
+    },
+  );
+
   _registerGoldenTests('missing tips', (tester, width, scale) async {
     _populateMissing(env);
     await _pumpRound(
@@ -779,7 +942,7 @@ void main() {
         isFalse,
       );
       final listeners = verify(
-        () => env.statsViewModel.addListener(captureAny()),
+        () => env.dauCompsViewModel.addListener(captureAny()),
       ).captured.cast<VoidCallback>();
       void notify() {
         for (final listener in listeners) {
@@ -903,9 +1066,9 @@ void main() {
     );
     AppTable table() => tester.widget<AppTable>(find.byType(AppTable));
     final original = table().rows;
-    final listeners = verify(() => env.statsViewModel.addListener(captureAny()))
-        .captured
-        .cast<VoidCallback>();
+    final listeners = verify(
+      () => env.dauCompsViewModel.addListener(captureAny()),
+    ).captured.cast<VoidCallback>();
     void notify() {
       for (final listener in listeners) {
         listener();
@@ -924,15 +1087,37 @@ void main() {
     notify();
     await tester.pump();
     expect(table().rows.first.cells[3].text, '99');
-    for (var column = 0; column < 8; column++) {
-      sortOf(table())(column, true);
-      await tester.pump();
-      notify();
-      await tester.pump();
+    void expectSortedBy(int column, bool ascending) {
       final values = table().rows
           .map((row) => int.parse(textOf(row.cells[column])))
           .toList();
-      expect(values, orderedEquals(List.of(values)..sort()));
+      final sorted = List.of(values)..sort();
+      expect(values, orderedEquals(ascending ? sorted : sorted.reversed));
+      // Ties go by round, first to last, whatever order the rounds arrive in.
+      final rounds = table().rows
+          .map((row) => int.parse(textOf(row.cells.first)))
+          .toList();
+      for (var i = 1; i < values.length; i++) {
+        if (values[i - 1] == values[i]) {
+          expect(rounds[i - 1], lessThan(rounds[i]));
+        }
+      }
+    }
+
+    for (final arriving in [points, points.reversed.toList()]) {
+      env.roundStatsByRound = {
+        for (final point in arriving)
+          point.roundNumber: {env.selectedTipper: point},
+      };
+      notify();
+      await tester.pump();
+      for (var column = 0; column < 8; column++) {
+        for (final ascending in [true, false]) {
+          sortOf(table())(column, ascending);
+          await tester.pump();
+          expectSortedBy(column, ascending);
+        }
+      }
     }
     // Latest round first again: its season total is every round's points.
     sortOf(table())(0, false);
@@ -956,6 +1141,66 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('a comp change shows the new comp\'s round points', (
+    tester,
+  ) async {
+    _populatePoints(env);
+    await _pumpRound(
+      tester,
+      page: StatRoundPointsForTipper(env.selectedTipper),
+    );
+    AppTable table() => tester.widget<AppTable>(find.byType(AppTable));
+    expect(table().rows, isNotEmpty);
+    final newStats = MockStatsViewModel();
+    when(() => newStats.addListener(any())).thenAnswer((_) {});
+    when(() => newStats.removeListener(any())).thenAnswer((_) {});
+    when(() => newStats.hasLiveScoresInUse).thenReturn(false);
+    when(() => newStats.standings).thenReturn(Standings.empty);
+    when(() => env.dauCompsViewModel.statsViewModel).thenReturn(newStats);
+    final listeners = verify(
+      () => env.dauCompsViewModel.addListener(captureAny()),
+    ).captured.cast<VoidCallback>();
+    for (final listener in listeners) {
+      listener();
+    }
+    await tester.pump();
+    expect(table().rows, isEmpty);
+  });
+
+  testWidgets(
+    'round points rebuilds row navigation when tipper metadata changes with same key',
+    (tester) async {
+      _populatePoints(env);
+      await _pumpRound(
+        tester,
+        page: StatRoundPointsForTipper(env.selectedTipper),
+      );
+      AppTable table() => tester.widget<AppTable>(find.byType(AppTable));
+      final initialRows = table().rows;
+
+      final refreshedTipper = Tipper(
+        dbkey: env.selectedTipper.dbkey,
+        compsPaidFor: env.selectedTipper.compsPaidFor,
+        authuid: env.selectedTipper.authuid,
+        email: env.selectedTipper.email,
+        name: 'Refreshed Tipper',
+        photoURL: '',
+        tipperRole: env.selectedTipper.tipperRole,
+      );
+      await _pumpRound(tester, page: StatRoundPointsForTipper(refreshedTipper));
+      expect(identical(initialRows, table().rows), isFalse);
+
+      tapOf(table().rows.first)();
+      await tester.pumpAndSettle();
+      final pushed = tester.widget<StatRoundGameScoresForTipper>(
+        find.byType(StatRoundGameScoresForTipper),
+      );
+      expect(pushed.statsTipper.name, 'Refreshed Tipper');
+      expect(pushed.statsTipper.photoURL, '');
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('round points freeze the round and clear the scrollbar', (
     tester,

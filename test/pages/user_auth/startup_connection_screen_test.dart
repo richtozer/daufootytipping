@@ -11,7 +11,7 @@ void main() {
   late ConnectionLossMonitor monitor;
 
   setUp(() {
-    connection = StreamController<bool?>.broadcast();
+    connection = StreamController.broadcast();
     monitor = ConnectionLossMonitor(
       connectionStates: connection.stream,
       threshold: const Duration(milliseconds: 20),

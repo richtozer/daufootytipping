@@ -67,7 +67,8 @@ jobs:
 
       # assay gate replaces flutter analyze: it judges assay's rules, the SDK
       # lints and the compiler synchronously (flutter analyze can exit before
-      # assay's analyzer plugin finishes checking the root package).
+      # assay's analyzer plugin finishes checking the root package). The script
+      # also fails on assay's cross-file, project-file and asset findings.
       - name: Gate the app with assay
         run: scripts/assay-gate.sh --reporter console --reporter github
 

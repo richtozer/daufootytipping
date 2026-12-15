@@ -32,7 +32,7 @@ class AppTableHeading extends StatelessWidget {
     final theme = Theme.of(context);
     final Widget titleText = Text(
       title,
-      style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+      style: theme.textTheme.titleLarge?.copyWith(fontWeight: .bold),
     );
     final String? subtitleText = subtitle;
     final String? descriptionText = description;
@@ -46,9 +46,9 @@ class AppTableHeading extends StatelessWidget {
             if (sideBySide)
               Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
+                spacing: 12,
                 children: [
                   leading,
-                  const SizedBox(width: 12),
                   Expanded(child: titleText),
                 ],
               )
@@ -171,7 +171,7 @@ class _AppTableFrameState extends State<AppTableFrame> {
       columns: widget.columns,
       rows: widget.rows,
       textScaler: MediaQuery.textScalerOf(context),
-      headingStyle: body.copyWith(fontWeight: FontWeight.w700),
+      headingStyle: body.copyWith(fontWeight: .w700),
       cellStyle: body,
       direction: Directionality.of(context),
     );
@@ -196,58 +196,41 @@ class _AppTableFrameState extends State<AppTableFrame> {
     return LayoutBuilder(
       builder: (context, bounds) {
         final double pane = bounds.maxWidth;
-        if (!portrait && pane >= AppTableFrame.railNeeds) {
-          final double rail = AppTableFrame.railWidth(pane);
-          final double rest = pane - rail;
-          // The table keeps its own width rather than spreading across what
-          // is left, and the pair is centred together. Left to fill, a narrow
-          // table drifted into the middle of the space and read as unrelated
-          // to the rail describing it.
-          final double content = math.min(
-            rest,
-            _contentWidth(context, rest - _horizontalPadding * 2) +
-                _lane +
-                _horizontalPadding * 2,
-          );
-          const EdgeInsets railPadding = EdgeInsets.fromLTRB(16, 8, 8, 8);
-          return Align(
-            alignment: widget.fill
-                ? AlignmentDirectional.center
-                : AlignmentDirectional.centerStart,
-            child: SizedBox(
-              width: rail + content,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SizedBox(
-                    width: rail,
-                    // A frame that owns the page has a bounded height to
-                    // scroll a long description within. A stacked section is
-                    // only as tall as its table, so its heading is laid out
-                    // at its own height instead.
-                    child: widget.fill
-                        ? SingleChildScrollView(
-                            padding: railPadding,
-                            child: widget.heading,
-                          )
-                        : Padding(padding: railPadding, child: widget.heading),
-                  ),
-                  Expanded(child: tableArea),
-                ],
-              ),
-            ),
+        if (portrait || pane < AppTableFrame.railNeeds) {
+          final double headingWidth = _headingWidth(context, pane);
+          return _Stacked(
+            headingWidth: headingWidth,
+            lane: _lane,
+            fill: widget.fill,
+            heading: widget.heading,
+            tableArea: tableArea,
           );
         }
-        return Column(
-          mainAxisSize: widget.fill ? MainAxisSize.max : MainAxisSize.min,
-          children: [
-            _Railed(
-              width: _headingWidth(context, pane),
-              lane: _lane,
-              child: widget.heading,
-            ),
-            if (widget.fill) Expanded(child: tableArea) else tableArea,
-          ],
+        final double rail = AppTableFrame.railWidth(pane);
+        final double rest = pane - rail;
+        // The table keeps its own width rather than spreading across what is
+        // left, and the pair is centred together. Left to fill, a narrow
+        // table drifted into the middle of the space and read as unrelated to
+        // the rail describing it.
+        final double band = _contentWidth(
+          context,
+          rest - _horizontalPadding * 2,
+        );
+        final double content = math.min(
+          rest,
+          band + _lane + _horizontalPadding * 2,
+        );
+        return _Beside(
+          rail: rail,
+          content: content,
+          rowsWidth: math.max(
+            1.0,
+            math.min(band, content - _lane - _horizontalPadding * 2),
+          ),
+          lane: _lane,
+          fill: widget.fill,
+          heading: widget.heading,
+          tableArea: tableArea,
         );
       },
     );
@@ -269,6 +252,118 @@ class _AppTableFrameState extends State<AppTableFrame> {
 
   /// The padding every table page puts around its table.
   static const double _horizontalPadding = 5;
+}
+
+/// Landscape: the heading in a rail down the side, the table beside it.
+class _Beside extends StatelessWidget {
+  const _Beside({
+    required this.rail,
+    required this.content,
+    required this.rowsWidth,
+    required this.lane,
+    required this.fill,
+    required this.heading,
+    required this.tableArea,
+  });
+
+  /// The width of the heading's rail.
+  final double rail;
+
+  /// The width beside the rail that the table takes.
+  final double content;
+
+  /// The width of the band the rows are drawn in.
+  final double rowsWidth;
+
+  /// The room kept to the right of the rows for their scrollbar.
+  final double lane;
+
+  /// Whether the frame has the page to itself.
+  final bool fill;
+
+  /// The heading, in the rail.
+  final Widget heading;
+
+  /// The table, under its banner if it has one.
+  final Widget tableArea;
+
+  static const EdgeInsets _railPadding = EdgeInsets.fromLTRB(16, 8, 8, 8);
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: fill
+          ? AlignmentDirectional.center
+          : AlignmentDirectional.centerStart,
+      child: SizedBox(
+        width: rail + content,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: rail,
+              // A frame that owns the page has a bounded height to scroll a
+              // long description within. A stacked section is only as tall
+              // as its table, so its heading is laid out at its own height
+              // instead.
+              child: fill
+                  ? SingleChildScrollView(padding: _railPadding, child: heading)
+                  : Padding(padding: _railPadding, child: heading),
+            ),
+            Expanded(
+              child: AppTableRails(
+                width: rowsWidth,
+                lane: lane,
+                child: tableArea,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Portrait: the heading above the table, on the same rails.
+class _Stacked extends StatelessWidget {
+  const _Stacked({
+    required this.headingWidth,
+    required this.lane,
+    required this.fill,
+    required this.heading,
+    required this.tableArea,
+  });
+
+  /// The width of the heading, and of the band the rows are drawn in.
+  final double headingWidth;
+
+  /// The room kept to the right of the rows for their scrollbar.
+  final double lane;
+
+  /// Whether the frame has the page to itself.
+  final bool fill;
+
+  /// The heading, above the table.
+  final Widget heading;
+
+  /// The table, under its banner if it has one.
+  final Widget tableArea;
+
+  @override
+  Widget build(BuildContext context) {
+    final Widget railedArea = AppTableRails(
+      width: headingWidth,
+      lane: lane,
+      child: tableArea,
+    );
+    return Column(
+      mainAxisSize: fill ? MainAxisSize.max : MainAxisSize.min,
+      children: [
+        _Railed(width: headingWidth, lane: lane, child: heading),
+        if (fill) Expanded(child: railedArea) else railedArea,
+      ],
+    );
+  }
 }
 
 /// The table, under its banner if it has one. The key holds the table's place
@@ -329,6 +424,67 @@ class _Railed extends StatelessWidget {
       child: Align(
         alignment: AlignmentDirectional.topCenter,
         child: SizedBox(width: width, child: child),
+      ),
+    );
+  }
+}
+
+/// The band a framed table's rows are drawn in, for what sits with the table
+/// rather than in it: a banner above the rows, or a card standing in for them
+/// while there are none. Without it they spanned the pane while the heading
+/// above kept to the rows' width.
+class AppTableRails extends InheritedWidget {
+  const AppTableRails({
+    super.key,
+    required this.width,
+    required this.lane,
+    required super.child,
+  });
+
+  /// The width of the band the rows are drawn in.
+  final double width;
+
+  /// The room kept to the right of the rows for their scrollbar.
+  final double lane;
+
+  /// The rails of the nearest frame, or null outside one.
+  static AppTableRails? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<AppTableRails>();
+
+  @override
+  bool updateShouldNotify(AppTableRails oldWidget) =>
+      width != oldWidget.width || lane != oldWidget.lane;
+}
+
+/// Holds [child] to the rails of the frame it is in, centred where the rows
+/// are. Outside a frame it keeps [gutter] clear on either side instead.
+class AppTableRailed extends StatelessWidget {
+  const AppTableRailed({super.key, required this.gutter, required this.child});
+
+  /// The space either side of [child] where there is no frame to align to.
+  final double gutter;
+
+  /// What is held to the rails.
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final rails = AppTableRails.maybeOf(context);
+    if (rails == null) {
+      return Padding(
+        padding: EdgeInsets.symmetric(horizontal: gutter),
+        child: child,
+      );
+    }
+    return Padding(
+      padding: EdgeInsets.only(right: rails.lane),
+      child: Align(
+        alignment: Alignment.topCenter,
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: rails.width),
+          child: child,
+        ),
       ),
     );
   }

@@ -46,7 +46,7 @@ void main() {
     await di.reset();
     registerAppControlsViewModel();
     // Synchronous, so a new offset is in force as soon as it is added.
-    clockOffsets = StreamController<Duration>(sync: true);
+    clockOffsets = StreamController(sync: true);
     di.registerSingleton<ServerClock>(ServerClock(clockOffsets.stream));
 
     // One NRL game, kicking off an hour from now: still open for tipping.

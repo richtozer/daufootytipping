@@ -36,7 +36,7 @@ class _FakeDatabase extends Fake implements RestDatabase {
   _FakeDatabase(this._values);
 
   final Map<String, Object?> _values;
-  final List<String> removedPaths = <String>[];
+  final List<String> removedPaths = [];
 
   @override
   RestDatabaseReference ref(String path) =>

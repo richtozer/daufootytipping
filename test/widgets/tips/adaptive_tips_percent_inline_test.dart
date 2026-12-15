@@ -18,7 +18,7 @@ void main() {
     final cards = tipsSamples(selections: {}, saving: {});
     TipsCardLayout layoutAt(double width) => TipsCardLayout.measure(
       width: width,
-      textScaler: TextScaler.noScaling,
+      textScaler: .noScaling,
       textTheme: theme.textTheme,
       textDirection: TextDirection.ltr,
       cards: [for (final c in cards) c.content(theme.textTheme)],

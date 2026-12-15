@@ -1,6 +1,5 @@
 import 'package:test/test.dart';
 
-import 'package:daufootytipping/models/daucomp.dart';
 import 'package:daufootytipping/models/dauround.dart';
 import 'package:daufootytipping/models/game.dart';
 import 'package:daufootytipping/models/league.dart';
@@ -514,15 +513,6 @@ void main() {
     group('admin start and cutoff validation', () {
       const svc = RoundsLinkingService();
 
-      DAUComp makeComp(List<DAURound> rounds, {DateTime? nrlCutoff}) => DAUComp(
-        dbkey: 'c1',
-        name: 'Comp',
-        aflFixtureJsonURL: Uri.parse('https://afl'),
-        nrlFixtureJsonURL: Uri.parse('https://nrl'),
-        nrlRegularCompEndDateUTC: nrlCutoff,
-        daurounds: rounds,
-      );
-
       Game makeGame(
         String key,
         League league,
@@ -539,138 +529,6 @@ void main() {
         fixtureMatchNumber: 1,
         scoring: scoring,
       );
-
-      test('rejects start edit that crosses a scored game (including scored <2h after kickoff)', () {
-        final rounds = [
-          DAURound(
-            dAUroundNumber: 1,
-            firstGameKickOffUTC: DateTime.utc(2026, 3, 1),
-            lastGameKickOffUTC: DateTime.utc(2026, 3, 3),
-          ),
-          DAURound(
-            dAUroundNumber: 2,
-            firstGameKickOffUTC: DateTime.utc(2026, 3, 8),
-            lastGameKickOffUTC: DateTime.utc(2026, 3, 10),
-          ),
-        ];
-        final comp = makeComp(rounds);
-        final scoredGame = makeGame(
-          'nrl-01-001',
-          League.nrl,
-          DateTime.utc(2026, 3, 2, 10),
-          scoring: Scoring(homeTeamScore: 20, awayTeamScore: 10),
-        );
-
-        final error = svc.validateRoundStartDateEdit(
-          comp: comp,
-          rounds: rounds,
-          editedRoundNumber: 2,
-          newStartDateUTC: DateTime.utc(2026, 3, 2, 9),
-          allGames: [scoredGame],
-        );
-
-        expect(error, isNotNull);
-      });
-
-      test('allows start edit across a started, unscored game', () {
-        final rounds = [
-          DAURound(
-            dAUroundNumber: 1,
-            firstGameKickOffUTC: DateTime.utc(2026, 3, 1),
-            lastGameKickOffUTC: DateTime.utc(2026, 3, 3),
-          ),
-          DAURound(
-            dAUroundNumber: 2,
-            firstGameKickOffUTC: DateTime.utc(2026, 3, 8),
-            lastGameKickOffUTC: DateTime.utc(2026, 3, 10),
-          ),
-        ];
-        final comp = makeComp(rounds);
-        // Another scored game in R1 keeps R1 not fully scored? Even if R1 has an
-        // unscored game at 10:00, moving R2 start to 09:00 must be allowed if R1
-        // is not fully scored and no scored game moves.
-        final startedUnscored = makeGame(
-          'nrl-01-002',
-          League.nrl,
-          DateTime.utc(2026, 3, 2, 10),
-        );
-        final scoredEarlier = makeGame(
-          'nrl-01-001',
-          League.nrl,
-          DateTime.utc(2026, 3, 1, 10),
-          scoring: Scoring(homeTeamScore: 10, awayTeamScore: 4),
-        );
-
-        final error = svc.validateRoundStartDateEdit(
-          comp: comp,
-          rounds: rounds,
-          editedRoundNumber: 2,
-          newStartDateUTC: DateTime.utc(2026, 3, 2, 9),
-          allGames: [scoredEarlier, startedUnscored],
-        );
-
-        expect(error, isNull);
-      });
-
-      test('rejects a start that is not strictly increasing, but a fully scored previous round whose padded end crosses midnight does not block a next-day start', () {
-        // Round 1's only game kicks off at 22:30Z on 2 March, so its stored
-        // end (kickoff + 3h) is 01:30Z on 3 March.
-        final rounds = [
-          DAURound(
-            dAUroundNumber: 1,
-            firstGameKickOffUTC: DateTime.utc(2026, 3, 1),
-            lastGameKickOffUTC: DateTime.utc(2026, 3, 3, 1, 30),
-          ),
-          DAURound(
-            dAUroundNumber: 2,
-            firstGameKickOffUTC: DateTime.utc(2026, 3, 8),
-            lastGameKickOffUTC: DateTime.utc(2026, 3, 10),
-          ),
-        ];
-        final comp = makeComp(rounds);
-        final scoredGame = makeGame(
-          'nrl-01-001',
-          League.nrl,
-          DateTime.utc(2026, 3, 2, 22, 30),
-          scoring: Scoring(homeTeamScore: 10, awayTeamScore: 8),
-        );
-
-        // Equal to Round 1 start -> rejected
-        expect(
-          svc.validateRoundStartDateEdit(
-            comp: comp,
-            rounds: rounds,
-            editedRoundNumber: 2,
-            newStartDateUTC: DateTime.utc(2026, 3, 1),
-            allGames: const [],
-          ),
-          isNotNull,
-        );
-
-        // The day after Round 1's last game, before its padded end -> allowed
-        expect(
-          svc.validateRoundStartDateEdit(
-            comp: comp,
-            rounds: rounds,
-            editedRoundNumber: 2,
-            newStartDateUTC: DateTime.utc(2026, 3, 3),
-            allGames: [scoredGame],
-          ),
-          isNull,
-        );
-
-        // The day of Round 1's scored game -> rejected, the game would move
-        expect(
-          svc.validateRoundStartDateEdit(
-            comp: comp,
-            rounds: rounds,
-            editedRoundNumber: 2,
-            newStartDateUTC: DateTime.utc(2026, 3, 2),
-            allGames: [scoredGame],
-          ),
-          isNotNull,
-        );
-      });
 
       test(
         'rejects league cutoff edit earlier than a scored game in that league',

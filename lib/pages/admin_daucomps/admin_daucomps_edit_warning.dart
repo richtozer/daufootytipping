@@ -84,14 +84,13 @@ class AdminDaucompsEditWarning extends StatelessWidget {
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 8.0,
         children: [
           Text(
             title,
-            style: TextStyle(fontWeight: FontWeight.bold, color: titleColor),
+            style: TextStyle(fontWeight: .bold, color: titleColor),
           ),
-          const SizedBox(height: 8.0),
           Text(message, style: const TextStyle(color: Colors.black)),
-          const SizedBox(height: 8.0),
           ListView.builder(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),

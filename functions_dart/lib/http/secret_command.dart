@@ -115,7 +115,7 @@ class SecretCommandEndpoint {
   void log(String message) => stdout.writeln('[$logName] $message');
 
   Response _errorResponse(Object error, StackTrace stackTrace) {
-    final (int statusCode, String status)? known = switch (error) {
+    final (int, String)? known = switch (error) {
       InvalidArgumentError() => (400, 'INVALID_ARGUMENT'),
       UnauthenticatedError() => (401, 'UNAUTHENTICATED'),
       PermissionDeniedError() => (403, 'PERMISSION_DENIED'),

@@ -97,9 +97,9 @@ class _ConnectionLossProfileCardState extends State<ConnectionLossProfileCard> {
             padding: EdgeInsets.all(12),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 12,
               children: [
                 Icon(Icons.cloud_off, color: NoticeBanner.foreground),
-                SizedBox(width: 12),
                 Expanded(child: _Message()),
               ],
             ),
@@ -123,12 +123,12 @@ class _Message extends StatelessWidget {
       liveRegion: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 4,
         children: [
           Text(
             ConnectionLossProfileCard.heading,
-            style: style.copyWith(fontWeight: FontWeight.bold),
+            style: style.copyWith(fontWeight: .bold),
           ),
-          const SizedBox(height: 4),
           const Text(ConnectionLossProfileCard.detail, style: style),
         ],
       ),

@@ -100,7 +100,7 @@ class Tipper implements Comparable<Tipper> {
     required Map<String, dynamic> publicRecord,
     Map<String, dynamic>? privateRecord,
   }) {
-    return Tipper.fromJson(<String, dynamic>{
+    return Tipper.fromJson({
       ...publicRecord,
       ...?privateRecord,
       'authuid': authuid,
@@ -136,7 +136,7 @@ class Tipper implements Comparable<Tipper> {
   /// tipper's role), not as whatever the public record still holds.
   Tipper withPrivateRecord(Map<String, dynamic> privateRecord) {
     return withIdentityOf(
-      Tipper.fromJson(<String, dynamic>{...privateRecord, 'name': name}, dbkey),
+      Tipper.fromJson({...privateRecord, 'name': name}, dbkey),
     );
   }
 

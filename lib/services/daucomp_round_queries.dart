@@ -133,19 +133,25 @@ int appBadgeOutstandingTipsCount({
   return outstanding > 0 ? outstanding : 0;
 }
 
-/// Returns all timestamps at which upcoming-tip counts or round badges may
-/// change for [rounds]: each round's 48-hour badge activation boundary and
-/// every game's kickoff time.
-List<DateTime> kickoffTimesForRounds(List<DAURound>? rounds) {
+/// Returns every time at which the tips cards, upcoming-tip counts or round
+/// badges may change for [rounds]: each round's 48-hour badge activation
+/// boundary, and every game's kickoff and [tippingDeadline].
+List<DateTime> refreshTimesForRounds(
+  List<DAURound>? rounds, {
+  required DateTime Function(DateTime kickoff) tippingDeadline,
+}) {
   if (rounds == null) {
-    return const <DateTime>[];
+    return const [];
   }
-  return <DateTime>[
+  return [
     for (final round in rounds) ...<DateTime>[
       round.getRoundStartDate().subtract(
         OutstandingTipsCalculator.appBadgeActivationLeadTime,
       ),
-      ...round.games.map((game) => game.startTimeUTC),
+      for (final game in round.games) ...[
+        game.startTimeUTC,
+        tippingDeadline(game.startTimeUTC),
+      ],
     ],
   ];
 }

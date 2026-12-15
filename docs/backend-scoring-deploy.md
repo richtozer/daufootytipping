@@ -92,7 +92,9 @@ deployments can deploy both codebases together if the env files remain present.
 
 `firebase deploy` can print `Task index 0 failed: timed out after 30000ms` and list several Dart functions as
 failed. That means it stopped waiting for a Cloud Run operation after about 30 seconds, and rollouts of several
-services at once take longer. **Treat each timeout as inconclusive, not as success and not as failure**, until the
+services at once take longer. The 30 seconds is the CLI's default wait for any long-running Google operation: its
+functions deploy updates Cloud Run services without a longer one (checked up to firebase-tools 15.39.0 and its
+`main` branch in December 2026), so updating the CLI does not stop it. **Treat each timeout as inconclusive, not as success and not as failure**, until the
 intended revision, the endpoint's response and its permissions have been checked: in the 9 November deploys the
 revisions were fine, but the services whose create had timed out were left without their public-invoker setting
 and answered 403 until it was repaired. Do not run the whole deploy again; every run makes a new revision of every
@@ -110,6 +112,16 @@ its public invoker, because the CLI adds it after the create finishes and a time
 gcloud run services get-iam-policy <name> --project dau-footy-tipping-f8a42 --region asia-southeast1
 gcloud run services add-iam-policy-binding <name> --project dau-footy-tipping-f8a42 --region asia-southeast1 --member=allUsers --role=roles/run.invoker
 ```
+
+## Retries
+
+The four TypeScript scoring triggers are deployed with retries on. When the Dart
+worker answers 5xx or 429, or cannot be reached, Firebase delivers the event again,
+for up to 7 days. Replays are safe: the worker skips a command it already completed.
+When it skips one because another run has claimed it and not finished, the trigger
+fails and is retried too, since that run may have died; a dead run stops blocking
+its command after 10 minutes. A 4xx other than 429 is logged and not retried. An event that keeps failing shows as repeated errors
+in the function's logs; after the cause is fixed, an admin rescore puts the comp right.
 
 ## Live-score aggregator (`liveScoreHistoryWrittenBackendScoring`)
 
@@ -162,11 +174,4 @@ Use a non-production test comp first if available.
    ```text
    /Stats/<compKey>/scoring_idempotency_backend_v1/<eventId>
    /Stats/<compKey>/round_stats_backend_v1/<round>/<tipperId>
-   ```
-
-5. Run the comparison tool against an emulator copy when validating at scale:
-
-   ```bash
-   npm run compare:backend-scoring -- --comp-key <compKey>
-   npm run compare:backend-scoring -- --comp-key <compKey> --type game-stats
    ```

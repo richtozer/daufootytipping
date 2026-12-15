@@ -28,8 +28,11 @@ void main() {
   late _MockTeamsViewModel teamsViewModel;
   late AppControlsViewModel appControls;
   late Team team;
+  // What the edit page returns when it pops, set once the page is opened.
+  Future<bool?>? pageResult;
 
   setUp(() async {
+    pageResult = null;
     await di.reset();
     appControls = registerAppControlsViewModel();
     teamsViewModel = _MockTeamsViewModel();
@@ -49,20 +52,19 @@ void main() {
     appControls.dispose();
   });
 
-  Future<Future<bool?>?> openEditPage(WidgetTester tester) async {
+  Future<void> openEditPage(WidgetTester tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    Future<bool?>? resultFuture;
     await tester.pumpWidget(
       appWithControls(
         appControls,
         home: Builder(
           builder: (context) => TextButton(
             onPressed: () {
-              resultFuture = Navigator.of(context).push<bool>(
+              pageResult = Navigator.of(context).push<bool>(
                 MaterialPageRoute<bool>(
                   builder: (_) => TeamEditPage(team, teamsViewModel),
                 ),
@@ -75,7 +77,6 @@ void main() {
     );
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
-    return resultFuture;
   }
 
   testWidgets('renders team name field, logo preview, and disabled Save', (
@@ -123,7 +124,7 @@ void main() {
     final saveCompleter = Completer<void>();
     when(() => teamsViewModel.editTeam(any()))
         .thenAnswer((_) => saveCompleter.future);
-    final resultFuture = await openEditPage(tester);
+    await openEditPage(tester);
 
     await tester.enterText(find.byType(TextFormField), 'Western Bears');
     await tester.pumpAndSettle();
@@ -153,7 +154,7 @@ void main() {
     expect(captured.name, 'Western Bears');
     expect(captured.dbkey, 'nrl-Perth Bears');
     expect(captured.league, League.nrl);
-    expect(await resultFuture, isTrue);
+    expect(await pageResult, isTrue);
   });
 
   testWidgets('shows error dialog when saving fails and re-enables editing', (

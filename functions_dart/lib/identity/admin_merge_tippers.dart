@@ -152,7 +152,7 @@ Future<AdminMergeTippersResult> _merge(
   await checkpoint?.call('merge:claims');
 
   // 6. The commit: the original's two records go together.
-  await database.ref('/').update(<Object?, Object?>{
+  await database.ref('/').update({
     '${_root(paths.tippersPath)}/$originalId': null,
     '${_root(paths.tipperPrivatePath)}/$originalId': null,
   });
@@ -473,7 +473,7 @@ Future<_TipsToMove> _tipsToMove(
       final targetTips =
           (await database.ref('${paths.tipsPathRoot}/$comp/$targetId').once())
               .value;
-      byComp[comp] = Map<Object?, Object?>.from(originalTips);
+      byComp[comp] = Map.from(originalTips);
       moved += originalTips.length;
       if (targetTips is Map) {
         replaced += originalTips.keys.where(targetTips.containsKey).length;
@@ -497,7 +497,7 @@ Future<void> _moveTokens(
   }
   final held =
       (await database.ref('${paths.tokensPath}/$targetId').once()).value;
-  await database.ref('/').update(<Object?, Object?>{
+  await database.ref('/').update({
     for (final token in tokens.entries)
       if (held is! Map || !held.containsKey(token.key))
         '${_root(paths.tokensPath)}/$targetId/${token.key}': token.value,

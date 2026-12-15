@@ -34,7 +34,7 @@ class _TeamEditPageState extends State<TeamEditPage> {
   late bool disableSaves = true;
   late bool isSaving = false;
   bool _isUploadingLogo = false;
-  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+  final GlobalKey<FormState> _formKey = GlobalKey();
 
   @override
   void initState() {
@@ -255,11 +255,10 @@ class _TeamLogoRow extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(top: 16),
       child: Row(
+        spacing: 12,
         children: [
           const Text('Logo:'),
-          const SizedBox(width: 12),
           TeamLogo(teamDbKey: team.dbkey, teamName: team.name, size: 48),
-          const SizedBox(width: 12),
           OutlinedButton.icon(
             onPressed: (isUploading || disabled) ? null : onUploadPressed,
             icon: isUploading
@@ -336,11 +335,10 @@ class _LogoPreview extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       mainAxisSize: MainAxisSize.min,
+      spacing: 8,
       children: [
         Text(label, style: Theme.of(context).textTheme.labelLarge),
-        const SizedBox(height: 8),
         logoAt(96),
-        const SizedBox(height: 8),
         logoAt(28),
       ],
     );

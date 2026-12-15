@@ -87,7 +87,7 @@ class _TeamGamesHistoryPageState extends State<TeamGamesHistoryPage> {
               '${game.isHomeGame ? 'v' : '@'} ${game.opponentName}',
               semanticLabel:
                   '${game.isHomeGame ? 'Home against' : 'Away at'} ${game.opponentName}',
-              style: const TextStyle(fontWeight: FontWeight.w500),
+              style: const TextStyle(fontWeight: .w500),
               leading: TeamLogo(
                 teamDbKey: game.opponentDbKey,
                 teamName: game.opponentName,
@@ -99,7 +99,7 @@ class _TeamGamesHistoryPageState extends State<TeamGamesHistoryPage> {
               '${_resultInitial(game.result)} ${game.teamScore}\u2013${game.opponentScore}',
               semanticLabel:
                   '${game.result}, ${game.teamScore} to ${game.opponentScore}',
-              style: const TextStyle(fontWeight: FontWeight.w500),
+              style: const TextStyle(fontWeight: .w500),
             ),
             AppCell.text('R${game.roundNumber}'),
           ],

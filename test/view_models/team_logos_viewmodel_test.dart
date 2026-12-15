@@ -8,7 +8,7 @@ void main() {
   late TeamLogosViewModel logos;
 
   setUp(() {
-    values = StreamController<Object?>();
+    values = StreamController();
     logos = TeamLogosViewModel(source: () => values.stream);
   });
 

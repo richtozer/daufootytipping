@@ -243,7 +243,7 @@ class _NameRow extends StatelessWidget {
             style: const TextStyle(
               letterSpacing: 5,
               fontSize: 20,
-              fontWeight: FontWeight.bold,
+              fontWeight: .bold,
             ),
           ),
         ),
@@ -356,6 +356,7 @@ class _HelpCard extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(
+          spacing: 12,
           children: [
             // Inline where there is width, stacked where not.
             Wrap(
@@ -385,7 +386,6 @@ class _HelpCard extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 12),
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [_AppVersion(packageInfo: packageInfo)],

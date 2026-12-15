@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:developer';
 
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:daufootytipping/services/admin_function_endpoints.dart';
 import 'package:daufootytipping/pages/user_auth/user_auth.dart';
 import 'package:daufootytipping/pages/user_auth/app_version_gate.dart';
 import 'package:daufootytipping/pages/user_auth/app_loading_screen.dart';
@@ -51,11 +50,6 @@ Future<void> main() async {
   StartupProfiling.start('startup.tips_page_stable');
   StartupProfiling.start('startup.tips_content_ready');
   final String firebaseEmulatorHost = emulatorHost();
-  final String? cloudFunctionsBaseURLOverride =
-      AdminFunctionEndpoints.defaultOverride(
-        useFirebaseEmulators: useFirebaseEmulators,
-        configuredFirebaseEmulatorHost: firebaseEmulatorHost,
-      );
 
   // Do not start running the application widget code until the Flutter framework is completely booted
   WidgetsFlutterBinding.ensureInitialized();
@@ -88,7 +82,6 @@ Future<void> main() async {
 
   runApp(
     MyApp(
-      cloudFunctionsBaseURLOverride: cloudFunctionsBaseURLOverride,
       identityEmulatorHost: kDebugMode && useFirebaseEmulators
           ? firebaseEmulatorHost
           : null,
@@ -98,13 +91,7 @@ Future<void> main() async {
 }
 
 class MyApp extends StatefulWidget {
-  const MyApp({
-    super.key,
-    this.cloudFunctionsBaseURLOverride,
-    this.identityEmulatorHost,
-  });
-
-  final String? cloudFunctionsBaseURLOverride;
+  const MyApp({super.key, this.identityEmulatorHost});
 
   /// The host of the local Functions emulator in a debug build that uses the
   /// emulators; null otherwise, and the deployed identity callables are used.
@@ -123,7 +110,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   late final AppResumeRefreshCoordinator _resumeRefreshCoordinator;
   late final ConnectionLossMonitor _connectionLossMonitor;
   final AppControlsViewModel _appControlsViewModel = AppControlsViewModel();
-  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
+  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey();
   final RetiredViewModels _retiredViewModels = RetiredViewModels(di);
   late final AppControlsObserver _appControlsObserver = AppControlsObserver(
     _appControlsViewModel,
@@ -283,10 +270,10 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     _coreViewModels.forget();
   }
 
-  void _registerCoreViewModelsIfNeeded(ConfigViewModel configViewModel) {
-    final String activeCompKey =
-        configViewModel.activeDAUComp ??
-        (throw StateError('The active comp is not configured'));
+  void _registerCoreViewModelsIfNeeded(
+    ConfigViewModel configViewModel,
+    String activeCompKey,
+  ) {
     if (!di.isRegistered<TeamsViewModel>()) {
       di.registerLazySingleton<TeamsViewModel>(() => TeamsViewModel());
     }
@@ -297,16 +284,8 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     _coreViewModels.register(
       activeCompKey: activeCompKey,
       createTippers: TippersViewModel.new,
-      createDauComps: () => DAUCompsViewModel(
-        activeCompKey,
-        false,
-        endpoints: AdminFunctionEndpoints(
-          baseURLOverride: widget.cloudFunctionsBaseURLOverride,
-          baseURLProvider: () => configViewModel.cloudFunctionsBaseURL,
-          rescoreURLProvider: () => configViewModel.adminScoringRescoreURL,
-          rescoreURLLoader: configViewModel.loadAdminScoringRescoreURL,
-        ),
-      ),
+      createDauComps: () =>
+          DAUCompsViewModel(activeCompKey, configChanges: configViewModel),
     );
 
     if (!di.isRegistered<IdentityService>()) {
@@ -382,7 +361,8 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
               );
             }
 
-            if (snapshot.hasError) {
+            if (snapshot.hasError &&
+                snapshot.error is! ConfigMissingKeysFailure) {
               return LoginIssueScreen(
                 message: 'Unexpected startup error. ${snapshot.error}',
                 displaySignOutButton: false,
@@ -390,22 +370,29 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
               );
             }
 
-            if (!configViewModel.hasRequiredBootstrapConfig) {
+            // Config without the keys the app needs, at startup or later,
+            // replaces the whole app until they are back.
+            final bootstrap = configViewModel.bootstrapConfig;
+            if (bootstrap == null) {
               return LoginIssueScreen(
                 message:
-                    'Unexpected startup error. Contact support: ${p.supportUrl}',
+                    'The app\'s setup could not be read. Try again, or contact '
+                    'support: ${p.supportUrl}',
                 displaySignOutButton: false,
-                onRetry: () => unawaited(configViewModel.retryInitialLoad()),
-              );
-            } else {
-              _registerCoreViewModelsIfNeeded(configViewModel);
-
-              return UserAuthPage(
-                // Set, as the bootstrap check above requires.
-                createLinkedTipper: configViewModel.createLinkedTipper ?? false,
-                googleClientId: configViewModel.googleClientId ?? '',
+                // A partial snapshot may have come from the cache before the
+                // connection died, so the connection is restarted too.
+                onRetry: () => _retryStartupConnection(configViewModel),
               );
             }
+
+            _registerCoreViewModelsIfNeeded(
+              configViewModel,
+              bootstrap.activeCompKey,
+            );
+            return UserAuthPage(
+              createLinkedTipper: bootstrap.createLinkedTipper,
+              googleClientId: configViewModel.googleClientId ?? '',
+            );
           },
         );
       },

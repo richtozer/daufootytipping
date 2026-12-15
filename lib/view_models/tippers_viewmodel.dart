@@ -20,7 +20,7 @@ import 'package:daufootytipping/constants/paths.dart' as p;
 
 class TippersViewModel extends ChangeNotifier {
   List<Tipper> _tippers = [];
-  List<Tipper> get tippers => _tippers;
+  List<Tipper> get tippers => UnmodifiableListView(_tippers);
 
   /// The public tipper list as read, before an administrator's private records
   /// are laid over it. [_tippers] is always rebuilt from this.
@@ -74,10 +74,10 @@ class TippersViewModel extends ChangeNotifier {
 
   StreamSubscription<DatabaseEvent>? _tippersStream;
 
-  final Completer<void> _initialLoadCompleter = Completer<void>();
+  final Completer<void> _initialLoadCompleter = Completer();
   Future<void> get initialLoadComplete => _initialLoadCompleter.future;
 
-  final Completer<void> _isUserLinked = Completer<void>();
+  final Completer<void> _isUserLinked = Completer();
   Future<void> get isUserLinked => _isUserLinked.future;
 
   final Map<String, dynamic> updates = {};
@@ -168,7 +168,7 @@ class TippersViewModel extends ChangeNotifier {
   /// The working list: the public list, with each tipper's private record laid
   /// over it where an administrator has read them, most recent login first.
   void _rebuildTippers() {
-    _tippers = <Tipper>[
+    _tippers = [
       for (final Tipper tipper in _publicTippers) _withPrivateRecord(tipper),
     ];
     _sortTippersByLogin(false);
@@ -221,7 +221,7 @@ class TippersViewModel extends ChangeNotifier {
 
   void _applyAdminPrivateSnapshot(DatabaseEvent event) {
     final Object? value = event.snapshot.exists ? event.snapshot.value : null;
-    _adminPrivateRecords = <String, Map<String, dynamic>>{
+    _adminPrivateRecords = {
       if (value is Map)
         for (final MapEntry<Object?, Object?> entry in value.entries)
           if (entry.value is Map)
@@ -446,7 +446,7 @@ class TippersViewModel extends ChangeNotifier {
 
   @visibleForTesting
   void applyTippersSnapshotForTest(List<Tipper> tippers) {
-    _publicTippers = List<Tipper>.of(tippers);
+    _publicTippers = List.of(tippers);
     _rebuildTippers();
     _refreshAuthenticatedTipperReference();
     if (!_initialLoadCompleter.isCompleted) {

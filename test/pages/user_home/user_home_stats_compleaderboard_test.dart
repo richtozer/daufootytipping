@@ -6,8 +6,8 @@ import 'package:daufootytipping/models/tipper.dart';
 import 'package:daufootytipping/models/tipperrole.dart';
 import 'package:daufootytipping/pages/user_home/user_home_stats_compleaderboard.dart';
 import 'package:daufootytipping/pages/user_home/user_home_stats_roundpointsfortipper.dart';
+import 'package:daufootytipping/services/stats_standings_calculator.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
-import 'package:daufootytipping/view_models/stats_viewmodel.dart';
 import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
 import 'package:daufootytipping/widgets/app_table/app_table.dart';
 import 'package:flutter/material.dart';
@@ -26,6 +26,7 @@ void Function(int column, bool ascending) sortOf(AppTable table) =>
 
 void main() {
   setUpAll(() => loadTipsFonts(includeFallbacks: true));
+  late MockDAUCompsViewModel comps;
   late MockStatsViewModel stats;
   late MockTippersViewModel tippers;
   late List<LeaderboardEntry> entries;
@@ -34,7 +35,7 @@ void main() {
   setUp(() async {
     await di.reset();
     registerAppControlsViewModel();
-    final comps = MockDAUCompsViewModel();
+    comps = MockDAUCompsViewModel();
     stats = MockStatsViewModel();
     tippers = MockTippersViewModel();
     listeners = [];
@@ -73,23 +74,23 @@ void main() {
       nrlFixtureJsonURL: Uri.parse('https://example.com/nrl'),
       daurounds: <DAURound>[],
     );
-    when(() => comps.addListener(any())).thenAnswer((_) {});
-    when(() => comps.removeListener(any())).thenAnswer((_) {});
-    when(() => comps.selectedDAUComp).thenReturn(comp);
-    when(() => comps.isSelectedCompActiveComp()).thenReturn(true);
-    when(() => stats.addListener(any())).thenAnswer((call) {
+    // The comps view model passes on every stats change.
+    when(() => comps.addListener(any())).thenAnswer((call) {
       listeners.add(call.positionalArguments.first as VoidCallback);
     });
-    when(() => stats.removeListener(any())).thenAnswer((call) {
+    when(() => comps.removeListener(any())).thenAnswer((call) {
       listeners.remove(call.positionalArguments.first);
     });
-    when(() => stats.compLeaderboard).thenAnswer((_) => entries);
+    when(() => comps.selectedDAUComp).thenReturn(comp);
+    when(() => comps.isSelectedCompActiveComp()).thenReturn(true);
+    when(() => comps.statsViewModel).thenReturn(stats);
+    when(() => stats.addListener(any())).thenAnswer((_) {});
+    when(() => stats.removeListener(any())).thenAnswer((_) {});
+    when(() => stats.standings)
+        .thenAnswer((_) => Standings(compLeaderboard: entries));
     when(() => stats.hasLiveScoresInUse).thenReturn(false);
-    when(() => stats.getTipperRoundPointsForComp(entries.first.tipper))
-        .thenAnswer((_) => []);
     when(() => tippers.selectedTipper).thenReturn(entries.first.tipper);
     di.registerSingleton<DAUCompsViewModel>(comps);
-    di.registerSingleton<StatsViewModel>(stats);
     di.registerSingleton<TippersViewModel>(tippers);
   });
   tearDown(() async => di.reset());
@@ -139,7 +140,7 @@ void main() {
         rows: table(tester).rows,
         textScaler: MediaQuery.textScalerOf(context),
         cellStyle: body,
-        headingStyle: body.copyWith(fontWeight: FontWeight.w700),
+        headingStyle: body.copyWith(fontWeight: .w700),
       ),
       width: tester.getSize(find.byType(AppTable)).width,
     );
@@ -180,6 +181,19 @@ void main() {
       });
     }
   }
+
+  testWidgets('a comp change shows the new comp\'s standings', (tester) async {
+    await pumpPage(tester);
+    final newStats = MockStatsViewModel();
+    when(() => newStats.addListener(any())).thenAnswer((_) {});
+    when(() => newStats.removeListener(any())).thenAnswer((_) {});
+    when(() => newStats.hasLiveScoresInUse).thenReturn(false);
+    when(() => newStats.standings).thenReturn(Standings.empty);
+    when(() => comps.statsViewModel).thenReturn(newStats);
+    notify();
+    await tester.pump();
+    expect(find.text('Leaderboard coming soon'), findsOneWidget);
+  });
 
   testWidgets('before any game is scored the page says standings are coming '
       'instead of showing an empty table', (tester) async {
@@ -235,6 +249,15 @@ void main() {
               : keys[column - 1](ordered[i - 1])
                     .compareTo(keys[column - 1](ordered[i]));
           expect(ascending ? comparison <= 0 : comparison >= 0, isTrue);
+          // Ties go by name from A to Z, whichever way the column runs.
+          if (comparison == 0) {
+            expect(
+              ordered[i - 1].tipper.name.toLowerCase().compareTo(
+                ordered[i].tipper.name.toLowerCase(),
+              ),
+              lessThanOrEqualTo(0),
+            );
+          }
         }
         expect(table(tester).sort?.column, column);
         expect(table(tester).sort?.ascending, ascending);

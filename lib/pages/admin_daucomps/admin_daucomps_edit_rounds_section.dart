@@ -1,9 +1,10 @@
 import 'dart:async';
 
 import 'package:daufootytipping/models/dauround.dart';
+import 'package:daufootytipping/models/game.dart';
 import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_edit_rounds_table.dart';
 import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_edit_warning.dart';
-import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
+import 'package:daufootytipping/services/rounds_linking_service.dart';
 import 'package:flutter/material.dart';
 
 /// An existing comp's rounds on its edit page: warnings about games no round
@@ -11,20 +12,26 @@ import 'package:flutter/material.dart';
 class AdminDaucompsEditRoundsSection extends StatelessWidget {
   const AdminDaucompsEditRoundsSection({
     super.key,
-    required this.dauCompsViewModel,
+    required this.rounds,
+    required this.unassignedGames,
+    required this.splitRoundGames,
     required this.onRoundDateChanged,
   });
 
-  /// The edit page's own view model, holding the comp's rounds and games.
-  final DAUCompsViewModel dauCompsViewModel;
+  /// The draft rounds to show with their game counts and start dates.
+  final List<DAURound> rounds;
+
+  /// Games before their league cutoff not belonging to any draft round.
+  final List<Game> unassignedGames;
+
+  /// Unstarted games whose fixture round has its plurality in another round.
+  final List<SplitRoundGame> splitRoundGames;
 
   /// Called when the admin picks a new start date for a round.
   final void Function(DAURound round, DateTime newDate) onRoundDateChanged;
 
   @override
   Widget build(BuildContext context) {
-    final unassignedGames = dauCompsViewModel.unassignedGames;
-    final splitRoundGames = dauCompsViewModel.splitRoundGames;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -34,7 +41,7 @@ class AdminDaucompsEditRoundsSection extends StatelessWidget {
           AdminDaucompsEditWarning.splitRound(splitGames: splitRoundGames),
         const _RoundsHeading(),
         AdminDaucompsEditRoundsTable(
-          rounds: dauCompsViewModel.selectedDAUComp?.daurounds.toList() ?? [],
+          rounds: rounds,
           onRoundDateChanged: onRoundDateChanged,
         ),
       ],
@@ -56,7 +63,7 @@ class _RoundsHeading extends StatelessWidget {
         const Flexible(
           child: Text(
             'Counts of games grouped by DAU round:',
-            style: TextStyle(fontWeight: FontWeight.bold),
+            style: TextStyle(fontWeight: .bold),
           ),
         ),
         IconButton(

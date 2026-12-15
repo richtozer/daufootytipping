@@ -3,6 +3,8 @@ import 'package:daufootytipping/models/scoring_roundstats.dart';
 import 'package:daufootytipping/models/tipper.dart';
 import 'package:daufootytipping/models/tipperrole.dart';
 import 'package:daufootytipping/pages/user_home/user_home_stats_roundleaderboard.dart';
+import 'package:daufootytipping/services/stats_standings_calculator.dart';
+import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
 import 'package:daufootytipping/view_models/stats_viewmodel.dart';
 import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
 import 'package:daufootytipping/widgets/app_table/app_table.dart';
@@ -14,6 +16,8 @@ import 'package:watch_it/watch_it.dart';
 import '../../support/app_controls_test_app.dart';
 
 class _MockStatsViewModel extends Mock implements StatsViewModel {}
+
+class _MockDAUCompsViewModel extends Mock implements DAUCompsViewModel {}
 
 class _MockTippersViewModel extends Mock implements TippersViewModel {}
 
@@ -101,6 +105,7 @@ RoundStats _stats(_Line line) => RoundStats(
 );
 
 void main() {
+  late _MockDAUCompsViewModel comps;
   late _MockStatsViewModel statsViewModel;
   late List<VoidCallback> listeners;
   late List<_Line> board;
@@ -110,21 +115,31 @@ void main() {
     registerAppControlsViewModel();
     statsViewModel = _MockStatsViewModel();
     final tippersViewModel = _MockTippersViewModel();
+    comps = _MockDAUCompsViewModel();
     listeners = [];
     board = _lines;
-    when(() => statsViewModel.addListener(any())).thenAnswer(
+    // The comps view model passes on every stats change, and a new stats view
+    // model when the comp changes.
+    when(() => comps.addListener(any())).thenAnswer(
       (invocation) =>
           listeners.add(invocation.positionalArguments.first as VoidCallback),
     );
+    when(() => comps.removeListener(any())).thenAnswer((_) {});
+    when(() => comps.statsViewModel).thenReturn(statsViewModel);
+    when(() => statsViewModel.addListener(any())).thenAnswer((_) {});
     when(() => statsViewModel.removeListener(any())).thenAnswer((_) {});
     when(() => statsViewModel.hasLiveScoresInUse).thenReturn(false);
-    when(() => statsViewModel.getRoundLeaderBoard(3)).thenAnswer(
-      (_) => {for (final line in board) _tipper(line.name): _stats(line)},
+    when(() => statsViewModel.standings).thenAnswer(
+      (_) => Standings(
+        roundLeaderboards: {
+          3: {for (final line in board) _tipper(line.name): _stats(line)},
+        },
+      ),
     );
     when(() => tippersViewModel.selectedTipper)
         .thenReturn(_tipper('Someone else'));
-    di.registerSingleton<StatsViewModel>(statsViewModel);
     di.registerSingleton<TippersViewModel>(tippersViewModel);
+    di.registerSingleton<DAUCompsViewModel>(comps);
   });
 
   tearDown(() => di.reset());
@@ -152,123 +167,41 @@ void main() {
     expect(names(tester), ['bob', 'Alice', 'carol', 'Dave']);
   });
 
-  // Each sort runs from names A to Z and from Z to A, so a tie left in the
-  // order it was comes out differently from each, and a tie broken by name
-  // comes out the same.
-  const sorts = <(int, bool, List<String>, List<String>)>[
-    (
-      0,
-      true,
-      ['Alice', 'bob', 'carol', 'Dave'],
-      ['Alice', 'bob', 'carol', 'Dave'],
-    ),
-    (
-      0,
-      false,
-      ['Dave', 'carol', 'bob', 'Alice'],
-      ['Dave', 'carol', 'bob', 'Alice'],
-    ),
+  // Each sort runs on the tippers as listed and reversed, and comes out the
+  // same from both: no tie depends on the order the rows arrive in.
+  const sorts = <(int, bool, List<String>)>[
+    (0, true, ['Alice', 'bob', 'carol', 'Dave']),
+    (0, false, ['Dave', 'carol', 'bob', 'Alice']),
     // Rank ties by name, both read backwards when descending.
-    (
-      1,
-      true,
-      ['bob', 'Alice', 'carol', 'Dave'],
-      ['bob', 'Alice', 'carol', 'Dave'],
-    ),
-    (
-      1,
-      false,
-      ['Dave', 'carol', 'Alice', 'bob'],
-      ['Dave', 'carol', 'Alice', 'bob'],
-    ),
+    (1, true, ['bob', 'Alice', 'carol', 'Dave']),
+    (1, false, ['Dave', 'carol', 'Alice', 'bob']),
     // Total is rank read from the other end.
-    (
-      2,
-      true,
-      ['Dave', 'carol', 'Alice', 'bob'],
-      ['Dave', 'carol', 'Alice', 'bob'],
-    ),
-    (
-      2,
-      false,
-      ['bob', 'Alice', 'carol', 'Dave'],
-      ['bob', 'Alice', 'carol', 'Dave'],
-    ),
+    (2, true, ['Dave', 'carol', 'Alice', 'bob']),
+    (2, false, ['bob', 'Alice', 'carol', 'Dave']),
     // NRL ties by name, A to Z whichever way the points run.
-    (
-      3,
-      true,
-      ['Dave', 'Alice', 'bob', 'carol'],
-      ['Dave', 'Alice', 'bob', 'carol'],
-    ),
-    (
-      3,
-      false,
-      ['carol', 'Alice', 'bob', 'Dave'],
-      ['carol', 'Alice', 'bob', 'Dave'],
-    ),
-    // AFL, margins and UPS leave ties in the order they were.
-    (
-      4,
-      true,
-      ['Alice', 'carol', 'bob', 'Dave'],
-      ['carol', 'Alice', 'Dave', 'bob'],
-    ),
-    (
-      4,
-      false,
-      ['bob', 'Dave', 'Alice', 'carol'],
-      ['Dave', 'bob', 'carol', 'Alice'],
-    ),
-    (
-      5,
-      true,
-      ['Dave', 'Alice', 'bob', 'carol'],
-      ['Dave', 'bob', 'Alice', 'carol'],
-    ),
-    (
-      5,
-      false,
-      ['carol', 'Alice', 'bob', 'Dave'],
-      ['carol', 'bob', 'Alice', 'Dave'],
-    ),
-    (
-      6,
-      true,
-      ['carol', 'Alice', 'Dave', 'bob'],
-      ['carol', 'Dave', 'Alice', 'bob'],
-    ),
-    (
-      6,
-      false,
-      ['bob', 'Alice', 'Dave', 'carol'],
-      ['bob', 'Dave', 'Alice', 'carol'],
-    ),
-    // The navigation column does not sort.
-    (
-      7,
-      true,
-      ['Alice', 'bob', 'carol', 'Dave'],
-      ['Dave', 'carol', 'bob', 'Alice'],
-    ),
-    (
-      7,
-      false,
-      ['Alice', 'bob', 'carol', 'Dave'],
-      ['Dave', 'carol', 'bob', 'Alice'],
-    ),
+    (3, true, ['Dave', 'Alice', 'bob', 'carol']),
+    (3, false, ['carol', 'Alice', 'bob', 'Dave']),
+    // AFL, margins and UPS tie by name from A to Z too.
+    (4, true, ['Alice', 'carol', 'bob', 'Dave']),
+    (4, false, ['bob', 'Dave', 'Alice', 'carol']),
+    (5, true, ['Dave', 'Alice', 'bob', 'carol']),
+    (5, false, ['carol', 'Alice', 'bob', 'Dave']),
+    (6, true, ['carol', 'Alice', 'Dave', 'bob']),
+    (6, false, ['bob', 'Alice', 'Dave', 'carol']),
+    // The navigation column does not sort, so it lists by name.
+    (7, true, ['Alice', 'bob', 'carol', 'Dave']),
+    (7, false, ['Alice', 'bob', 'carol', 'Dave']),
   ];
-  for (final (column, ascending, fromAToZ, fromZToA) in sorts) {
-    for (final (namesAscending, expected) in [
-      (true, fromAToZ),
-      (false, fromZToA),
+  for (final (column, ascending, expected) in sorts) {
+    for (final (order, lines) in [
+      ('as listed', _lines),
+      ('reversed', _lines.reversed.toList()),
     ]) {
-      final start = namesAscending ? 'A to Z' : 'Z to A';
       testWidgets(
-        'column $column ${ascending ? 'up' : 'down'} from $start sorts $expected',
+        'column $column ${ascending ? 'up' : 'down'} with tippers $order sorts $expected',
         (tester) async {
+          board = lines;
           await pumpPage(tester);
-          await sortBy(tester, 0, namesAscending);
           await sortBy(tester, column, ascending);
           expect(names(tester), expected);
           expect(table(tester).sort?.column, column);
@@ -302,6 +235,29 @@ void main() {
     }
     await tester.pump();
     expect(names(tester), ['Alice', 'bob', 'Dave', 'carol']);
+  });
+
+  testWidgets('a comp change shows the new comp\'s stats', (tester) async {
+    await pumpPage(tester);
+    final newStats = _MockStatsViewModel();
+    when(() => newStats.addListener(any())).thenAnswer((_) {});
+    when(() => newStats.removeListener(any())).thenAnswer((_) {});
+    when(() => newStats.hasLiveScoresInUse).thenReturn(false);
+    when(() => newStats.standings).thenReturn(
+      Standings(
+        roundLeaderboards: {
+          3: {_tipper('Zed'): _stats(_lines.first)},
+        },
+      ),
+    );
+    when(() => comps.statsViewModel).thenReturn(newStats);
+    for (final listener in listeners) {
+      listener();
+    }
+    await tester.pump();
+    // A tap on a heading redraws from the stats now in place too.
+    await sortBy(tester, 0, true);
+    expect(names(tester), ['Zed']);
   });
 
   testWidgets('each picture is 30pt and tagged with the round and tipper', (

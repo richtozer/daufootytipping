@@ -7,25 +7,23 @@ import 'package:flutter_test/flutter_test.dart';
 
 /// The three reads, held in memory, with scripted failures.
 class _Reads implements IdentityReads {
-  final Map<String, String> index = <String, String>{};
-  final Map<String, Map<String, dynamic>> privateRecords =
-      <String, Map<String, dynamic>>{};
-  final Map<String, Map<String, dynamic>> publicRecords =
-      <String, Map<String, dynamic>>{};
+  final Map<String, String> index = {};
+  final Map<String, Map<String, dynamic>> privateRecords = {};
+  final Map<String, Map<String, dynamic>> publicRecords = {};
 
   /// How many times the next reads of each kind throw before they work; -1 is forever.
-  final Map<String, int> failures = <String, int>{};
+  final Map<String, int> failures = {};
 
   /// Reads of this kind never complete.
-  final Set<String> hang = <String>{};
+  final Set<String> hang = {};
 
-  final Map<String, int> counts = <String, int>{};
+  final Map<String, int> counts = {};
 
   /// What happened, in order: `start:kind` as a read begins, `end:kind` as it finishes.
-  final List<String> events = <String>[];
+  final List<String> events = [];
 
   /// A pause before a read of this kind answers.
-  final Map<String, Duration> delays = <String, Duration>{};
+  final Map<String, Duration> delays = {};
 
   Future<T> _read<T>(String kind, T Function() value) async {
     counts[kind] = (counts[kind] ?? 0) + 1;
@@ -62,7 +60,7 @@ class _Reads implements IdentityReads {
 }
 
 class _Invoker implements IdentityCallableInvoker {
-  final List<Map<String, Object?>> requests = <Map<String, Object?>>[];
+  final List<Map<String, Object?>> requests = [];
   Object? answer;
   Object? failWith;
 
@@ -81,7 +79,7 @@ class _Invoker implements IdentityCallableInvoker {
   }
 }
 
-List<Map<String, Object?>> _info(String reason) => <Map<String, Object?>>[
+List<Map<String, Object?>> _info(String reason) => [
   <String, Object?>{'reason': reason, 'domain': identityErrorDomain},
 ];
 
@@ -122,7 +120,7 @@ void main() {
   setUp(() {
     reads = _Reads();
     invoker = _Invoker();
-    delays = <Duration>[];
+    delays = [];
     resolver = LinkedTipperResolver(
       reads: reads,
       identity: IdentityService(invoker),
@@ -135,7 +133,7 @@ void main() {
 
   void aliceIsLinked() {
     reads.index['uidA'] = 't1';
-    reads.privateRecords['t1'] = <String, dynamic>{
+    reads.privateRecords['t1'] = {
       'authuid': 'uidA',
       'tipperRole': 'admin',
       'logon': 'a@example.test',
@@ -143,7 +141,7 @@ void main() {
     };
     // The public copy still carries a stale role from before the purge, and a stale
     // account id; the private record is the truth.
-    reads.publicRecords['t1'] = <String, dynamic>{
+    reads.publicRecords['t1'] = {
       'name': 'Alice',
       'photoURL': 'a.png',
       'tipperRole': 'tipper',
@@ -206,7 +204,7 @@ void main() {
 
     test('an index entry that its record does not back is not trusted: the server decides', () async {
       aliceIsLinked();
-      reads.privateRecords['t1'] = <String, dynamic>{
+      reads.privateRecords['t1'] = {
         'authuid': 'someoneElse',
         'tipperRole': 'admin',
       };
@@ -241,11 +239,8 @@ void main() {
 
   group('an account that is not linked yet', () {
     test('is linked by the server, then read', () async {
-      reads.publicRecords['t9'] = <String, dynamic>{'name': 'Old Timer'};
-      reads.privateRecords['t9'] = <String, dynamic>{
-        'authuid': 'uidA',
-        'tipperRole': 'tipper',
-      };
+      reads.publicRecords['t9'] = {'name': 'Old Timer'};
+      reads.privateRecords['t9'] = {'authuid': 'uidA', 'tipperRole': 'tipper'};
       invoker.answer = <String, Object?>{'tipperId': 't9', 'outcome': 'linked'};
       final resolution = await resolver.resolve(_alice);
       expect(invoker.requests, [
@@ -267,11 +262,8 @@ void main() {
     );
 
     test('with an alias, a record is created', () async {
-      reads.publicRecords['t10'] = <String, dynamic>{'name': 'The Oracle'};
-      reads.privateRecords['t10'] = <String, dynamic>{
-        'authuid': 'uidA',
-        'tipperRole': 'tipper',
-      };
+      reads.publicRecords['t10'] = {'name': 'The Oracle'};
+      reads.privateRecords['t10'] = {'authuid': 'uidA', 'tipperRole': 'tipper'};
       invoker.answer = <String, Object?>{
         'tipperId': 't10',
         'outcome': 'created',

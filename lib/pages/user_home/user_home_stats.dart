@@ -114,6 +114,7 @@ class _CompHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return AppHeaderCard(
       child: Row(
+        spacing: 12,
         children: [
           Expanded(
             child: Text(
@@ -123,7 +124,6 @@ class _CompHeader extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
             ),
           ),
-          const SizedBox(width: 12),
           const AppIcon(size: 44, borderRadius: 10),
         ],
       ),

@@ -4,6 +4,7 @@ import 'dart:developer';
 import 'package:daufootytipping/constants/paths.dart' as p;
 import 'package:daufootytipping/models/game.dart';
 import 'package:daufootytipping/models/scoring_gamestats.dart';
+import 'package:daufootytipping/services/auth_aware_stream.dart';
 import 'package:daufootytipping/services/configured_realtime_database.dart';
 import 'package:daufootytipping/services/crashlytics_error_classifier.dart';
 import 'package:daufootytipping/services/game_stats_read_retry.dart';
@@ -11,30 +12,51 @@ import 'package:daufootytipping/services/startup_app_check.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/foundation.dart';
 
+/// Load state of an on-demand game statistics read.
 enum GameStatsLoadState { notRequested, loading, resolved }
 
-/// Caches per-game tip percentages/averages and deduplicates on-demand reads
-/// with retryable App Check and transient-disconnect recovery.
+/// Subscription cohort for game statistics.
+enum StatsCohort { paid, free }
+
+/// Caches per-game tip percentages/averages, owns its cohort stream and path,
+/// and deduplicates on-demand reads with retry recovery.
 class GameStatsStore {
+  /// Creates a [GameStatsStore] owning its cohort stream and retry reads.
   GameStatsStore({
     required DatabaseReference database,
-    required String Function() compDbKey,
+    required String compDbKey,
+    required StatsCohort initialCohort,
+    required Stream<bool> Function() signedIn,
     required GameStatsReadRetry retry,
-    this.resolveSubKey,
-    this.onNotify,
+    required VoidCallback onChanged,
   }) : _db = database,
        _compDbKey = compDbKey,
-       _retry = retry;
+       _cohort = initialCohort,
+       _signedIn = signedIn,
+       _retry = retry,
+       _onChanged = onChanged;
 
   final DatabaseReference _db;
-  final String Function() _compDbKey;
+  final String _compDbKey;
+  final Stream<bool> Function() _signedIn;
   final GameStatsReadRetry _retry;
-  Future<String> Function()? resolveSubKey;
-  VoidCallback? onNotify;
+  final VoidCallback _onChanged;
+  StatsCohort _cohort;
+  int _cohortGeneration = 0;
+  StreamSubscription<DatabaseEvent>? _subscription;
   bool _disposed = false;
+
+  /// The cohort currently targeted by this store.
+  StatsCohort get cohort => _cohort;
 
   final Map<String, GameStatsEntry> entries = {};
   final Map<String, GameStatsLoadState> _loadStates = {};
+
+  DatabaseReference _cohortRef(StatsCohort cohort) => _db
+      .child(p.statsPathRoot)
+      .child(_compDbKey)
+      .child(p.gameStatsBackendRoot)
+      .child(cohort.name);
 
   /// Returns the cached stats entry for [game], if any.
   GameStatsEntry? entryFor(Game game) => entries[game.dbkey];
@@ -49,14 +71,64 @@ class GameStatsStore {
     _loadStates.clear();
   }
 
-  /// Marks this store disposed so in-flight loads do not notify afterward.
+  /// Streams [cohort]'s game stats. Changing cohort replaces the stream,
+  /// clears the cache and notifies; the generation check drops late events and
+  /// reads from the previous cohort.
+  void setCohort(StatsCohort cohort) {
+    if (_disposed) {
+      return;
+    }
+    if (_cohort != cohort) {
+      unawaited(_subscription?.cancel());
+      _subscription = null;
+      _cohort = cohort;
+      _cohortGeneration++;
+      clear();
+      _onChanged();
+      if (_disposed) {
+        return;
+      }
+    }
+    _subscription ??= _subscribeToCohort(cohort, _cohortGeneration);
+  }
+
+  StreamSubscription<DatabaseEvent> _subscribeToCohort(
+    StatsCohort cohort,
+    int generation,
+  ) {
+    return authAwareStream<DatabaseEvent>(
+      signedIn: _signedIn,
+      open: () => _cohortRef(cohort).onValue,
+    ).listen(
+      (event) => _onCohortEvent(event, generation),
+      onError: (Object error, StackTrace stackTrace) {
+        log(
+          'GameStatsStore Error listening to game stats: $error',
+          error: error,
+          stackTrace: stackTrace,
+        );
+      },
+    );
+  }
+
+  void _onCohortEvent(DatabaseEvent event, int generation) {
+    if (_disposed || _cohortGeneration != generation) {
+      return;
+    }
+    _handleEvent(event);
+  }
+
+  /// Marks this store disposed, cancelling its stream subscription so late
+  /// events or in-flight reads do not notify afterward.
   void dispose() {
     _disposed = true;
+    unawaited(_subscription?.cancel());
+    _subscription = null;
   }
 
   /// Merges incoming game stats snapshot [event], preserving existing complete
   /// entries over incomplete updates.
-  Future<void> handleEvent(DatabaseEvent event) async {
+  void _handleEvent(DatabaseEvent event) {
     try {
       if (!event.snapshot.exists) {
         return;
@@ -67,12 +139,18 @@ class GameStatsStore {
         return;
       }
 
-      var changed = false;
+      final parsed = <String, GameStatsEntry>{};
       for (final entry in value.entries) {
         final gameDbKey = entry.key as String;
-        final gameStatsEntry = GameStatsEntry.fromJson(
+        parsed[gameDbKey] = GameStatsEntry.fromJson(
           Map<String, Object?>.from(entry.value as Map),
         );
+      }
+
+      var changed = false;
+      for (final entry in parsed.entries) {
+        final gameDbKey = entry.key;
+        final gameStatsEntry = entry.value;
         final previousEntry = entries[gameDbKey];
         if (!gameStatsEntry.hasCompleteStats &&
             previousEntry?.hasCompleteStats == true) {
@@ -85,19 +163,23 @@ class GameStatsStore {
       }
 
       if (changed && !_disposed) {
-        onNotify?.call();
+        _onChanged();
       }
-    } catch (e) {
+    } catch (e, stackTrace) {
       log(
-        'StatsViewModel._handleEventGameStats() Error listening to /${p.statsPathRoot}/game_stats: $e',
+        'GameStatsStore._handleEvent() Error listening to /${p.statsPathRoot}/${p.gameStatsBackendRoot}: $e',
+        error: e,
+        stackTrace: stackTrace,
       );
-      rethrow;
     }
   }
 
   /// Requests an asynchronous load of [game]'s stats unless already complete
   /// (and not [forceUpdate]) or currently in flight.
   void requestEntry(Game game, bool forceUpdate) {
+    if (_disposed) {
+      return;
+    }
     final cached = entryFor(game);
     if (!forceUpdate && cached?.hasCompleteStats == true) {
       return;
@@ -106,31 +188,55 @@ class GameStatsStore {
       return;
     }
 
+    final cohort = _cohort;
+    final generation = _cohortGeneration;
     _loadStates[game.dbkey] = GameStatsLoadState.loading;
-    unawaited(_loadEntryAndNotify(game, forceUpdate));
+    unawaited(_loadEntryAndNotify(game, forceUpdate, cohort, generation));
   }
 
-  Future<void> _loadEntryAndNotify(Game game, bool forceUpdate) async {
+  Future<void> _loadEntryAndNotify(
+    Game game,
+    bool forceUpdate,
+    StatsCohort cohort,
+    int generation,
+  ) async {
     try {
-      await loadEntry(game, forceUpdate);
+      await _loadEntryForCohort(game, forceUpdate, cohort, generation);
+    } catch (error, stackTrace) {
+      log(
+        'GameStatsStore.requestEntry() Failed to load game stats for ${game.dbkey}: $error',
+        error: error,
+        stackTrace: stackTrace,
+      );
     } finally {
-      _loadStates[game.dbkey] = GameStatsLoadState.resolved;
-      if (!_disposed) {
-        onNotify?.call();
+      if (!_disposed && _cohortGeneration == generation) {
+        _loadStates[game.dbkey] = GameStatsLoadState.resolved;
+        _onChanged();
       }
     }
   }
 
   /// Loads [game]'s stats from Firebase with retry handling, caching complete
   /// entries and preserving complete existing entries on missing/partial reads.
-  Future<GameStatsEntry?> loadEntry(Game game, bool forceUpdate) async {
+  Future<GameStatsEntry?> loadEntry(Game game, bool forceUpdate) =>
+      _loadEntryForCohort(game, forceUpdate, _cohort, _cohortGeneration);
+
+  Future<GameStatsEntry?> _loadEntryForCohort(
+    Game game,
+    bool forceUpdate,
+    StatsCohort cohort,
+    int generation,
+  ) async {
     // Fast path avoids rebuilding every card when it reappears during scroll.
     final cached = entryFor(game);
     if (cached?.hasCompleteStats == true && !forceUpdate) {
       return cached;
     }
 
-    final result = await _readEntryWithRetry(game);
+    final result = await _readEntryWithRetry(game, cohort, generation);
+    if (_disposed || _cohortGeneration != generation) {
+      return null;
+    }
     if (result.exhausted) {
       return result.entry;
     }
@@ -147,19 +253,28 @@ class GameStatsStore {
 
   Future<({bool exhausted, GameStatsEntry? entry})> _readEntryWithRetry(
     Game game,
+    StatsCohort cohort,
+    int generation,
   ) async {
     for (var attempt = 0; ; attempt++) {
       try {
-        return (exhausted: false, entry: await _getGameStatsEntry(game));
+        return (
+          exhausted: false,
+          entry: await _getGameStatsEntry(game, cohort),
+        );
       } catch (error, stackTrace) {
         final shouldRetry = await _waitForRetryIfEligible(
           game,
           error,
           stackTrace,
           attempt,
+          generation,
         );
         if (!shouldRetry) {
-          return (exhausted: true, entry: entryFor(game));
+          return (
+            exhausted: true,
+            entry: _cohortGeneration == generation ? entryFor(game) : null,
+          );
         }
       }
     }
@@ -170,7 +285,11 @@ class GameStatsStore {
     Object error,
     StackTrace stackTrace,
     int attempt,
+    int generation,
   ) async {
+    if (_disposed || _cohortGeneration != generation) {
+      return false;
+    }
     final isProtectedResourceError =
         StartupAppCheckSupport.isRetryableProtectedResourceError(error);
     final isTransientDisconnect =
@@ -191,6 +310,10 @@ class GameStatsStore {
       }
     }
 
+    if (_disposed || _cohortGeneration != generation) {
+      return false;
+    }
+
     if (attempt >= _retry.delays.length) {
       log(
         'Retryable Realtime Database error while reading game stats for game: ${game.dbkey}; retries exhausted.',
@@ -207,20 +330,14 @@ class GameStatsStore {
       stackTrace: stackTrace,
     );
     await Future<void>.delayed(retryDelay);
-    return true;
+    return !_disposed && _cohortGeneration == generation;
   }
 
-  Future<GameStatsEntry?> _getGameStatsEntry(Game game) async {
-    final resolve =
-        resolveSubKey ??
-        (throw StateError('GameStatsStore.resolveSubKey must be configured.'));
-    final subKey = await resolve();
-    final gameStatsReference = _db
-        .child(p.statsPathRoot)
-        .child(_compDbKey())
-        .child(p.gameStatsBackendRoot)
-        .child(subKey)
-        .child(game.dbkey);
+  Future<GameStatsEntry?> _getGameStatsEntry(
+    Game game,
+    StatsCohort cohort,
+  ) async {
+    final gameStatsReference = _cohortRef(cohort).child(game.dbkey);
     // The cohort's stats are listened to, so read the game's with readOnce.
     final snapshot = await readOnce(gameStatsReference);
     return _gameStatsEntryFromSnapshot(snapshot);

@@ -32,7 +32,7 @@ void main() {
         firstGameKickOffUTC: now.subtract(const Duration(days: 1)),
         lastGameKickOffUTC: now.add(const Duration(days: 2)),
       );
-      round.games = <Game>[
+      round.games = [
         _game('started', now.subtract(const Duration(hours: 1))),
         _game('upcoming', now.add(const Duration(days: 1))),
       ];

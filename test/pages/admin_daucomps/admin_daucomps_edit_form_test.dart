@@ -1,11 +1,7 @@
 import 'package:daufootytipping/models/daucomp.dart';
 import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_edit_form.dart';
-import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mocktail/mocktail.dart';
-
-class _MockDAUCompsViewModel extends Mock implements DAUCompsViewModel {}
 
 void main() {
   Future<void> pumpForm(
@@ -30,8 +26,6 @@ void main() {
               aflRegularCompEndDateController: TextEditingController(
                 text: cutoffText,
               ),
-              dauCompsViewModel: _MockDAUCompsViewModel(),
-              onFormInteracted: () {},
               isLocallyMarkedActive: false,
               onActiveStatusChangedLocally: (_) {},
             ),
@@ -87,7 +81,6 @@ void main() {
     late TextEditingController nrlCutoff;
     late TextEditingController aflCutoff;
     late GlobalKey<FormState> formKey;
-    late int interactions;
     late List<bool> activeChanges;
 
     final nrlDate = DateTime.utc(2027, 8, 30);
@@ -113,9 +106,8 @@ void main() {
       aflUrl = TextEditingController();
       nrlCutoff = TextEditingController(text: '2027-01-01');
       aflCutoff = TextEditingController(text: '2027-01-02');
-      formKey = GlobalKey<FormState>();
-      interactions = 0;
-      activeChanges = <bool>[];
+      formKey = GlobalKey();
+      activeChanges = [];
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
@@ -128,8 +120,6 @@ void main() {
                 daucompNrlJsonURLController: nrlUrl,
                 nrlRegularCompEndDateController: nrlCutoff,
                 aflRegularCompEndDateController: aflCutoff,
-                dauCompsViewModel: _MockDAUCompsViewModel(),
-                onFormInteracted: () => interactions++,
                 isLocallyMarkedActive: active,
                 onActiveStatusChangedLocally: activeChanges.add,
               ),
@@ -293,6 +283,10 @@ void main() {
 
         await tester.enterText(fieldFor(cutoff()), '');
         expect(formKey.currentState?.validate(), isTrue);
+
+        await tester.enterText(fieldFor(cutoff()), '2027-9-6');
+        await validate(tester);
+        expect(find.text('Invalid date format'), findsOneWidget);
       });
 
       testWidgets('picking a $league cutoff starts at the comp\'s own date '
@@ -306,7 +300,6 @@ void main() {
         final expected = league == 'NRL' ? '2027-08-30' : '2027-09-06';
         expect(cutoff().text, expected);
         expect(other().text, league == 'NRL' ? '2027-01-02' : '2027-01-01');
-        expect(interactions, 1);
       });
 
       testWidgets('picking a $league cutoff for a comp without one starts at '
@@ -324,7 +317,6 @@ void main() {
 
         // Either side of midnight, should the test run across it.
         expect(cutoff().text, anyOf(before, day(DateTime.now())));
-        expect(interactions, 1);
       });
 
       testWidgets('after the $league calendar closes no text field has the '
@@ -364,7 +356,6 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(cutoff().text, before);
-        expect(interactions, 0);
       });
 
       testWidgets('clearing the $league cutoff empties only it', (
@@ -376,7 +367,6 @@ void main() {
 
         expect(cutoff().text, isEmpty);
         expect(other().text, otherBefore);
-        expect(interactions, 1);
       });
     }
   });

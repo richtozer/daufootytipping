@@ -7,16 +7,14 @@ import {
   BackendScoringCommandPayload,
   TipWriteChangeLike,
   TipWriteSnapshotLike,
+  buildBackendScoringCommand,
   buildBackendScoringCommandId,
-  buildLiveScoreHistoryWrittenBackendScoringCommand,
-  buildLiveScoreWrittenBackendScoringCommand,
-  buildOfficialScoreWrittenBackendScoringCommand,
-  buildTipWrittenBackendScoringCommand,
-  handleLiveScoreHistoryWrittenBackendScoringWrite,
-  handleLiveScoreWrittenBackendScoringWrite,
-  handleOfficialScoreWrittenBackendScoringWrite,
-  handleTipWrittenBackendScoringWrite,
+  handleBackendScoringWrite,
+  liveScoreHistoryWrittenBackendScoring,
+  liveScoreWrittenBackendScoring,
+  officialScoreWrittenBackendScoring,
   resolveBackendScoringCommandUrl,
+  tipWrittenBackendScoring,
 } from "./backend_scoring";
 
 class FakeSnapshot implements TipWriteSnapshotLike {
@@ -62,11 +60,10 @@ function createChange(
   };
 }
 
-test("buildTipWrittenBackendScoringCommand constructs the expected payload", () => {
-  const command = buildTipWrittenBackendScoringCommand(
-    "comp2026",
-    "tipper-1",
-    "nrl-01-001",
+test("tipWritten: build constructs the expected payload", () => {
+  const command = buildBackendScoringCommand(
+    "tipWritten",
+    {compKey: "comp2026", tipperId: "tipper-1", gameKey: "nrl-01-001"},
     "mFbon+KFfeNZAx38IYGNz1uL6fk=",
   );
 
@@ -82,10 +79,10 @@ test("buildTipWrittenBackendScoringCommand constructs the expected payload", () 
   });
 });
 
-test("buildOfficialScoreWrittenBackendScoringCommand constructs the expected payload", () => {
-  const command = buildOfficialScoreWrittenBackendScoringCommand(
-    "comp2026",
-    "nrl-01-001",
+test("officialScoreWritten: build constructs the expected payload", () => {
+  const command = buildBackendScoringCommand(
+    "officialScoreWritten",
+    {compKey: "comp2026", gameKey: "nrl-01-001"},
     "event-456",
   );
 
@@ -100,10 +97,10 @@ test("buildOfficialScoreWrittenBackendScoringCommand constructs the expected pay
   });
 });
 
-test("buildLiveScoreWrittenBackendScoringCommand builds payload", () => {
-  const command = buildLiveScoreWrittenBackendScoringCommand(
-    "comp2026",
-    "nrl-01-001",
+test("liveScoreWritten: build constructs the expected payload", () => {
+  const command = buildBackendScoringCommand(
+    "liveScoreWritten",
+    {compKey: "comp2026", gameKey: "nrl-01-001"},
     "event-789",
   );
 
@@ -136,7 +133,7 @@ test("resolveBackendScoringCommandUrl prefers local Dart endpoint in emulator", 
   );
 });
 
-test("handleTipWrittenBackendScoringWrite posts a compact command payload", async () => {
+test("tipWritten: handle posts a compact command payload", async () => {
   const change = createChange(null, {
     tip: "home",
     submittedAtUTC: "2026-01-03T12:00:00Z",
@@ -158,7 +155,8 @@ test("handleTipWrittenBackendScoringWrite posts a compact command payload", asyn
     } satisfies BackendScoringFetchResponseLike;
   };
 
-  await handleTipWrittenBackendScoringWrite(
+  await handleBackendScoringWrite(
+    "tipWritten",
     change,
     {
       eventId: "event-123",
@@ -201,7 +199,7 @@ test("handleTipWrittenBackendScoringWrite posts a compact command payload", asyn
   assert.equal(logger.errors.length, 0);
 });
 
-test("handleTipWrittenBackendScoringWrite routes to local Dart worker in emulator", async () => {
+test("tipWritten: handle routes to local Dart worker in emulator", async () => {
   const change = createChange(null, {
     tip: "home",
     submittedAtUTC: "2026-01-03T12:00:00Z",
@@ -223,7 +221,8 @@ test("handleTipWrittenBackendScoringWrite routes to local Dart worker in emulato
     } satisfies BackendScoringFetchResponseLike;
   };
 
-  await handleTipWrittenBackendScoringWrite(
+  await handleBackendScoringWrite(
+    "tipWritten",
     change,
     {
       eventId: "event-123",
@@ -253,13 +252,14 @@ test("handleTipWrittenBackendScoringWrite routes to local Dart worker in emulato
   assert.equal(logger.errors.length, 0);
 });
 
-test("handleTipWrittenBackendScoringWrite skips no-op writes", async () => {
+test("tipWritten: handle skips no-op writes", async () => {
   const logger = new FakeLogger();
   const fetchImpl: BackendScoringFetchLike = async () => {
     throw new Error("fetch should not be called");
   };
 
-  await handleTipWrittenBackendScoringWrite(
+  await handleBackendScoringWrite(
+    "tipWritten",
     createChange(
       {
         tip: "home",
@@ -289,7 +289,7 @@ test("handleTipWrittenBackendScoringWrite skips no-op writes", async () => {
   assert.equal(logger.errors.length, 0);
 });
 
-test("handleTipWrittenBackendScoringWrite throws on retryable worker failures", async () => {
+test("tipWritten: handle throws on retryable worker failures", async () => {
   const change = createChange(null, {
     tip: "home",
     submittedAtUTC: "2026-01-03T12:00:00Z",
@@ -305,7 +305,8 @@ test("handleTipWrittenBackendScoringWrite throws on retryable worker failures", 
   });
 
   await assert.rejects(
-    handleTipWrittenBackendScoringWrite(
+    handleBackendScoringWrite(
+      "tipWritten",
       change,
       {
         eventId: "event-123",
@@ -326,7 +327,97 @@ test("handleTipWrittenBackendScoringWrite throws on retryable worker failures", 
   );
 });
 
-test("handleOfficialScoreWrittenBackendScoringWrite posts a compact command payload", async () => {
+/**
+ * Posts one tip write to a worker that answers with [status] and [body].
+ *
+ * @param {number} status The worker's HTTP status.
+ * @param {string} body The worker's response body.
+ * @return {Promise<void>} What the handler returns or throws.
+ */
+function postTipWriteTo(status: number, body: string): Promise<void> {
+  const fetchImpl: BackendScoringFetchLike = async () => ({
+    ok: status >= 200 && status < 300,
+    status,
+    async text() {
+      return body;
+    },
+  });
+  return handleBackendScoringWrite(
+    "tipWritten",
+    createChange(null, {tip: "home"}),
+    {
+      eventId: "event-1",
+      params: {
+        compKey: "comp2026",
+        tipperId: "tipper-1",
+        gameKey: "nrl-01-001",
+      },
+    },
+    {
+      fetchImpl,
+      commandUrl: "https://backend.example.com/backendScoringCommand",
+      commandSecret: "secret-123",
+      logger: new FakeLogger(),
+    },
+  );
+}
+
+test("a worker at its instance limit (429) fails the event so it is retried", async () => {
+  await assert.rejects(
+    postTipWriteTo(429, "rate exceeded"),
+    /worker responded with 429/,
+  );
+});
+
+test("a rejected command (4xx) is logged, not retried", async () => {
+  await postTipWriteTo(403, "forbidden");
+});
+
+test("a command still in progress after a dead run is retried, not taken as done", async () => {
+  await assert.rejects(
+    postTipWriteTo(200, JSON.stringify({status: "started", skipped: true})),
+    /still in progress/,
+  );
+});
+
+test("a replay of a completed command is done", async () => {
+  await postTipWriteTo(200, JSON.stringify({status: "completed", skipped: true}));
+});
+
+test("every scoring trigger watches its path in its region, with retries and the worker's timeout", () => {
+  // The SDK needs a database URL to describe a database trigger.
+  process.env.FIREBASE_CONFIG ??= JSON.stringify({
+    databaseURL: "https://example-default-rtdb.firebaseio.com",
+  });
+  const triggers = {
+    tipWrittenBackendScoring,
+    officialScoreWrittenBackendScoring,
+    liveScoreWrittenBackendScoring,
+    liveScoreHistoryWrittenBackendScoring,
+  };
+  const watched = {
+    tipWrittenBackendScoring: "AllTips/{compKey}/{tipperId}/{gameKey}",
+    officialScoreWrittenBackendScoring: "DAUCompsGames/{compKey}/{gameKey}",
+    liveScoreWrittenBackendScoring:
+      "Stats/{compKey}/live_scores_backend_v1/{gameKey}/current",
+    liveScoreHistoryWrittenBackendScoring:
+      "Stats/{compKey}/live_scores_backend_v1/{gameKey}/history/{entryKey}",
+  };
+  for (const [name, trigger] of Object.entries(triggers)) {
+    const endpoint = trigger.__endpoint;
+    assert.equal(endpoint.eventTrigger?.retry, true, `${name} retries`);
+    assert.equal(endpoint.timeoutSeconds, 300, `${name} timeout`);
+    assert.deepEqual(endpoint.region, ["asia-southeast1"], `${name} region`);
+    assert.match(
+      String(endpoint.eventTrigger?.eventFilters?.resource),
+      new RegExp(`/refs/${watched[name as keyof typeof watched]
+        .replace(/[{}]/g, "\\$&")}$`),
+      `${name} path`,
+    );
+  }
+});
+
+test("officialScoreWritten: handle posts a compact command payload", async () => {
   const change = createChange(
     {
       HomeTeamScore: 12,
@@ -356,7 +447,8 @@ test("handleOfficialScoreWrittenBackendScoringWrite posts a compact command payl
     } satisfies BackendScoringFetchResponseLike;
   };
 
-  await handleOfficialScoreWrittenBackendScoringWrite(
+  await handleBackendScoringWrite(
+    "officialScoreWritten",
     change,
     {
       eventId: "event-456",
@@ -397,7 +489,7 @@ test("handleOfficialScoreWrittenBackendScoringWrite posts a compact command payl
   assert.equal(logger.errors.length, 0);
 });
 
-test("handleLiveScoreWrittenBackendScoringWrite posts payload", async () => {
+test("liveScoreWritten: handle posts payload", async () => {
   const change = createChange(
     {
       homeInterimScore: 12,
@@ -425,7 +517,8 @@ test("handleLiveScoreWrittenBackendScoringWrite posts payload", async () => {
     } satisfies BackendScoringFetchResponseLike;
   };
 
-  await handleLiveScoreWrittenBackendScoringWrite(
+  await handleBackendScoringWrite(
+    "liveScoreWritten",
     change,
     {
       eventId: "event-789",
@@ -466,13 +559,14 @@ test("handleLiveScoreWrittenBackendScoringWrite posts payload", async () => {
   assert.equal(logger.errors.length, 0);
 });
 
-test("handleLiveScoreWrittenBackendScoringWrite skips material no-ops", async () => {
+test("liveScoreWritten: handle skips material no-ops", async () => {
   const logger = new FakeLogger();
   const fetchImpl: BackendScoringFetchLike = async () => {
     throw new Error("fetch should not be called");
   };
 
-  await handleLiveScoreWrittenBackendScoringWrite(
+  await handleBackendScoringWrite(
+    "liveScoreWritten",
     createChange(
       {
         homeInterimScore: 12,
@@ -523,7 +617,7 @@ test("handleLiveScoreWrittenBackendScoringWrite skips material no-ops", async ()
   assert.equal(logger.errors.length, 0);
 });
 
-test("handleLiveScoreWrittenBackendScoringWrite posts on score change", async () => {
+test("liveScoreWritten: handle posts on score change", async () => {
   const logger = new FakeLogger();
   let fetchCalled = false;
   const fetchImpl: BackendScoringFetchLike = async () => {
@@ -537,7 +631,8 @@ test("handleLiveScoreWrittenBackendScoringWrite posts on score change", async ()
     } satisfies BackendScoringFetchResponseLike;
   };
 
-  await handleLiveScoreWrittenBackendScoringWrite(
+  await handleBackendScoringWrite(
+    "liveScoreWritten",
     createChange(
       {
         homeInterimScore: 12,
@@ -569,13 +664,14 @@ test("handleLiveScoreWrittenBackendScoringWrite posts on score change", async ()
   assert.equal(logger.errors.length, 0);
 });
 
-test("handleOfficialScoreWrittenBackendScoringWrite skips no-op score writes", async () => {
+test("officialScoreWritten: handle skips no-op score writes", async () => {
   const logger = new FakeLogger();
   const fetchImpl: BackendScoringFetchLike = async () => {
     throw new Error("fetch should not be called");
   };
 
-  await handleOfficialScoreWrittenBackendScoringWrite(
+  await handleBackendScoringWrite(
+    "officialScoreWritten",
     createChange(
       {
         HomeTeamScore: 12,
@@ -604,7 +700,7 @@ test("handleOfficialScoreWrittenBackendScoringWrite skips no-op score writes", a
   assert.equal(logger.errors.length, 0);
 });
 
-test("handleTipWrittenBackendScoringWrite logs and skips when command secret is missing", async () => {
+test("tipWritten: handle logs and skips when command secret is missing", async () => {
   const change = createChange(null, {
     tip: "home",
     submittedAtUTC: "2026-01-03T12:00:00Z",
@@ -622,7 +718,8 @@ test("handleTipWrittenBackendScoringWrite logs and skips when command secret is 
     } satisfies BackendScoringFetchResponseLike;
   };
 
-  await handleTipWrittenBackendScoringWrite(
+  await handleBackendScoringWrite(
+    "tipWritten",
     change,
     {
       eventId: "event-123",
@@ -681,10 +778,10 @@ function recordingFetch(
   return {calls, fetchImpl};
 }
 
-test("buildLiveScoreHistoryWrittenBackendScoringCommand names the game and the history", () => {
-  const command = buildLiveScoreHistoryWrittenBackendScoringCommand(
-    "comp2026",
-    "nrl-01-001",
+test("liveScoreHistoryWritten: build names the game and the history", () => {
+  const command = buildBackendScoringCommand(
+    "liveScoreHistoryWritten",
+    {compKey: "comp2026", gameKey: "nrl-01-001"},
     "event-history-1",
   );
 
@@ -703,7 +800,8 @@ test("a new history entry posts one aggregation command, not a scoring one", asy
   const logger = new FakeLogger();
   const {calls, fetchImpl} = recordingFetch();
 
-  await handleLiveScoreHistoryWrittenBackendScoringWrite(
+  await handleBackendScoringWrite(
+    "liveScoreHistoryWritten",
     createChange(null, HISTORY_ENTRY),
     HISTORY_CONTEXT,
     {
@@ -733,12 +831,14 @@ test("a corrected or removed history entry posts too: the snapshot is rebuilt", 
     logger: new FakeLogger(),
   };
 
-  await handleLiveScoreHistoryWrittenBackendScoringWrite(
+  await handleBackendScoringWrite(
+    "liveScoreHistoryWritten",
     createChange(HISTORY_ENTRY, {...HISTORY_ENTRY, interimScore: 12}),
     HISTORY_CONTEXT,
     deps,
   );
-  await handleLiveScoreHistoryWrittenBackendScoringWrite(
+  await handleBackendScoringWrite(
+    "liveScoreHistoryWritten",
     createChange(HISTORY_ENTRY, null),
     {...HISTORY_CONTEXT, eventId: "event-history-2"},
     deps,
@@ -750,7 +850,8 @@ test("a corrected or removed history entry posts too: the snapshot is rebuilt", 
 test("a history write that changes nothing posts nothing", async () => {
   const {calls, fetchImpl} = recordingFetch();
 
-  await handleLiveScoreHistoryWrittenBackendScoringWrite(
+  await handleBackendScoringWrite(
+    "liveScoreHistoryWritten",
     createChange(HISTORY_ENTRY, {...HISTORY_ENTRY}),
     HISTORY_CONTEXT,
     {
@@ -768,7 +869,8 @@ test("a history event without its game posts nothing and says so", async () => {
   const logger = new FakeLogger();
   const {calls, fetchImpl} = recordingFetch();
 
-  await handleLiveScoreHistoryWrittenBackendScoringWrite(
+  await handleBackendScoringWrite(
+    "liveScoreHistoryWritten",
     createChange(null, HISTORY_ENTRY),
     {eventId: "event-history-3", params: {compKey: "comp2026"}},
     {
@@ -788,7 +890,8 @@ test("a worker that is down fails the history event so it can be retried", async
   const {fetchImpl} = recordingFetch(503);
 
   await assert.rejects(
-    handleLiveScoreHistoryWrittenBackendScoringWrite(
+    handleBackendScoringWrite(
+      "liveScoreHistoryWritten",
       createChange(null, HISTORY_ENTRY),
       HISTORY_CONTEXT,
       {
@@ -806,7 +909,8 @@ test("a history event with no command secret posts nothing", async () => {
   const logger = new FakeLogger();
   const {calls, fetchImpl} = recordingFetch();
 
-  await handleLiveScoreHistoryWrittenBackendScoringWrite(
+  await handleBackendScoringWrite(
+    "liveScoreHistoryWritten",
     createChange(null, HISTORY_ENTRY),
     HISTORY_CONTEXT,
     {

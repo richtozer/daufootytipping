@@ -49,7 +49,7 @@ void main() {
     );
 
     setUp(() {
-      vm = DAUCompsViewModel(null, false, skipInit: true);
+      vm = DAUCompsViewModel(null, skipInit: true);
       mockGamesVM = MockGamesViewModel();
       mockTeamsVM = MockTeamsViewModel();
 
@@ -66,6 +66,8 @@ void main() {
       // Wire the mocked GamesVM into the VM
       vm.gamesViewModel = mockGamesVM;
       when(() => mockGamesVM.teamsViewModel).thenReturn(mockTeamsVM);
+      when(() => mockGamesVM.selectedDAUComp).thenReturn(comp);
+      when(() => mockGamesVM.loadedGames).thenReturn(null);
     });
 
     test('caches calculated ladder and reuses it', () async {
@@ -431,7 +433,7 @@ void main() {
 
     test('returns null when selectedDAUComp is null', () async {
       // New instance without selected comp
-      final vm2 = DAUCompsViewModel(null, false, skipInit: true);
+      final vm2 = DAUCompsViewModel(null, skipInit: true);
       vm2.gamesViewModel =
           mockGamesVM; // even if set, method should early-return
 
