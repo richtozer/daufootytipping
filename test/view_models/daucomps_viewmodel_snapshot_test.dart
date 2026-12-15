@@ -26,7 +26,11 @@ class _MockDatabaseEvent extends Mock implements DatabaseEvent {}
 class _MockDataSnapshot extends Mock implements DataSnapshot {}
 
 class _FakeDauCompsRepository implements DauCompsRepository {
-  final StreamController<DatabaseEvent> events = StreamController();
+  /// With [sync], a snapshot is handled inside [StreamController.add].
+  _FakeDauCompsRepository({bool sync = false})
+    : events = StreamController(sync: sync);
+
+  final StreamController<DatabaseEvent> events;
 
   @override
   Stream<DatabaseEvent> streamDauComps(String daucompsPath) => events.stream;
@@ -254,7 +258,64 @@ void main() {
       );
       await pumpEventQueue();
       expect(viewModel.selectedDAUComp?.dbkey, 'comp-c');
+      expect(viewModel.activeDAUComp, same(viewModel.selectedDAUComp));
     });
+
+    test('when a comp made active is not yet in the comps while another is '
+        'shown', () async {
+      repo.events.add(event({'comp-a': compJson('Comp A')}));
+      await viewModel.otherViewModelsLoadComplete;
+
+      await viewModel.changeActiveComp('comp-c');
+      expect(viewModel.selectedDAUComp?.dbkey, 'comp-a');
+
+      repo.events.add(
+        event({'comp-a': compJson('Comp A'), 'comp-c': compJson('Comp C')}),
+      );
+      await pumpEventQueue();
+      expect(viewModel.selectedDAUComp?.dbkey, 'comp-c');
+      expect(viewModel.activeDAUComp, same(viewModel.selectedDAUComp));
+    });
+
+    test('when the active comp is deleted and restored while a past comp is '
+        'viewed', () async {
+      repo.events.add(
+        event({'comp-a': compJson('Comp A'), 'comp-b': compJson('Comp B')}),
+      );
+      await viewModel.otherViewModelsLoadComplete;
+      final pastComp = viewModel.daucomps.firstWhere(
+        (c) => c.dbkey == 'comp-b',
+      );
+      await viewModel.changeDisplayedDAUComp(pastComp, false);
+
+      repo.events.add(event({'comp-b': compJson('Comp B')}));
+      await pumpEventQueue();
+      expect(viewModel.activeDAUComp, isNull);
+
+      repo.events.add(
+        event({'comp-a': compJson('Comp A'), 'comp-b': compJson('Comp B')}),
+      );
+      await pumpEventQueue();
+      expect(viewModel.activeDAUComp?.dbkey, 'comp-a');
+    });
+  });
+
+  test('disposing before startup has shown the first comp builds nothing', () async {
+    final repo = _FakeDauCompsRepository(sync: true);
+    final children = FakeCompChildViewModels(games);
+    final viewModel = DAUCompsViewModel(
+      'comp-a',
+      repo: repo,
+      children: children,
+    );
+
+    // The snapshot is handled at once, so dispose lands before startup resumes.
+    repo.events.add(event({'comp-a': compJson('Comp A')}));
+    viewModel.dispose();
+    await pumpEventQueue();
+
+    expect(children.gamesBuiltFor, isEmpty);
+    await repo.events.close();
   });
 
   test('a tipper\'s view models attach to the comps view model without registering stats in di', () async {

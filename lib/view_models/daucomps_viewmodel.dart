@@ -102,10 +102,16 @@ class DAUCompsViewModel extends ChangeNotifier {
     await _showActiveComp();
   }
 
-  /// Shows the comp [_activeCompKey] names, when the comps hold it. Until then
-  /// each comps snapshot tries again, while no comp is shown.
+  /// Makes the comp [_activeCompKey] names the active comp and shows it, unless
+  /// it is already active and a comp is shown. Each comps snapshot after the
+  /// first calls this, so a comp missing from the comps is shown once it
+  /// arrives, and a comp the user chose to view is left alone.
   Future<void> _showActiveComp() async {
     final String? compKey = _activeCompKey;
+    final bool activeIsCurrent = compKey == null
+        ? _activeDAUComp != null
+        : _activeDAUComp?.dbkey == compKey;
+    if (activeIsCurrent && _selectedDAUComp != null) return;
     final DAUComp? comp = compKey == null
         ? _daucomps.firstOrNull
         : _daucomps.firstWhereOrNull((daucomp) => daucomp.dbkey == compKey);
@@ -122,6 +128,7 @@ class DAUCompsViewModel extends ChangeNotifier {
     DAUComp changeToDAUComp,
     bool changingActiveComp,
   ) async {
+    if (_disposed) return;
     _selectedDAUComp = changeToDAUComp;
     _roundGamesCache.clear();
     clearLeagueLadderCache();
@@ -137,12 +144,9 @@ class DAUCompsViewModel extends ChangeNotifier {
   /// model started with, so screens holding this view model follow the change.
   Future<void> changeActiveComp(String compDbKey) async {
     await _initDone.future;
+    log('DAUCompsViewModel.changeActiveComp: $compDbKey');
     _activeCompKey = compDbKey;
-    final DAUComp? comp = await findComp(compDbKey);
-    log(
-      'DAUCompsViewModel.changeActiveComp: $compDbKey found: ${comp != null}',
-    );
-    if (comp != null) await changeDisplayedDAUComp(comp, true);
+    await _showActiveComp();
   }
 
   Future<void> selectedTipperChanged() async {
@@ -271,9 +275,7 @@ class DAUCompsViewModel extends ChangeNotifier {
     notifyListeners();
     // The first snapshot is left to _init. A later one may bring back a comp
     // that was missing or deleted, such as after the comps are restored.
-    if (!firstLoad && _selectedDAUComp == null) {
-      unawaited(_showActiveComp());
-    }
+    if (!firstLoad) unawaited(_showActiveComp());
   }
 
   bool _gamesLinked = false;
@@ -396,8 +398,11 @@ class DAUCompsViewModel extends ChangeNotifier {
     selectedTipperTipsViewModel = null;
   }
 
+  bool _disposed = false;
+
   @override
   void dispose() {
+    _disposed = true;
     unawaited(_daucompsStream?.cancel());
     _kickoffRefreshScheduler.dispose();
     _stopChildViewModels();
