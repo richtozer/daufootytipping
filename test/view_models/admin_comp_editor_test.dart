@@ -11,19 +11,18 @@ import 'package:daufootytipping/models/scoring.dart';
 import 'package:daufootytipping/models/team.dart';
 import 'package:daufootytipping/repositories/daucomps_repository.dart';
 import 'package:daufootytipping/services/daucomp_saver.dart';
-import 'package:daufootytipping/services/selection_init_coordinator.dart';
 import 'package:daufootytipping/services/url_health_checker.dart';
 import 'package:daufootytipping/view_models/admin_comp_editor.dart';
 import 'package:daufootytipping/view_models/config_viewmodel.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
 import 'package:daufootytipping/view_models/games_viewmodel.dart';
-import 'package:daufootytipping/view_models/stats_viewmodel.dart';
-import 'package:daufootytipping/view_models/tips_viewmodel.dart';
 import 'package:daufootytipping/view_models/teams_viewmodel.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+
+import '../support/fake_comp_child_view_models.dart';
 
 class _MockCompAdminActions extends Mock implements CompAdminActions {}
 
@@ -91,26 +90,6 @@ class _FakeDauCompsRepository implements DauCompsRepository {
     newCompKeyCalls++;
     return 'new-comp';
   }
-}
-
-class _FakeSelectionInitCoordinator extends SelectionInitCoordinator {
-  const _FakeSelectionInitCoordinator(this.gamesViewModel);
-
-  final GamesViewModel gamesViewModel;
-
-  @override
-  Future<SelectionInitResult> initializeUser({
-    required DAUComp selectedComp,
-    required GamesViewModel Function() createGamesViewModel,
-    required Future<void> Function() awaitTippersReady,
-    required StatsViewModel Function(DAUComp, GamesViewModel)
-    createStatsViewModel,
-    required TipsViewModel Function(GamesViewModel) createTipsViewModel,
-  }) async => SelectionInitResult(
-    gamesViewModel: gamesViewModel,
-    statsViewModel: null,
-    tipsViewModel: null,
-  );
 }
 
 DAUComp _comp({required List<DAURound> rounds, required DateTime nrlEnd}) =>
@@ -451,7 +430,7 @@ void main() {
     final realAdminVm = DAUCompsViewModel(
       'comp-1',
       repo: repo,
-      selectionInit: _FakeSelectionInitCoordinator(gamesViewModel),
+      children: FakeCompChildViewModels(gamesViewModel),
     );
     final actions = _realActions(
       repo,
@@ -1662,7 +1641,7 @@ void main() {
       final realAdminVm = DAUCompsViewModel(
         'comp-1',
         repo: repo,
-        selectionInit: _FakeSelectionInitCoordinator(gamesViewModel),
+        children: FakeCompChildViewModels(gamesViewModel),
       );
       final actions = _realActions(
         repo,
@@ -1731,7 +1710,7 @@ void main() {
       final scoredAdminVm = DAUCompsViewModel(
         'comp-1',
         repo: scoredRepo,
-        selectionInit: _FakeSelectionInitCoordinator(gamesViewModel),
+        children: FakeCompChildViewModels(gamesViewModel),
       );
       addTearDown(scoredAdminVm.dispose);
 

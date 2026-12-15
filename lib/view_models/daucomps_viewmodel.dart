@@ -12,18 +12,17 @@ import 'package:daufootytipping/repositories/daucomps_repository.dart';
 import 'package:daufootytipping/services/daucomp_round_linker.dart';
 import 'package:daufootytipping/services/daucomp_round_queries.dart'
     as round_queries;
-import 'package:daufootytipping/services/daucomp_user_vm_initializer.dart';
 import 'package:daufootytipping/services/daucomps_snapshot_handler.dart';
 import 'package:daufootytipping/services/kickoff_refresh_scheduler.dart';
 import 'package:daufootytipping/services/league_ladder_cache.dart';
-import 'package:daufootytipping/services/selection_init_coordinator.dart';
+import 'package:daufootytipping/services/startup_profiling.dart';
+import 'package:daufootytipping/view_models/comp_child_view_models.dart';
 import 'package:daufootytipping/view_models/games_viewmodel.dart';
 import 'package:daufootytipping/view_models/stats_viewmodel.dart';
 import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
 import 'package:daufootytipping/view_models/tips_viewmodel.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/foundation.dart';
-import 'package:watch_it/watch_it.dart';
 
 class DAUCompsViewModel extends ChangeNotifier {
   List<DAUComp> _daucomps = [];
@@ -59,24 +58,20 @@ class DAUCompsViewModel extends ChangeNotifier {
       const DauCompsSnapshotHandler();
   final DauCompRoundLinker _roundLinker = const DauCompRoundLinker();
   final KickoffRefreshScheduler _kickoffRefreshScheduler;
-  final SelectionInitCoordinator _selectionInit;
-  late final DauCompUserVmInitializer _userVmInitializer =
-      DauCompUserVmInitializer(_selectionInit);
+  final CompChildViewModels _children;
   final DauCompsRepository _repo;
-  final TippersViewModel Function() _tippers;
 
   /// Shows the comp [_initDAUCompDbKey], or the first comp when it is null.
   /// With [skipInit], loads nothing until a test drives it. Tests may pass
-  /// their own [selectionInit] and [kickoffRefreshScheduler].
+  /// their own [children] and [kickoffRefreshScheduler].
   DAUCompsViewModel(
     this._initDAUCompDbKey, {
     bool skipInit = false,
     DauCompsRepository? repo,
-    SelectionInitCoordinator selectionInit = const SelectionInitCoordinator(),
+    CompChildViewModels children = const CompChildViewModels(),
     KickoffRefreshScheduler? kickoffRefreshScheduler,
   }) : _repo = repo ?? FirebaseDauCompsRepository(),
-       _tippers = (() => di<TippersViewModel>()),
-       _selectionInit = selectionInit,
+       _children = children,
        _kickoffRefreshScheduler =
            kickoffRefreshScheduler ?? KickoffRefreshScheduler() {
     log('DAUCompsViewModel() created with comp: $_initDAUCompDbKey');
@@ -129,7 +124,7 @@ class DAUCompsViewModel extends ChangeNotifier {
       _activeDAUComp = _selectedDAUComp;
     }
 
-    await _initializeAndResetViewModels();
+    await _initializeUserViewModels();
     _scheduleNextKickoffRefresh();
     notifyListeners();
   }
@@ -146,7 +141,7 @@ class DAUCompsViewModel extends ChangeNotifier {
   }
 
   Future<void> selectedTipperChanged() async {
-    await _initializeAndResetViewModels();
+    await _initializeUserViewModels();
     _scheduleNextKickoffRefresh();
     notifyListeners();
   }
@@ -159,44 +154,74 @@ class DAUCompsViewModel extends ChangeNotifier {
     return _selectedDAUComp == _activeDAUComp;
   }
 
-  Future<void> _initializeAndResetViewModels() async {
-    if (_selectedDAUComp == null) {
+  /// Counts the starts of the child view models, so only the newest attaches.
+  int _childStarts = 0;
+
+  /// Builds games, stats and tips for the selected comp, once the user is
+  /// linked to a tipper. A start that a newer one overtook during a wait
+  /// disposes what it built instead of attaching it.
+  Future<void> _initializeUserViewModels() async {
+    final int start = ++_childStarts;
+    bool overtaken() => start != _childStarts;
+    _disposeChildViewModels();
+    await initialDAUCompLoadComplete;
+    final DAUComp? comp = _selectedDAUComp;
+    if (overtaken()) return;
+    if (comp == null) {
       log(
         'Cannot determine current DAUComp. Check 1) AppCheck, 2) database is empty or 3) database is corrupt. No fixture update will be triggered.',
       );
       return;
     }
-
-    await _initializeUserViewModels();
-    if (!_otherViewModels.isCompleted) {
-      _otherViewModels.complete();
-    }
-  }
-
-  Future<void> _initializeUserViewModels() async {
-    _disposeChildViewModels();
-    await _userVmInitializer.initialize(
-      selectedComp: () => _selectedDAUComp,
-      initialLoadComplete: initialDAUCompLoadComplete,
-      builders: DauCompUserVmBuilders(
-        createGamesViewModel: (comp) => GamesViewModel(comp, this),
-        tippers: _tippers,
-        createStatsViewModel: (comp, gamesVm, tippersVm) =>
-            StatsViewModel(comp, gamesVm, tippersVm),
-        createTipsViewModel: (comp, gamesVm, tippersVm) =>
-            TipsViewModel.forTipper(comp, gamesVm, tippersVm.selectedTipper),
-      ),
-      onInitialized: _attachUserViewModels,
+    final Map<String, Object?> compArgs = {'compDbKey': comp.dbkey};
+    await StartupProfiling.trackAsync(
+      'startup.initialize_user_view_models',
+      () async {
+        final GamesViewModel games = StartupProfiling.trackSync(
+          'startup.create_games_view_model',
+          () => _children.games(comp, this),
+        );
+        // Do not block startup on loading the full tippers list.
+        await StartupProfiling.trackAsync(
+          'startup.await_user_linked',
+          () => _children.tippers().isUserLinked,
+        );
+        if (overtaken()) {
+          games.dispose();
+          return;
+        }
+        final TippersViewModel tippers = _children.tippers();
+        final StatsViewModel stats = StartupProfiling.trackSync(
+          'startup.create_stats_view_model',
+          () => _children.stats(comp, games, tippers),
+        );
+        final TipsViewModel tips = StartupProfiling.trackSync(
+          'startup.create_tips_view_model',
+          () => _children.tips(comp, games, tippers),
+        );
+        _attachUserViewModels(games, stats, tips);
+        StartupProfiling.instant(
+          'startup.user_view_models_ready',
+          arguments: compArgs,
+        );
+      },
+      arguments: compArgs,
     );
   }
 
-  void _attachUserViewModels(SelectionInitResult res) {
-    gamesViewModel = res.gamesViewModel..addListener(_gamesViewModelUpdated);
-    statsViewModel = res.statsViewModel?..addListener(_otherViewModelUpdated);
-    selectedTipperTipsViewModel = res.tipsViewModel
-      ?..addListener(_otherViewModelUpdated);
+  void _attachUserViewModels(
+    GamesViewModel games,
+    StatsViewModel stats,
+    TipsViewModel tips,
+  ) {
+    gamesViewModel = games..addListener(_gamesViewModelUpdated);
+    statsViewModel = stats..addListener(_otherViewModelUpdated);
+    selectedTipperTipsViewModel = tips..addListener(_otherViewModelUpdated);
     // Games that loaded before the listener was attached are linked now.
     _linkRounds();
+    if (!_otherViewModels.isCompleted) {
+      _otherViewModels.complete();
+    }
   }
 
   void _listenToDAUComps() {

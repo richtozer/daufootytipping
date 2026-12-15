@@ -13,19 +13,18 @@ import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_edit_rounds_
 import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_edit_warning.dart';
 import 'package:daufootytipping/repositories/daucomps_repository.dart';
 import 'package:daufootytipping/services/daucomp_saver.dart';
-import 'package:daufootytipping/services/selection_init_coordinator.dart';
 import 'package:daufootytipping/view_models/app_controls_viewmodel.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
 import 'package:daufootytipping/view_models/config_viewmodel.dart';
 import 'package:daufootytipping/view_models/games_viewmodel.dart';
-import 'package:daufootytipping/view_models/stats_viewmodel.dart';
-import 'package:daufootytipping/view_models/tips_viewmodel.dart';
 import 'package:daufootytipping/widgets/app_admin_page.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:watch_it/watch_it.dart';
+
+import '../../support/fake_comp_child_view_models.dart';
 
 import '../../support/app_controls_test_app.dart';
 
@@ -52,26 +51,6 @@ class _FakeDauCompsRepository implements DauCompsRepository {
 
   @override
   Future<String> newCompKey(String daucompsPath) async => 'new-comp';
-}
-
-class _FakeSelectionInitCoordinator extends SelectionInitCoordinator {
-  const _FakeSelectionInitCoordinator(this.gamesViewModel);
-
-  final GamesViewModel gamesViewModel;
-
-  @override
-  Future<SelectionInitResult> initializeUser({
-    required DAUComp selectedComp,
-    required GamesViewModel Function() createGamesViewModel,
-    required Future<void> Function() awaitTippersReady,
-    required StatsViewModel Function(DAUComp, GamesViewModel)
-    createStatsViewModel,
-    required TipsViewModel Function(GamesViewModel) createTipsViewModel,
-  }) async => SelectionInitResult(
-    gamesViewModel: gamesViewModel,
-    statsViewModel: null,
-    tipsViewModel: null,
-  );
 }
 
 void main() {
@@ -690,7 +669,7 @@ void main() {
       final compsVm = DAUCompsViewModel(
         'viewed-comp',
         repo: repo,
-        selectionInit: _FakeSelectionInitCoordinator(adminGames),
+        children: FakeCompChildViewModels(adminGames),
       );
       addTearDown(compsVm.dispose);
       when(() => adminGames.selectedDAUComp)

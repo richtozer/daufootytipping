@@ -4,7 +4,6 @@ import 'package:daufootytipping/constants/paths.dart' as p;
 import 'package:daufootytipping/models/daucomp.dart';
 import 'package:daufootytipping/models/dauround.dart';
 import 'package:daufootytipping/repositories/daucomps_repository.dart';
-import 'package:daufootytipping/services/selection_init_coordinator.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
 import 'package:daufootytipping/view_models/games_viewmodel.dart';
 import 'package:daufootytipping/view_models/stats_viewmodel.dart';
@@ -13,6 +12,8 @@ import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:watch_it/watch_it.dart';
+
+import '../support/fake_comp_child_view_models.dart';
 
 class _MockGamesViewModel extends Mock implements GamesViewModel {}
 
@@ -35,23 +36,6 @@ class _FakeDauCompsRepository implements DauCompsRepository {
 
   @override
   Future<String> newCompKey(String daucompsPath) async => 'new-comp';
-}
-
-/// Hands back ready-made child view models instead of building real ones.
-class _FakeSelectionInitCoordinator extends SelectionInitCoordinator {
-  const _FakeSelectionInitCoordinator(this.result);
-
-  final SelectionInitResult result;
-
-  @override
-  Future<SelectionInitResult> initializeUser({
-    required DAUComp selectedComp,
-    required GamesViewModel Function() createGamesViewModel,
-    required Future<void> Function() awaitTippersReady,
-    required StatsViewModel Function(DAUComp, GamesViewModel)
-    createStatsViewModel,
-    required TipsViewModel Function(GamesViewModel) createTipsViewModel,
-  }) async => result;
 }
 
 void main() {
@@ -119,13 +103,7 @@ void main() {
     final viewModel = DAUCompsViewModel(
       'comp-a',
       repo: repo,
-      selectionInit: _FakeSelectionInitCoordinator(
-        SelectionInitResult(
-          gamesViewModel: games,
-          statsViewModel: null,
-          tipsViewModel: null,
-        ),
-      ),
+      children: FakeCompChildViewModels(games),
     );
 
     repo.events.add(
@@ -181,13 +159,7 @@ void main() {
       final viewModel = DAUCompsViewModel(
         'comp-a',
         repo: repo,
-        selectionInit: _FakeSelectionInitCoordinator(
-          SelectionInitResult(
-            gamesViewModel: games,
-            statsViewModel: null,
-            tipsViewModel: null,
-          ),
-        ),
+        children: FakeCompChildViewModels(games),
       );
 
       // Asked before the comps have even loaded.
@@ -211,13 +183,7 @@ void main() {
     final viewModel = DAUCompsViewModel(
       null,
       skipInit: true,
-      selectionInit: _FakeSelectionInitCoordinator(
-        SelectionInitResult(
-          gamesViewModel: games,
-          statsViewModel: stats,
-          tipsViewModel: tips,
-        ),
-      ),
+      children: FakeCompChildViewModels(games, stats: stats, tips: tips),
     )..completeInitialDAUCompLoadForTest();
 
     await viewModel.changeDisplayedDAUComp(
@@ -247,13 +213,7 @@ void main() {
     final viewModel = DAUCompsViewModel(
       'comp-a',
       repo: repo,
-      selectionInit: _FakeSelectionInitCoordinator(
-        SelectionInitResult(
-          gamesViewModel: games,
-          statsViewModel: stats,
-          tipsViewModel: null,
-        ),
-      ),
+      children: FakeCompChildViewModels(games, stats: stats),
     );
     addTearDown(() async {
       viewModel.dispose();
