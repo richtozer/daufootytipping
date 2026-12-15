@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:daufootytipping/models/daucomp.dart';
 import 'package:daufootytipping/models/dauround.dart';
 import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_edit_buttons.dart';
@@ -31,7 +29,6 @@ class DAUCompsEditPage extends StatefulWidget {
 }
 
 class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
-  bool disableBack = false;
   late final AdminCompEditor _editor;
 
   late final TextEditingController _daucompNameController;
@@ -43,10 +40,6 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
   final GlobalKey<FormState> _formKey = GlobalKey();
   bool _isRevertingCutoff = false;
 
-  /// What the Run updates action last showed, so the page rebuilds only when
-  /// that changes.
-  late ({bool ready, bool busy}) _shownRunUpdates;
-
   @override
   void initState() {
     super.initState();
@@ -56,8 +49,6 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
       isSavedActive: _isSavedActive,
       adminViewModel: widget.adminDauCompsViewModel,
     );
-    _shownRunUpdates = _runUpdatesState();
-    _editor.addListener(_refreshRunUpdatesAction);
 
     final draft = _editor.draft;
     _daucompNameController = TextEditingController(text: draft.name);
@@ -93,7 +84,6 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
     _daucompNrlJsonURLController.dispose();
     _nrlRegularCompEndDateController.dispose();
     _aflRegularCompEndDateController.dispose();
-    _editor.removeListener(_refreshRunUpdatesAction);
     _editor.dispose();
     super.dispose();
   }
@@ -158,42 +148,31 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
     if (!isValid) {
       return;
     }
-    setState(() => disableBack = true);
-    final progress = compSaveProgressDialog(_editor.adminViewModel)
-      ..show(context);
-    try {
-      final outcome = await _editor.save();
-      if (!mounted) {
-        return;
-      }
-      await progress.close(context);
-      if (!mounted) {
-        return;
-      }
-      switch (outcome.status) {
-        case CompSaveStatus.saved:
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              backgroundColor: Colors.green,
-              content: Text(outcome.message),
-              duration: const Duration(seconds: 4),
-            ),
-          );
-          Navigator.of(context).pop();
-        case CompSaveStatus.failed:
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(outcome.message),
-              backgroundColor: Colors.red,
-            ),
-          );
-        case CompSaveStatus.unexpectedError:
-          await _showSaveFailed(context);
-      }
-    } finally {
-      if (mounted) {
-        setState(() => disableBack = false);
-      }
+    final progress = compSaveProgressDialog(_editor)..show(context);
+    final outcome = await _editor.save();
+    if (!mounted) {
+      return;
+    }
+    await progress.close(context);
+    if (!mounted) {
+      return;
+    }
+    switch (outcome.status) {
+      case CompSaveStatus.saved:
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: Colors.green,
+            content: Text(outcome.message),
+            duration: const Duration(seconds: 4),
+          ),
+        );
+        Navigator.of(context).pop();
+      case CompSaveStatus.failed:
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(outcome.message), backgroundColor: Colors.red),
+        );
+      case CompSaveStatus.unexpectedError:
+        await _showSaveFailed(context);
     }
   }
 
@@ -247,7 +226,7 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
       listenable: _editor,
       builder: (context, _) {
         return PopScope(
-          canPop: !disableBack && _editor.canPop,
+          canPop: _editor.canPop,
           onPopInvokedWithResult: (didPop, result) =>
               _confirmDiscardChanges(didPop),
           child: AppAdminPage(
@@ -276,7 +255,6 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
                           _nrlRegularCompEndDateController,
                       aflRegularCompEndDateController:
                           _aflRegularCompEndDateController,
-                      dauCompsViewModel: _editor.adminViewModel,
                       onFormInteracted: _onFormInteracted,
                       isLocallyMarkedActive: _editor.draft.isMarkedActive,
                       onActiveStatusChangedLocally: (bool newValue) =>
@@ -301,53 +279,25 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
   }
 
   /// Manual repair steps, kept in the corner with Save and Back. Only an
-  /// existing comp has fixtures and scores to repair. The page rebuilds as the
-  /// update starts and ends, which is when the busy state changes.
+  /// existing comp has fixtures and scores to repair.
   AppGlassAction? _runUpdatesAction() {
-    final daucomp = widget.daucomp;
-    if (daucomp == null) {
+    if (_editor.isNewComp) {
       return null;
     }
-    final state = _runUpdatesState();
+    final isUpdating = _editor.isRunningUpdates || _editor.isDownloading;
     return AppGlassAction(
       icon: Icons.sync,
-      label: state.busy ? 'Updating' : 'Run updates',
-      onPressed: !state.ready || state.busy
+      label: isUpdating ? 'Updating' : 'Run updates',
+      onPressed: !_editor.ready || _editor.busy
           ? null
-          : () => runAdminUpdates(
-              context: context,
-              dauCompsViewModel: _editor.adminViewModel,
-              daucomp: daucomp,
-              onDisableBack: (bool disabled) =>
-                  setState(() => disableBack = disabled),
-            ),
+          : () => runAdminUpdates(context: context, editor: _editor),
     );
-  }
-
-  /// Whether Run updates has anything to run against yet, and whether an
-  /// update is already under way.
-  ({bool ready, bool busy}) _runUpdatesState() {
-    if (!_editor.ready) {
-      return (ready: false, busy: false);
-    }
-    return (ready: true, busy: _editor.isDownloading);
-  }
-
-  void _refreshRunUpdatesAction() {
-    if (!mounted) {
-      return;
-    }
-    final state = _runUpdatesState();
-    if (state == _shownRunUpdates) {
-      return;
-    }
-    setState(() => _shownRunUpdates = state);
   }
 
   /// Asks before Back throws away unsaved edits. While a save or an update
   /// runs, Back waits for it instead.
   Future<void> _confirmDiscardChanges(bool didPop) async {
-    if (didPop || disableBack || !mounted) {
+    if (didPop || _editor.busy || !mounted) {
       return;
     }
     await showDialog<void>(

@@ -9,20 +9,16 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:daufootytipping/models/daucomp.dart';
 import 'package:daufootytipping/models/league.dart';
 import 'package:daufootytipping/pages/admin_daucomps/admin_progress_dialog.dart';
-import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
 import 'package:daufootytipping/theme_data.dart';
+import 'package:daufootytipping/view_models/admin_comp_editor.dart';
 
-/// Asks which manual repair steps to run, then runs them with a progress dialog.
-///
-/// [onDisableBack] is told when the page must hold still, which it does until
-/// the update ends, and again when it may leave.
+/// Asks which manual repair steps to run, then runs them through [editor]
+/// with a progress dialog.
 Future<void> runAdminUpdates({
   required BuildContext context,
-  required DAUCompsViewModel dauCompsViewModel,
-  required DAUComp daucomp,
-  required ValueChanged<bool> onDisableBack,
+  required AdminCompEditor editor,
 }) async {
-  final selectedSteps = await _chooseSteps(context, dauCompsViewModel);
+  final selectedSteps = await _chooseSteps(context, editor);
   if (selectedSteps == null) {
     return;
   }
@@ -38,17 +34,14 @@ Future<void> runAdminUpdates({
     progress: progress,
   );
   try {
-    onDisableBack(true);
     await Future.delayed(const Duration(milliseconds: 100));
     if (context.mounted) {
       progressDialog.show(context);
     }
 
-    final message = await _runSteps(
-      dauCompsViewModel,
-      daucomp,
+    final message = await editor.runUpdates(
       selectedSteps,
-      progress,
+      onStatus: (status) => progress.value = AdminUpdateProgress(status, null),
     );
 
     if (!context.mounted) return;
@@ -72,24 +65,18 @@ Future<void> runAdminUpdates({
     );
   } finally {
     progress.dispose();
-    if (context.mounted) {
-      onDisableBack(false);
-    }
   }
 }
 
 /// The dialog shown while a comp saves. Saving a new comp, or moving a date
 /// the fixtures depend on, downloads the fixtures, which can take a while, so
 /// the message says when that has started.
-AdminProgressDialog compSaveProgressDialog(
-  DAUCompsViewModel dauCompsViewModel,
-) {
+AdminProgressDialog compSaveProgressDialog(AdminCompEditor editor) {
   return AdminProgressDialog(
     title: 'Saving comp',
-    listenable: dauCompsViewModel,
-    progress: () => dauCompsViewModel.isDownloading
-        ? _downloadingFixtures
-        : _checkingAndSaving,
+    listenable: editor,
+    progress: () =>
+        editor.isDownloading ? _downloadingFixtures : _checkingAndSaving,
   );
 }
 
@@ -120,13 +107,13 @@ void _showOutcome(
 
 const _preparingUpdate = AdminUpdateProgress('Preparing admin update...', null);
 
-/// Asks which steps to run, unless a download is already running. Null when
-/// there is nothing to run, having told the admin why.
+/// Asks which steps to run, unless a download or update is already running.
+/// Null when there is nothing to run, having told the admin why.
 Future<AdminUpdateStepSelection?> _chooseSteps(
   BuildContext context,
-  DAUCompsViewModel dauCompsViewModel,
+  AdminCompEditor editor,
 ) async {
-  if (dauCompsViewModel.isDownloading) {
+  if (editor.isDownloading || editor.busy) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         backgroundColor: League.afl.colour,
@@ -152,39 +139,6 @@ Future<AdminUpdateStepSelection?> _chooseSteps(
     );
   }
   return null;
-}
-
-/// Runs the chosen steps, reporting each to [progress], and returns what the
-/// last one to run had to say.
-Future<String?> _runSteps(
-  DAUCompsViewModel dauCompsViewModel,
-  DAUComp daucomp,
-  AdminUpdateStepSelection selectedSteps,
-  ValueNotifier<AdminUpdateProgress> progress,
-) async {
-  String? fixtureResult;
-  if (selectedSteps.downloadFixtures) {
-    log('runAdminUpdates: starting fixture download step.');
-    progress.value = const AdminUpdateProgress('Downloading fixtures...', null);
-    fixtureResult = await dauCompsViewModel.getNetworkFixtureData(daucomp);
-    log('runAdminUpdates: fixture download step completed: $fixtureResult');
-  }
-
-  if (!selectedSteps.recalculateScoring) {
-    return fixtureResult;
-  }
-  // A backend fixture download rescores as it goes.
-  if (selectedSteps.downloadFixtures) {
-    log(
-      'runAdminUpdates: skipping UI scoring step because backend fixture download already triggered scoring.',
-    );
-    return fixtureResult;
-  }
-  log('runAdminUpdates: starting backend scoring update step.');
-  progress.value = const AdminUpdateProgress('Updating scores...', null);
-  final scoringResult = await dauCompsViewModel.rescoreWithBackend(daucomp);
-  log('runAdminUpdates: backend scoring update step completed.');
-  return scoringResult;
 }
 
 String _adminUpdateErrorMessage(Object error, bool wasScoringSelected) {
@@ -431,18 +385,6 @@ String? _relativeTime(DateTime now, DateTime? timestamp) {
   }
 
   return 'just now';
-}
-
-class AdminUpdateStepSelection {
-  final bool downloadFixtures;
-  final bool recalculateScoring;
-
-  const AdminUpdateStepSelection({
-    required this.downloadFixtures,
-    required this.recalculateScoring,
-  });
-
-  bool get hasAnyStep => downloadFixtures || recalculateScoring;
 }
 
 /// Asks which manual repair steps to run: Run returns the choice, Cancel

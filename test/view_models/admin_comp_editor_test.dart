@@ -110,6 +110,9 @@ void main() {
   setUpAll(() {
     registerFallbackValue(_round(1, DateTime.utc(2026, 3, 1)));
     registerFallbackValue(CompDraft());
+    registerFallbackValue(
+      _comp(rounds: const [], nrlEnd: DateTime.utc(2026, 8, 31)),
+    );
   });
 
   setUp(() {
@@ -823,6 +826,167 @@ void main() {
       expect(errorOutcome.status, CompSaveStatus.unexpectedError);
       expect(throwingEditor.busy, isFalse);
       expect(throwingEditor.unsaved, isTrue);
+    });
+  });
+
+  group('ready, busy, canPop, and runUpdates', () {
+    test(
+      'ready requires an existing comp and loaded games view model',
+      () async {
+        final newEditor = AdminCompEditor(
+          comp: null,
+          configViewModel: configViewModel,
+          isSavedActive: false,
+          adminViewModel: adminViewModel,
+        );
+        addTearDown(newEditor.dispose);
+        expect(newEditor.ready, isFalse);
+
+        final loaded = Completer<void>();
+        GamesViewModel? vmGames;
+        when(() => adminViewModel.gamesViewModel).thenAnswer((_) => vmGames);
+        when(() => adminViewModel.otherViewModelsLoadComplete)
+            .thenAnswer((_) => loaded.future);
+
+        final comp = _comp(
+          rounds: [_round(1, DateTime.utc(2026, 3, 1))],
+          nrlEnd: DateTime.utc(2026, 8, 31),
+        );
+        currentComp = comp;
+        final existingEditor = AdminCompEditor(
+          comp: comp,
+          configViewModel: configViewModel,
+          isSavedActive: false,
+          adminViewModel: adminViewModel,
+        );
+        addTearDown(existingEditor.dispose);
+        expect(existingEditor.ready, isFalse);
+
+        var notifications = 0;
+        existingEditor.addListener(() => notifications++);
+        vmGames = gamesViewModel;
+        loaded.complete();
+        await Future<void>.delayed(.zero);
+
+        expect(existingEditor.ready, isTrue);
+        expect(notifications, greaterThan(0));
+      },
+    );
+
+    test('runUpdates throws StateError when editing a new comp', () async {
+      final editor = AdminCompEditor(
+        comp: null,
+        configViewModel: configViewModel,
+        isSavedActive: false,
+        adminViewModel: adminViewModel,
+      );
+      addTearDown(editor.dispose);
+
+      await expectLater(
+        () => editor.runUpdates(
+          const AdminUpdateStepSelection(
+            downloadFixtures: true,
+            recalculateScoring: false,
+          ),
+        ),
+        throwsStateError,
+      );
+    });
+
+    test('runUpdates runs fixtures only, toggles busy and canPop, and notifies status', () async {
+      final comp = _comp(
+        rounds: [_round(1, DateTime.utc(2026, 3, 1))],
+        nrlEnd: DateTime.utc(2026, 8, 31),
+      );
+      currentComp = comp;
+      final downloadCompleter = Completer<String>();
+      when(() => adminViewModel.getNetworkFixtureData(comp))
+          .thenAnswer((_) => downloadCompleter.future);
+
+      final editor = AdminCompEditor(
+        comp: comp,
+        configViewModel: configViewModel,
+        isSavedActive: false,
+        adminViewModel: adminViewModel,
+      );
+      addTearDown(editor.dispose);
+
+      final statuses = <String>[];
+      final future = editor.runUpdates(
+        const AdminUpdateStepSelection(
+          downloadFixtures: true,
+          recalculateScoring: false,
+        ),
+        onStatus: statuses.add,
+      );
+
+      expect(editor.busy, isTrue);
+      expect(editor.isRunningUpdates, isTrue);
+      expect(editor.canPop, isFalse);
+      expect(statuses, ['Downloading fixtures...']);
+
+      downloadCompleter.complete('Fixtures downloaded');
+      expect(await future, 'Fixtures downloaded');
+      expect(editor.busy, isFalse);
+      expect(editor.isRunningUpdates, isFalse);
+      expect(editor.canPop, isTrue);
+      verifyNever(() => adminViewModel.rescoreWithBackend(any()));
+    });
+
+    test('runUpdates skips rescore when download also selected, runs rescore when alone, and clears busy on error', () async {
+      final comp = _comp(
+        rounds: [_round(1, DateTime.utc(2026, 3, 1))],
+        nrlEnd: DateTime.utc(2026, 8, 31),
+      );
+      currentComp = comp;
+      when(() => adminViewModel.getNetworkFixtureData(comp))
+          .thenAnswer((_) async => 'Downloaded & scored');
+      when(() => adminViewModel.rescoreWithBackend(comp))
+          .thenAnswer((_) async => 'Rescored');
+
+      final editor = AdminCompEditor(
+        comp: comp,
+        configViewModel: configViewModel,
+        isSavedActive: false,
+        adminViewModel: adminViewModel,
+      );
+      addTearDown(editor.dispose);
+
+      final bothResult = await editor.runUpdates(
+        const AdminUpdateStepSelection(
+          downloadFixtures: true,
+          recalculateScoring: true,
+        ),
+      );
+      expect(bothResult, 'Downloaded & scored');
+      verify(() => adminViewModel.getNetworkFixtureData(comp)).called(1);
+      verifyNever(() => adminViewModel.rescoreWithBackend(any()));
+
+      final statuses = <String>[];
+      final scoreResult = await editor.runUpdates(
+        const AdminUpdateStepSelection(
+          downloadFixtures: false,
+          recalculateScoring: true,
+        ),
+        onStatus: statuses.add,
+      );
+      expect(scoreResult, 'Rescored');
+      expect(statuses, ['Updating scores...']);
+      verify(() => adminViewModel.rescoreWithBackend(comp)).called(1);
+
+      when(() => adminViewModel.rescoreWithBackend(comp))
+          .thenThrow(StateError('backend down'));
+      await expectLater(
+        () => editor.runUpdates(
+          const AdminUpdateStepSelection(
+            downloadFixtures: false,
+            recalculateScoring: true,
+          ),
+        ),
+        throwsStateError,
+      );
+      expect(editor.busy, isFalse);
+      expect(editor.isRunningUpdates, isFalse);
     });
   });
 }

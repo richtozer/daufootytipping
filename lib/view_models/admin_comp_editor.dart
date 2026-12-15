@@ -31,6 +31,24 @@ enum CompField {
   aflRegularCompEndDate,
 }
 
+/// Repair actions an admin can choose to run for an existing comp.
+class AdminUpdateStepSelection {
+  /// Whether to fetch the latest fixture scores from the backend.
+  final bool downloadFixtures;
+
+  /// Whether to recalculate scoring, leaderboards, and game averages.
+  final bool recalculateScoring;
+
+  /// Creates a manual update step selection.
+  const AdminUpdateStepSelection({
+    required this.downloadFixtures,
+    required this.recalculateScoring,
+  });
+
+  /// Whether at least one repair step was selected.
+  bool get hasAnyStep => downloadFixtures || recalculateScoring;
+}
+
 /// Creates an admin-scoped [DAUCompsViewModel] wired to [configViewModel].
 @visibleForTesting
 DAUCompsViewModel createAdminDauCompsViewModel({
@@ -101,9 +119,6 @@ class AdminCompEditor extends ChangeNotifier {
   final bool _ownsAdminViewModel;
   final DAUCompsViewModel _adminViewModel;
 
-  /// Exposes the owned admin view model during migration of save/updates.
-  DAUCompsViewModel get adminViewModel => _adminViewModel;
-
   CompDraft _baseline;
   CompDraft _draft;
   String _lastValidNrlEndDate;
@@ -115,6 +130,7 @@ class AdminCompEditor extends ChangeNotifier {
   List<Game> _loadedGames = const [];
   bool _isDisposed = false;
   bool _isSaving = false;
+  bool _isRunningUpdates = false;
   bool _isLoadingGames = false;
   bool _reloadGamesPending = false;
 
@@ -153,11 +169,16 @@ class AdminCompEditor extends ChangeNotifier {
   /// Whether navigation back can proceed immediately without warning or waiting.
   bool get canPop => !busy && !unsaved;
 
-  /// Whether save or background fixture work is currently active.
-  bool get busy => _isSaving || isDownloading;
+  /// Whether save, manual updates, or background fixture work is active.
+  bool get busy => _isSaving || _isRunningUpdates || isDownloading;
 
-  /// Whether the backing admin view models have finished initial loading.
-  bool get ready => _adminViewModel.gamesViewModel != null;
+  /// Whether manual admin repair updates are currently running.
+  bool get isRunningUpdates => _isRunningUpdates;
+
+  /// Whether the backing admin view models have finished initial loading for an
+  /// existing comp.
+  bool get ready =>
+      _existingComp != null && _adminViewModel.gamesViewModel != null;
 
   /// Whether a fixture download is currently running.
   bool get isDownloading => _adminViewModel.isDownloading;
@@ -278,6 +299,50 @@ class AdminCompEditor extends ChangeNotifier {
       return const CompSaveOutcome.unexpectedError();
     } finally {
       _isSaving = false;
+      if (!_isDisposed) {
+        notifyListeners();
+      }
+    }
+  }
+
+  /// Runs selected manual repair [steps] on the existing comp, reporting step
+  /// labels to [onStatus].
+  Future<String?> runUpdates(
+    AdminUpdateStepSelection steps, {
+    ValueChanged<String>? onStatus,
+  }) async {
+    final comp = _existingComp;
+    if (comp == null) {
+      throw StateError('No existing comp to run updates on.');
+    }
+    _isRunningUpdates = true;
+    notifyListeners();
+    try {
+      String? fixtureResult;
+      if (steps.downloadFixtures) {
+        log('runAdminUpdates: starting fixture download step.');
+        onStatus?.call('Downloading fixtures...');
+        fixtureResult = await _adminViewModel.getNetworkFixtureData(comp);
+        log('runAdminUpdates: fixture download step completed: $fixtureResult');
+      }
+
+      if (!steps.recalculateScoring) {
+        return fixtureResult;
+      }
+      // A backend fixture download rescores as it goes.
+      if (steps.downloadFixtures) {
+        log(
+          'runAdminUpdates: skipping UI scoring step because backend fixture download already triggered scoring.',
+        );
+        return fixtureResult;
+      }
+      log('runAdminUpdates: starting backend scoring update step.');
+      onStatus?.call('Updating scores...');
+      final scoringResult = await _adminViewModel.rescoreWithBackend(comp);
+      log('runAdminUpdates: backend scoring update step completed.');
+      return scoringResult;
+    } finally {
+      _isRunningUpdates = false;
       if (!_isDisposed) {
         notifyListeners();
       }

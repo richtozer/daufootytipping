@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:daufootytipping/models/daucomp.dart';
-import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
 
 class AdminDaucompsEditForm extends StatelessWidget {
   final GlobalKey<FormState> formKey;
@@ -11,9 +10,6 @@ class AdminDaucompsEditForm extends StatelessWidget {
   final TextEditingController daucompNrlJsonURLController;
   final TextEditingController nrlRegularCompEndDateController;
   final TextEditingController aflRegularCompEndDateController;
-
-  /// The edit page's own view model, for the comp being edited.
-  final DAUCompsViewModel dauCompsViewModel;
   final VoidCallback onFormInteracted;
   final bool isLocallyMarkedActive; // New
   final Function(bool newValue) onActiveStatusChangedLocally; // New
@@ -27,7 +23,6 @@ class AdminDaucompsEditForm extends StatelessWidget {
     required this.daucompNrlJsonURLController,
     required this.nrlRegularCompEndDateController,
     required this.aflRegularCompEndDateController,
-    required this.dauCompsViewModel,
     required this.onFormInteracted,
     required this.isLocallyMarkedActive, // New
     required this.onActiveStatusChangedLocally, // New

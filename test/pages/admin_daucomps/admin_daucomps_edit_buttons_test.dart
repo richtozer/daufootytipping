@@ -2,13 +2,20 @@ import 'dart:async';
 
 import 'package:daufootytipping/models/daucomp.dart';
 import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_edit_buttons.dart';
+import 'package:daufootytipping/view_models/admin_comp_editor.dart';
+import 'package:daufootytipping/view_models/config_viewmodel.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
+import 'package:daufootytipping/view_models/games_viewmodel.dart';
+import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:firebase_database/firebase_database.dart';
 import 'package:mocktail/mocktail.dart';
 
 class MockDAUCompsViewModel extends Mock implements DAUCompsViewModel {}
+
+class MockConfigViewModel extends Mock implements ConfigViewModel {}
+
+class MockGamesViewModel extends Mock implements GamesViewModel {}
 
 class MockDatabaseReference extends Mock implements DatabaseReference {}
 
@@ -19,25 +26,14 @@ class MockDataSnapshot extends Mock implements DataSnapshot {}
 /// Stands in for the corner action the edit page offers: a button that runs the
 /// same update flow, so these tests keep exercising the flow itself.
 class _RunUpdatesHarness extends StatelessWidget {
-  const _RunUpdatesHarness({
-    required this.dauCompsViewModel,
-    required this.daucomp,
-    required this.onDisableBack,
-  });
+  const _RunUpdatesHarness({required this.editor});
 
-  final DAUCompsViewModel dauCompsViewModel;
-  final DAUComp daucomp;
-  final ValueChanged<bool> onDisableBack;
+  final AdminCompEditor editor;
 
   @override
   Widget build(BuildContext context) {
     return TextButton(
-      onPressed: () => runAdminUpdates(
-        context: context,
-        dauCompsViewModel: dauCompsViewModel,
-        daucomp: daucomp,
-        onDisableBack: onDisableBack,
-      ),
+      onPressed: () => runAdminUpdates(context: context, editor: editor),
       child: const Text('Run Updates'),
     );
   }
@@ -45,10 +41,15 @@ class _RunUpdatesHarness extends StatelessWidget {
 
 void main() {
   late MockDAUCompsViewModel dauCompsViewModel;
+  late MockConfigViewModel configViewModel;
+  late MockGamesViewModel gamesViewModel;
   late DAUComp comp;
+  late AdminCompEditor editor;
 
   setUp(() {
     dauCompsViewModel = MockDAUCompsViewModel();
+    configViewModel = MockConfigViewModel();
+    gamesViewModel = MockGamesViewModel();
 
     comp = DAUComp(
       dbkey: 'comp-1',
@@ -58,11 +59,29 @@ void main() {
       daurounds: const [],
     );
 
+    when(() => dauCompsViewModel.addListener(any())).thenReturn(null);
+    when(() => dauCompsViewModel.removeListener(any())).thenReturn(null);
+    when(() => dauCompsViewModel.dispose()).thenReturn(null);
+    when(() => dauCompsViewModel.selectedDAUComp).thenReturn(comp);
+    when(() => dauCompsViewModel.unassignedGames).thenReturn(const []);
+    when(() => dauCompsViewModel.splitRoundGames).thenReturn(const []);
     when(() => dauCompsViewModel.isDownloading).thenReturn(false);
+    when(() => dauCompsViewModel.otherViewModelsLoadComplete)
+        .thenAnswer((_) async {});
+    when(() => dauCompsViewModel.gamesViewModel).thenReturn(gamesViewModel);
+    when(gamesViewModel.getGames).thenAnswer((_) async => const []);
     when(() => dauCompsViewModel.getNetworkFixtureData(comp))
         .thenAnswer((_) async => 'Fixture download complete.');
     when(() => dauCompsViewModel.rescoreWithBackend(comp))
         .thenAnswer((_) async => 'Backend rescore complete.');
+
+    editor = AdminCompEditor(
+      comp: comp,
+      configViewModel: configViewModel,
+      isSavedActive: false,
+      adminViewModel: dauCompsViewModel,
+    );
+    addTearDown(editor.dispose);
   });
 
   testWidgets(
@@ -70,13 +89,7 @@ void main() {
     (tester) async {
       await tester.pumpWidget(
         MaterialApp(
-          home: Scaffold(
-            body: _RunUpdatesHarness(
-              dauCompsViewModel: dauCompsViewModel,
-              daucomp: comp,
-              onDisableBack: (_) {},
-            ),
-          ),
+          home: Scaffold(body: _RunUpdatesHarness(editor: editor)),
         ),
       );
 
@@ -113,17 +126,16 @@ void main() {
   );
 
   testWidgets('runs manual scoring through the backend', (tester) async {
-    final disableBackStates = <bool>[];
+    final busyStates = <bool>[];
+    editor.addListener(() {
+      if (busyStates.isEmpty || busyStates.last != editor.busy) {
+        busyStates.add(editor.busy);
+      }
+    });
 
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(
-          body: _RunUpdatesHarness(
-            dauCompsViewModel: dauCompsViewModel,
-            daucomp: comp,
-            onDisableBack: disableBackStates.add,
-          ),
-        ),
+        home: Scaffold(body: _RunUpdatesHarness(editor: editor)),
       ),
     );
 
@@ -134,12 +146,12 @@ void main() {
     await tester.pump(const Duration(milliseconds: 150));
     await tester.pumpAndSettle();
 
-    expect(disableBackStates, contains(true));
+    expect(busyStates, contains(true));
     expect(find.text('Backend rescore complete.'), findsOneWidget);
     verifyNever(() => dauCompsViewModel.getNetworkFixtureData(comp));
     verify(() => dauCompsViewModel.rescoreWithBackend(comp)).called(1);
 
-    expect(disableBackStates.last, false);
+    expect(busyStates.last, false);
   });
 
   testWidgets('skips UI scoring after backend fixture download', (
@@ -147,13 +159,7 @@ void main() {
   ) async {
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(
-          body: _RunUpdatesHarness(
-            dauCompsViewModel: dauCompsViewModel,
-            daucomp: comp,
-            onDisableBack: (_) {},
-          ),
-        ),
+        home: Scaffold(body: _RunUpdatesHarness(editor: editor)),
       ),
     );
 
@@ -182,13 +188,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(
-          body: _RunUpdatesHarness(
-            dauCompsViewModel: dauCompsViewModel,
-            daucomp: comp,
-            onDisableBack: (_) {},
-          ),
-        ),
+        home: Scaffold(body: _RunUpdatesHarness(editor: editor)),
       ),
     );
 
@@ -216,13 +216,7 @@ void main() {
         .thenThrow(StateError('Backend scoring URL is not configured.'));
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(
-          body: _RunUpdatesHarness(
-            dauCompsViewModel: dauCompsViewModel,
-            daucomp: comp,
-            onDisableBack: (_) {},
-          ),
-        ),
+        home: Scaffold(body: _RunUpdatesHarness(editor: editor)),
       ),
     );
 
@@ -240,13 +234,7 @@ void main() {
   testWidgets('shows the backend completion message once', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(
-          body: _RunUpdatesHarness(
-            dauCompsViewModel: dauCompsViewModel,
-            daucomp: comp,
-            onDisableBack: (_) {},
-          ),
-        ),
+        home: Scaffold(body: _RunUpdatesHarness(editor: editor)),
       ),
     );
 

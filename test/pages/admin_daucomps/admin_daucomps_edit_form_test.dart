@@ -1,11 +1,7 @@
 import 'package:daufootytipping/models/daucomp.dart';
 import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_edit_form.dart';
-import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mocktail/mocktail.dart';
-
-class _MockDAUCompsViewModel extends Mock implements DAUCompsViewModel {}
 
 void main() {
   Future<void> pumpForm(
@@ -30,7 +26,6 @@ void main() {
               aflRegularCompEndDateController: TextEditingController(
                 text: cutoffText,
               ),
-              dauCompsViewModel: _MockDAUCompsViewModel(),
               onFormInteracted: () {},
               isLocallyMarkedActive: false,
               onActiveStatusChangedLocally: (_) {},
@@ -128,7 +123,6 @@ void main() {
                 daucompNrlJsonURLController: nrlUrl,
                 nrlRegularCompEndDateController: nrlCutoff,
                 aflRegularCompEndDateController: aflCutoff,
-                dauCompsViewModel: _MockDAUCompsViewModel(),
                 onFormInteracted: () => interactions++,
                 isLocallyMarkedActive: active,
                 onActiveStatusChangedLocally: activeChanges.add,
