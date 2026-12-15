@@ -619,6 +619,7 @@ void main() {
           existingComp: any(named: 'existingComp'),
           baseRounds: any(named: 'baseRounds'),
           onCompSaved: any(named: 'onCompSaved'),
+          forceDownload: any(named: 'forceDownload'),
         ),
       ).thenAnswer((_) async => result);
       await tester.pumpWidget(
@@ -657,6 +658,7 @@ void main() {
                   existingComp: viewedComp,
                   baseRounds: viewedComp.daurounds,
                   onCompSaved: any(named: 'onCompSaved'),
+                  forceDownload: any(named: 'forceDownload'),
                 ),
               ).captured.single
               as CompDraft;

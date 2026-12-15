@@ -78,7 +78,7 @@ void main() {
     editor = AdminCompEditor(
       comp: comp,
       configViewModel: configViewModel,
-      isSavedActive: false,
+      isSavedActive: () => false,
       adminViewModel: dauCompsViewModel,
     );
     addTearDown(editor.dispose);

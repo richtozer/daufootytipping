@@ -95,7 +95,7 @@ void main() {
         AdminCompEditor(
           comp: comp,
           configViewModel: configViewModel,
-          isSavedActive: false,
+          isSavedActive: () => false,
           adminViewModel: viewModel,
         )..addListener(() {
           if (holds.isEmpty || holds.last != editor.busy) {
@@ -321,6 +321,26 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(holds, [true]);
+  });
+
+  testWidgets('a page closed before the progress dialog opens skips updates', (
+    tester,
+  ) async {
+    await openSteps(tester);
+    await tester.tap(find.text('Run'));
+    await tester.pump();
+    await tester.pumpWidget(
+      const Directionality(
+        textDirection: TextDirection.ltr,
+        child: Text('elsewhere'),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 150));
+
+    expect(tester.takeException(), isNull);
+    verifyNever(() => viewModel.getNetworkFixtureData(any()));
+    verifyNever(() => viewModel.rescoreWithBackend(any()));
+    expect(holds, isEmpty);
   });
 
   group('a failed update closes the progress and says why', () {

@@ -541,11 +541,13 @@ class DAUCompsViewModel extends ChangeNotifier {
     required DAUComp? existingComp,
     List<DAURound> baseRounds = const [],
     Future<void> Function(String compDbKey)? onCompSaved,
+    bool forceDownload = false,
   }) => _compSaver.processAndSave(
     baseline: baseline,
     draft: draft,
     existingComp: existingComp,
     baseRounds: baseRounds,
     onCompSaved: onCompSaved,
+    forceDownload: forceDownload,
   );
 }

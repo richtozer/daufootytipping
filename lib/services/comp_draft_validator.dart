@@ -3,7 +3,8 @@ import 'package:daufootytipping/models/daucomp.dart';
 import 'package:daufootytipping/models/dauround.dart';
 import 'package:daufootytipping/models/game.dart';
 import 'package:daufootytipping/models/league.dart';
-import 'package:daufootytipping/services/daucomp_saver.dart';
+import 'package:daufootytipping/services/comp_draft.dart';
+import 'package:daufootytipping/services/daucomp_round_linker.dart';
 import 'package:daufootytipping/services/rounds_linking_service.dart';
 
 /// Stateless validation and draft comp construction for [CompDraft] edits.
@@ -11,14 +12,26 @@ class CompDraftValidator {
   /// Creates a [CompDraftValidator].
   const CompDraftValidator();
 
+  static const DauCompRoundLinker _roundLinker = DauCompRoundLinker();
   static const RoundsLinkingService _roundsLinking = RoundsLinkingService();
+
+  /// Returns unique games by [Game.dbkey] across [sources], preserving the
+  /// first instance seen for each key.
+  static List<Game> uniqueGames(Iterable<Iterable<Game>> sources) {
+    final byKey = <String, Game>{};
+    for (final source in sources) {
+      for (final game in source) {
+        byKey.putIfAbsent(game.dbkey, () => game);
+      }
+    }
+    return byKey.values.toList();
+  }
 
   /// Validates [candidate] cutoffs and round starts against [baseline],
   /// [baseRounds], and [allGames], returning a user-facing error or `null`.
   String? validate({
     required CompDraft baseline,
     required CompDraft candidate,
-    required DAUComp? existingComp,
     required List<DAURound> baseRounds,
     required List<Game> allGames,
   }) {
@@ -46,11 +59,47 @@ class CompDraftValidator {
         _roundStartError(
           baseline: baseline,
           candidate: candidate,
-          existingComp: existingComp,
           baseRounds: baseRounds,
           cutoffs: cutoffs,
           allGames: allGames,
         );
+  }
+
+  /// Links [allGames] onto detached preview [rounds] using [draft] cutoffs.
+  ({
+    List<DAURound> draftRounds,
+    List<Game> unassignedGames,
+    List<SplitRoundGame> splitRoundGames,
+  })
+  linkPreview({
+    required List<DAURound> rounds,
+    required CompDraft draft,
+    required DAUComp? existingComp,
+    required ({DateTime? nrl, DateTime? afl}) cutoffs,
+    required List<Game> allGames,
+  }) {
+    if (rounds.isEmpty) {
+      return (
+        draftRounds: const [],
+        unassignedGames: const [],
+        splitRoundGames: const [],
+      );
+    }
+    final result = _roundLinker.linkGames(
+      allRounds: rounds,
+      comp: buildDraftComp(
+        draft: draft,
+        existingComp: existingComp,
+        rounds: rounds,
+        cutoffs: cutoffs,
+      ),
+      allGames: allGames,
+    );
+    return (
+      draftRounds: rounds,
+      unassignedGames: result.unassignedGames,
+      splitRoundGames: result.splitRoundGames,
+    );
   }
 
   /// Builds a detached [DAUComp] carrying [draft] URLs, [rounds], and [cutoffs].
@@ -83,10 +132,11 @@ class CompDraftValidator {
     required DateTime? newCutoff,
     required List<Game> allGames,
   }) {
-    final baseCutoff = league == League.nrl
-        ? _parseBaselineCutoff(baseline.nrlRegularCompEndDate)
-        : _parseBaselineCutoff(baseline.aflRegularCompEndDate);
-    if (_sameInstant(newCutoff, baseCutoff) || newCutoff == null) {
+    final baseText = league == League.nrl
+        ? baseline.nrlRegularCompEndDate
+        : baseline.aflRegularCompEndDate;
+    final baseCutoff = CompDraft.tryParseCutoff(baseText);
+    if (CompDraft.sameInstant(newCutoff, baseCutoff) || newCutoff == null) {
       return null;
     }
     return _roundsLinking.validateLeagueCutoffEdit(
@@ -100,74 +150,112 @@ class CompDraftValidator {
   String? _roundStartError({
     required CompDraft baseline,
     required CompDraft candidate,
-    required DAUComp? existingComp,
     required List<DAURound> baseRounds,
     required ({DateTime? nrl, DateTime? afl}) cutoffs,
     required List<Game> allGames,
   }) {
-    final workingRounds = _workingRounds(baseRounds, baseline);
-    final knownNumbers = {
-      for (final round in workingRounds) round.dAUroundNumber,
-    };
+    final baselineRounds = CompDraft.copyRoundBoundaries(baseRounds);
     final changedNumbers = <int>[
       for (final entry in candidate.roundStartOverrides.entries)
-        if (!_sameStart(entry.key, entry.value, baseRounds, baseline))
+        if (!_sameStart(entry.key, entry.value, baselineRounds, baseline))
           entry.key,
     ]..sort();
     if (changedNumbers.isEmpty) {
       return null;
     }
 
-    final validationComp = buildDraftComp(
-      draft: candidate,
-      existingComp: existingComp,
-      rounds: workingRounds,
-      cutoffs: cutoffs,
-    );
+    final knownNumbers = {
+      for (final round in baselineRounds) round.dAUroundNumber,
+    };
     for (final roundNumber in changedNumbers) {
       if (!knownNumbers.contains(roundNumber)) {
         return 'Round $roundNumber was not found.';
       }
-      final newStart = _effectiveStart(
-        roundNumber,
-        candidate.roundStartOverrides[roundNumber],
-        baseRounds,
-      );
-      final error = _roundsLinking.validateRoundStartDateEdit(
-        comp: validationComp,
-        rounds: workingRounds,
-        editedRoundNumber: roundNumber,
-        newStartDateUTC: newStart,
-        allGames: allGames,
-      );
-      if (error != null) {
-        return error;
+    }
+
+    final changedSet = changedNumbers.toSet();
+    final candidateRounds = _candidateRounds(
+      baseRounds: baseRounds,
+      candidate: candidate,
+      changedSet: changedSet,
+    );
+    return _orderingError(candidateRounds, changedSet) ??
+        _scoredGameMoveError(
+          baselineRounds: baselineRounds,
+          candidateRounds: candidateRounds,
+          cutoffs: cutoffs,
+          allGames: allGames,
+        );
+  }
+
+  static List<DAURound> _candidateRounds({
+    required List<DAURound> baseRounds,
+    required CompDraft candidate,
+    required Set<int> changedSet,
+  }) {
+    final rounds = CompDraft.copyRoundBoundaries(baseRounds);
+    for (final round in rounds) {
+      final number = round.dAUroundNumber;
+      if (changedSet.contains(number)) {
+        round.adminOverrideRoundStartDate =
+            candidate.roundStartOverrides[number];
       }
-      workingRounds
-              .firstWhereOrNull((r) => r.dAUroundNumber == roundNumber)
-              ?.adminOverrideRoundStartDate =
-          candidate.roundStartOverrides[roundNumber];
+    }
+    return rounds;
+  }
+
+  static String? _orderingError(
+    List<DAURound> candidateRounds,
+    Set<int> changedSet,
+  ) {
+    for (var i = 1; i < candidateRounds.length; i++) {
+      final prev = candidateRounds[i - 1];
+      final curr = candidateRounds[i];
+      if (!curr.getRoundStartDate().isAfter(prev.getRoundStartDate())) {
+        if (changedSet.contains(prev.dAUroundNumber) &&
+            !changedSet.contains(curr.dAUroundNumber)) {
+          return 'Round ${prev.dAUroundNumber} start must be before Round ${curr.dAUroundNumber} start.';
+        }
+        return 'Round ${curr.dAUroundNumber} start must be after Round ${prev.dAUroundNumber} start.';
+      }
     }
     return null;
   }
 
-  static List<DAURound> _workingRounds(
-    List<DAURound> baseRounds,
-    CompDraft baseline,
-  ) => [
-    for (final round in baseRounds)
-      DAURound(
-        dAUroundNumber: round.dAUroundNumber,
-        firstGameKickOffUTC: round.firstGameKickOffUTC,
-        lastGameKickOffUTC: round.lastGameKickOffUTC,
-        adminOverrideRoundStartDate:
-            baseline.roundStartOverrides[round.dAUroundNumber],
-      ),
-  ];
+  static String? _scoredGameMoveError({
+    required List<DAURound> baselineRounds,
+    required List<DAURound> candidateRounds,
+    required ({DateTime? nrl, DateTime? afl}) cutoffs,
+    required List<Game> allGames,
+  }) {
+    for (final game in allGames) {
+      if (!game.hasOfficialScore) {
+        continue;
+      }
+      final beforeRound = Game.roundForKickoff(
+        kickoffUTC: game.startTimeUTC,
+        league: game.league,
+        rounds: baselineRounds,
+        aflCutoffUTC: cutoffs.afl,
+        nrlCutoffUTC: cutoffs.nrl,
+      );
+      final afterRound = Game.roundForKickoff(
+        kickoffUTC: game.startTimeUTC,
+        league: game.league,
+        rounds: candidateRounds,
+        aflCutoffUTC: cutoffs.afl,
+        nrlCutoffUTC: cutoffs.nrl,
+      );
+      if (beforeRound?.dAUroundNumber != afterRound?.dAUroundNumber) {
+        return 'Cannot move scored game ${game.dbkey} from Round ${beforeRound?.dAUroundNumber ?? 'none'} to Round ${afterRound?.dAUroundNumber ?? 'none'}.';
+      }
+    }
+    return null;
+  }
 
   static bool _sameStart(
     int roundNumber,
-    DateTime? candidate,
+    DateTime? candidateOverride,
     List<DAURound> rounds,
     CompDraft baseline,
   ) {
@@ -175,42 +263,17 @@ class CompDraftValidator {
       (r) => r.dAUroundNumber == roundNumber,
     );
     if (round == null) {
-      return candidate == null;
+      return CompDraft.sameInstant(
+        candidateOverride,
+        baseline.roundStartOverrides[roundNumber],
+      );
     }
     return round
-        .roundStartDateWithOverride(candidate)
+        .roundStartDateWithOverride(candidateOverride)
         .isAtSameMomentAs(
           round.roundStartDateWithOverride(
             baseline.roundStartOverrides[roundNumber],
           ),
         );
-  }
-
-  static DateTime _effectiveStart(
-    int roundNumber,
-    DateTime? overrideDate,
-    List<DAURound> rounds,
-  ) {
-    final round = rounds.firstWhereOrNull(
-      (r) => r.dAUroundNumber == roundNumber,
-    );
-    if (round == null) {
-      return DateTime.utc(0);
-    }
-    return round.roundStartDateWithOverride(overrideDate);
-  }
-
-  static DateTime? _parseBaselineCutoff(String text) {
-    if (text.trim().isEmpty) {
-      return null;
-    }
-    return CompDraft.parseCutoffStrict(text);
-  }
-
-  static bool _sameInstant(DateTime? a, DateTime? b) {
-    if (a == null || b == null) {
-      return a == b;
-    }
-    return a.isAtSameMomentAs(b);
   }
 }

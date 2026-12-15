@@ -5,49 +5,15 @@ import 'package:daufootytipping/models/daucomp.dart';
 import 'package:daufootytipping/models/dauround.dart';
 import 'package:daufootytipping/models/game.dart';
 import 'package:daufootytipping/services/admin_function_endpoints.dart';
+import 'package:daufootytipping/services/comp_draft.dart';
 import 'package:daufootytipping/services/comp_draft_validator.dart';
-import 'package:daufootytipping/services/daucomp_round_linker.dart';
-import 'package:daufootytipping/services/daucomp_saver.dart';
 import 'package:daufootytipping/services/rounds_linking_service.dart';
 import 'package:daufootytipping/view_models/config_viewmodel.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
 import 'package:flutter/foundation.dart';
 
-/// Editable text fields managed by [AdminCompEditor].
-enum CompField {
-  /// Comp display name.
-  name,
-
-  /// AFL fixture JSON URL text.
-  aflFixtureJsonURL,
-
-  /// NRL fixture JSON URL text.
-  nrlFixtureJsonURL,
-
-  /// NRL regular season cutoff (`yyyy-MM-dd` or empty).
-  nrlRegularCompEndDate,
-
-  /// AFL regular season cutoff (`yyyy-MM-dd` or empty).
-  aflRegularCompEndDate,
-}
-
-/// Repair actions an admin can choose to run for an existing comp.
-class AdminUpdateStepSelection {
-  /// Whether to fetch the latest fixture scores from the backend.
-  final bool downloadFixtures;
-
-  /// Whether to recalculate scoring, leaderboards, and game averages.
-  final bool recalculateScoring;
-
-  /// Creates a manual update step selection.
-  const AdminUpdateStepSelection({
-    required this.downloadFixtures,
-    required this.recalculateScoring,
-  });
-
-  /// Whether at least one repair step was selected.
-  bool get hasAnyStep => downloadFixtures || recalculateScoring;
-}
+export 'package:daufootytipping/services/comp_draft.dart'
+    show AdminUpdateStepSelection, CompField;
 
 /// Creates an admin-scoped [DAUCompsViewModel] wired to [configViewModel].
 @visibleForTesting
@@ -73,18 +39,18 @@ DAUCompsViewModel createAdminDauCompsViewModel({
 }
 
 /// Owns the admin comp edit state: immutable baseline and draft, single-pass
-/// validation, draft round-link preview, and the admin view model lifecycle.
+/// validation, draft round-link preview, save/retry orchestration, and updates.
 class AdminCompEditor extends ChangeNotifier {
   /// Creates an [AdminCompEditor] for editing [comp] (or a new comp when null).
   AdminCompEditor({
     required DAUComp? comp,
     required ConfigViewModel configViewModel,
-    required bool isSavedActive,
+    required bool Function() isSavedActive,
     DAUCompsViewModel? adminViewModel,
   }) : _existingComp = comp,
+       _persistedComp = comp,
        _configViewModel = configViewModel,
-       _isSavedActive = isSavedActive,
-       _roundLinker = const DauCompRoundLinker(),
+       _isSavedActiveProvider = isSavedActive,
        _validator = const CompDraftValidator(),
        _ownsAdminViewModel = adminViewModel == null,
        _adminViewModel =
@@ -93,36 +59,38 @@ class AdminCompEditor extends ChangeNotifier {
              compKey: comp?.dbkey,
              configViewModel: configViewModel,
            ),
-       _baseline = CompDraft.fromComp(comp, isSavedActive: isSavedActive),
-       _draft = CompDraft.fromComp(comp, isSavedActive: isSavedActive),
-       _lastValidNrlEndDate = CompDraft.formatEndDate(
-         comp?.nrlRegularCompEndDateUTC,
+       _baseline = CompDraft.fromComp(comp, isSavedActive: isSavedActive()),
+       _draft = CompDraft.fromComp(comp, isSavedActive: isSavedActive()),
+       _baselineRounds = CompDraft.copyRoundBoundaries(
+         comp?.daurounds ?? const [],
        ),
-       _lastValidAflEndDate = CompDraft.formatEndDate(
-         comp?.aflRegularCompEndDateUTC,
+       _lastValidCutoffs = (
+         nrl: CompDraft.formatEndDate(comp?.nrlRegularCompEndDateUTC),
+         afl: CompDraft.formatEndDate(comp?.aflRegularCompEndDateUTC),
        ) {
     _relinkPreviewSync();
-    _adminViewModel.addListener(_onAdminViewModelChanged);
+    _adminViewModel.addListener(_onAdminViewModelUpdated);
     unawaited(
       _adminViewModel.otherViewModelsLoadComplete.then(
-        (_) => _onAdminViewModelsLoaded(),
+        (_) => _onAdminViewModelUpdated(),
       ),
     );
     unawaited(_refreshLoadedGames());
   }
 
   final DAUComp? _existingComp;
+  DAUComp? _persistedComp;
   final ConfigViewModel _configViewModel;
-  bool _isSavedActive;
-  final DauCompRoundLinker _roundLinker;
+  final bool Function() _isSavedActiveProvider;
+  bool _activatedBySave = false;
   final CompDraftValidator _validator;
   final bool _ownsAdminViewModel;
   final DAUCompsViewModel _adminViewModel;
 
   CompDraft _baseline;
   CompDraft _draft;
-  String _lastValidNrlEndDate;
-  String _lastValidAflEndDate;
+  List<DAURound> _baselineRounds;
+  ({String nrl, String afl}) _lastValidCutoffs;
 
   List<DAURound> _draftRounds = const [];
   List<Game> _unassignedGames = const [];
@@ -131,34 +99,34 @@ class AdminCompEditor extends ChangeNotifier {
   bool _isDisposed = false;
   bool _isSaving = false;
   bool _isRunningUpdates = false;
+  bool _pendingFixtureDownload = false;
   bool _isLoadingGames = false;
   bool _reloadGamesPending = false;
 
-  /// Saved comp state when editing began.
+  /// Saved comp state when editing (or last committed save) began.
   CompDraft get baseline => _baseline;
 
   /// Current immutable draft of form and round edits.
   CompDraft get draft => _draft;
 
-  /// Whether this editor is creating a brand-new competition.
+  /// Whether this session started as a brand-new competition.
   bool get isNewComp => _existingComp == null;
 
-  /// Whether [draft] differs from [baseline].
+  bool get _isCurrentlySavedActive =>
+      _activatedBySave || _isSavedActiveProvider();
+
+  /// Whether [draft] differs from [baseline] or a saved record still awaits
+  /// initial fixture download.
   bool get unsaved =>
-      _draft.name != _baseline.name ||
-      _draft.aflFixtureJsonURL != _baseline.aflFixtureJsonURL ||
-      _draft.nrlFixtureJsonURL != _baseline.nrlFixtureJsonURL ||
-      _draft.nrlRegularCompEndDate != _baseline.nrlRegularCompEndDate ||
-      _draft.aflRegularCompEndDate != _baseline.aflRegularCompEndDate ||
-      _draft.isMarkedActive != _baseline.isMarkedActive ||
-      _draft.roundStartsChangedFrom(_baseline, _baseRounds);
+      _pendingFixtureDownload ||
+      _draft.hasChangesFrom(_baseline, _baselineRounds);
 
   /// Whether a save action is allowed for the current draft.
   bool get canSave {
     if (busy || !unsaved) {
       return false;
     }
-    if (isNewComp) {
+    if (isNewComp && _persistedComp == null) {
       return _draft.name.isNotEmpty &&
           _draft.aflFixtureJsonURL.isNotEmpty &&
           _draft.nrlFixtureJsonURL.isNotEmpty;
@@ -193,14 +161,11 @@ class AdminCompEditor extends ChangeNotifier {
   List<SplitRoundGame> get splitRoundGames =>
       List.unmodifiable(_splitRoundGames);
 
-  List<DAURound> get _baseRounds {
-    final rounds =
-        _adminViewModel.selectedDAUComp?.daurounds ??
-        _existingComp?.daurounds ??
-        const <DAURound>[];
-    return [...rounds]
-      ..sort((a, b) => a.dAUroundNumber.compareTo(b.dAUroundNumber));
-  }
+  List<DAURound> get _liveRounds => CompDraft.copyRoundBoundaries(
+    _adminViewModel.selectedDAUComp?.daurounds ??
+        _persistedComp?.daurounds ??
+        const [],
+  );
 
   /// Updates [field] in [draft], returning an error reason if a cutoff edit is
   /// rejected and restoring the cutoff field to its last valid value.
@@ -220,80 +185,58 @@ class AdminCompEditor extends ChangeNotifier {
 
   String? _updateCutoffField(CompField field, String value) {
     final trimmed = value.trim();
-    if (trimmed.isEmpty) {
-      _setLastValidCutoff(field, '');
-      _draft = _withField(field, '');
-      _relinkPreviewSync();
-      notifyListeners();
+    if (trimmed.isNotEmpty && !CompDraft.isValidCutoffText(trimmed)) {
+      final next = _withField(field, value);
+      if (next != _draft) {
+        _draft = next;
+        notifyListeners();
+      }
       return null;
     }
 
-    try {
-      CompDraft.parseCutoffStrict(trimmed);
-    } on FormatException {
-      return _storeUnparsedCutoff(field, value);
-    } on ArgumentError {
-      return _storeUnparsedCutoff(field, value);
-    }
-
-    final candidate = _withField(field, value);
-    final error = validate(candidate, _collectAllGamesSync());
+    final candidate = _withField(field, trimmed.isEmpty ? '' : value);
+    final error = trimmed.isEmpty
+        ? null
+        : validate(_withValidCutoffs(candidate), _collectAllGamesSync());
     if (error != null) {
-      _draft = _withField(field, _lastValidCutoff(field));
-      _relinkPreviewSync();
-      notifyListeners();
+      final lastValid = field == CompField.nrlRegularCompEndDate
+          ? _lastValidCutoffs.nrl
+          : _lastValidCutoffs.afl;
+      _applyDraftWithPreview(_withField(field, lastValid));
       return error;
     }
 
-    _setLastValidCutoff(field, value);
-    _draft = candidate;
-    _relinkPreviewSync();
-    notifyListeners();
+    _lastValidCutoffs = field == CompField.nrlRegularCompEndDate
+        ? (nrl: candidate.nrlRegularCompEndDate, afl: _lastValidCutoffs.afl)
+        : (nrl: _lastValidCutoffs.nrl, afl: candidate.aflRegularCompEndDate);
+    _applyDraftWithPreview(candidate);
     return null;
   }
 
   /// Validates, checks fixture links, saves, marks active if selected, and
   /// downloads fixtures when dates moved.
   Future<CompSaveOutcome> save() async {
+    if (busy) {
+      return const CompSaveOutcome.failed(
+        'Another operation is already in progress.',
+      );
+    }
+    final savingDraft = _draft;
+    final savingBaseline = _baseline;
+    final savingBaseRounds = _liveRounds;
+    final targetComp = _persistedComp;
+    final wasPendingDownload = _pendingFixtureDownload;
+
     _isSaving = true;
     notifyListeners();
-    var markedActive = false;
-    Future<void> markActiveIfNeeded(String compDbKey) async {
-      markedActive = true;
-      if (!_draft.isMarkedActive || _isSavedActive) {
-        return;
-      }
-      await _configViewModel.setConfigCurrentDAUComp(compDbKey);
-      _isSavedActive = true;
-    }
-
     try {
-      final validationError = validate(
-        _draft,
-        await _loadAllGamesForValidation(),
+      return await _executeSave(
+        savingDraft: savingDraft,
+        savingBaseline: savingBaseline,
+        savingBaseRounds: savingBaseRounds,
+        targetComp: targetComp,
+        wasPendingDownload: wasPendingDownload,
       );
-      if (validationError != null) {
-        return CompSaveOutcome.failed(validationError);
-      }
-
-      final outcome = await _adminViewModel.processAndSaveDauComp(
-        baseline: _baseline,
-        draft: _draft,
-        existingComp: _existingComp,
-        baseRounds: _baseRounds,
-        onCompSaved: markActiveIfNeeded,
-      );
-      if (outcome.success) {
-        if (!markedActive) {
-          final targetKey = _existingComp?.dbkey ?? outcome.newComp?.dbkey;
-          if (targetKey != null) {
-            await markActiveIfNeeded(targetKey);
-          }
-        }
-        _baseline = _draft;
-        _isSavedActive = _draft.isMarkedActive;
-      }
-      return outcome;
     } on Exception catch (e) {
       log('AdminCompEditor.save() failed unexpectedly: $e');
       return const CompSaveOutcome.unexpectedError();
@@ -302,6 +245,86 @@ class AdminCompEditor extends ChangeNotifier {
       if (!_isDisposed) {
         notifyListeners();
       }
+    }
+  }
+
+  Future<CompSaveOutcome> _executeSave({
+    required CompDraft savingDraft,
+    required CompDraft savingBaseline,
+    required List<DAURound> savingBaseRounds,
+    required DAUComp? targetComp,
+    required bool wasPendingDownload,
+  }) async {
+    final validationError = await _validateBeforeSave(
+      draft: savingDraft,
+      baseline: savingBaseline,
+      baseRounds: savingBaseRounds,
+      targetComp: targetComp,
+    );
+    if (validationError != null) {
+      return CompSaveOutcome.failed(validationError);
+    }
+    if (_isDisposed) {
+      return const CompSaveOutcome.failed('Save cancelled.');
+    }
+    var markedActive = false;
+    Future<void> markActiveIfNeeded(String compDbKey) async {
+      markedActive = true;
+      if (!savingDraft.isMarkedActive || _isCurrentlySavedActive) {
+        return;
+      }
+      await _configViewModel.setConfigCurrentDAUComp(compDbKey);
+      _activatedBySave = true;
+    }
+
+    final outcome = await _adminViewModel.processAndSaveDauComp(
+      baseline: savingBaseline,
+      draft: savingDraft,
+      existingComp: targetComp,
+      baseRounds: savingBaseRounds,
+      onCompSaved: markActiveIfNeeded,
+      forceDownload: wasPendingDownload,
+    );
+    if (outcome.success && !markedActive) {
+      final targetKey = targetComp?.dbkey ?? outcome.newComp?.dbkey;
+      if (targetKey != null) {
+        await markActiveIfNeeded(targetKey);
+      }
+    }
+    final needsDownloadAfterSave =
+        wasPendingDownload ||
+        targetComp == null ||
+        savingDraft.fixtureDatesChangedFrom(savingBaseline, savingBaseRounds);
+    _applySaveOutcome(
+      outcome: outcome,
+      savingDraft: savingDraft,
+      savingBaseRounds: savingBaseRounds,
+      needsDownloadAfterSave: needsDownloadAfterSave,
+    );
+    return outcome;
+  }
+
+  void _applySaveOutcome({
+    required CompSaveOutcome outcome,
+    required CompDraft savingDraft,
+    required List<DAURound> savingBaseRounds,
+    required bool needsDownloadAfterSave,
+  }) {
+    if (outcome.success) {
+      _persistedComp ??= outcome.newComp;
+      _pendingFixtureDownload = false;
+      _baseline = savingDraft;
+      _baselineRounds = CompDraft.copyRoundBoundaries(savingBaseRounds);
+      return;
+    }
+    if (!outcome.recordSaved) {
+      return;
+    }
+    _persistedComp ??= outcome.newComp;
+    _baseline = savingDraft.copyWith(isMarkedActive: _isCurrentlySavedActive);
+    _baselineRounds = CompDraft.copyRoundBoundaries(savingBaseRounds);
+    if (needsDownloadAfterSave) {
+      _pendingFixtureDownload = true;
     }
   }
 
@@ -315,6 +338,12 @@ class AdminCompEditor extends ChangeNotifier {
     if (comp == null) {
       throw StateError('No existing comp to run updates on.');
     }
+    if (busy) {
+      throw StateError('An update or save is already in progress.');
+    }
+    if (!ready) {
+      throw StateError('Admin view models are still loading.');
+    }
     _isRunningUpdates = true;
     notifyListeners();
     try {
@@ -325,7 +354,6 @@ class AdminCompEditor extends ChangeNotifier {
         fixtureResult = await _adminViewModel.getNetworkFixtureData(comp);
         log('runAdminUpdates: fixture download step completed: $fixtureResult');
       }
-
       if (!steps.recalculateScoring) {
         return fixtureResult;
       }
@@ -337,7 +365,9 @@ class AdminCompEditor extends ChangeNotifier {
         return fixtureResult;
       }
       log('runAdminUpdates: starting backend scoring update step.');
-      onStatus?.call('Updating scores...');
+      if (!_isDisposed) {
+        onStatus?.call('Updating scores...');
+      }
       final scoringResult = await _adminViewModel.rescoreWithBackend(comp);
       log('runAdminUpdates: backend scoring update step completed.');
       return scoringResult;
@@ -349,33 +379,54 @@ class AdminCompEditor extends ChangeNotifier {
     }
   }
 
-  Future<List<Game>> _loadAllGamesForValidation() async {
-    if (_existingComp == null) {
-      return const [];
+  Future<String?> _validateBeforeSave({
+    required CompDraft draft,
+    required CompDraft baseline,
+    required List<DAURound> baseRounds,
+    required DAUComp? targetComp,
+  }) async {
+    if (!CompDraft.isValidCutoffText(draft.nrlRegularCompEndDate) ||
+        !CompDraft.isValidCutoffText(draft.aflRegularCompEndDate)) {
+      return 'Invalid date format';
+    }
+    final needsDateValidation =
+        targetComp != null &&
+        draft.fixtureDatesChangedFrom(baseline, baseRounds);
+    if (!needsDateValidation) {
+      return null;
     }
     final gamesVm = _adminViewModel.gamesViewModel;
-    if (gamesVm != null) {
-      try {
-        _loadedGames = await gamesVm.getGames();
-      } catch (error, stackTrace) {
-        log(
-          'AdminCompEditor._loadAllGamesForValidation() skipping games read: $error',
-          error: error,
-          stackTrace: stackTrace,
-        );
-      }
+    if (gamesVm == null) {
+      return 'Games are still loading. Please try saving again.';
     }
-    return _collectAllGamesSync();
+    try {
+      _loadedGames = await gamesVm.getGames();
+    } catch (error, stackTrace) {
+      log(
+        'AdminCompEditor._validateBeforeSave() games read failed: $error',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      return 'Could not load games to validate date changes. Please try again.';
+    }
+    return _validator.validate(
+      baseline: baseline,
+      candidate: draft,
+      baseRounds: baseRounds,
+      allGames: _collectAllGamesSync(),
+    );
   }
 
-  String? _storeUnparsedCutoff(CompField field, String value) {
-    final next = _withField(field, value);
-    if (next != _draft) {
-      _draft = next;
-      notifyListeners();
-    }
-    return null;
-  }
+  CompDraft _withValidCutoffs(CompDraft candidate) => candidate.copyWith(
+    regularCompEndDates: (
+      nrl: CompDraft.isValidCutoffText(candidate.nrlRegularCompEndDate)
+          ? candidate.nrlRegularCompEndDate
+          : _lastValidCutoffs.nrl,
+      afl: CompDraft.isValidCutoffText(candidate.aflRegularCompEndDate)
+          ? candidate.aflRegularCompEndDate
+          : _lastValidCutoffs.afl,
+    ),
+  );
 
   CompDraft _withField(CompField field, String value) {
     return switch (field) {
@@ -391,23 +442,16 @@ class AdminCompEditor extends ChangeNotifier {
     };
   }
 
-  String _lastValidCutoff(CompField field) =>
-      field == CompField.nrlRegularCompEndDate
-      ? _lastValidNrlEndDate
-      : _lastValidAflEndDate;
-
-  void _setLastValidCutoff(CompField field, String value) {
-    if (field == CompField.nrlRegularCompEndDate) {
-      _lastValidNrlEndDate = value;
-    } else {
-      _lastValidAflEndDate = value;
-    }
+  void _applyDraftWithPreview(CompDraft next) {
+    _draft = next;
+    _relinkPreviewSync();
+    notifyListeners();
   }
 
   /// Toggles whether this comp is marked active, refusing to turn off the
   /// currently active saved comp.
   String? setActive(bool isActive) {
-    if (!isActive && _isSavedActive) {
+    if (!isActive && _isCurrentlySavedActive) {
       return 'You cannot turn off the active comp. Instead, edit another comp to be active.';
     }
     if (_draft.isMarkedActive == isActive) {
@@ -424,13 +468,14 @@ class AdminCompEditor extends ChangeNotifier {
     final overrides = Map<int, DateTime?>.of(_draft.roundStartOverrides);
     overrides[roundNumber] = newDate.toUtc();
     final candidate = _draft.copyWith(roundStartOverrides: overrides);
-    final error = validate(candidate, _collectAllGamesSync());
+    final error = validate(
+      _withValidCutoffs(candidate),
+      _collectAllGamesSync(),
+    );
     if (error != null) {
       return error;
     }
-    _draft = candidate;
-    _relinkPreviewSync();
-    notifyListeners();
+    _applyDraftWithPreview(candidate);
     return null;
   }
 
@@ -440,27 +485,29 @@ class AdminCompEditor extends ChangeNotifier {
       _validator.validate(
         baseline: _baseline,
         candidate: candidate,
-        existingComp: _existingComp,
-        baseRounds: _baseRounds,
+        baseRounds: _liveRounds,
         allGames: allGames,
       );
 
-  void _onAdminViewModelChanged() {
+  void _onAdminViewModelUpdated() {
     if (_isDisposed) {
       return;
     }
+    _syncInitialBaselineRounds(_liveRounds);
     _relinkPreviewSync();
     notifyListeners();
     unawaited(_refreshLoadedGames());
   }
 
-  void _onAdminViewModelsLoaded() {
-    if (_isDisposed) {
+  void _syncInitialBaselineRounds(List<DAURound> liveRounds) {
+    if (_baselineRounds.isNotEmpty ||
+        _persistedComp == null ||
+        liveRounds.isEmpty) {
       return;
     }
-    _relinkPreviewSync();
-    notifyListeners();
-    unawaited(_refreshLoadedGames());
+    _baselineRounds = CompDraft.copyRoundBoundaries(liveRounds);
+    _baseline = _baseline.withMissingRoundOverrides(_baselineRounds);
+    _draft = _draft.withMissingRoundOverrides(_baselineRounds);
   }
 
   Future<void> _refreshLoadedGames() async {
@@ -484,7 +531,6 @@ class AdminCompEditor extends ChangeNotifier {
             error: error,
             stackTrace: stackTrace,
           );
-          _loadedGames = const [];
         }
         if (_isDisposed) {
           return;
@@ -498,86 +544,40 @@ class AdminCompEditor extends ChangeNotifier {
   }
 
   void _relinkPreviewSync() {
-    final rounds = [
-      for (final round in _baseRounds)
-        DAURound(
-          dAUroundNumber: round.dAUroundNumber,
-          firstGameKickOffUTC: round.firstGameKickOffUTC,
-          lastGameKickOffUTC: round.lastGameKickOffUTC,
-          adminOverrideRoundStartDate:
-              _draft.roundStartOverrides.containsKey(round.dAUroundNumber)
-              ? _draft.roundStartOverrides[round.dAUroundNumber]
-              : round.adminOverrideRoundStartDate,
-        ),
-    ];
-    if (rounds.isEmpty) {
-      _draftRounds = const [];
-      _unassignedGames = const [];
-      _splitRoundGames = const [];
-      return;
-    }
-
-    final cutoffs = _safePreviewCutoffs();
-    final previewComp = _validator.buildDraftComp(
+    final preview = _validator.linkPreview(
+      rounds: CompDraft.previewRounds(
+        liveRounds: _liveRounds,
+        baselineRounds: _baselineRounds,
+        baseline: _baseline,
+        draft: _draft,
+      ),
       draft: _draft,
-      existingComp: _existingComp,
-      rounds: rounds,
-      cutoffs: cutoffs,
-    );
-    final result = _roundLinker.linkGames(
-      allRounds: rounds,
-      comp: previewComp,
+      existingComp: _persistedComp,
+      cutoffs: _withValidCutoffs(_draft).parseCutoffs(),
       allGames: _collectAllGamesSync(),
     );
-    _draftRounds = rounds;
-    _unassignedGames = result.unassignedGames;
-    _splitRoundGames = result.splitRoundGames;
-  }
-
-  ({DateTime? nrl, DateTime? afl}) _safePreviewCutoffs() {
-    return (
-      nrl: _tryParseCutoff(
-        _draft.nrlRegularCompEndDate,
-        fallback: _lastValidNrlEndDate,
-      ),
-      afl: _tryParseCutoff(
-        _draft.aflRegularCompEndDate,
-        fallback: _lastValidAflEndDate,
-      ),
-    );
-  }
-
-  static DateTime? _tryParseCutoff(String text, {required String fallback}) {
-    try {
-      return CompDraft.parseCutoffStrict(text);
-    } on FormatException {
-      return CompDraft.parseCutoffStrict(fallback);
-    } on ArgumentError {
-      return CompDraft.parseCutoffStrict(fallback);
-    }
+    _draftRounds = preview.draftRounds;
+    _unassignedGames = preview.unassignedGames;
+    _splitRoundGames = preview.splitRoundGames;
   }
 
   List<Game> _collectAllGamesSync() {
     final rounds =
         _adminViewModel.selectedDAUComp?.daurounds ??
-        _existingComp?.daurounds ??
+        _persistedComp?.daurounds ??
         const <DAURound>[];
-    final byKey = <String, Game>{};
-    for (final game in [
-      ..._loadedGames,
-      for (final round in rounds) ...round.games,
-      ...?_existingComp?.daurounds.expand((round) => round.games),
-      ..._adminViewModel.unassignedGames,
-    ]) {
-      byKey.putIfAbsent(game.dbkey, () => game);
-    }
-    return byKey.values.toList();
+    return CompDraftValidator.uniqueGames([
+      _loadedGames,
+      for (final round in rounds) round.games,
+      ...?_persistedComp?.daurounds.map((round) => round.games),
+      _adminViewModel.unassignedGames,
+    ]);
   }
 
   @override
   void dispose() {
     _isDisposed = true;
-    _adminViewModel.removeListener(_onAdminViewModelChanged);
+    _adminViewModel.removeListener(_onAdminViewModelUpdated);
     if (_ownsAdminViewModel) {
       _adminViewModel.dispose();
     }

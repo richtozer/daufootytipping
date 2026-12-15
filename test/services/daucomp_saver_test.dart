@@ -211,14 +211,113 @@ void main() {
       );
 
       expect(result.status, CompSaveStatus.saved);
+      expect(result.recordSaved, isTrue);
       expect(result.message, 'DAUComp record saved');
       expect(downloadCalled, isFalse);
       expect(events, ['save', 'onCompSaved:comp-2026']);
     });
+
+    test('stages only changed attributes and changed round overrides, protecting concurrent edits', () async {
+      final compUpdates = <(String, String, Object?)>[];
+      final roundUpdates = <(String, int, String, Object)>[];
+      final existingComp = comp(
+        rounds: [
+          DAURound(
+            dAUroundNumber: 1,
+            firstGameKickOffUTC: DateTime.utc(2026, 3, 1, 10),
+            lastGameKickOffUTC: DateTime.utc(2026, 3, 2, 10),
+            adminOverrideRoundStartDate: DateTime.utc(2026, 2, 27),
+          ),
+          DAURound(
+            dAUroundNumber: 2,
+            firstGameKickOffUTC: DateTime.utc(2026, 3, 8, 10),
+            lastGameKickOffUTC: DateTime.utc(2026, 3, 9, 10),
+            adminOverrideRoundStartDate: DateTime.utc(2026, 3, 6),
+          ),
+        ],
+      );
+      final baseline = CompDraft.fromComp(existingComp, isSavedActive: false);
+      final saver = DauCompSaver(
+        DauCompSaveContext(
+          urlHealthChecker: UrlHealthChecker(remoteChecker: (_) async => true),
+          storage: DauCompSaveStorage(
+            createNewComp: (_) async {},
+            saveBatch: () async {},
+            updateCompAttribute: (k, attr, val) =>
+                compUpdates.add((k, attr, val)),
+            updateRoundAttribute: (k, roundNum, attr, val) =>
+                roundUpdates.add((k, roundNum, attr, val)),
+          ),
+          downloadFixtures: (_) async => 'Fixtures refreshed',
+        ),
+      );
+
+      final result = await saver.processAndSave(
+        baseline: baseline,
+        draft: baseline.copyWith(
+          name: 'Renamed Only',
+          roundStartOverrides: {
+            1: DateTime.utc(2026, 2, 26),
+            2: baseline.roundStartOverrides[2],
+          },
+        ),
+        existingComp: existingComp,
+        baseRounds: existingComp.daurounds,
+      );
+
+      expect(result.status, CompSaveStatus.saved);
+      expect(compUpdates, [('comp-2026', compNameKey, 'Renamed Only')]);
+      expect(roundUpdates, [
+        (
+          'comp-2026',
+          1,
+          adminOverrideRoundStartDateKey,
+          DateTime.utc(2026, 2, 26).toIso8601String(),
+        ),
+      ]);
+    });
+
+    test(
+      'preserves newComp and recordSaved when new-comp fixture download fails',
+      () async {
+        final saver = DauCompSaver(
+          DauCompSaveContext(
+            urlHealthChecker: UrlHealthChecker(
+              remoteChecker: (_) async => true,
+            ),
+            storage: DauCompSaveStorage(
+              createNewComp: (created) async => created.dbkey = 'new-comp-key',
+              saveBatch: () async {},
+              updateCompAttribute: (_, _, _) {},
+              updateRoundAttribute: (_, _, _, _) {},
+            ),
+            downloadFixtures: (_) async => throw StateError('download failed'),
+          ),
+        );
+
+        final result = await saver.processAndSave(
+          baseline: CompDraft(),
+          draft: CompDraft(
+            name: 'New Comp',
+            aflFixtureJsonURL: aflUrl,
+            nrlFixtureJsonURL: nrlUrl,
+          ),
+          existingComp: null,
+        );
+
+        expect(result.status, CompSaveStatus.failed);
+        expect(result.recordSaved, isTrue);
+        expect(result.newComp?.dbkey, 'new-comp-key');
+        expect(
+          result.message,
+          startsWith('DAUComp record saved, but fixture download failed:'),
+        );
+      },
+    );
   });
 
   group('DauCompAttributeStore', () {
-    test('stages round/comp attributes, allocates new comp keys, and saves batch', () async {
+    test('stages round/comp attributes, allocates new comp keys, and clears updates on saveBatch', () async {
       final repo = _FakeDauCompsRepository();
       final store = DauCompAttributeStore(repo);
 
@@ -240,6 +339,7 @@ void main() {
       await expectLater(store.newDAUComp(newComp), throwsA(isA<String>()));
 
       await store.saveBatch(Future.value());
+      expect(store.updates, isEmpty);
       expect(
         repo.savedUpdates?['$daucompsPath/c1/$combinedRoundsPath/1/roundStartDate'],
         '2026-03-01',

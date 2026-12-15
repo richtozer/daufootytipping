@@ -46,7 +46,7 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
     _editor = AdminCompEditor(
       comp: widget.daucomp,
       configViewModel: di<ConfigViewModel>(),
-      isSavedActive: _isSavedActive,
+      isSavedActive: () => _isSavedActive,
       adminViewModel: widget.adminDauCompsViewModel,
     );
 
@@ -191,8 +191,6 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
     );
   }
 
-  void _onFormInteracted() {}
-
   /// The active switch. The active comp cannot be switched off here: another
   /// comp is made active instead, so the switch stays on.
   void _onActiveStatusChanged(BuildContext context, bool newValue) {
@@ -255,7 +253,6 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
                           _nrlRegularCompEndDateController,
                       aflRegularCompEndDateController:
                           _aflRegularCompEndDateController,
-                      onFormInteracted: _onFormInteracted,
                       isLocallyMarkedActive: _editor.draft.isMarkedActive,
                       onActiveStatusChangedLocally: (bool newValue) =>
                           _onActiveStatusChanged(context, newValue),

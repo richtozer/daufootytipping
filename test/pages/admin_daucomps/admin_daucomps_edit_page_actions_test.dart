@@ -218,7 +218,7 @@ void main() {
   ) async {
     await openPage(tester, viewedComp);
 
-    form(tester).onFormInteracted();
+    await tester.enterText(find.byType(TextFormField).first, viewedComp.name);
     await tester.pump();
 
     expect(saveAction(tester).onPressed, isNull);
@@ -339,6 +339,7 @@ void main() {
           existingComp: any(named: 'existingComp'),
           baseRounds: any(named: 'baseRounds'),
           onCompSaved: any(named: 'onCompSaved'),
+          forceDownload: any(named: 'forceDownload'),
         ),
       ).thenAnswer((_) => answer());
     }
@@ -462,6 +463,7 @@ void main() {
                   existingComp: viewedComp,
                   baseRounds: viewedComp.daurounds,
                   onCompSaved: any(named: 'onCompSaved'),
+                  forceDownload: any(named: 'forceDownload'),
                 ),
               ).captured.single
               as CompDraft;
@@ -536,6 +538,7 @@ void main() {
                   existingComp: null,
                   baseRounds: <DAURound>[],
                   onCompSaved: any(named: 'onCompSaved'),
+                  forceDownload: any(named: 'forceDownload'),
                 ),
               ).captured.single
               as CompDraft;
@@ -564,6 +567,7 @@ void main() {
           existingComp: any(named: 'existingComp'),
           baseRounds: any(named: 'baseRounds'),
           onCompSaved: any(named: 'onCompSaved'),
+          forceDownload: any(named: 'forceDownload'),
         ),
       );
       // The edit is still unsaved, so Back still asks first.

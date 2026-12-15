@@ -35,9 +35,10 @@ Future<void> runAdminUpdates({
   );
   try {
     await Future.delayed(const Duration(milliseconds: 100));
-    if (context.mounted) {
-      progressDialog.show(context);
+    if (!context.mounted) {
+      return;
     }
+    progressDialog.show(context);
 
     final message = await editor.runUpdates(
       selectedSteps,

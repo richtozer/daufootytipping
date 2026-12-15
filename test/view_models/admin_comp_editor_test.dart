@@ -36,6 +36,7 @@ class _FakeDauCompsRepository implements DauCompsRepository {
   final StreamController<DatabaseEvent> events = StreamController.broadcast();
   final void Function(Map<String, dynamic>)? onUpdate;
   Map<String, dynamic>? capturedUpdates;
+  int newCompKeyCalls = 0;
 
   @override
   Stream<DatabaseEvent> streamDauComps(String daucompsPath) => events.stream;
@@ -47,7 +48,10 @@ class _FakeDauCompsRepository implements DauCompsRepository {
   }
 
   @override
-  Future<String> newCompKey(String daucompsPath) async => 'new-comp';
+  Future<String> newCompKey(String daucompsPath) async {
+    newCompKeyCalls++;
+    return 'new-comp';
+  }
 }
 
 class _FakeAdminSelectionInitCoordinator extends SelectionInitCoordinator {
@@ -141,7 +145,7 @@ void main() {
     final editor = AdminCompEditor(
       comp: null,
       configViewModel: configViewModel,
-      isSavedActive: false,
+      isSavedActive: () => false,
       adminViewModel: adminViewModel,
     );
     addTearDown(editor.dispose);
@@ -183,7 +187,7 @@ void main() {
     final editor = AdminCompEditor(
       comp: comp,
       configViewModel: configViewModel,
-      isSavedActive: true,
+      isSavedActive: () => true,
       adminViewModel: adminViewModel,
     );
     addTearDown(editor.dispose);
@@ -236,7 +240,7 @@ void main() {
     final editor = AdminCompEditor(
       comp: comp,
       configViewModel: configViewModel,
-      isSavedActive: false,
+      isSavedActive: () => false,
       adminViewModel: adminViewModel,
     );
     addTearDown(editor.dispose);
@@ -292,7 +296,7 @@ void main() {
     final editor = AdminCompEditor(
       comp: comp,
       configViewModel: configViewModel,
-      isSavedActive: false,
+      isSavedActive: () => false,
       adminViewModel: adminViewModel,
     );
     addTearDown(editor.dispose);
@@ -323,83 +327,105 @@ void main() {
     expect(editor.draftRounds[1].nrlGameCount, 2);
   });
 
-  test(
-    'incoming comps snapshot does not overwrite draft round start overrides',
-    () async {
-      final repo = _FakeDauCompsRepository();
-      addTearDown(repo.events.close);
-      when(() => gamesViewModel.getGamesForRound(any()))
-          .thenAnswer((_) async => []);
+  test('incoming comps snapshot does not overwrite draft round start overrides and persists only changed round', () async {
+    final repo = _FakeDauCompsRepository();
+    addTearDown(repo.events.close);
+    when(() => gamesViewModel.getGamesForRound(any()))
+        .thenAnswer((_) async => []);
 
-      DatabaseEvent snapshotEvent({String? lastFixtureUpdate}) {
-        final snapshot = _MockDataSnapshot();
-        when(() => snapshot.exists).thenReturn(true);
-        when(() => snapshot.value).thenReturn(<String, Object?>{
-          'comp-1': <String, Object?>{
-            p.compNameKey: 'Comp 1',
-            p.aflFixtureJsonURLKey: 'https://example.com/afl',
-            p.nrlFixtureJsonURLKey: 'https://example.com/nrl',
-            p.lastFixtureUTCKey: ?lastFixtureUpdate,
-            p.combinedRoundsPath: [
-              <String, Object?>{
-                p.roundStartDateKey: '2026-03-05T08:00:00Z',
-                p.roundEndDateKey: '2026-03-08T08:00:00Z',
-              },
-            ],
-          },
-        });
-        final event = _MockDatabaseEvent();
-        when(() => snapshot.key).thenReturn(p.daucompsPath);
-        when(() => event.snapshot).thenReturn(snapshot);
-        return event;
-      }
+    DatabaseEvent snapshotEvent({
+      String? lastFixtureUpdate,
+      String round2Override = '2026-03-09T00:00:00Z',
+    }) {
+      final snapshot = _MockDataSnapshot();
+      when(() => snapshot.exists).thenReturn(true);
+      when(() => snapshot.value).thenReturn(<String, Object?>{
+        'comp-1': <String, Object?>{
+          p.compNameKey: 'Comp 1',
+          p.aflFixtureJsonURLKey: 'https://example.com/afl',
+          p.nrlFixtureJsonURLKey: 'https://example.com/nrl',
+          p.lastFixtureUTCKey: ?lastFixtureUpdate,
+          p.combinedRoundsPath: [
+            <String, Object?>{
+              p.roundStartDateKey: '2026-03-05T08:00:00Z',
+              p.roundEndDateKey: '2026-03-08T08:00:00Z',
+            },
+            <String, Object?>{
+              p.roundStartDateKey: '2026-03-12T08:00:00Z',
+              p.roundEndDateKey: '2026-03-15T08:00:00Z',
+              p.adminOverrideRoundStartDateKey: round2Override,
+            },
+          ],
+        },
+      });
+      final event = _MockDatabaseEvent();
+      when(() => snapshot.key).thenReturn(p.daucompsPath);
+      when(() => event.snapshot).thenReturn(snapshot);
+      return event;
+    }
 
-      final realAdminVm = DAUCompsViewModel(
-        'comp-1',
-        true,
-        repo: repo,
-        collaborators: DauCompsCollaborators(
-          selectionInit: _FakeAdminSelectionInitCoordinator(gamesViewModel),
-        ),
-      );
-      addTearDown(realAdminVm.dispose);
+    final realAdminVm = DAUCompsViewModel(
+      'comp-1',
+      true,
+      repo: repo,
+      collaborators: DauCompsCollaborators(
+        selectionInit: _FakeAdminSelectionInitCoordinator(gamesViewModel),
+        networkFixtureDownloader: (_) async => 'Fixtures downloaded',
+      ),
+    );
+    addTearDown(realAdminVm.dispose);
 
-      repo.events.add(snapshotEvent());
-      await realAdminVm.initialDAUCompLoadComplete;
-      await realAdminVm.otherViewModelsLoadComplete;
+    repo.events.add(snapshotEvent());
+    await realAdminVm.initialDAUCompLoadComplete;
+    await realAdminVm.otherViewModelsLoadComplete;
 
-      final liveComp = realAdminVm.selectedDAUComp;
-      if (liveComp == null) {
-        fail('Expected comp to load');
-      }
+    final liveComp = realAdminVm.selectedDAUComp;
+    if (liveComp == null) {
+      fail('Expected comp to load');
+    }
 
-      final editor = AdminCompEditor(
-        comp: liveComp,
-        configViewModel: configViewModel,
-        isSavedActive: false,
-        adminViewModel: realAdminVm,
-      );
-      addTearDown(editor.dispose);
+    final editor = AdminCompEditor(
+      comp: liveComp,
+      configViewModel: configViewModel,
+      isSavedActive: () => false,
+      adminViewModel: realAdminVm,
+    );
+    addTearDown(editor.dispose);
 
-      expect(editor.setRoundStart(1, DateTime.utc(2026, 3, 4)), isNull);
-      expect(
-        editor.draftRounds.single.getRoundStartDate(),
-        DateTime.utc(2026, 3, 4),
-      );
-      expect(editor.unsaved, isTrue);
+    expect(editor.setRoundStart(1, DateTime.utc(2026, 3, 4)), isNull);
+    expect(
+      editor.draftRounds.first.getRoundStartDate(),
+      DateTime.utc(2026, 3, 4),
+    );
+    expect(editor.unsaved, isTrue);
 
-      repo.events.add(snapshotEvent(lastFixtureUpdate: '2026-03-06T00:00:00Z'));
-      await Future<void>.delayed(.zero);
-      await Future<void>.delayed(.zero);
+    repo.events.add(
+      snapshotEvent(
+        lastFixtureUpdate: '2026-03-06T00:00:00Z',
+        round2Override: '2026-03-10T00:00:00Z',
+      ),
+    );
+    await Future<void>.delayed(.zero);
+    await Future<void>.delayed(.zero);
 
-      expect(
-        editor.draftRounds.single.getRoundStartDate(),
-        DateTime.utc(2026, 3, 4),
-      );
-      expect(editor.unsaved, isTrue);
-      expect(liveComp.daurounds.single.adminOverrideRoundStartDate, isNull);
-    },
-  );
+    expect(
+      editor.draftRounds.first.getRoundStartDate(),
+      DateTime.utc(2026, 3, 4),
+    );
+    expect(
+      editor.draftRounds[1].getRoundStartDate(),
+      DateTime.utc(2026, 3, 10),
+    );
+    expect(editor.unsaved, isTrue);
+    expect(liveComp.daurounds.first.adminOverrideRoundStartDate, isNull);
+
+    final outcome = await editor.save();
+    expect(outcome.status, CompSaveStatus.saved);
+    expect(repo.capturedUpdates, {
+      '${p.daucompsPath}/comp-1/${p.combinedRoundsPath}/0/${p.adminOverrideRoundStartDateKey}':
+          DateTime.utc(2026, 3, 4).toIso8601String(),
+    });
+  });
 
   group('save and pre-save validation', () {
     DAUCompsViewModel realSaverVm({
@@ -451,7 +477,7 @@ void main() {
       final editor = AdminCompEditor(
         comp: comp,
         configViewModel: configViewModel,
-        isSavedActive: false,
+        isSavedActive: () => false,
         adminViewModel: vm,
       );
       addTearDown(editor.dispose);
@@ -475,7 +501,7 @@ void main() {
       final editor2 = AdminCompEditor(
         comp: comp,
         configViewModel: configViewModel,
-        isSavedActive: false,
+        isSavedActive: () => false,
         adminViewModel: vm,
       );
       addTearDown(editor2.dispose);
@@ -516,7 +542,7 @@ void main() {
       final editor = AdminCompEditor(
         comp: comp,
         configViewModel: configViewModel,
-        isSavedActive: false,
+        isSavedActive: () => false,
         adminViewModel: vm,
       );
       addTearDown(editor.dispose);
@@ -535,7 +561,7 @@ void main() {
       final editor2 = AdminCompEditor(
         comp: _comp(rounds: [round1], nrlEnd: DateTime.utc(2026, 8, 31)),
         configViewModel: configViewModel,
-        isSavedActive: false,
+        isSavedActive: () => false,
         adminViewModel: vm,
       );
       addTearDown(editor2.dispose);
@@ -576,7 +602,7 @@ void main() {
       final editor = AdminCompEditor(
         comp: comp,
         configViewModel: configViewModel,
-        isSavedActive: false,
+        isSavedActive: () => false,
         adminViewModel: vm,
       );
       addTearDown(editor.dispose);
@@ -622,7 +648,7 @@ void main() {
       final editor = AdminCompEditor(
         comp: comp,
         configViewModel: configViewModel,
-        isSavedActive: false,
+        isSavedActive: () => false,
         adminViewModel: vm,
       );
       addTearDown(editor.dispose);
@@ -641,6 +667,10 @@ void main() {
       );
 
       // Unparseable cutoff stored while editing is rejected before URL check at save().
+      editor.updateField(
+        CompField.aflFixtureJsonURL,
+        'https://example.com/updated-afl',
+      );
       expect(
         editor.updateField(CompField.nrlRegularCompEndDate, 'next week'),
         isNull,
@@ -674,7 +704,7 @@ void main() {
       final editor = AdminCompEditor(
         comp: null,
         configViewModel: configViewModel,
-        isSavedActive: false,
+        isSavedActive: () => false,
         adminViewModel: vm,
       );
       addTearDown(editor.dispose);
@@ -728,7 +758,7 @@ void main() {
       final editor = AdminCompEditor(
         comp: comp,
         configViewModel: configViewModel,
-        isSavedActive: true,
+        isSavedActive: () => true,
         adminViewModel: vm,
       );
       addTearDown(editor.dispose);
@@ -769,7 +799,7 @@ void main() {
       final editor = AdminCompEditor(
         comp: comp,
         configViewModel: configViewModel,
-        isSavedActive: false,
+        isSavedActive: () => false,
         adminViewModel: vm,
       );
       addTearDown(editor.dispose);
@@ -811,12 +841,13 @@ void main() {
           existingComp: any(named: 'existingComp'),
           baseRounds: any(named: 'baseRounds'),
           onCompSaved: any(named: 'onCompSaved'),
+          forceDownload: any(named: 'forceDownload'),
         ),
       ).thenThrow(Exception('boom'));
       final throwingEditor = AdminCompEditor(
         comp: comp,
         configViewModel: configViewModel,
-        isSavedActive: false,
+        isSavedActive: () => false,
         adminViewModel: adminViewModel,
       );
       addTearDown(throwingEditor.dispose);
@@ -827,6 +858,333 @@ void main() {
       expect(throwingEditor.busy, isFalse);
       expect(throwingEditor.unsaved, isTrue);
     });
+
+    test(
+      'concurrent edit to another round is not overwritten by renaming comp',
+      () async {
+        final repo = _FakeDauCompsRepository();
+        var downloadCalls = 0;
+        final vm = realSaverVm(
+          repo: repo,
+          networkDownloader: (_) async {
+            downloadCalls++;
+            return 'Download complete';
+          },
+        );
+        addTearDown(vm.dispose);
+
+        final comp = _comp(
+          rounds: [
+            _round(1, DateTime.utc(2026, 3, 1)),
+            DAURound(
+              dAUroundNumber: 2,
+              firstGameKickOffUTC: DateTime.utc(2026, 3, 8),
+              lastGameKickOffUTC: DateTime.utc(2026, 3, 9),
+              adminOverrideRoundStartDate: DateTime.utc(2026, 3, 6),
+            ),
+          ],
+          nrlEnd: DateTime.utc(2026, 8, 31),
+        );
+        currentComp = comp;
+
+        final editor = AdminCompEditor(
+          comp: comp,
+          configViewModel: configViewModel,
+          isSavedActive: () => false,
+          adminViewModel: vm,
+        );
+        addTearDown(editor.dispose);
+
+        // Admin B moves Round 2 in DB while Admin A only renames the comp.
+        comp.daurounds[1].adminOverrideRoundStartDate = DateTime.utc(
+          2026,
+          3,
+          7,
+        );
+        editor.updateField(CompField.name, 'Admin A Rename');
+
+        final outcome = await editor.save();
+        expect(outcome.status, CompSaveStatus.saved);
+        expect(downloadCalls, 0);
+        expect(repo.capturedUpdates, {
+          '${p.daucompsPath}/comp-1/${p.compNameKey}': 'Admin A Rename',
+        });
+      },
+    );
+
+    test('retrying save after failed new-comp download finishes without creating a duplicate comp', () async {
+      final repo = _FakeDauCompsRepository();
+      var failDownload = true;
+      final vm = realSaverVm(
+        repo: repo,
+        networkDownloader: (_) async {
+          if (failDownload) {
+            throw StateError('network timeout');
+          }
+          return 'Fixtures loaded';
+        },
+      );
+      addTearDown(vm.dispose);
+
+      final editor = AdminCompEditor(
+        comp: null,
+        configViewModel: configViewModel,
+        isSavedActive: () => false,
+        adminViewModel: vm,
+      );
+      addTearDown(editor.dispose);
+
+      editor
+        ..updateField(CompField.name, '2027 Comp')
+        ..updateField(CompField.aflFixtureJsonURL, 'https://example.com/afl')
+        ..updateField(CompField.nrlFixtureJsonURL, 'https://example.com/nrl');
+
+      final firstOutcome = await editor.save();
+      expect(firstOutcome.status, CompSaveStatus.failed);
+      expect(firstOutcome.recordSaved, isTrue);
+      expect(firstOutcome.newComp?.dbkey, 'new-comp');
+      expect(repo.newCompKeyCalls, 1);
+      expect(vm.updates, isEmpty);
+      expect(editor.unsaved, isTrue);
+      expect(editor.canSave, isTrue);
+
+      repo.capturedUpdates = null;
+      failDownload = false;
+      final retryOutcome = await editor.save();
+      expect(retryOutcome.status, CompSaveStatus.saved);
+      expect(repo.newCompKeyCalls, 1);
+      expect(repo.capturedUpdates, isNull);
+      expect(editor.unsaved, isFalse);
+      expect(editor.canPop, isTrue);
+    });
+
+    test('fixture-date save fails when games are unavailable or fail to load, while rename still succeeds', () async {
+      final repo = _FakeDauCompsRepository();
+      final vm = realSaverVm(repo: repo);
+      addTearDown(vm.dispose);
+
+      final comp = _comp(
+        rounds: [_round(1, DateTime.utc(2026, 3, 1))],
+        nrlEnd: DateTime.utc(2026, 8, 31),
+      );
+      currentComp = comp;
+
+      vm.gamesViewModel = null;
+      final editor = AdminCompEditor(
+        comp: comp,
+        configViewModel: configViewModel,
+        isSavedActive: () => false,
+        adminViewModel: vm,
+      );
+      addTearDown(editor.dispose);
+
+      expect(
+        editor.updateField(CompField.nrlRegularCompEndDate, '2026-09-05'),
+        isNull,
+      );
+      final missingVmOutcome = await editor.save();
+      expect(missingVmOutcome.status, CompSaveStatus.failed);
+      expect(
+        missingVmOutcome.message,
+        'Games are still loading. Please try saving again.',
+      );
+      expect(repo.capturedUpdates, isNull);
+
+      vm.gamesViewModel = gamesViewModel;
+      when(() => gamesViewModel.getGames())
+          .thenAnswer((_) async => throw StateError('rtdb read failed'));
+      final throwGamesOutcome = await editor.save();
+      expect(throwGamesOutcome.status, CompSaveStatus.failed);
+      expect(
+        throwGamesOutcome.message,
+        'Could not load games to validate date changes. Please try again.',
+      );
+      expect(repo.capturedUpdates, isNull);
+
+      // Pure rename does not require a games read even if gamesViewModel is null.
+      vm.gamesViewModel = null;
+      expect(
+        editor.updateField(CompField.nrlRegularCompEndDate, '2026-08-31'),
+        isNull,
+      );
+      editor.updateField(CompField.name, 'Renamed Without Games');
+      final renameOutcome = await editor.save();
+      expect(renameOutcome.status, CompSaveStatus.saved);
+    });
+
+    test('valid forward multi-round move succeeds while moved scored game is rejected', () async {
+      final repo = _FakeDauCompsRepository();
+      final vm = realSaverVm(repo: repo);
+      addTearDown(vm.dispose);
+
+      final comp = _comp(
+        rounds: [
+          _round(1, DateTime.utc(2026, 3, 1)),
+          _round(2, DateTime.utc(2026, 3, 8)),
+          _round(3, DateTime.utc(2026, 3, 15)),
+        ],
+        nrlEnd: DateTime.utc(2026, 8, 31),
+      );
+      currentComp = comp;
+
+      final editor = AdminCompEditor(
+        comp: comp,
+        configViewModel: configViewModel,
+        isSavedActive: () => false,
+        adminViewModel: vm,
+      );
+      addTearDown(editor.dispose);
+
+      expect(editor.setRoundStart(3, DateTime.utc(2026, 3, 22)), isNull);
+      expect(editor.setRoundStart(2, DateTime.utc(2026, 3, 16)), isNull);
+
+      final scoredRound2Game = _nrlGame(
+        'nrl-02-001',
+        DateTime.utc(2026, 3, 10),
+        roundNumber: 2,
+        scored: true,
+      );
+      expect(
+        editor.validate(editor.draft, [scoredRound2Game]),
+        'Cannot move scored game nrl-02-001 from Round 2 to Round 1.',
+      );
+
+      final outcome = await editor.save();
+      expect(outcome.status, CompSaveStatus.saved);
+    });
+
+    test('structural snapshot removing an edited round preserves unsaved and blocks save', () async {
+      final repo = _FakeDauCompsRepository();
+      final vm = realSaverVm(repo: repo);
+      addTearDown(vm.dispose);
+
+      final comp = _comp(
+        rounds: [
+          _round(1, DateTime.utc(2026, 3, 1)),
+          _round(2, DateTime.utc(2026, 3, 8)),
+        ],
+        nrlEnd: DateTime.utc(2026, 8, 31),
+      );
+      currentComp = comp;
+
+      final editor = AdminCompEditor(
+        comp: comp,
+        configViewModel: configViewModel,
+        isSavedActive: () => false,
+        adminViewModel: vm,
+      );
+      addTearDown(editor.dispose);
+
+      expect(editor.setRoundStart(2, DateTime.utc(2026, 3, 7)), isNull);
+      // Simulate snapshot removing Round 2.
+      comp.daurounds = [comp.daurounds.first];
+      expect(editor.unsaved, isTrue);
+      expect(editor.canPop, isFalse);
+
+      final outcome = await editor.save();
+      expect(outcome.status, CompSaveStatus.failed);
+      expect(outcome.message, 'Round 2 was not found.');
+      expect(repo.capturedUpdates, isNull);
+    });
+
+    test('enforces single-flight save, snapshots draft across save await, and isolates incomplete cutoff text', () async {
+      final comp = _comp(
+        rounds: [
+          _round(1, DateTime.utc(2026, 3, 1)),
+          _round(2, DateTime.utc(2026, 3, 10)),
+        ],
+        nrlEnd: DateTime.utc(2026, 8, 31),
+      );
+      currentComp = comp;
+      final saveCompleter = Completer<CompSaveOutcome>();
+      when(
+        () => adminViewModel.processAndSaveDauComp(
+          baseline: any(named: 'baseline'),
+          draft: any(named: 'draft'),
+          existingComp: any(named: 'existingComp'),
+          baseRounds: any(named: 'baseRounds'),
+          onCompSaved: any(named: 'onCompSaved'),
+          forceDownload: any(named: 'forceDownload'),
+        ),
+      ).thenAnswer((_) => saveCompleter.future);
+
+      final editor = AdminCompEditor(
+        comp: comp,
+        configViewModel: configViewModel,
+        isSavedActive: () => false,
+        adminViewModel: adminViewModel,
+      );
+      addTearDown(editor.dispose);
+
+      // Incomplete text in NRL cutoff does not block valid AFL cutoff or round start edits.
+      expect(
+        editor.updateField(CompField.nrlRegularCompEndDate, '2026-08-'),
+        isNull,
+      );
+      expect(
+        editor.updateField(CompField.aflRegularCompEndDate, '2026-09-05'),
+        isNull,
+      );
+      expect(editor.setRoundStart(2, DateTime.utc(2026, 3, 9)), isNull);
+      // Saving with incomplete cutoff still fails with Invalid date format.
+      final invalidSave = await editor.save();
+      expect(invalidSave.status, CompSaveStatus.failed);
+      expect(invalidSave.message, 'Invalid date format');
+
+      // Restore valid NRL cutoff and edit during an in-flight save.
+      expect(
+        editor.updateField(CompField.nrlRegularCompEndDate, '2026-08-31'),
+        isNull,
+      );
+      editor.updateField(CompField.name, 'Saved Snapshot');
+
+      final inFlightSave = editor.save();
+      expect(editor.busy, isTrue);
+
+      final overlapping = await editor.save();
+      expect(overlapping.status, CompSaveStatus.failed);
+      expect(overlapping.message, 'Another operation is already in progress.');
+
+      // Intervening edit during save must not be marked saved when save finishes.
+      editor.updateField(CompField.name, 'Edited While Saving');
+      saveCompleter.complete(const CompSaveOutcome.saved('Saved'));
+      await inFlightSave;
+
+      expect(editor.baseline.name, 'Saved Snapshot');
+      expect(editor.draft.name, 'Edited While Saving');
+      expect(editor.unsaved, isTrue);
+    });
+
+    test('observes external active-comp changes dynamically via isSavedActive provider', () {
+      var activeInConfig = false;
+      final comp = _comp(
+        rounds: [_round(1, DateTime.utc(2026, 3, 1))],
+        nrlEnd: DateTime.utc(2026, 8, 31),
+      );
+      currentComp = comp;
+
+      final editor = AdminCompEditor(
+        comp: comp,
+        configViewModel: configViewModel,
+        isSavedActive: () => activeInConfig,
+        adminViewModel: adminViewModel,
+      );
+      addTearDown(editor.dispose);
+
+      // Initially inactive: turning off succeeds.
+      expect(editor.setActive(false), isNull);
+
+      // Externally activated in DB: switching off is now refused.
+      activeInConfig = true;
+      expect(
+        editor.setActive(false),
+        'You cannot turn off the active comp. Instead, edit another comp to be active.',
+      );
+
+      // Externally deactivated: switching off is allowed again.
+      activeInConfig = false;
+      expect(editor.setActive(false), isNull);
+    });
   });
 
   group('ready, busy, canPop, and runUpdates', () {
@@ -836,7 +1194,7 @@ void main() {
         final newEditor = AdminCompEditor(
           comp: null,
           configViewModel: configViewModel,
-          isSavedActive: false,
+          isSavedActive: () => false,
           adminViewModel: adminViewModel,
         );
         addTearDown(newEditor.dispose);
@@ -856,7 +1214,7 @@ void main() {
         final existingEditor = AdminCompEditor(
           comp: comp,
           configViewModel: configViewModel,
-          isSavedActive: false,
+          isSavedActive: () => false,
           adminViewModel: adminViewModel,
         );
         addTearDown(existingEditor.dispose);
@@ -877,7 +1235,7 @@ void main() {
       final editor = AdminCompEditor(
         comp: null,
         configViewModel: configViewModel,
-        isSavedActive: false,
+        isSavedActive: () => false,
         adminViewModel: adminViewModel,
       );
       addTearDown(editor.dispose);
@@ -893,6 +1251,62 @@ void main() {
       );
     });
 
+    test('runUpdates enforces ready and busy single-flight guards', () async {
+      final comp = _comp(
+        rounds: [_round(1, DateTime.utc(2026, 3, 1))],
+        nrlEnd: DateTime.utc(2026, 8, 31),
+      );
+      currentComp = comp;
+      when(() => adminViewModel.gamesViewModel).thenReturn(null);
+      final unloadedEditor = AdminCompEditor(
+        comp: comp,
+        configViewModel: configViewModel,
+        isSavedActive: () => false,
+        adminViewModel: adminViewModel,
+      );
+      addTearDown(unloadedEditor.dispose);
+
+      await expectLater(
+        () => unloadedEditor.runUpdates(
+          const AdminUpdateStepSelection(
+            downloadFixtures: false,
+            recalculateScoring: true,
+          ),
+        ),
+        throwsStateError,
+      );
+
+      when(() => adminViewModel.gamesViewModel).thenReturn(gamesViewModel);
+      final inFlight = Completer<String>();
+      when(() => adminViewModel.rescoreWithBackend(comp))
+          .thenAnswer((_) => inFlight.future);
+      final busyEditor = AdminCompEditor(
+        comp: comp,
+        configViewModel: configViewModel,
+        isSavedActive: () => false,
+        adminViewModel: adminViewModel,
+      );
+      addTearDown(busyEditor.dispose);
+
+      final firstRun = busyEditor.runUpdates(
+        const AdminUpdateStepSelection(
+          downloadFixtures: false,
+          recalculateScoring: true,
+        ),
+      );
+      await expectLater(
+        () => busyEditor.runUpdates(
+          const AdminUpdateStepSelection(
+            downloadFixtures: false,
+            recalculateScoring: true,
+          ),
+        ),
+        throwsStateError,
+      );
+      inFlight.complete('Rescored');
+      await firstRun;
+    });
+
     test('runUpdates runs fixtures only, toggles busy and canPop, and notifies status', () async {
       final comp = _comp(
         rounds: [_round(1, DateTime.utc(2026, 3, 1))],
@@ -906,7 +1320,7 @@ void main() {
       final editor = AdminCompEditor(
         comp: comp,
         configViewModel: configViewModel,
-        isSavedActive: false,
+        isSavedActive: () => false,
         adminViewModel: adminViewModel,
       );
       addTearDown(editor.dispose);
@@ -947,7 +1361,7 @@ void main() {
       final editor = AdminCompEditor(
         comp: comp,
         configViewModel: configViewModel,
-        isSavedActive: false,
+        isSavedActive: () => false,
         adminViewModel: adminViewModel,
       );
       addTearDown(editor.dispose);
