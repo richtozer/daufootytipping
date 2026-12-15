@@ -39,7 +39,7 @@ void main() {
       kickoffRefreshScheduler = MockKickoffRefreshScheduler();
       when(
         () => kickoffRefreshScheduler.schedule(
-          kickoffTimes: any(named: 'kickoffTimes'),
+          refreshTimes: any(named: 'refreshTimes'),
           onRefresh: any(named: 'onRefresh'),
         ),
       ).thenReturn(null);
@@ -68,7 +68,7 @@ void main() {
 
       final captured = verify(
         () => kickoffRefreshScheduler.schedule(
-          kickoffTimes: any(named: 'kickoffTimes'),
+          refreshTimes: any(named: 'refreshTimes'),
           onRefresh: captureAny(named: 'onRefresh'),
         ),
       ).captured;
@@ -99,7 +99,7 @@ void main() {
 
       final captured = verify(
         () => kickoffRefreshScheduler.schedule(
-          kickoffTimes: captureAny(named: 'kickoffTimes'),
+          refreshTimes: captureAny(named: 'refreshTimes'),
           onRefresh: any(named: 'onRefresh'),
         ),
       ).captured;
@@ -130,7 +130,7 @@ void main() {
 
       final captured = verify(
         () => kickoffRefreshScheduler.schedule(
-          kickoffTimes: captureAny(named: 'kickoffTimes'),
+          refreshTimes: captureAny(named: 'refreshTimes'),
           onRefresh: any(named: 'onRefresh'),
         ),
       ).captured;

@@ -10,35 +10,35 @@ class KickoffRefreshScheduler {
     DateTime Function()? now,
     KickoffTimerFactory? createTimer,
   }) : _now = now ?? (() => DateTime.now().toUtc()),
-       _createTimer = createTimer ?? ((delay, callback) => Timer(delay, callback));
+       _createTimer =
+           createTimer ?? ((delay, callback) => Timer(delay, callback));
 
   final DateTime Function() _now;
   final KickoffTimerFactory _createTimer;
   Timer? _timer;
 
   void schedule({
-    required Iterable<DateTime> Function() kickoffTimes,
+    required Iterable<DateTime> Function() refreshTimes,
     required void Function() onRefresh,
   }) {
     _timer?.cancel();
     _timer = null;
 
     final now = _now();
-    DateTime? nextKickoff;
-    for (final kickoff in kickoffTimes()) {
-      if (kickoff.isAfter(now) &&
-          (nextKickoff == null || kickoff.isBefore(nextKickoff))) {
-        nextKickoff = kickoff;
+    DateTime? next;
+    for (final time in refreshTimes()) {
+      if (time.isAfter(now) && (next == null || time.isBefore(next))) {
+        next = time;
       }
     }
-    if (nextKickoff == null) {
+    if (next == null) {
       return;
     }
 
-    _timer = _createTimer(nextKickoff.difference(now), () {
+    _timer = _createTimer(next.difference(now), () {
       _timer = null;
       onRefresh();
-      schedule(kickoffTimes: kickoffTimes, onRefresh: onRefresh);
+      schedule(refreshTimes: refreshTimes, onRefresh: onRefresh);
     });
   }
 

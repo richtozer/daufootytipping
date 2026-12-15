@@ -46,7 +46,10 @@ class TipSubmission {
     this.stats,
   });
 
+  /// The comp the tip is saved in.
   final DAUComp comp;
+
+  /// The game tipped, as the card showed it.
   final Game game;
 
   /// The tipper the tip is for.
@@ -55,6 +58,7 @@ class TipSubmission {
   /// The tipper signed in, captured when the button was tapped.
   final Tipper? submittedBy;
 
+  /// The result chosen.
   final GameResult choice;
 
   /// The tip the card showed, if any.
@@ -90,6 +94,8 @@ final class TipQueued extends TipSubmissionResult {
 /// The server refused the tip while the screen was still waiting.
 final class TipFailed extends TipSubmissionResult {
   const TipFailed(this.error);
+
+  /// What the server answered.
   final Object error;
 }
 
@@ -250,11 +256,14 @@ class TipSubmitter extends ChangeNotifier {
     if (acknowledgement == WriteAcknowledgement.stillPending) {
       // The database sends the write when the connection recovers. The record
       // stays on the device, so a rejection or a closed app is still reported;
-      // the audit record waits for the write to be sent.
+      // the audit record waits for the write to be sent. Only what the record
+      // needs is kept meanwhile, not the comp's view models.
+      final DAUComp comp = submission.comp;
+      final Tipper? submittedBy = submission.submittedBy;
       unawaited(
         write.then<void>((_) async {
           await _unconfirmedTips?.answered(unconfirmed);
-          await _audit(submission, tip);
+          await _audit(tip, comp, submittedBy);
         }, onError: (Object _) {}),
       );
       log('TipSubmitter: tip not confirmed within the limit');
@@ -278,7 +287,7 @@ class TipSubmitter extends ChangeNotifier {
     } on Object catch (error) {
       log('TipSubmitter: could not log the analytics event: $error');
     }
-    unawaited(_audit(submission, tip));
+    unawaited(_audit(tip, submission.comp, submission.submittedBy));
     // Stats are worked out from the caches, so wait for the tip to reach them.
     final List<bool> arrived = await Future.wait(
       submission.tipCaches.map((cache) => cache.waitForTipUpdate(tip)),
@@ -288,13 +297,9 @@ class TipSubmitter extends ChangeNotifier {
     }
   }
 
-  Future<void> _audit(TipSubmission submission, Tip tip) async {
+  Future<void> _audit(Tip tip, DAUComp comp, Tipper? submittedBy) async {
     try {
-      await _writeAuditLog(
-        tip: tip,
-        comp: submission.comp,
-        submittedBy: submission.submittedBy,
-      );
+      await _writeAuditLog(tip: tip, comp: comp, submittedBy: submittedBy);
     } on Object catch (error) {
       log('TipSubmitter: could not write the audit log: $error');
     }

@@ -32,7 +32,7 @@ void main() {
 
     verify(
       () => scheduler.schedule(
-        kickoffTimes: any(named: 'kickoffTimes'),
+        refreshTimes: any(named: 'refreshTimes'),
         onRefresh: any(named: 'onRefresh'),
       ),
     ).called(1);
@@ -47,7 +47,7 @@ void main() {
 
     verifyNever(
       () => scheduler.schedule(
-        kickoffTimes: any(named: 'kickoffTimes'),
+        refreshTimes: any(named: 'refreshTimes'),
         onRefresh: any(named: 'onRefresh'),
       ),
     );

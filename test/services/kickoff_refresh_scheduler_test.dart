@@ -34,7 +34,7 @@ void main() {
         var refreshCount = 0;
 
         scheduler.schedule(
-          kickoffTimes: () => <DateTime>[secondKickoff, firstKickoff],
+          refreshTimes: () => <DateTime>[secondKickoff, firstKickoff],
           onRefresh: () => refreshCount++,
         );
 
@@ -50,13 +50,13 @@ void main() {
 
     test('rescheduling and disposal cancel their active timers', () {
       scheduler.schedule(
-        kickoffTimes: () => <DateTime>[now.add(const Duration(hours: 1))],
+        refreshTimes: () => <DateTime>[now.add(const Duration(hours: 1))],
         onRefresh: () {},
       );
       final firstTimer = timers.single;
 
       scheduler.schedule(
-        kickoffTimes: () => <DateTime>[now.add(const Duration(hours: 2))],
+        refreshTimes: () => <DateTime>[now.add(const Duration(hours: 2))],
         onRefresh: () {},
       );
       final secondTimer = timers.last;

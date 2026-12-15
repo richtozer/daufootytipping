@@ -363,7 +363,7 @@ class DAUCompsViewModel extends ChangeNotifier {
 
   void _scheduleNextKickoffRefresh() {
     _kickoffRefreshScheduler.schedule(
-      kickoffTimes: () => round_queries.refreshTimesForRounds(
+      refreshTimes: () => round_queries.refreshTimesForRounds(
         _selectedDAUComp?.daurounds,
         tippingDeadline: tippingDeadlineByDeviceClock,
       ),

@@ -511,7 +511,8 @@ class TipsViewModel extends ChangeNotifier {
 
   bool _hasTip(Tip expected) => _listOfTips.any(
     (tip) =>
-        _matchesGame(tip.game, expected.game) &&
+        // By game key: the fixture may move the kickoff while the tip saves.
+        tip.game.dbkey == expected.game.dbkey &&
         tip.tipper.dbkey == expected.tipper.dbkey &&
         tip.tip == expected.tip &&
         // Second precision: the database keeps epoch seconds.

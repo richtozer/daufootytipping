@@ -480,17 +480,31 @@ String tippedTeamName(Game game, Tip? tip) {
 /// One past meeting of the two teams, as the historical matchups table shows
 /// it.
 class HistoricalMatchupUIData {
+  /// The season, as shown.
   final String year;
+
+  /// The month played, shown for matches in the current season.
   final String month;
+
+  /// The winner's name, or the draw label.
   final String winningTeamName;
 
   /// "Home", "Away" or "Draw".
   final String winType;
+
+  /// The team the tipper tipped, or empty if they did not.
   final String userTipTeamName;
+
+  /// Whether the match was in the current season.
   final bool isCurrentYear;
+
+  /// The match itself, for its scores and teams.
   final Game pastGame;
+
+  /// Where it was played.
   final String location;
 
+  /// One row of the table.
   HistoricalMatchupUIData({
     required this.year,
     required this.month,

@@ -23,7 +23,8 @@ class FirestoreTipAuditLog {
     required DAUComp comp,
     required Tipper? submittedBy,
   }) async {
-    final submittedAtUTC = DateTime.now().toUtc();
+    // When the tipper made the tip, which differs from now for a tip sent late.
+    final submittedAtUTC = tip.submittedTimeUTC.toUtc();
     final gameStartTimeUTC = tip.game.startTimeUTC.toUtc();
     final packageInfo = await _packageInfo.packageInfo;
     final DateTime? installTime = packageInfo.installTime;

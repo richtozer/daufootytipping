@@ -692,6 +692,56 @@ void main() {
     },
   );
 
+  testWidgets('a live score put on the same game in place shows when the '
+      'list rebuilds the card', (tester) async {
+    CrowdSourcedScore homeScore(int score) => CrowdSourcedScore(
+      DateTime.now().toUtc(),
+      ScoringTeam.home,
+      currentTipper.dbkey ?? fail('The current tipper has no database key'),
+      score,
+      false,
+    );
+    final liveGame = Game(
+      dbkey: 'nrl-01-003',
+      league: League.nrl,
+      homeTeam: game.homeTeam,
+      awayTeam: game.awayTeam,
+      location: game.location,
+      startTimeUTC: DateTime.now().toUtc().subtract(const Duration(hours: 1)),
+      fixtureRoundNumber: 1,
+      fixtureMatchNumber: 3,
+      scoring: Scoring(crowdSourcedScores: [homeScore(20)]),
+    );
+    Widget subject() => MaterialApp(
+      home: Scaffold(
+        body: GameListItem(
+          layout: testTipsCardLayout(),
+          game: liveGame,
+          currentTipper: currentTipper,
+          currentDAUComp: currentComp,
+          allTipsViewModel: mockTipsViewModel,
+          isPercentStatsPage: false,
+        ),
+      ),
+    );
+    int? homeShown() => tester
+        .widget<AdaptiveTipsCard>(find.byType(AdaptiveTipsCard))
+        .data
+        .home
+        .score;
+
+    await tester.pumpWidget(subject());
+    await tester.pump();
+    expect(homeShown(), 20);
+
+    // As LiveScoresController does, then the list rebuilds the same card.
+    liveGame.scoring?.crowdSourcedScores = [homeScore(26)];
+    await tester.pumpWidget(subject());
+    await tester.pump();
+
+    expect(homeShown(), 26);
+  });
+
   testWidgets('hides interim banner once fixture scores are available', (
     tester,
   ) async {

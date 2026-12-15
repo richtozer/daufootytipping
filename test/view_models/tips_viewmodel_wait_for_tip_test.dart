@@ -88,6 +88,32 @@ void main() {
     tipsViewModel.dispose();
   });
 
+  test('a tip that comes back with its kickoff moved ends the wait', () async {
+    tipsViewModel.setTipsForTest([
+      Tip(
+        tipper: tipper,
+        game: Game(
+          dbkey: game.dbkey,
+          league: game.league,
+          homeTeam: game.homeTeam,
+          awayTeam: game.awayTeam,
+          location: game.location,
+          startTimeUTC: game.startTimeUTC.add(const Duration(minutes: 5)),
+          fixtureRoundNumber: game.fixtureRoundNumber,
+          fixtureMatchNumber: game.fixtureMatchNumber,
+        ),
+        tip: submitted.tip,
+        submittedTimeUTC: submitted.submittedTimeUTC,
+      ),
+    ]);
+
+    expect(
+      await tipsViewModel.waitForTipUpdate(submitted, limit: shortLimit),
+      isTrue,
+    );
+    tipsViewModel.dispose();
+  });
+
   test('an older tip for the game does not end the wait', () async {
     tipsViewModel.setTipsForTest([
       Tip(
