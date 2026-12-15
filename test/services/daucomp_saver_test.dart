@@ -321,7 +321,7 @@ void main() {
       final repo = _FakeDauCompsRepository();
       final store = DauCompAttributeStore(repo);
 
-      await store.saveBatch(Future.value());
+      await store.saveBatch();
       expect(repo.savedUpdates, isNull);
 
       store.updateRoundAttribute('c1', 2, 'roundStartDate', '2026-03-01');
@@ -338,7 +338,7 @@ void main() {
 
       await expectLater(store.newDAUComp(newComp), throwsA(isA<String>()));
 
-      await store.saveBatch(Future.value());
+      await store.saveBatch();
       expect(store.updates, isEmpty);
       expect(
         repo.savedUpdates?['$daucompsPath/c1/$combinedRoundsPath/1/roundStartDate'],

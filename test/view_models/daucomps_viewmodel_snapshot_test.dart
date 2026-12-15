@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:daufootytipping/view_models/daucomps_collaborators.dart';
 import 'package:daufootytipping/constants/paths.dart' as p;
 import 'package:daufootytipping/models/daucomp.dart';
 import 'package:daufootytipping/models/dauround.dart';
@@ -122,13 +121,11 @@ void main() {
       'comp-a',
       true,
       repo: repo,
-      collaborators: DauCompsCollaborators(
-        selectionInit: _FakeSelectionInitCoordinator(
-          SelectionInitResult(
-            gamesViewModel: games,
-            statsViewModel: null,
-            tipsViewModel: null,
-          ),
+      selectionInit: _FakeSelectionInitCoordinator(
+        SelectionInitResult(
+          gamesViewModel: games,
+          statsViewModel: null,
+          tipsViewModel: null,
         ),
       ),
     );
@@ -186,13 +183,11 @@ void main() {
         'comp-a',
         true,
         repo: repo,
-        collaborators: DauCompsCollaborators(
-          selectionInit: _FakeSelectionInitCoordinator(
-            SelectionInitResult(
-              gamesViewModel: games,
-              statsViewModel: null,
-              tipsViewModel: null,
-            ),
+        selectionInit: _FakeSelectionInitCoordinator(
+          SelectionInitResult(
+            gamesViewModel: games,
+            statsViewModel: null,
+            tipsViewModel: null,
           ),
         ),
       );
@@ -219,13 +214,11 @@ void main() {
       null,
       false,
       skipInit: true,
-      collaborators: DauCompsCollaborators(
-        selectionInit: _FakeSelectionInitCoordinator(
-          SelectionInitResult(
-            gamesViewModel: games,
-            statsViewModel: stats,
-            tipsViewModel: tips,
-          ),
+      selectionInit: _FakeSelectionInitCoordinator(
+        SelectionInitResult(
+          gamesViewModel: games,
+          statsViewModel: stats,
+          tipsViewModel: tips,
         ),
       ),
     )..completeInitialDAUCompLoadForTest();

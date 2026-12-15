@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:daufootytipping/models/daucomp.dart';
+import 'package:daufootytipping/services/comp_admin_actions.dart';
 import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_edit_buttons.dart';
 import 'package:daufootytipping/view_models/admin_comp_editor.dart';
 import 'package:daufootytipping/view_models/config_viewmodel.dart';
@@ -10,6 +11,8 @@ import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+
+class _MockCompAdminActions extends Mock implements CompAdminActions {}
 
 class MockDAUCompsViewModel extends Mock implements DAUCompsViewModel {}
 
@@ -41,6 +44,7 @@ class _RunUpdatesHarness extends StatelessWidget {
 
 void main() {
   late MockDAUCompsViewModel dauCompsViewModel;
+  late _MockCompAdminActions compAdminActions;
   late MockConfigViewModel configViewModel;
   late MockGamesViewModel gamesViewModel;
   late DAUComp comp;
@@ -48,6 +52,7 @@ void main() {
 
   setUp(() {
     dauCompsViewModel = MockDAUCompsViewModel();
+    compAdminActions = _MockCompAdminActions();
     configViewModel = MockConfigViewModel();
     gamesViewModel = MockGamesViewModel();
 
@@ -65,14 +70,14 @@ void main() {
     when(() => dauCompsViewModel.selectedDAUComp).thenReturn(comp);
     when(() => dauCompsViewModel.unassignedGames).thenReturn(const []);
     when(() => dauCompsViewModel.splitRoundGames).thenReturn(const []);
-    when(() => dauCompsViewModel.isDownloading).thenReturn(false);
+    when(() => compAdminActions.isDownloading).thenReturn(false);
     when(() => dauCompsViewModel.otherViewModelsLoadComplete)
         .thenAnswer((_) async {});
     when(() => dauCompsViewModel.gamesViewModel).thenReturn(gamesViewModel);
     when(gamesViewModel.getGames).thenAnswer((_) async => const []);
-    when(() => dauCompsViewModel.getNetworkFixtureData(comp))
+    when(() => compAdminActions.downloadFixtures(comp))
         .thenAnswer((_) async => 'Fixture download complete.');
-    when(() => dauCompsViewModel.rescoreWithBackend(comp))
+    when(() => compAdminActions.rescore(comp))
         .thenAnswer((_) async => 'Backend rescore complete.');
 
     editor = AdminCompEditor(
@@ -80,6 +85,7 @@ void main() {
       configViewModel: configViewModel,
       isSavedActive: () => false,
       adminViewModel: dauCompsViewModel,
+      actions: compAdminActions,
     );
     addTearDown(editor.dispose);
   });
@@ -148,8 +154,8 @@ void main() {
 
     expect(busyStates, contains(true));
     expect(find.text('Backend rescore complete.'), findsOneWidget);
-    verifyNever(() => dauCompsViewModel.getNetworkFixtureData(comp));
-    verify(() => dauCompsViewModel.rescoreWithBackend(comp)).called(1);
+    verifyNever(() => compAdminActions.downloadFixtures(comp));
+    verify(() => compAdminActions.rescore(comp)).called(1);
 
     expect(busyStates.last, false);
   });
@@ -174,8 +180,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 150));
     await tester.pumpAndSettle();
 
-    verify(() => dauCompsViewModel.getNetworkFixtureData(comp)).called(1);
-    verifyNever(() => dauCompsViewModel.rescoreWithBackend(comp));
+    verify(() => compAdminActions.downloadFixtures(comp)).called(1);
+    verifyNever(() => compAdminActions.rescore(comp));
     expect(find.text('Fixture download complete.'), findsOneWidget);
   });
 
@@ -183,7 +189,7 @@ void main() {
     tester,
   ) async {
     final reportCompleter = Completer<String>();
-    when(() => dauCompsViewModel.rescoreWithBackend(comp))
+    when(() => compAdminActions.rescore(comp))
         .thenAnswer((_) => reportCompleter.future);
 
     await tester.pumpWidget(
@@ -212,7 +218,7 @@ void main() {
   testWidgets('shows configuration detail for a rescore StateError', (
     tester,
   ) async {
-    when(() => dauCompsViewModel.rescoreWithBackend(comp))
+    when(() => compAdminActions.rescore(comp))
         .thenThrow(StateError('Backend scoring URL is not configured.'));
     await tester.pumpWidget(
       MaterialApp(

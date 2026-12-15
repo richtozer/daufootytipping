@@ -4,7 +4,7 @@ import 'dart:developer';
 import 'package:daufootytipping/models/daucomp.dart';
 import 'package:daufootytipping/models/dauround.dart';
 import 'package:daufootytipping/models/game.dart';
-import 'package:daufootytipping/services/admin_function_endpoints.dart';
+import 'package:daufootytipping/services/comp_admin_actions.dart';
 import 'package:daufootytipping/services/comp_draft.dart';
 import 'package:daufootytipping/services/comp_draft_validator.dart';
 import 'package:daufootytipping/services/rounds_linking_service.dart';
@@ -24,28 +24,10 @@ typedef _SaveContext = ({
   bool pendingActivation,
 });
 
-/// Creates an admin-scoped [DAUCompsViewModel] wired to [configViewModel].
+/// Creates an admin-scoped [DAUCompsViewModel] showing [compKey].
 @visibleForTesting
-DAUCompsViewModel createAdminDauCompsViewModel({
-  required String? compKey,
-  required ConfigViewModel configViewModel,
-  bool skipInit = false,
-  String? cloudFunctionsBaseURLOverride,
-}) {
-  return DAUCompsViewModel(
-    compKey,
-    true,
-    skipInit: skipInit,
-    endpoints: AdminFunctionEndpoints(
-      baseURLOverride: cloudFunctionsBaseURLOverride,
-      baseURLProvider: () => configViewModel.cloudFunctionsBaseURL,
-      rescoreURLProvider: () => configViewModel.adminScoringRescoreURL,
-      rescoreURLLoader: configViewModel.loadAdminScoringRescoreURL,
-      checkFixtureUrlURLProvider: () => configViewModel.adminCheckFixtureUrlURL,
-      checkFixtureUrlURLLoader: configViewModel.loadAdminCheckFixtureUrlURL,
-    ),
-  );
-}
+DAUCompsViewModel createAdminDauCompsViewModel({required String? compKey}) =>
+    DAUCompsViewModel(compKey, true);
 
 /// Owns the admin comp edit state: immutable baseline and draft, single-pass
 /// validation, draft round-link preview, save/retry orchestration, and updates.
@@ -56,6 +38,7 @@ class AdminCompEditor extends ChangeNotifier {
     required ConfigViewModel configViewModel,
     required bool Function() isSavedActive,
     DAUCompsViewModel? adminViewModel,
+    CompAdminActions? actions,
   }) : _existingComp = comp,
        _persistedComp = comp,
        _configViewModel = configViewModel,
@@ -63,11 +46,9 @@ class AdminCompEditor extends ChangeNotifier {
        _validator = const CompDraftValidator(),
        _ownsAdminViewModel = adminViewModel == null,
        _adminViewModel =
-           adminViewModel ??
-           createAdminDauCompsViewModel(
-             compKey: comp?.dbkey,
-             configViewModel: configViewModel,
-           ),
+           adminViewModel ?? createAdminDauCompsViewModel(compKey: comp?.dbkey),
+       _ownsActions = actions == null,
+       _actions = actions ?? CompAdminActions.forConfig(configViewModel),
        _baseline = CompDraft.fromComp(comp, isSavedActive: isSavedActive()),
        _draft = CompDraft.fromComp(comp, isSavedActive: isSavedActive()),
        _baselineRounds = CompDraft.copyRoundBoundaries(
@@ -79,6 +60,7 @@ class AdminCompEditor extends ChangeNotifier {
        ) {
     _relinkPreviewSync();
     _adminViewModel.addListener(_onAdminViewModelUpdated);
+    _actions.addListener(notifyListeners);
     unawaited(
       _adminViewModel.otherViewModelsLoadComplete.then(
         (_) => _onAdminViewModelUpdated(),
@@ -95,6 +77,8 @@ class AdminCompEditor extends ChangeNotifier {
   final CompDraftValidator _validator;
   final bool _ownsAdminViewModel;
   final DAUCompsViewModel _adminViewModel;
+  final bool _ownsActions;
+  final CompAdminActions _actions;
 
   CompDraft _baseline;
   CompDraft _draft;
@@ -159,7 +143,7 @@ class AdminCompEditor extends ChangeNotifier {
       _existingComp != null && _adminViewModel.gamesViewModel != null;
 
   /// Whether a fixture download is currently running.
-  bool get isDownloading => _adminViewModel.isDownloading;
+  bool get isDownloading => _actions.isDownloading;
 
   /// Copied comp rounds with draft start overrides and linked games applied.
   List<DAURound> get draftRounds => List.unmodifiable(_draftRounds);
@@ -283,7 +267,7 @@ class AdminCompEditor extends ChangeNotifier {
       activationSucceeded = true;
     }
 
-    final outcome = await _adminViewModel.processAndSaveDauComp(
+    final outcome = await _actions.save(
       baseline: ctx.baseline,
       draft: ctx.draft,
       existingComp: ctx.targetComp,
@@ -362,7 +346,7 @@ class AdminCompEditor extends ChangeNotifier {
       if (steps.downloadFixtures) {
         log('runAdminUpdates: starting fixture download step.');
         onStatus?.call('Downloading fixtures...');
-        fixtureResult = await _adminViewModel.getNetworkFixtureData(comp);
+        fixtureResult = await _actions.downloadFixtures(comp);
         log('runAdminUpdates: fixture download step completed: $fixtureResult');
       }
       if (!steps.recalculateScoring) {
@@ -379,7 +363,7 @@ class AdminCompEditor extends ChangeNotifier {
       if (!_isDisposed) {
         onStatus?.call('Updating scores...');
       }
-      final scoringResult = await _adminViewModel.rescoreWithBackend(comp);
+      final scoringResult = await _actions.rescore(comp);
       log('runAdminUpdates: backend scoring update step completed.');
       return scoringResult;
     } finally {
@@ -581,6 +565,10 @@ class AdminCompEditor extends ChangeNotifier {
     _adminViewModel.removeListener(_onAdminViewModelUpdated);
     if (_ownsAdminViewModel) {
       _adminViewModel.dispose();
+    }
+    _actions.removeListener(notifyListeners);
+    if (_ownsActions) {
+      _actions.dispose();
     }
     super.dispose();
   }

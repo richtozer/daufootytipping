@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:daufootytipping/models/daucomp.dart';
+import 'package:daufootytipping/services/comp_admin_actions.dart';
 import 'package:daufootytipping/models/league.dart';
 import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_edit_buttons.dart';
 import 'package:daufootytipping/view_models/admin_comp_editor.dart';
@@ -11,6 +12,8 @@ import 'package:daufootytipping/view_models/games_viewmodel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+
+class _MockCompAdminActions extends Mock implements CompAdminActions {}
 
 class _MockDAUCompsViewModel extends Mock implements DAUCompsViewModel {}
 
@@ -46,6 +49,7 @@ class _OwnedRunUpdatesButtonState extends State<_OwnedRunUpdatesButton> {
 /// The checks, steps, messages and errors of the manual admin update flow.
 void main() {
   late _MockDAUCompsViewModel viewModel;
+  late _MockCompAdminActions compAdminActions;
   late _MockConfigViewModel configViewModel;
   late _MockGamesViewModel gamesViewModel;
   late DAUComp comp;
@@ -66,6 +70,7 @@ void main() {
 
   setUp(() {
     viewModel = _MockDAUCompsViewModel();
+    compAdminActions = _MockCompAdminActions();
     configViewModel = _MockConfigViewModel();
     gamesViewModel = _MockGamesViewModel();
     holds = [];
@@ -82,13 +87,13 @@ void main() {
     when(() => viewModel.selectedDAUComp).thenReturn(comp);
     when(() => viewModel.unassignedGames).thenReturn(const []);
     when(() => viewModel.splitRoundGames).thenReturn(const []);
-    when(() => viewModel.isDownloading).thenReturn(false);
+    when(() => compAdminActions.isDownloading).thenReturn(false);
     when(() => viewModel.otherViewModelsLoadComplete).thenAnswer((_) async {});
     when(() => viewModel.gamesViewModel).thenReturn(gamesViewModel);
     when(gamesViewModel.getGames).thenAnswer((_) async => const []);
-    when(() => viewModel.getNetworkFixtureData(comp))
+    when(() => compAdminActions.downloadFixtures(comp))
         .thenAnswer((_) async => 'Fixture download complete.');
-    when(() => viewModel.rescoreWithBackend(comp))
+    when(() => compAdminActions.rescore(comp))
         .thenAnswer((_) async => 'Backend rescore complete.');
 
     editor =
@@ -97,6 +102,7 @@ void main() {
           configViewModel: configViewModel,
           isSavedActive: () => false,
           adminViewModel: viewModel,
+          actions: compAdminActions,
         )..addListener(() {
           if (holds.isEmpty || holds.last != editor.busy) {
             if (editor.busy || holds.isNotEmpty) {
@@ -131,15 +137,15 @@ void main() {
       tester.widget<SnackBar>(find.byType(SnackBar));
 
   void expectNothingRan() {
-    verifyNever(() => viewModel.getNetworkFixtureData(any()));
-    verifyNever(() => viewModel.rescoreWithBackend(any()));
+    verifyNever(() => compAdminActions.downloadFixtures(any()));
+    verifyNever(() => compAdminActions.rescore(any()));
     expect(holds, isEmpty);
   }
 
   testWidgets('a download already running stops it before the dialog', (
     tester,
   ) async {
-    when(() => viewModel.isDownloading).thenReturn(true);
+    when(() => compAdminActions.isDownloading).thenReturn(true);
 
     await openSteps(tester);
 
@@ -185,7 +191,7 @@ void main() {
     tester,
   ) async {
     final download = Completer<String>();
-    when(() => viewModel.getNetworkFixtureData(comp))
+    when(() => compAdminActions.downloadFixtures(comp))
         .thenAnswer((_) => download.future);
     await openSteps(tester);
     await toggle(tester, 'Download fixtures');
@@ -200,7 +206,7 @@ void main() {
     download.complete('Fixture download complete.');
     await tester.pumpAndSettle();
 
-    verifyNever(() => viewModel.rescoreWithBackend(any()));
+    verifyNever(() => compAdminActions.rescore(any()));
     expect(find.text('Running updates'), findsNothing);
     expect(find.text('Fixture download complete.'), findsOneWidget);
     expect(snackBar(tester).backgroundColor, Colors.green);
@@ -216,8 +222,8 @@ void main() {
 
     await run(tester);
 
-    verify(() => viewModel.getNetworkFixtureData(comp)).called(1);
-    verifyNever(() => viewModel.rescoreWithBackend(any()));
+    verify(() => compAdminActions.downloadFixtures(comp)).called(1);
+    verifyNever(() => compAdminActions.rescore(any()));
     expect(find.text('Fixture download complete.'), findsOneWidget);
     expect(find.text('Backend rescore complete.'), findsNothing);
   });
@@ -226,7 +232,7 @@ void main() {
     tester,
   ) async {
     final rescore = Completer<String>();
-    when(() => viewModel.rescoreWithBackend(comp))
+    when(() => compAdminActions.rescore(comp))
         .thenAnswer((_) => rescore.future);
     await openSteps(tester);
     await tester.tap(find.text('Run'));
@@ -234,23 +240,23 @@ void main() {
     await tester.pump(const Duration(milliseconds: 150));
 
     expect(find.text('Updating scores...'), findsOneWidget);
-    verifyNever(() => viewModel.getNetworkFixtureData(any()));
+    verifyNever(() => compAdminActions.downloadFixtures(any()));
 
     rescore.complete('Backend rescore complete.');
     await tester.pumpAndSettle();
-    verify(() => viewModel.rescoreWithBackend(comp)).called(1);
+    verify(() => compAdminActions.rescore(comp)).called(1);
     expect(find.text('Backend rescore complete.'), findsOneWidget);
   });
 
   testWidgets('a failed download stops the rescore', (tester) async {
-    when(() => viewModel.getNetworkFixtureData(comp))
+    when(() => compAdminActions.downloadFixtures(comp))
         .thenAnswer((_) async => throw Exception('socket closed'));
     await openSteps(tester);
     await toggle(tester, 'Download fixtures');
 
     await run(tester);
 
-    verifyNever(() => viewModel.rescoreWithBackend(any()));
+    verifyNever(() => compAdminActions.rescore(any()));
     expect(
       find.text('Could not update scores. Please try again.'),
       findsOneWidget,
@@ -259,7 +265,7 @@ void main() {
 
   testWidgets('an error while the progress shows closes it', (tester) async {
     final rescore = Completer<String>();
-    when(() => viewModel.rescoreWithBackend(comp))
+    when(() => compAdminActions.rescore(comp))
         .thenAnswer((_) => rescore.future);
     await openSteps(tester);
     await tester.tap(find.text('Run'));
@@ -281,7 +287,7 @@ void main() {
   testWidgets(
     'a StateError during update closes progress and leaves page open',
     (tester) async {
-      when(() => viewModel.rescoreWithBackend(comp))
+      when(() => compAdminActions.rescore(comp))
           .thenThrow(StateError('cannot hold'));
       await openSteps(tester);
 
@@ -299,7 +305,7 @@ void main() {
 
   testWidgets('a page closed mid-update is left alone', (tester) async {
     final rescore = Completer<String>();
-    when(() => viewModel.rescoreWithBackend(comp))
+    when(() => compAdminActions.rescore(comp))
         .thenAnswer((_) => rescore.future);
     await openSteps(tester);
     await tester.tap(find.text('Run'));
@@ -338,8 +344,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 150));
 
     expect(tester.takeException(), isNull);
-    verifyNever(() => viewModel.getNetworkFixtureData(any()));
-    verifyNever(() => viewModel.rescoreWithBackend(any()));
+    verifyNever(() => compAdminActions.downloadFixtures(any()));
+    verifyNever(() => compAdminActions.rescore(any()));
     expect(holds, isEmpty);
   });
 
@@ -349,8 +355,8 @@ void main() {
       Object error, {
       bool fixturesOnly = false,
     }) async {
-      when(() => viewModel.rescoreWithBackend(comp)).thenThrow(error);
-      when(() => viewModel.getNetworkFixtureData(comp)).thenThrow(error);
+      when(() => compAdminActions.rescore(comp)).thenThrow(error);
+      when(() => compAdminActions.downloadFixtures(comp)).thenThrow(error);
       await openSteps(tester);
       if (fixturesOnly) {
         await toggle(tester, 'Download fixtures');

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:daufootytipping/models/daucomp.dart';
+import 'package:daufootytipping/services/comp_admin_actions.dart';
 import 'package:daufootytipping/models/dauround.dart';
 import 'package:daufootytipping/models/game.dart';
 import 'package:daufootytipping/models/league.dart';
@@ -24,6 +25,8 @@ import 'package:watch_it/watch_it.dart';
 
 import '../../support/app_controls_test_app.dart';
 
+class _MockCompAdminActions extends Mock implements CompAdminActions {}
+
 class _MockDauCompsViewModel extends Mock implements DAUCompsViewModel {}
 
 class _MockGamesViewModel extends Mock implements GamesViewModel {}
@@ -35,6 +38,7 @@ class _MockConfigViewModel extends Mock implements ConfigViewModel {}
 void main() {
   late _MockDauCompsViewModel globalDauCompsViewModel;
   late _MockDauCompsViewModel pageDauCompsViewModel;
+  late _MockCompAdminActions compAdminActions;
   late _MockConfigViewModel configViewModel;
   late AppControlsViewModel appControls;
   late DAURound viewedRound;
@@ -50,6 +54,7 @@ void main() {
     appControls = registerAppControlsViewModel();
     globalDauCompsViewModel = _MockDauCompsViewModel();
     pageDauCompsViewModel = _MockDauCompsViewModel();
+    compAdminActions = _MockCompAdminActions();
     final gamesViewModel = _MockGamesViewModel();
     viewedRound = _round(3, DateTime.utc(2024, 3, 14));
     activeComp = _comp('active-comp', [_round(26, DateTime.utc(2026, 3, 1))]);
@@ -61,7 +66,7 @@ void main() {
     when(() => pageDauCompsViewModel.selectedDAUComp).thenReturn(viewedComp);
     when(() => pageDauCompsViewModel.unassignedGames).thenReturn(const []);
     when(() => pageDauCompsViewModel.splitRoundGames).thenReturn(const []);
-    when(() => pageDauCompsViewModel.isDownloading).thenReturn(false);
+    when(() => compAdminActions.isDownloading).thenReturn(false);
     when(() => pageDauCompsViewModel.otherViewModelsLoadComplete)
         .thenAnswer((_) async {});
     when(() => pageDauCompsViewModel.gamesViewModel).thenReturn(gamesViewModel);
@@ -95,6 +100,7 @@ void main() {
               builder: (_) => DAUCompsEditPage(
                 comp,
                 adminDauCompsViewModel: pageDauCompsViewModel,
+                actions: compAdminActions,
               ),
             ),
           ),
@@ -333,7 +339,7 @@ void main() {
 
     void answerSave(Future<CompSaveOutcome> Function() answer) {
       when(
-        () => pageDauCompsViewModel.processAndSaveDauComp(
+        () => compAdminActions.save(
           baseline: any(named: 'baseline'),
           draft: any(named: 'draft'),
           existingComp: any(named: 'existingComp'),
@@ -408,7 +414,7 @@ void main() {
           findsOneWidget,
         );
 
-        when(() => pageDauCompsViewModel.isDownloading).thenReturn(true);
+        when(() => compAdminActions.isDownloading).thenReturn(true);
         for (final listener in List.of(listeners)) {
           listener();
         }
@@ -418,7 +424,7 @@ void main() {
           findsOneWidget,
         );
 
-        when(() => pageDauCompsViewModel.isDownloading).thenReturn(false);
+        when(() => compAdminActions.isDownloading).thenReturn(false);
         saving.complete(const CompSaveOutcome.saved('Saved it'));
         await tester.pumpAndSettle();
 
@@ -469,7 +475,7 @@ void main() {
 
       final draft =
           verify(
-                () => pageDauCompsViewModel.processAndSaveDauComp(
+                () => compAdminActions.save(
                   baseline: any(named: 'baseline'),
                   draft: captureAny(named: 'draft'),
                   existingComp: viewedComp,
@@ -544,7 +550,7 @@ void main() {
 
       final draft =
           verify(
-                () => pageDauCompsViewModel.processAndSaveDauComp(
+                () => compAdminActions.save(
                   baseline: any(named: 'baseline'),
                   draft: captureAny(named: 'draft'),
                   existingComp: null,
@@ -573,7 +579,7 @@ void main() {
 
       expect(find.text('Please enter a DAU Comp name'), findsOneWidget);
       verifyNever(
-        () => pageDauCompsViewModel.processAndSaveDauComp(
+        () => compAdminActions.save(
           baseline: any(named: 'baseline'),
           draft: any(named: 'draft'),
           existingComp: any(named: 'existingComp'),

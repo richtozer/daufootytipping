@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:daufootytipping/constants/paths.dart' as p;
 import 'package:daufootytipping/models/daucomp.dart';
+import 'package:daufootytipping/services/comp_admin_actions.dart';
 import 'package:daufootytipping/models/dauround.dart';
 import 'package:daufootytipping/models/game.dart';
 import 'package:daufootytipping/models/league.dart';
@@ -14,9 +15,7 @@ import 'package:daufootytipping/repositories/daucomps_repository.dart';
 import 'package:daufootytipping/services/daucomp_saver.dart';
 import 'package:daufootytipping/services/rounds_linking_service.dart';
 import 'package:daufootytipping/services/selection_init_coordinator.dart';
-import 'package:daufootytipping/view_models/admin_comp_editor.dart';
 import 'package:daufootytipping/view_models/app_controls_viewmodel.dart';
-import 'package:daufootytipping/view_models/daucomps_collaborators.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
 import 'package:daufootytipping/view_models/config_viewmodel.dart';
 import 'package:daufootytipping/view_models/games_viewmodel.dart';
@@ -28,6 +27,8 @@ import 'package:mocktail/mocktail.dart';
 import 'package:watch_it/watch_it.dart';
 
 import '../../support/app_controls_test_app.dart';
+
+class _MockCompAdminActions extends Mock implements CompAdminActions {}
 
 class MockGlobalDauCompsViewModel extends Mock implements DAUCompsViewModel {}
 
@@ -70,6 +71,7 @@ class _FakeAdminSelectionInitCoordinator extends SelectionInitCoordinator {
 void main() {
   late MockGlobalDauCompsViewModel globalDauCompsViewModel;
   late MockGlobalDauCompsViewModel pageDauCompsViewModel;
+  late _MockCompAdminActions compAdminActions;
   late DAUComp activeComp;
   late DAUComp viewedComp;
   late DAURound activeRound;
@@ -77,32 +79,13 @@ void main() {
   late MockGamesViewModel pageGamesViewModel;
   late AppControlsViewModel appControls;
 
-  test('admin view model receives the shared config providers', () async {
-    final configViewModel = MockConfigViewModel();
-    when(() => configViewModel.cloudFunctionsBaseURL)
-        .thenReturn('https://fixture.example.com');
-    when(() => configViewModel.adminScoringRescoreURL)
-        .thenReturn('https://rescore.example.com');
-    when(() => configViewModel.loadAdminScoringRescoreURL())
-        .thenAnswer((_) async => 'https://rescore.example.com');
-
-    final viewModel = createAdminDauCompsViewModel(
-      compKey: 'comp-2026',
-      configViewModel: configViewModel,
-      skipInit: true,
-      cloudFunctionsBaseURLOverride: 'not-a-url',
-    );
-
-    expect(viewModel.endpoints.baseURL, 'https://fixture.example.com');
-    expect(viewModel.endpoints.rescoreURL, 'https://rescore.example.com');
-  });
-
   setUp(() async {
     await di.reset();
     appControls = registerAppControlsViewModel();
 
     globalDauCompsViewModel = MockGlobalDauCompsViewModel();
     pageDauCompsViewModel = MockGlobalDauCompsViewModel();
+    compAdminActions = _MockCompAdminActions();
     pageGamesViewModel = MockGamesViewModel();
     activeRound = _buildRound(
       26,
@@ -142,7 +125,7 @@ void main() {
     when(() => pageDauCompsViewModel.selectedDAUComp).thenReturn(viewedComp);
     when(() => pageDauCompsViewModel.unassignedGames).thenReturn(const []);
     when(() => pageDauCompsViewModel.splitRoundGames).thenReturn(const []);
-    when(() => pageDauCompsViewModel.isDownloading).thenReturn(false);
+    when(() => compAdminActions.isDownloading).thenReturn(false);
     when(() => pageDauCompsViewModel.otherViewModelsLoadComplete)
         .thenAnswer((_) async {});
     when(() => pageDauCompsViewModel.gamesViewModel)
@@ -179,6 +162,7 @@ void main() {
                       builder: (_) => DAUCompsEditPage(
                         viewedComp,
                         adminDauCompsViewModel: pageDauCompsViewModel,
+                        actions: compAdminActions,
                       ),
                     ),
                   );
@@ -218,6 +202,7 @@ void main() {
             builder: (_) => DAUCompsEditPage(
               viewedComp,
               adminDauCompsViewModel: pageDauCompsViewModel,
+              actions: compAdminActions,
             ),
           ),
         );
@@ -241,6 +226,7 @@ void main() {
               builder: (_) => DAUCompsEditPage(
                 viewedComp,
                 adminDauCompsViewModel: pageDauCompsViewModel,
+                actions: compAdminActions,
               ),
             ),
           );
@@ -302,7 +288,7 @@ void main() {
         await openEditPage(tester);
         expect(runUpdatesOnTap(tester), isNotNull);
 
-        when(() => pageDauCompsViewModel.isDownloading).thenReturn(true);
+        when(() => compAdminActions.isDownloading).thenReturn(true);
         for (final listener in List<VoidCallback>.of(listeners)) {
           listener();
         }
@@ -313,7 +299,7 @@ void main() {
           reason: 'a download is running',
         );
 
-        when(() => pageDauCompsViewModel.isDownloading).thenReturn(false);
+        when(() => compAdminActions.isDownloading).thenReturn(false);
         for (final listener in List<VoidCallback>.of(listeners)) {
           listener();
         }
@@ -331,6 +317,7 @@ void main() {
           home: DAUCompsEditPage(
             viewedComp,
             adminDauCompsViewModel: pageDauCompsViewModel,
+            actions: compAdminActions,
           ),
         ),
       );
@@ -384,6 +371,7 @@ void main() {
             builder: (_) => DAUCompsEditPage(
               compWithEndDate,
               adminDauCompsViewModel: pageDauCompsViewModel,
+              actions: compAdminActions,
             ),
           ),
         );
@@ -427,6 +415,7 @@ void main() {
               builder: (_) => DAUCompsEditPage(
                 viewedComp,
                 adminDauCompsViewModel: pageDauCompsViewModel,
+                actions: compAdminActions,
               ),
             ),
           );
@@ -576,6 +565,7 @@ void main() {
           home: DAUCompsEditPage(
             splitComp,
             adminDauCompsViewModel: pageDauCompsViewModel,
+            actions: compAdminActions,
           ),
         ),
       );
@@ -613,7 +603,7 @@ void main() {
       CompSaveOutcome result,
     ) async {
       when(
-        () => pageDauCompsViewModel.processAndSaveDauComp(
+        () => compAdminActions.save(
           baseline: any(named: 'baseline'),
           draft: any(named: 'draft'),
           existingComp: any(named: 'existingComp'),
@@ -632,6 +622,7 @@ void main() {
               builder: (_) => DAUCompsEditPage(
                 viewedComp,
                 adminDauCompsViewModel: pageDauCompsViewModel,
+                actions: compAdminActions,
               ),
             ),
           );
@@ -652,7 +643,7 @@ void main() {
 
       final draft =
           verify(
-                () => pageDauCompsViewModel.processAndSaveDauComp(
+                () => compAdminActions.save(
                   baseline: any(named: 'baseline'),
                   draft: captureAny(named: 'draft'),
                   existingComp: viewedComp,
@@ -742,9 +733,7 @@ void main() {
         'viewed-comp',
         true,
         repo: repo,
-        collaborators: DauCompsCollaborators(
-          selectionInit: _FakeAdminSelectionInitCoordinator(adminGames),
-        ),
+        selectionInit: _FakeAdminSelectionInitCoordinator(adminGames),
       );
       addTearDown(adminVm.dispose);
 
@@ -760,7 +749,11 @@ void main() {
       await tester.pumpWidget(
         appWithControls(
           appControls,
-          home: DAUCompsEditPage(liveComp, adminDauCompsViewModel: adminVm),
+          home: DAUCompsEditPage(
+            liveComp,
+            adminDauCompsViewModel: adminVm,
+            actions: compAdminActions,
+          ),
         ),
       );
       await tester.pumpAndSettle();

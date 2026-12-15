@@ -64,13 +64,12 @@ class DauCompAttributeStore {
     newDAUComp.dbkey = key;
   }
 
-  /// Writes all staged [updates] once [waitForReady] completes.
-  Future<void> saveBatch(Future<void> waitForReady) async {
+  /// Writes all staged [updates].
+  Future<void> saveBatch() async {
     if (updates.isEmpty) {
       log('No DAUComp updates to save');
       return;
     }
-    await waitForReady;
     final batch = Map.of(updates);
     updates.clear();
     log('Saving batch of ${batch.length} DAUComp database updates');

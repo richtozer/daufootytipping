@@ -1,4 +1,3 @@
-import 'package:daufootytipping/view_models/daucomps_collaborators.dart';
 import 'package:daufootytipping/models/daucomp.dart';
 import 'package:daufootytipping/services/selection_init_coordinator.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
@@ -81,11 +80,9 @@ void main() {
       null,
       false,
       skipInit: true,
-      collaborators: DauCompsCollaborators(
-        selectionInit: FakeSelectionInitCoordinator(
-          gamesViewModel: userGamesViewModel,
-          statsViewModel: userStatsViewModel,
-        ),
+      selectionInit: FakeSelectionInitCoordinator(
+        gamesViewModel: userGamesViewModel,
+        statsViewModel: userStatsViewModel,
       ),
     )..completeInitialDAUCompLoadForTest();
     di.registerSingleton<DAUCompsViewModel>(userVm);
@@ -103,10 +100,8 @@ void main() {
       null,
       true,
       skipInit: true,
-      collaborators: DauCompsCollaborators(
-        selectionInit: FakeSelectionInitCoordinator(
-          gamesViewModel: adminGamesViewModel,
-        ),
+      selectionInit: FakeSelectionInitCoordinator(
+        gamesViewModel: adminGamesViewModel,
       ),
     );
 

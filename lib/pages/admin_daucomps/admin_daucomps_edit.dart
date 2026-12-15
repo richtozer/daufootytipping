@@ -3,6 +3,7 @@ import 'package:daufootytipping/models/dauround.dart';
 import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_edit_buttons.dart';
 import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_edit_form.dart';
 import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_edit_rounds_section.dart';
+import 'package:daufootytipping/services/comp_admin_actions.dart';
 import 'package:daufootytipping/services/daucomp_saver.dart';
 import 'package:daufootytipping/view_models/admin_comp_editor.dart';
 import 'package:daufootytipping/view_models/config_viewmodel.dart';
@@ -17,11 +18,15 @@ class DAUCompsEditPage extends StatefulWidget {
   final DAUComp? daucomp;
   final DAUCompsViewModel? adminDauCompsViewModel;
 
+  /// Saves, downloads and rescores for the editor; built from config when null.
+  final CompAdminActions? actions;
+
   /// Creates an edit page for [daucomp] (or a new competition when null).
   const DAUCompsEditPage(
     this.daucomp, {
     super.key,
     this.adminDauCompsViewModel,
+    this.actions,
   });
 
   @override
@@ -48,6 +53,7 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
       configViewModel: di<ConfigViewModel>(),
       isSavedActive: () => _isSavedActive,
       adminViewModel: widget.adminDauCompsViewModel,
+      actions: widget.actions,
     );
 
     final draft = _editor.draft;

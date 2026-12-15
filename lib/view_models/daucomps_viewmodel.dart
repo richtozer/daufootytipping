@@ -9,20 +9,15 @@ import 'package:daufootytipping/models/game.dart';
 import 'package:daufootytipping/models/league.dart';
 import 'package:daufootytipping/models/league_ladder.dart';
 import 'package:daufootytipping/repositories/daucomps_repository.dart';
-import 'package:daufootytipping/services/admin_comp_functions.dart';
-import 'package:daufootytipping/services/admin_function_endpoints.dart';
 import 'package:daufootytipping/services/daucomp_round_linker.dart';
 import 'package:daufootytipping/services/daucomp_round_queries.dart'
     as round_queries;
-import 'package:daufootytipping/services/daucomp_saver.dart';
 import 'package:daufootytipping/services/daucomp_user_vm_initializer.dart';
 import 'package:daufootytipping/services/daucomps_snapshot_handler.dart';
 import 'package:daufootytipping/services/kickoff_refresh_scheduler.dart';
 import 'package:daufootytipping/services/league_ladder_cache.dart';
 import 'package:daufootytipping/services/rounds_linking_service.dart';
 import 'package:daufootytipping/services/selection_init_coordinator.dart';
-import 'package:daufootytipping/services/url_health_checker.dart';
-import 'package:daufootytipping/view_models/daucomps_collaborators.dart';
 import 'package:daufootytipping/view_models/games_viewmodel.dart';
 import 'package:daufootytipping/view_models/stats_viewmodel.dart';
 import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
@@ -52,14 +47,10 @@ class DAUCompsViewModel extends ChangeNotifier {
   final Completer<void> _otherViewModels = Completer();
   Future<void> get otherViewModelsLoadComplete => _otherViewModels.future;
 
-  bool _isDownloading = false;
-  bool get isDownloading => _isDownloading;
-
   GamesViewModel? gamesViewModel;
   StatsViewModel? statsViewModel;
   TipsViewModel? selectedTipperTipsViewModel;
 
-  Map<String, dynamic> get updates => _attributeStore.updates;
   final bool _adminMode;
   bool get adminMode => _adminMode;
 
@@ -72,58 +63,28 @@ class DAUCompsViewModel extends ChangeNotifier {
   final DauCompsSnapshotHandler _snapshotHandler =
       const DauCompsSnapshotHandler();
   final DauCompRoundLinker _roundLinker = const DauCompRoundLinker();
-  final DauCompsCollaborators _collaborators;
-  late final DauCompAttributeStore _attributeStore = DauCompAttributeStore(
-    _repo,
-  );
-  late final AdminCompFunctions _adminFunctions = AdminCompFunctions(
-    _endpoints,
-  );
-  late final UrlHealthChecker _urlHealthChecker =
-      _collaborators.urlHealthChecker ??
-      UrlHealthChecker(remoteChecker: _adminFunctions.checkFixtureUrlActive);
-  late final DauCompSaver _compSaver = DauCompSaver(
-    DauCompSaveContext(
-      urlHealthChecker: _urlHealthChecker,
-      storage: DauCompSaveStorage(
-        createNewComp: newDAUComp,
-        saveBatch: saveBatchOfCompAttributes,
-        updateCompAttribute: updateCompAttribute,
-        updateRoundAttribute: updateRoundAttribute,
-      ),
-      downloadFixtures: getNetworkFixtureData,
-    ),
-  );
   final KickoffRefreshScheduler _kickoffRefreshScheduler;
   final SelectionInitCoordinator _selectionInit;
   late final DauCompUserVmInitializer _userVmInitializer =
       DauCompUserVmInitializer(_selectionInit);
-  final AdminFunctionEndpoints _endpoints;
-
-  /// Where the admin functions this view model calls live.
-  @visibleForTesting
-  AdminFunctionEndpoints get endpoints => _endpoints;
-
   final DauCompsRepository _repo;
   final TippersViewModel Function() _tippers;
 
   /// Shows the comp [_initDAUCompDbKey], or the first comp when it is null.
-  /// With [skipInit], loads nothing until a test drives it.
+  /// With [skipInit], loads nothing until a test drives it. Tests may pass
+  /// their own [selectionInit] and [kickoffRefreshScheduler].
   DAUCompsViewModel(
     this._initDAUCompDbKey,
     this._adminMode, {
     bool skipInit = false,
     DauCompsRepository? repo,
-    AdminFunctionEndpoints? endpoints,
-    DauCompsCollaborators collaborators = const DauCompsCollaborators(),
+    SelectionInitCoordinator selectionInit = const SelectionInitCoordinator(),
+    KickoffRefreshScheduler? kickoffRefreshScheduler,
   }) : _repo = repo ?? FirebaseDauCompsRepository(),
        _tippers = (() => di<TippersViewModel>()),
-       _collaborators = collaborators,
-       _selectionInit =
-           collaborators.selectionInit ?? const SelectionInitCoordinator(),
+       _selectionInit = selectionInit,
        _kickoffRefreshScheduler =
-           collaborators.kickoffRefreshScheduler ?? KickoffRefreshScheduler(),
-       _endpoints = endpoints ?? AdminFunctionEndpoints() {
+           kickoffRefreshScheduler ?? KickoffRefreshScheduler() {
     log(
       'DAUCompsViewModel() created with comp: $_initDAUCompDbKey, adminMode: $_adminMode',
     );
@@ -313,38 +274,6 @@ class DAUCompsViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<String> rescoreWithBackend(DAUComp daucompToUpdate) =>
-      _adminFunctions.rescore(daucompToUpdate.dbkey);
-
-  Future<String> getNetworkFixtureData(DAUComp daucompToUpdate) async {
-    if (_isDownloading) {
-      log('getNetworkFixtureData() is already downloading');
-      return 'Fixture data is already downloading';
-    }
-    await initialDAUCompLoadComplete;
-    // The backend downloads by comp key, so no games need to be loaded here.
-    final downloader = _collaborators.networkFixtureDownloader;
-    if (downloader != null) {
-      return await downloader(daucompToUpdate);
-    }
-
-    try {
-      final message = await _adminFunctions.downloadFixtures(
-        daucompToUpdate.dbkey,
-        onStarted: () {
-          _isDownloading = true;
-          notifyListeners();
-        },
-      );
-      return message;
-    } finally {
-      if (_isDownloading) {
-        _isDownloading = false;
-        notifyListeners();
-      }
-    }
-  }
-
   bool _isLinkingGames = false;
   bool get isLinkingGames => _isLinkingGames;
   bool _gamesLinked = false;
@@ -407,34 +336,6 @@ class DAUCompsViewModel extends ChangeNotifier {
     }
     return daucompList;
   }
-
-  void updateRoundAttribute(
-    String dauCompDbKey,
-    int roundNumber,
-    String attributeName,
-    Object attributeValue,
-  ) => _attributeStore.updateRoundAttribute(
-    dauCompDbKey,
-    roundNumber,
-    attributeName,
-    attributeValue,
-  );
-
-  void updateCompAttribute(
-    String dauCompDbKey,
-    String attributeName,
-    Object? attributeValue,
-  ) => _attributeStore.updateCompAttribute(
-    dauCompDbKey,
-    attributeName,
-    attributeValue,
-  );
-
-  Future<void> newDAUComp(DAUComp newDAUComp) =>
-      _attributeStore.newDAUComp(newDAUComp);
-
-  Future<void> saveBatchOfCompAttributes() =>
-      _attributeStore.saveBatch(initialDAUCompLoadComplete);
 
   Future<List<DAUComp>> getDAUcomps() async {
     await initialDAUCompLoadComplete;
@@ -532,22 +433,4 @@ class DAUCompsViewModel extends ChangeNotifier {
       (identical(_selectedDAUComp, comp) ||
           _selectedDAUComp?.dbkey == comp.dbkey) &&
       identical(gamesViewModel, currentGamesViewModel);
-
-  /// Saves [draft] against [baseline] to [existingComp], or creates a comp
-  /// from [draft] when [existingComp] is null.
-  Future<CompSaveOutcome> processAndSaveDauComp({
-    required CompDraft baseline,
-    required CompDraft draft,
-    required DAUComp? existingComp,
-    List<DAURound> baseRounds = const [],
-    Future<void> Function(String compDbKey)? onCompSaved,
-    bool forceDownload = false,
-  }) => _compSaver.processAndSave(
-    baseline: baseline,
-    draft: draft,
-    existingComp: existingComp,
-    baseRounds: baseRounds,
-    onCompSaved: onCompSaved,
-    forceDownload: forceDownload,
-  );
 }

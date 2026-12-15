@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:developer';
 
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:daufootytipping/services/admin_function_endpoints.dart';
 import 'package:daufootytipping/pages/user_auth/user_auth.dart';
 import 'package:daufootytipping/pages/user_auth/app_version_gate.dart';
 import 'package:daufootytipping/pages/user_auth/app_loading_screen.dart';
@@ -51,11 +50,6 @@ Future<void> main() async {
   StartupProfiling.start('startup.tips_page_stable');
   StartupProfiling.start('startup.tips_content_ready');
   final String firebaseEmulatorHost = emulatorHost();
-  final String? cloudFunctionsBaseURLOverride =
-      AdminFunctionEndpoints.defaultOverride(
-        useFirebaseEmulators: useFirebaseEmulators,
-        configuredFirebaseEmulatorHost: firebaseEmulatorHost,
-      );
 
   // Do not start running the application widget code until the Flutter framework is completely booted
   WidgetsFlutterBinding.ensureInitialized();
@@ -88,7 +82,6 @@ Future<void> main() async {
 
   runApp(
     MyApp(
-      cloudFunctionsBaseURLOverride: cloudFunctionsBaseURLOverride,
       identityEmulatorHost: kDebugMode && useFirebaseEmulators
           ? firebaseEmulatorHost
           : null,
@@ -98,13 +91,7 @@ Future<void> main() async {
 }
 
 class MyApp extends StatefulWidget {
-  const MyApp({
-    super.key,
-    this.cloudFunctionsBaseURLOverride,
-    this.identityEmulatorHost,
-  });
-
-  final String? cloudFunctionsBaseURLOverride;
+  const MyApp({super.key, this.identityEmulatorHost});
 
   /// The host of the local Functions emulator in a debug build that uses the
   /// emulators; null otherwise, and the deployed identity callables are used.
@@ -297,16 +284,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     _coreViewModels.register(
       activeCompKey: activeCompKey,
       createTippers: TippersViewModel.new,
-      createDauComps: () => DAUCompsViewModel(
-        activeCompKey,
-        false,
-        endpoints: AdminFunctionEndpoints(
-          baseURLOverride: widget.cloudFunctionsBaseURLOverride,
-          baseURLProvider: () => configViewModel.cloudFunctionsBaseURL,
-          rescoreURLProvider: () => configViewModel.adminScoringRescoreURL,
-          rescoreURLLoader: configViewModel.loadAdminScoringRescoreURL,
-        ),
-      ),
+      createDauComps: () => DAUCompsViewModel(activeCompKey, false),
     );
 
     if (!di.isRegistered<IdentityService>()) {

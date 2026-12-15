@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:daufootytipping/constants/paths.dart' as p;
 import 'package:daufootytipping/models/daucomp.dart';
+import 'package:daufootytipping/services/admin_comp_functions.dart';
+import 'package:daufootytipping/services/comp_admin_actions.dart';
 import 'package:daufootytipping/models/dauround.dart';
 import 'package:daufootytipping/models/game.dart';
 import 'package:daufootytipping/models/league.dart';
@@ -13,7 +15,6 @@ import 'package:daufootytipping/services/selection_init_coordinator.dart';
 import 'package:daufootytipping/services/url_health_checker.dart';
 import 'package:daufootytipping/view_models/admin_comp_editor.dart';
 import 'package:daufootytipping/view_models/config_viewmodel.dart';
-import 'package:daufootytipping/view_models/daucomps_collaborators.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
 import 'package:daufootytipping/view_models/games_viewmodel.dart';
 import 'package:daufootytipping/view_models/teams_viewmodel.dart';
@@ -21,6 +22,36 @@ import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+
+class _MockCompAdminActions extends Mock implements CompAdminActions {}
+
+class _MockAdminCompFunctions extends Mock implements AdminCompFunctions {}
+
+/// Real comp saving on [repo], with the backend jobs answered by
+/// [download] and [urlChecker].
+CompAdminActions _realActions(
+  DauCompsRepository repo, {
+  Future<bool> Function(Uri url)? urlChecker,
+  Future<String> Function(String? compDbKey)? download,
+}) {
+  final functions = _MockAdminCompFunctions();
+  when(
+    () => functions.downloadFixtures(any(), onStarted: any(named: 'onStarted')),
+  ).thenAnswer((invocation) {
+    (invocation.namedArguments[#onStarted] as void Function())();
+    final compDbKey = invocation.positionalArguments.first as String?;
+    return (download ?? (_) async => 'Download complete')(compDbKey);
+  });
+  final actions = CompAdminActions(
+    functions: functions,
+    repo: repo,
+    urlHealthChecker: UrlHealthChecker(
+      remoteChecker: urlChecker ?? (_) async => true,
+    ),
+  );
+  addTearDown(actions.dispose);
+  return actions;
+}
 
 class _MockConfigViewModel extends Mock implements ConfigViewModel {}
 
@@ -113,6 +144,7 @@ Game _nrlGame(
 void main() {
   late _MockConfigViewModel configViewModel;
   late _MockDauCompsViewModel adminViewModel;
+  late _MockCompAdminActions compAdminActions;
   late _MockGamesViewModel gamesViewModel;
   late DAUComp? currentComp;
   late List<Game> loadedGames;
@@ -128,6 +160,7 @@ void main() {
   setUp(() {
     configViewModel = _MockConfigViewModel();
     adminViewModel = _MockDauCompsViewModel();
+    compAdminActions = _MockCompAdminActions();
     gamesViewModel = _MockGamesViewModel();
     currentComp = null;
     loadedGames = const [];
@@ -138,7 +171,7 @@ void main() {
     when(() => adminViewModel.selectedDAUComp).thenAnswer((_) => currentComp);
     when(() => adminViewModel.unassignedGames).thenReturn(const []);
     when(() => adminViewModel.splitRoundGames).thenReturn(const []);
-    when(() => adminViewModel.isDownloading).thenReturn(false);
+    when(() => compAdminActions.isDownloading).thenReturn(false);
     when(() => adminViewModel.otherViewModelsLoadComplete)
         .thenAnswer((_) async {});
     when(() => adminViewModel.gamesViewModel).thenReturn(gamesViewModel);
@@ -153,6 +186,7 @@ void main() {
       configViewModel: configViewModel,
       isSavedActive: () => false,
       adminViewModel: adminViewModel,
+      actions: compAdminActions,
     );
     addTearDown(editor.dispose);
 
@@ -195,6 +229,7 @@ void main() {
       configViewModel: configViewModel,
       isSavedActive: () => true,
       adminViewModel: adminViewModel,
+      actions: compAdminActions,
     );
     addTearDown(editor.dispose);
 
@@ -215,11 +250,11 @@ void main() {
     expect(editor.canSave, isTrue);
     expect(editor.canPop, isFalse);
 
-    when(() => adminViewModel.isDownloading).thenReturn(true);
+    when(() => compAdminActions.isDownloading).thenReturn(true);
     expect(editor.busy, isTrue);
     expect(editor.canSave, isFalse);
     expect(editor.canPop, isFalse);
-    when(() => adminViewModel.isDownloading).thenReturn(false);
+    when(() => compAdminActions.isDownloading).thenReturn(false);
 
     editor.updateField(CompField.name, 'Comp 1');
     expect(editor.unsaved, isFalse);
@@ -240,6 +275,7 @@ void main() {
         configViewModel: configViewModel,
         isSavedActive: () => false,
         adminViewModel: adminViewModel,
+        actions: compAdminActions,
       );
       addTearDown(editor.dispose);
 
@@ -275,6 +311,7 @@ void main() {
       configViewModel: configViewModel,
       isSavedActive: () => false,
       adminViewModel: adminViewModel,
+      actions: compAdminActions,
     );
     addTearDown(editor.dispose);
     await Future<void>.delayed(.zero);
@@ -331,6 +368,7 @@ void main() {
       configViewModel: configViewModel,
       isSavedActive: () => false,
       adminViewModel: adminViewModel,
+      actions: compAdminActions,
     );
     addTearDown(editor.dispose);
     await Future<void>.delayed(.zero);
@@ -401,10 +439,11 @@ void main() {
       'comp-1',
       true,
       repo: repo,
-      collaborators: DauCompsCollaborators(
-        selectionInit: _FakeAdminSelectionInitCoordinator(gamesViewModel),
-        networkFixtureDownloader: (_) async => 'Fixtures downloaded',
-      ),
+      selectionInit: _FakeAdminSelectionInitCoordinator(gamesViewModel),
+    );
+    final actions = _realActions(
+      repo,
+      download: (_) async => 'Fixtures downloaded',
     );
     addTearDown(realAdminVm.dispose);
 
@@ -422,6 +461,7 @@ void main() {
       configViewModel: configViewModel,
       isSavedActive: () => false,
       adminViewModel: realAdminVm,
+      actions: actions,
     );
     addTearDown(editor.dispose);
 
@@ -461,24 +501,19 @@ void main() {
   });
 
   group('save and pre-save validation', () {
+    late CompAdminActions realActions;
+
     DAUCompsViewModel realSaverVm({
       required _FakeDauCompsRepository repo,
       Future<bool> Function(Uri url)? remoteUrlChecker,
-      Future<String> Function(DAUComp comp)? networkDownloader,
+      Future<String> Function(String? compDbKey)? networkDownloader,
     }) {
-      final vm = DAUCompsViewModel(
-        null,
-        true,
-        skipInit: true,
-        repo: repo,
-        collaborators: DauCompsCollaborators(
-          urlHealthChecker: UrlHealthChecker(
-            remoteChecker: remoteUrlChecker ?? (_) async => true,
-          ),
-          networkFixtureDownloader:
-              networkDownloader ?? (_) async => 'Download complete',
-        ),
+      realActions = _realActions(
+        repo,
+        urlChecker: remoteUrlChecker,
+        download: networkDownloader,
       );
+      final vm = DAUCompsViewModel(null, true, skipInit: true, repo: repo);
       vm.gamesViewModel = gamesViewModel;
       vm.completeInitialDAUCompLoadForTest();
       return vm;
@@ -516,6 +551,7 @@ void main() {
         configViewModel: configViewModel,
         isSavedActive: () => activeInConfig,
         adminViewModel: vm,
+        actions: realActions,
       );
       addTearDown(editor.dispose);
       await Future<void>.delayed(.zero);
@@ -540,6 +576,7 @@ void main() {
         configViewModel: configViewModel,
         isSavedActive: () => false,
         adminViewModel: vm,
+        actions: realActions,
       );
       addTearDown(editor2.dispose);
       await Future<void>.delayed(.zero);
@@ -585,6 +622,7 @@ void main() {
         configViewModel: configViewModel,
         isSavedActive: () => activeInConfig,
         adminViewModel: vm,
+        actions: realActions,
       );
       addTearDown(editor.dispose);
       await Future<void>.delayed(.zero);
@@ -604,6 +642,7 @@ void main() {
         configViewModel: configViewModel,
         isSavedActive: () => false,
         adminViewModel: vm,
+        actions: realActions,
       );
       addTearDown(editor2.dispose);
       await Future<void>.delayed(.zero);
@@ -649,6 +688,7 @@ void main() {
         configViewModel: configViewModel,
         isSavedActive: () => activeInConfig,
         adminViewModel: vm,
+        actions: realActions,
       );
       addTearDown(editor.dispose);
       await Future<void>.delayed(.zero);
@@ -699,6 +739,7 @@ void main() {
         configViewModel: configViewModel,
         isSavedActive: () => activeInConfig,
         adminViewModel: vm,
+        actions: realActions,
       );
       addTearDown(editor.dispose);
 
@@ -755,6 +796,7 @@ void main() {
         configViewModel: configViewModel,
         isSavedActive: () => false,
         adminViewModel: vm,
+        actions: realActions,
       );
       addTearDown(editor.dispose);
 
@@ -809,6 +851,7 @@ void main() {
         configViewModel: configViewModel,
         isSavedActive: () => true,
         adminViewModel: vm,
+        actions: realActions,
       );
       addTearDown(editor.dispose);
 
@@ -854,6 +897,7 @@ void main() {
         configViewModel: configViewModel,
         isSavedActive: () => activeInConfig,
         adminViewModel: vm,
+        actions: realActions,
       );
       addTearDown(editor.dispose);
 
@@ -888,7 +932,7 @@ void main() {
 
       // Unexpected exception on mocked adminViewModel maps to unexpectedError & clears busy.
       when(
-        () => adminViewModel.processAndSaveDauComp(
+        () => compAdminActions.save(
           baseline: any(named: 'baseline'),
           draft: any(named: 'draft'),
           existingComp: any(named: 'existingComp'),
@@ -902,6 +946,7 @@ void main() {
         configViewModel: configViewModel,
         isSavedActive: () => false,
         adminViewModel: adminViewModel,
+        actions: compAdminActions,
       );
       addTearDown(throwingEditor.dispose);
       throwingEditor.updateField(CompField.name, 'Trigger Throw');
@@ -945,6 +990,7 @@ void main() {
           configViewModel: configViewModel,
           isSavedActive: () => false,
           adminViewModel: vm,
+          actions: realActions,
         );
         addTearDown(editor.dispose);
 
@@ -984,6 +1030,7 @@ void main() {
         configViewModel: configViewModel,
         isSavedActive: () => false,
         adminViewModel: vm,
+        actions: realActions,
       );
       addTearDown(editor.dispose);
 
@@ -997,7 +1044,6 @@ void main() {
       expect(firstOutcome.recordSaved, isTrue);
       expect(firstOutcome.newComp?.dbkey, 'new-comp');
       expect(repo.newCompKeyCalls, 1);
-      expect(vm.updates, isEmpty);
       expect(editor.unsaved, isTrue);
       expect(editor.canSave, isTrue);
 
@@ -1032,6 +1078,7 @@ void main() {
         configViewModel: configViewModel,
         isSavedActive: () => activeInConfig,
         adminViewModel: vm,
+        actions: realActions,
       );
       addTearDown(editor.dispose);
 
@@ -1093,6 +1140,7 @@ void main() {
         configViewModel: configViewModel,
         isSavedActive: () => activeInConfig,
         adminViewModel: vm,
+        actions: realActions,
       );
       addTearDown(editor.dispose);
 
@@ -1137,6 +1185,7 @@ void main() {
         configViewModel: configViewModel,
         isSavedActive: () => activeInConfig,
         adminViewModel: vm,
+        actions: realActions,
       );
       addTearDown(editor.dispose);
 
@@ -1163,7 +1212,7 @@ void main() {
       currentComp = comp;
       final saveCompleter = Completer<CompSaveOutcome>();
       when(
-        () => adminViewModel.processAndSaveDauComp(
+        () => compAdminActions.save(
           baseline: any(named: 'baseline'),
           draft: any(named: 'draft'),
           existingComp: any(named: 'existingComp'),
@@ -1178,6 +1227,7 @@ void main() {
         configViewModel: configViewModel,
         isSavedActive: () => false,
         adminViewModel: adminViewModel,
+        actions: compAdminActions,
       );
       addTearDown(editor.dispose);
 
@@ -1234,7 +1284,7 @@ void main() {
       );
       final saveCompleter = Completer<CompSaveOutcome>();
       when(
-        () => adminViewModel.processAndSaveDauComp(
+        () => compAdminActions.save(
           baseline: any(named: 'baseline'),
           draft: any(named: 'draft'),
           existingComp: any(named: 'existingComp'),
@@ -1249,6 +1299,7 @@ void main() {
         configViewModel: configViewModel,
         isSavedActive: () => false,
         adminViewModel: adminViewModel,
+        actions: compAdminActions,
       );
       addTearDown(editor.dispose);
       editor.updateField(CompField.name, 'Renamed');
@@ -1286,6 +1337,7 @@ void main() {
         configViewModel: configViewModel,
         isSavedActive: () => activeInConfig,
         adminViewModel: adminViewModel,
+        actions: compAdminActions,
       );
       addTearDown(editor.dispose);
 
@@ -1381,6 +1433,7 @@ void main() {
         configViewModel: configViewModel,
         isSavedActive: () => activeInConfig,
         adminViewModel: vm,
+        actions: realActions,
       );
       addTearDown(editor.dispose);
 
@@ -1443,6 +1496,7 @@ void main() {
         configViewModel: configViewModel,
         isSavedActive: () => activeInConfig,
         adminViewModel: vm,
+        actions: realActions,
       );
       addTearDown(activeEditor.dispose);
 
@@ -1471,6 +1525,7 @@ void main() {
         configViewModel: configViewModel,
         isSavedActive: () => false,
         adminViewModel: vm,
+        actions: realActions,
       );
       addTearDown(cancelEditor.dispose);
       expect(cancelEditor.setActive(true), isNull);
@@ -1490,6 +1545,7 @@ void main() {
         configViewModel: configViewModel,
         isSavedActive: () => false,
         adminViewModel: vm,
+        actions: realActions,
       );
       addTearDown(retryEditor.dispose);
       expect(retryEditor.setActive(true), isNull);
@@ -1519,6 +1575,7 @@ void main() {
         configViewModel: configViewModel,
         isSavedActive: () => activeInConfig,
         adminViewModel: vm,
+        actions: realActions,
       );
       addTearDown(downloadRetryEditor.dispose);
 
@@ -1584,13 +1641,14 @@ void main() {
         'comp-1',
         true,
         repo: repo,
-        collaborators: DauCompsCollaborators(
-          selectionInit: _FakeAdminSelectionInitCoordinator(gamesViewModel),
-          networkFixtureDownloader: (_) async {
-            downloadCalls++;
-            return 'Fixtures downloaded';
-          },
-        ),
+        selectionInit: _FakeAdminSelectionInitCoordinator(gamesViewModel),
+      );
+      final actions = _realActions(
+        repo,
+        download: (_) async {
+          downloadCalls++;
+          return 'Fixtures downloaded';
+        },
       );
       addTearDown(realAdminVm.dispose);
 
@@ -1608,6 +1666,7 @@ void main() {
         configViewModel: configViewModel,
         isSavedActive: () => false,
         adminViewModel: realAdminVm,
+        actions: actions,
       );
       addTearDown(editor.dispose);
 
@@ -1651,10 +1710,7 @@ void main() {
         'comp-1',
         true,
         repo: scoredRepo,
-        collaborators: DauCompsCollaborators(
-          selectionInit: _FakeAdminSelectionInitCoordinator(gamesViewModel),
-          networkFixtureDownloader: (_) async => 'Fixtures downloaded',
-        ),
+        selectionInit: _FakeAdminSelectionInitCoordinator(gamesViewModel),
       );
       addTearDown(scoredAdminVm.dispose);
 
@@ -1679,6 +1735,7 @@ void main() {
         configViewModel: configViewModel,
         isSavedActive: () => false,
         adminViewModel: scoredAdminVm,
+        actions: _realActions(scoredRepo),
       );
       addTearDown(scoredEditor.dispose);
 
@@ -1727,6 +1784,7 @@ void main() {
         configViewModel: configViewModel,
         isSavedActive: () => false,
         adminViewModel: adminViewModel,
+        actions: compAdminActions,
       );
       addTearDown(editor.dispose);
       await Future<void>.delayed(.zero);
@@ -1765,6 +1823,7 @@ void main() {
         configViewModel: configViewModel,
         isSavedActive: () => false,
         adminViewModel: adminViewModel,
+        actions: compAdminActions,
       );
       addTearDown(unscoredEditor.dispose);
       await Future<void>.delayed(.zero);
@@ -1785,6 +1844,7 @@ void main() {
           configViewModel: configViewModel,
           isSavedActive: () => false,
           adminViewModel: adminViewModel,
+          actions: compAdminActions,
         );
         addTearDown(newEditor.dispose);
         expect(newEditor.ready, isFalse);
@@ -1805,6 +1865,7 @@ void main() {
           configViewModel: configViewModel,
           isSavedActive: () => false,
           adminViewModel: adminViewModel,
+          actions: compAdminActions,
         );
         addTearDown(existingEditor.dispose);
         expect(existingEditor.ready, isFalse);
@@ -1826,6 +1887,7 @@ void main() {
         configViewModel: configViewModel,
         isSavedActive: () => false,
         adminViewModel: adminViewModel,
+        actions: compAdminActions,
       );
       addTearDown(editor.dispose);
 
@@ -1852,6 +1914,7 @@ void main() {
         configViewModel: configViewModel,
         isSavedActive: () => false,
         adminViewModel: adminViewModel,
+        actions: compAdminActions,
       );
       addTearDown(unloadedEditor.dispose);
 
@@ -1867,13 +1930,14 @@ void main() {
 
       when(() => adminViewModel.gamesViewModel).thenReturn(gamesViewModel);
       final inFlight = Completer<String>();
-      when(() => adminViewModel.rescoreWithBackend(comp))
+      when(() => compAdminActions.rescore(comp))
           .thenAnswer((_) => inFlight.future);
       final busyEditor = AdminCompEditor(
         comp: comp,
         configViewModel: configViewModel,
         isSavedActive: () => false,
         adminViewModel: adminViewModel,
+        actions: compAdminActions,
       );
       addTearDown(busyEditor.dispose);
 
@@ -1903,7 +1967,7 @@ void main() {
       );
       currentComp = comp;
       final downloadCompleter = Completer<String>();
-      when(() => adminViewModel.getNetworkFixtureData(comp))
+      when(() => compAdminActions.downloadFixtures(comp))
           .thenAnswer((_) => downloadCompleter.future);
 
       final editor = AdminCompEditor(
@@ -1911,6 +1975,7 @@ void main() {
         configViewModel: configViewModel,
         isSavedActive: () => false,
         adminViewModel: adminViewModel,
+        actions: compAdminActions,
       );
       addTearDown(editor.dispose);
 
@@ -1933,7 +1998,7 @@ void main() {
       expect(editor.busy, isFalse);
       expect(editor.isRunningUpdates, isFalse);
       expect(editor.canPop, isTrue);
-      verifyNever(() => adminViewModel.rescoreWithBackend(any()));
+      verifyNever(() => compAdminActions.rescore(any()));
     });
 
     test('runUpdates skips rescore when download also selected, runs rescore when alone, and clears busy on error', () async {
@@ -1942,9 +2007,9 @@ void main() {
         nrlEnd: DateTime.utc(2026, 8, 31),
       );
       currentComp = comp;
-      when(() => adminViewModel.getNetworkFixtureData(comp))
+      when(() => compAdminActions.downloadFixtures(comp))
           .thenAnswer((_) async => 'Downloaded & scored');
-      when(() => adminViewModel.rescoreWithBackend(comp))
+      when(() => compAdminActions.rescore(comp))
           .thenAnswer((_) async => 'Rescored');
 
       final editor = AdminCompEditor(
@@ -1952,6 +2017,7 @@ void main() {
         configViewModel: configViewModel,
         isSavedActive: () => false,
         adminViewModel: adminViewModel,
+        actions: compAdminActions,
       );
       addTearDown(editor.dispose);
 
@@ -1962,8 +2028,8 @@ void main() {
         ),
       );
       expect(bothResult, 'Downloaded & scored');
-      verify(() => adminViewModel.getNetworkFixtureData(comp)).called(1);
-      verifyNever(() => adminViewModel.rescoreWithBackend(any()));
+      verify(() => compAdminActions.downloadFixtures(comp)).called(1);
+      verifyNever(() => compAdminActions.rescore(any()));
 
       final statuses = <String>[];
       final scoreResult = await editor.runUpdates(
@@ -1975,9 +2041,9 @@ void main() {
       );
       expect(scoreResult, 'Rescored');
       expect(statuses, ['Updating scores...']);
-      verify(() => adminViewModel.rescoreWithBackend(comp)).called(1);
+      verify(() => compAdminActions.rescore(comp)).called(1);
 
-      when(() => adminViewModel.rescoreWithBackend(comp))
+      when(() => compAdminActions.rescore(comp))
           .thenThrow(StateError('backend down'));
       await expectLater(
         () => editor.runUpdates(
