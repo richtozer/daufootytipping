@@ -13,7 +13,7 @@ import 'package:daufootytipping/services/comp_edit_check.dart';
 import 'package:daufootytipping/view_models/app_controls_viewmodel.dart';
 import 'package:daufootytipping/view_models/config_viewmodel.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
-import 'package:daufootytipping/view_models/stats_viewmodel.dart';
+import 'package:daufootytipping/view_models/games_viewmodel.dart';
 import 'package:daufootytipping/widgets/app_admin_page.dart';
 import 'package:daufootytipping/widgets/app_nav/app_glass_button.dart';
 import 'package:flutter/material.dart';
@@ -25,7 +25,7 @@ import '../../support/app_controls_test_app.dart';
 
 class _MockDauCompsViewModel extends Mock implements DAUCompsViewModel {}
 
-class _MockStatsViewModel extends Mock implements StatsViewModel {}
+class _MockGamesViewModel extends Mock implements GamesViewModel {}
 
 class _MockConfigViewModel extends Mock implements ConfigViewModel {}
 
@@ -55,7 +55,7 @@ void main() {
     appControls = registerAppControlsViewModel();
     globalDauCompsViewModel = _MockDauCompsViewModel();
     pageDauCompsViewModel = _MockDauCompsViewModel();
-    final statsViewModel = _MockStatsViewModel();
+    final gamesViewModel = _MockGamesViewModel();
     viewedRound = _round(3, DateTime.utc(2024, 3, 14));
     activeComp = _comp('active-comp', [_round(26, DateTime.utc(2026, 3, 1))]);
     viewedComp = _comp('viewed-comp', [viewedRound]);
@@ -69,11 +69,11 @@ void main() {
     when(() => pageDauCompsViewModel.isDownloading).thenReturn(false);
     when(() => pageDauCompsViewModel.otherViewModelsLoadComplete)
         .thenAnswer((_) async {});
-    when(() => pageDauCompsViewModel.statsViewModel).thenReturn(statsViewModel);
+    when(() => pageDauCompsViewModel.gamesViewModel).thenReturn(gamesViewModel);
     when(() => pageDauCompsViewModel.linkGamesWithRounds(any()))
         .thenAnswer((_) async {});
-    when(() => statsViewModel.addListener(any())).thenAnswer((_) {});
-    when(() => statsViewModel.removeListener(any())).thenAnswer((_) {});
+    when(() => gamesViewModel.addListener(any())).thenAnswer((_) {});
+    when(() => gamesViewModel.removeListener(any())).thenAnswer((_) {});
     di.registerSingleton<DAUCompsViewModel>(globalDauCompsViewModel);
     configViewModel = _MockConfigViewModel();
     when(() => configViewModel.setConfigCurrentDAUComp(any()))

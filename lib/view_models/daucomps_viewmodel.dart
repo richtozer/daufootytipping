@@ -255,7 +255,7 @@ class DAUCompsViewModel extends ChangeNotifier {
 
   void _attachUserViewModels(SelectionInitResult res) {
     gamesViewModel = res.gamesViewModel..addListener(_gamesViewModelUpdated);
-    statsViewModel = res.statsViewModel..addListener(_otherViewModelUpdated);
+    statsViewModel = res.statsViewModel?..addListener(_otherViewModelUpdated);
     selectedTipperTipsViewModel = res.tipsViewModel
       ?..addListener(_otherViewModelUpdated);
   }
@@ -264,13 +264,10 @@ class DAUCompsViewModel extends ChangeNotifier {
     _disposeChildViewModels();
     final selectedComp = _requireSelectedComp();
     final res = await _selectionInit.initializeAdmin(
-      selectedComp: selectedComp,
       createGamesViewModel: () => GamesViewModel(selectedComp, this),
-      createStatsViewModel: (comp, gamesVm) => StatsViewModel(comp, gamesVm),
     );
 
     gamesViewModel = res.gamesViewModel..addListener(_gamesViewModelUpdated);
-    statsViewModel = res.statsViewModel..addListener(_otherViewModelUpdated);
   }
 
   /// The selected comp, which child view models are only built once there is.

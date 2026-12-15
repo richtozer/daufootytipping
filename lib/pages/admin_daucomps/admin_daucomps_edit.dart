@@ -535,7 +535,7 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
   /// Whether Run updates has anything to run against yet, and whether an
   /// update is already under way.
   ({bool ready, bool busy}) _runUpdatesState() {
-    if (_pageDauCompsViewModel.statsViewModel == null) {
+    if (_pageDauCompsViewModel.gamesViewModel == null) {
       return (ready: false, busy: false);
     }
     return (ready: true, busy: _pageDauCompsViewModel.isDownloading);

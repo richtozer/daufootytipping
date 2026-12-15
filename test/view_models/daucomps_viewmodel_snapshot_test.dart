@@ -56,13 +56,10 @@ class _FakeSelectionInitCoordinator extends SelectionInitCoordinator {
 
   @override
   Future<SelectionInitResult> initializeAdmin({
-    required DAUComp selectedComp,
     required GamesViewModel Function() createGamesViewModel,
-    required StatsViewModel Function(DAUComp, GamesViewModel)
-    createStatsViewModel,
   }) async => SelectionInitResult(
     gamesViewModel: result.gamesViewModel,
-    statsViewModel: result.statsViewModel,
+    statsViewModel: null,
     tipsViewModel: null,
   );
 }
@@ -129,7 +126,7 @@ void main() {
         selectionInit: _FakeSelectionInitCoordinator(
           SelectionInitResult(
             gamesViewModel: games,
-            statsViewModel: stats,
+            statsViewModel: null,
             tipsViewModel: null,
           ),
         ),
@@ -193,7 +190,7 @@ void main() {
           selectionInit: _FakeSelectionInitCoordinator(
             SelectionInitResult(
               gamesViewModel: games,
-              statsViewModel: stats,
+              statsViewModel: null,
               tipsViewModel: null,
             ),
           ),

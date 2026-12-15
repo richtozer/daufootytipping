@@ -13,7 +13,7 @@ import 'package:daufootytipping/services/rounds_linking_service.dart';
 import 'package:daufootytipping/view_models/app_controls_viewmodel.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
 import 'package:daufootytipping/view_models/config_viewmodel.dart';
-import 'package:daufootytipping/view_models/stats_viewmodel.dart';
+import 'package:daufootytipping/view_models/games_viewmodel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -23,7 +23,7 @@ import '../../support/app_controls_test_app.dart';
 
 class MockGlobalDauCompsViewModel extends Mock implements DAUCompsViewModel {}
 
-class MockStatsViewModel extends Mock implements StatsViewModel {}
+class MockGamesViewModel extends Mock implements GamesViewModel {}
 
 class MockConfigViewModel extends Mock implements ConfigViewModel {}
 
@@ -34,7 +34,7 @@ void main() {
   late DAUComp viewedComp;
   late DAURound activeRound;
   late DAURound viewedRound;
-  late MockStatsViewModel pageStatsViewModel;
+  late MockGamesViewModel pageGamesViewModel;
   late AppControlsViewModel appControls;
 
   test('admin view model receives the shared config providers', () async {
@@ -63,7 +63,7 @@ void main() {
 
     globalDauCompsViewModel = MockGlobalDauCompsViewModel();
     pageDauCompsViewModel = MockGlobalDauCompsViewModel();
-    pageStatsViewModel = MockStatsViewModel();
+    pageGamesViewModel = MockGamesViewModel();
     activeRound = _buildRound(
       26,
       DateTime.utc(2026, 3, 1),
@@ -105,12 +105,12 @@ void main() {
     when(() => pageDauCompsViewModel.isDownloading).thenReturn(false);
     when(() => pageDauCompsViewModel.otherViewModelsLoadComplete)
         .thenAnswer((_) async {});
-    when(() => pageDauCompsViewModel.statsViewModel)
-        .thenReturn(pageStatsViewModel);
+    when(() => pageDauCompsViewModel.gamesViewModel)
+        .thenReturn(pageGamesViewModel);
     when(() => pageDauCompsViewModel.linkGamesWithRounds(any()))
         .thenAnswer((_) async {});
-    when(() => pageStatsViewModel.addListener(any())).thenAnswer((_) {});
-    when(() => pageStatsViewModel.removeListener(any())).thenAnswer((_) {});
+    when(() => pageGamesViewModel.addListener(any())).thenAnswer((_) {});
+    when(() => pageGamesViewModel.removeListener(any())).thenAnswer((_) {});
 
     di.registerSingleton<DAUCompsViewModel>(globalDauCompsViewModel);
   });
@@ -216,11 +216,11 @@ void main() {
       'is available as soon as the admin view models have loaded, with no form edit',
       (tester) async {
         // The admin view models load after the page opens, and loading does
-        // not notify listeners; the stats view model simply appears.
+        // not notify listeners; the games view model simply appears.
         final loaded = Completer<void>();
-        StatsViewModel? loadedStats;
-        when(() => pageDauCompsViewModel.statsViewModel)
-            .thenAnswer((_) => loadedStats);
+        GamesViewModel? loadedGames;
+        when(() => pageDauCompsViewModel.gamesViewModel)
+            .thenAnswer((_) => loadedGames);
         when(() => pageDauCompsViewModel.otherViewModelsLoadComplete)
             .thenAnswer((_) => loaded.future);
 
@@ -231,7 +231,7 @@ void main() {
           reason: 'nothing to run updates against until loading finishes',
         );
 
-        loadedStats = pageStatsViewModel;
+        loadedGames = pageGamesViewModel;
         loaded.complete();
         await tester.pumpAndSettle();
 

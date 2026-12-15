@@ -5,7 +5,7 @@ import 'package:daufootytipping/view_models/tips_viewmodel.dart';
 
 class SelectionInitResult {
   final GamesViewModel gamesViewModel;
-  final StatsViewModel statsViewModel;
+  final StatsViewModel? statsViewModel; // null in admin mode
   final TipsViewModel? tipsViewModel; // null in admin mode
 
   const SelectionInitResult({
@@ -22,7 +22,8 @@ class SelectionInitCoordinator {
     required DAUComp selectedComp,
     required GamesViewModel Function() createGamesViewModel,
     required Future<void> Function() awaitTippersReady,
-    required StatsViewModel Function(DAUComp, GamesViewModel) createStatsViewModel,
+    required StatsViewModel Function(DAUComp, GamesViewModel)
+    createStatsViewModel,
     required TipsViewModel Function(GamesViewModel) createTipsViewModel,
   }) async {
     // Create Games first (matches previous behavior)
@@ -45,15 +46,12 @@ class SelectionInitCoordinator {
   }
 
   Future<SelectionInitResult> initializeAdmin({
-    required DAUComp selectedComp,
     required GamesViewModel Function() createGamesViewModel,
-    required StatsViewModel Function(DAUComp, GamesViewModel) createStatsViewModel,
   }) async {
     final gamesVM = createGamesViewModel();
-    final statsVM = createStatsViewModel(selectedComp, gamesVM);
     return SelectionInitResult(
       gamesViewModel: gamesVM,
-      statsViewModel: statsVM,
+      statsViewModel: null,
       tipsViewModel: null,
     );
   }

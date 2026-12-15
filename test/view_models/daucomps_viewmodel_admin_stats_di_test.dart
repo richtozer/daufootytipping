@@ -16,11 +16,11 @@ class MockStatsViewModel extends Mock implements StatsViewModel {}
 class FakeSelectionInitCoordinator extends SelectionInitCoordinator {
   const FakeSelectionInitCoordinator({
     required this.gamesViewModel,
-    required this.statsViewModel,
+    this.statsViewModel,
   });
 
   final GamesViewModel gamesViewModel;
-  final StatsViewModel statsViewModel;
+  final StatsViewModel? statsViewModel;
 
   @override
   Future<SelectionInitResult> initializeUser({
@@ -40,14 +40,11 @@ class FakeSelectionInitCoordinator extends SelectionInitCoordinator {
 
   @override
   Future<SelectionInitResult> initializeAdmin({
-    required DAUComp selectedComp,
     required GamesViewModel Function() createGamesViewModel,
-    required StatsViewModel Function(DAUComp, GamesViewModel)
-    createStatsViewModel,
   }) async {
     return SelectionInitResult(
       gamesViewModel: gamesViewModel,
-      statsViewModel: statsViewModel,
+      statsViewModel: null,
       tipsViewModel: null,
     );
   }
@@ -57,7 +54,6 @@ void main() {
   late MockGamesViewModel userGamesViewModel;
   late MockGamesViewModel adminGamesViewModel;
   late MockStatsViewModel userStatsViewModel;
-  late MockStatsViewModel adminStatsViewModel;
 
   setUp(() async {
     await di.reset();
@@ -65,25 +61,22 @@ void main() {
     userGamesViewModel = MockGamesViewModel();
     adminGamesViewModel = MockGamesViewModel();
     userStatsViewModel = MockStatsViewModel();
-    adminStatsViewModel = MockStatsViewModel();
 
     for (final games in [userGamesViewModel, adminGamesViewModel]) {
       when(() => games.addListener(any())).thenAnswer((_) {});
       when(() => games.removeListener(any())).thenAnswer((_) {});
       when(() => games.dispose()).thenAnswer((_) {});
     }
-    for (final stats in [userStatsViewModel, adminStatsViewModel]) {
-      when(() => stats.addListener(any())).thenAnswer((_) {});
-      when(() => stats.removeListener(any())).thenAnswer((_) {});
-      when(() => stats.dispose()).thenAnswer((_) {});
-    }
+    when(() => userStatsViewModel.addListener(any())).thenAnswer((_) {});
+    when(() => userStatsViewModel.removeListener(any())).thenAnswer((_) {});
+    when(() => userStatsViewModel.dispose()).thenAnswer((_) {});
   });
 
   tearDown(() async {
     await di.reset();
   });
 
-  test('admin mode holds its own stats view model without replacing the user\'s or registering StatsViewModel in di', () async {
+  test('admin mode holds its own games view model without building or registering StatsViewModel', () async {
     final userVm = DAUCompsViewModel(
       null,
       false,
@@ -113,7 +106,6 @@ void main() {
       collaborators: DauCompsCollaborators(
         selectionInit: FakeSelectionInitCoordinator(
           gamesViewModel: adminGamesViewModel,
-          statsViewModel: adminStatsViewModel,
         ),
       ),
     );
@@ -125,6 +117,7 @@ void main() {
       identical(di<DAUCompsViewModel>().statsViewModel, userStatsViewModel),
       isTrue,
     );
-    expect(identical(adminVm.statsViewModel, adminStatsViewModel), isTrue);
+    expect(adminVm.statsViewModel, isNull);
+    expect(identical(adminVm.gamesViewModel, adminGamesViewModel), isTrue);
   });
 }
