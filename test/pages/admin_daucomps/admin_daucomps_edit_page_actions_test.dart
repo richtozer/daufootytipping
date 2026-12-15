@@ -37,7 +37,7 @@ class _MockConfigViewModel extends Mock implements ConfigViewModel {}
 /// form edits, round start edits, the information button and Save.
 void main() {
   late _MockDauCompsViewModel globalDauCompsViewModel;
-  late _MockDauCompsViewModel pageDauCompsViewModel;
+  late _MockGamesViewModel gamesViewModel;
   late _MockCompAdminActions compAdminActions;
   late _MockConfigViewModel configViewModel;
   late AppControlsViewModel appControls;
@@ -53,25 +53,19 @@ void main() {
     await di.reset();
     appControls = registerAppControlsViewModel();
     globalDauCompsViewModel = _MockDauCompsViewModel();
-    pageDauCompsViewModel = _MockDauCompsViewModel();
     compAdminActions = _MockCompAdminActions();
-    final gamesViewModel = _MockGamesViewModel();
+    gamesViewModel = _MockGamesViewModel();
     viewedRound = _round(3, DateTime.utc(2024, 3, 14));
     activeComp = _comp('active-comp', [_round(26, DateTime.utc(2026, 3, 1))]);
     viewedComp = _comp('viewed-comp', [viewedRound]);
 
     when(() => globalDauCompsViewModel.activeDAUComp).thenReturn(activeComp);
-    when(() => pageDauCompsViewModel.addListener(any())).thenAnswer((_) {});
-    when(() => pageDauCompsViewModel.removeListener(any())).thenAnswer((_) {});
-    when(() => pageDauCompsViewModel.selectedDAUComp).thenReturn(viewedComp);
-    when(() => pageDauCompsViewModel.unassignedGames).thenReturn(const []);
-    when(() => pageDauCompsViewModel.splitRoundGames).thenReturn(const []);
+    when(() => globalDauCompsViewModel.addListener(any())).thenAnswer((_) {});
+    when(() => globalDauCompsViewModel.removeListener(any()))
+        .thenAnswer((_) {});
+    when(() => globalDauCompsViewModel.daucomps)
+        .thenAnswer((_) => [activeComp, viewedComp]);
     when(() => compAdminActions.isDownloading).thenReturn(false);
-    when(() => pageDauCompsViewModel.otherViewModelsLoadComplete)
-        .thenAnswer((_) async {});
-    when(() => pageDauCompsViewModel.gamesViewModel).thenReturn(gamesViewModel);
-    when(() => pageDauCompsViewModel.linkGamesWithRounds(any()))
-        .thenAnswer((_) async {});
     when(() => gamesViewModel.addListener(any())).thenAnswer((_) {});
     when(() => gamesViewModel.removeListener(any())).thenAnswer((_) {});
     when(gamesViewModel.getGames).thenAnswer((_) async => const []);
@@ -99,7 +93,7 @@ void main() {
             MaterialPageRoute<void>(
               builder: (_) => DAUCompsEditPage(
                 comp,
-                adminDauCompsViewModel: pageDauCompsViewModel,
+                gamesViewModel: gamesViewModel,
                 actions: compAdminActions,
               ),
             ),
@@ -125,31 +119,33 @@ void main() {
   AdminDaucompsEditForm form(WidgetTester tester) =>
       tester.widget<AdminDaucompsEditForm>(find.byType(AdminDaucompsEditForm));
 
-  testWidgets('the page redraws when its view model changes', (tester) async {
+  testWidgets('the page redraws when the games change', (tester) async {
     final listeners = <VoidCallback>[];
-    when(() => pageDauCompsViewModel.addListener(any())).thenAnswer(
+    when(() => gamesViewModel.addListener(any())).thenAnswer(
       (invocation) =>
           listeners.add(invocation.positionalArguments.first as VoidCallback),
     );
     await openPage(tester, viewedComp);
     expect(find.text(kUnassignedGamesWarningTitle), findsNothing);
 
-    when(() => pageDauCompsViewModel.unassignedGames).thenReturn([
-      Game(
-        dbkey: 'nrl-00-001',
-        league: League.nrl,
-        homeTeam: Team(dbkey: 'home-0', name: 'Home', league: League.nrl),
-        awayTeam: Team(dbkey: 'away-0', name: 'Away', league: League.nrl),
-        location: 'Test Stadium',
-        startTimeUTC: DateTime.utc(2024, 3, 1),
-        fixtureRoundNumber: 0,
-        fixtureMatchNumber: 1,
-      ),
-    ]);
+    when(gamesViewModel.getGames).thenAnswer(
+      (_) async => [
+        Game(
+          dbkey: 'nrl-00-001',
+          league: League.nrl,
+          homeTeam: Team(dbkey: 'home-0', name: 'Home', league: League.nrl),
+          awayTeam: Team(dbkey: 'away-0', name: 'Away', league: League.nrl),
+          location: 'Test Stadium',
+          startTimeUTC: DateTime.utc(2024, 3, 1),
+          fixtureRoundNumber: 0,
+          fixtureMatchNumber: 1,
+        ),
+      ],
+    );
     for (final listener in List.of(listeners)) {
       listener();
     }
-    await tester.pump();
+    await tester.pumpAndSettle();
 
     expect(find.text(kUnassignedGamesWarningTitle), findsOneWidget);
   });
@@ -189,7 +185,6 @@ void main() {
       tester,
     ) async {
       when(() => globalDauCompsViewModel.activeDAUComp).thenReturn(null);
-      when(() => pageDauCompsViewModel.selectedDAUComp).thenReturn(null);
 
       await openPage(tester, null);
 
@@ -247,7 +242,6 @@ void main() {
     expect(snackBar.backgroundColor, Colors.red);
     expect(find.text('Round 9 was not found.'), findsOneWidget);
     expect(missingRound.adminOverrideRoundStartDate, isNull);
-    verifyNever(() => pageDauCompsViewModel.linkGamesWithRounds(any()));
     expect(saveAction(tester).onPressed, isNull);
   });
 
@@ -272,7 +266,6 @@ void main() {
       );
       expect(viewedRound.adminOverrideRoundStartDate, isNull);
       expect(saveAction(tester).onPressed, isNotNull);
-      verifyNever(() => pageDauCompsViewModel.linkGamesWithRounds(any()));
     },
   );
 
@@ -321,7 +314,6 @@ void main() {
   });
 
   testWidgets('Back on a half-filled new comp asks first', (tester) async {
-    when(() => pageDauCompsViewModel.selectedDAUComp).thenReturn(null);
     await openPage(tester, null);
     await tester.enterText(find.byType(TextFormField).first, 'New Comp');
     await tester.pump();
@@ -394,7 +386,7 @@ void main() {
       'closes it before the page closes',
       (tester) async {
         final listeners = <VoidCallback>[];
-        when(() => pageDauCompsViewModel.addListener(any())).thenAnswer(
+        when(() => compAdminActions.addListener(any())).thenAnswer(
           (invocation) => listeners.add(
             invocation.positionalArguments.single as VoidCallback,
           ),
@@ -501,7 +493,6 @@ void main() {
       tester,
     ) async {
       answerSave(() async => const CompSaveOutcome.saved('Saved it'));
-      when(() => pageDauCompsViewModel.selectedDAUComp).thenReturn(activeComp);
       await openPage(tester, activeComp);
       await tester.enterText(find.byType(TextFormField).first, 'Renamed');
       await tester.pump();
@@ -535,7 +526,6 @@ void main() {
     ) async {
       answerSave(() async => const CompSaveOutcome.failed('stop'));
       when(() => globalDauCompsViewModel.activeDAUComp).thenReturn(null);
-      when(() => pageDauCompsViewModel.selectedDAUComp).thenReturn(null);
       await openPage(tester, null);
       expect(saveAction(tester).onPressed, isNull);
 

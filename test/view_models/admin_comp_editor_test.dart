@@ -17,6 +17,8 @@ import 'package:daufootytipping/view_models/admin_comp_editor.dart';
 import 'package:daufootytipping/view_models/config_viewmodel.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
 import 'package:daufootytipping/view_models/games_viewmodel.dart';
+import 'package:daufootytipping/view_models/stats_viewmodel.dart';
+import 'package:daufootytipping/view_models/tips_viewmodel.dart';
 import 'package:daufootytipping/view_models/teams_viewmodel.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/foundation.dart';
@@ -91,14 +93,19 @@ class _FakeDauCompsRepository implements DauCompsRepository {
   }
 }
 
-class _FakeAdminSelectionInitCoordinator extends SelectionInitCoordinator {
-  const _FakeAdminSelectionInitCoordinator(this.gamesViewModel);
+class _FakeSelectionInitCoordinator extends SelectionInitCoordinator {
+  const _FakeSelectionInitCoordinator(this.gamesViewModel);
 
   final GamesViewModel gamesViewModel;
 
   @override
-  Future<SelectionInitResult> initializeAdmin({
+  Future<SelectionInitResult> initializeUser({
+    required DAUComp selectedComp,
     required GamesViewModel Function() createGamesViewModel,
+    required Future<void> Function() awaitTippersReady,
+    required StatsViewModel Function(DAUComp, GamesViewModel)
+    createStatsViewModel,
+    required TipsViewModel Function(GamesViewModel) createTipsViewModel,
   }) async => SelectionInitResult(
     gamesViewModel: gamesViewModel,
     statsViewModel: null,
@@ -168,14 +175,15 @@ void main() {
     when(() => adminViewModel.addListener(any())).thenReturn(null);
     when(() => adminViewModel.removeListener(any())).thenReturn(null);
     when(() => adminViewModel.dispose()).thenReturn(null);
-    when(() => adminViewModel.selectedDAUComp).thenAnswer((_) => currentComp);
-    when(() => adminViewModel.unassignedGames).thenReturn(const []);
-    when(() => adminViewModel.splitRoundGames).thenReturn(const []);
+    when(() => adminViewModel.daucomps).thenAnswer((_) => [?currentComp]);
     when(() => compAdminActions.isDownloading).thenReturn(false);
-    when(() => adminViewModel.otherViewModelsLoadComplete)
-        .thenAnswer((_) async {});
-    when(() => adminViewModel.gamesViewModel).thenReturn(gamesViewModel);
     when(() => gamesViewModel.getGames()).thenAnswer((_) async => loadedGames);
+    when(() => gamesViewModel.loadedGames).thenAnswer((_) => loadedGames);
+    when(() => gamesViewModel.selectedDAUComp).thenAnswer(
+      (_) =>
+          currentComp ??
+          _comp(rounds: const [], nrlEnd: DateTime.utc(2026, 8, 31)),
+    );
     when(() => configViewModel.setConfigCurrentDAUComp(any()))
         .thenAnswer((_) async {});
   });
@@ -185,7 +193,8 @@ void main() {
       comp: null,
       configViewModel: configViewModel,
       isSavedActive: () => false,
-      adminViewModel: adminViewModel,
+      compsViewModel: adminViewModel,
+      gamesViewModel: gamesViewModel,
       actions: compAdminActions,
     );
     addTearDown(editor.dispose);
@@ -228,7 +237,8 @@ void main() {
       comp: comp,
       configViewModel: configViewModel,
       isSavedActive: () => true,
-      adminViewModel: adminViewModel,
+      compsViewModel: adminViewModel,
+      gamesViewModel: gamesViewModel,
       actions: compAdminActions,
     );
     addTearDown(editor.dispose);
@@ -274,7 +284,8 @@ void main() {
         comp: comp,
         configViewModel: configViewModel,
         isSavedActive: () => false,
-        adminViewModel: adminViewModel,
+        compsViewModel: adminViewModel,
+        gamesViewModel: gamesViewModel,
         actions: compAdminActions,
       );
       addTearDown(editor.dispose);
@@ -310,7 +321,8 @@ void main() {
       comp: comp,
       configViewModel: configViewModel,
       isSavedActive: () => false,
-      adminViewModel: adminViewModel,
+      compsViewModel: adminViewModel,
+      gamesViewModel: gamesViewModel,
       actions: compAdminActions,
     );
     addTearDown(editor.dispose);
@@ -367,7 +379,8 @@ void main() {
       comp: comp,
       configViewModel: configViewModel,
       isSavedActive: () => false,
-      adminViewModel: adminViewModel,
+      compsViewModel: adminViewModel,
+      gamesViewModel: gamesViewModel,
       actions: compAdminActions,
     );
     addTearDown(editor.dispose);
@@ -437,9 +450,8 @@ void main() {
 
     final realAdminVm = DAUCompsViewModel(
       'comp-1',
-      true,
       repo: repo,
-      selectionInit: _FakeAdminSelectionInitCoordinator(gamesViewModel),
+      selectionInit: _FakeSelectionInitCoordinator(gamesViewModel),
     );
     final actions = _realActions(
       repo,
@@ -460,7 +472,8 @@ void main() {
       comp: liveComp,
       configViewModel: configViewModel,
       isSavedActive: () => false,
-      adminViewModel: realAdminVm,
+      compsViewModel: realAdminVm,
+      gamesViewModel: gamesViewModel,
       actions: actions,
     );
     addTearDown(editor.dispose);
@@ -513,7 +526,7 @@ void main() {
         urlChecker: remoteUrlChecker,
         download: networkDownloader,
       );
-      final vm = DAUCompsViewModel(null, true, skipInit: true, repo: repo);
+      final vm = DAUCompsViewModel(null, skipInit: true, repo: repo);
       vm.gamesViewModel = gamesViewModel;
       vm.completeInitialDAUCompLoadForTest();
       return vm;
@@ -550,7 +563,8 @@ void main() {
         comp: comp,
         configViewModel: configViewModel,
         isSavedActive: () => activeInConfig,
-        adminViewModel: vm,
+        compsViewModel: vm,
+        gamesViewModel: gamesViewModel,
         actions: realActions,
       );
       addTearDown(editor.dispose);
@@ -575,7 +589,8 @@ void main() {
         comp: comp,
         configViewModel: configViewModel,
         isSavedActive: () => false,
-        adminViewModel: vm,
+        compsViewModel: vm,
+        gamesViewModel: gamesViewModel,
         actions: realActions,
       );
       addTearDown(editor2.dispose);
@@ -604,14 +619,13 @@ void main() {
       final comp = _comp(rounds: [round1], nrlEnd: DateTime.utc(2026, 8, 31));
       currentComp = comp;
 
-      // 1) Scored game only present in unassignedGames.
+      // 1) Scored game outside every round, only in the loaded games.
       final scoredUnassigned = _nrlGame(
         'nrl-01-009',
         DateTime.utc(2026, 3, 5, 9),
         scored: true,
       );
-      vm.unassignedGames = [scoredUnassigned];
-      loadedGames = const [];
+      loadedGames = [scoredUnassigned];
 
       var activeInConfig = false;
       when(() => configViewModel.setConfigCurrentDAUComp('comp-1'))
@@ -621,7 +635,8 @@ void main() {
         comp: comp,
         configViewModel: configViewModel,
         isSavedActive: () => activeInConfig,
-        adminViewModel: vm,
+        compsViewModel: vm,
+        gamesViewModel: gamesViewModel,
         actions: realActions,
       );
       addTearDown(editor.dispose);
@@ -632,16 +647,15 @@ void main() {
         'NRL cutoff cannot be earlier than scored game nrl-01-009.',
       );
 
-      // 2) Same game unscored in unassignedGames, scored on round: round wins.
-      vm.unassignedGames = [
-        _nrlGame('nrl-01-009', DateTime.utc(2026, 3, 5, 9)),
-      ];
+      // 2) The scored game held only by a round.
+      loadedGames = const [];
       round1.games = [scoredUnassigned];
       final editor2 = AdminCompEditor(
         comp: _comp(rounds: [round1], nrlEnd: DateTime.utc(2026, 8, 31)),
         configViewModel: configViewModel,
         isSavedActive: () => false,
-        adminViewModel: vm,
+        compsViewModel: vm,
+        gamesViewModel: gamesViewModel,
         actions: realActions,
       );
       addTearDown(editor2.dispose);
@@ -687,7 +701,8 @@ void main() {
         comp: comp,
         configViewModel: configViewModel,
         isSavedActive: () => activeInConfig,
-        adminViewModel: vm,
+        compsViewModel: vm,
+        gamesViewModel: gamesViewModel,
         actions: realActions,
       );
       addTearDown(editor.dispose);
@@ -738,7 +753,8 @@ void main() {
         comp: comp,
         configViewModel: configViewModel,
         isSavedActive: () => activeInConfig,
-        adminViewModel: vm,
+        compsViewModel: vm,
+        gamesViewModel: gamesViewModel,
         actions: realActions,
       );
       addTearDown(editor.dispose);
@@ -795,7 +811,8 @@ void main() {
         comp: null,
         configViewModel: configViewModel,
         isSavedActive: () => false,
-        adminViewModel: vm,
+        compsViewModel: vm,
+        gamesViewModel: gamesViewModel,
         actions: realActions,
       );
       addTearDown(editor.dispose);
@@ -850,7 +867,8 @@ void main() {
         comp: comp,
         configViewModel: configViewModel,
         isSavedActive: () => true,
-        adminViewModel: vm,
+        compsViewModel: vm,
+        gamesViewModel: gamesViewModel,
         actions: realActions,
       );
       addTearDown(editor.dispose);
@@ -896,7 +914,8 @@ void main() {
         comp: comp,
         configViewModel: configViewModel,
         isSavedActive: () => activeInConfig,
-        adminViewModel: vm,
+        compsViewModel: vm,
+        gamesViewModel: gamesViewModel,
         actions: realActions,
       );
       addTearDown(editor.dispose);
@@ -945,7 +964,8 @@ void main() {
         comp: comp,
         configViewModel: configViewModel,
         isSavedActive: () => false,
-        adminViewModel: adminViewModel,
+        compsViewModel: adminViewModel,
+        gamesViewModel: gamesViewModel,
         actions: compAdminActions,
       );
       addTearDown(throwingEditor.dispose);
@@ -989,7 +1009,8 @@ void main() {
           comp: comp,
           configViewModel: configViewModel,
           isSavedActive: () => false,
-          adminViewModel: vm,
+          compsViewModel: vm,
+          gamesViewModel: gamesViewModel,
           actions: realActions,
         );
         addTearDown(editor.dispose);
@@ -1029,7 +1050,8 @@ void main() {
         comp: null,
         configViewModel: configViewModel,
         isSavedActive: () => false,
-        adminViewModel: vm,
+        compsViewModel: vm,
+        gamesViewModel: gamesViewModel,
         actions: realActions,
       );
       addTearDown(editor.dispose);
@@ -1057,7 +1079,7 @@ void main() {
       expect(editor.canPop, isTrue);
     });
 
-    test('fixture-date save fails when games are unavailable or fail to load, while rename still succeeds', () async {
+    test('fixture-date save fails when the games fail to load, while rename still succeeds', () async {
       final repo = _FakeDauCompsRepository();
       final vm = realSaverVm(repo: repo);
       addTearDown(vm.dispose);
@@ -1068,7 +1090,6 @@ void main() {
       );
       currentComp = comp;
 
-      vm.gamesViewModel = null;
       var activeInConfig = false;
       when(() => configViewModel.setConfigCurrentDAUComp('comp-1'))
           .thenAnswer((_) async => activeInConfig = true);
@@ -1077,7 +1098,8 @@ void main() {
         comp: comp,
         configViewModel: configViewModel,
         isSavedActive: () => activeInConfig,
-        adminViewModel: vm,
+        compsViewModel: vm,
+        gamesViewModel: gamesViewModel,
         actions: realActions,
       );
       addTearDown(editor.dispose);
@@ -1086,15 +1108,6 @@ void main() {
         editor.updateField(CompField.nrlRegularCompEndDate, '2026-09-05'),
         isNull,
       );
-      final missingVmOutcome = await editor.save();
-      expect(missingVmOutcome.status, CompSaveStatus.failed);
-      expect(
-        missingVmOutcome.message,
-        'Games are still loading. Please try saving again.',
-      );
-      expect(repo.capturedUpdates, isNull);
-
-      vm.gamesViewModel = gamesViewModel;
       when(() => gamesViewModel.getGames())
           .thenAnswer((_) async => throw StateError('rtdb read failed'));
       final throwGamesOutcome = await editor.save();
@@ -1105,8 +1118,7 @@ void main() {
       );
       expect(repo.capturedUpdates, isNull);
 
-      // Pure rename does not require a games read even if gamesViewModel is null.
-      vm.gamesViewModel = null;
+      // A pure rename does not read the games.
       expect(
         editor.updateField(CompField.nrlRegularCompEndDate, '2026-08-31'),
         isNull,
@@ -1139,7 +1151,8 @@ void main() {
         comp: comp,
         configViewModel: configViewModel,
         isSavedActive: () => activeInConfig,
-        adminViewModel: vm,
+        compsViewModel: vm,
+        gamesViewModel: gamesViewModel,
         actions: realActions,
       );
       addTearDown(editor.dispose);
@@ -1184,7 +1197,8 @@ void main() {
         comp: comp,
         configViewModel: configViewModel,
         isSavedActive: () => activeInConfig,
-        adminViewModel: vm,
+        compsViewModel: vm,
+        gamesViewModel: gamesViewModel,
         actions: realActions,
       );
       addTearDown(editor.dispose);
@@ -1226,7 +1240,8 @@ void main() {
         comp: comp,
         configViewModel: configViewModel,
         isSavedActive: () => false,
-        adminViewModel: adminViewModel,
+        compsViewModel: adminViewModel,
+        gamesViewModel: gamesViewModel,
         actions: compAdminActions,
       );
       addTearDown(editor.dispose);
@@ -1298,7 +1313,8 @@ void main() {
         comp: currentComp,
         configViewModel: configViewModel,
         isSavedActive: () => false,
-        adminViewModel: adminViewModel,
+        compsViewModel: adminViewModel,
+        gamesViewModel: gamesViewModel,
         actions: compAdminActions,
       );
       addTearDown(editor.dispose);
@@ -1336,7 +1352,8 @@ void main() {
         comp: comp,
         configViewModel: configViewModel,
         isSavedActive: () => activeInConfig,
-        adminViewModel: adminViewModel,
+        compsViewModel: adminViewModel,
+        gamesViewModel: gamesViewModel,
         actions: compAdminActions,
       );
       addTearDown(editor.dispose);
@@ -1391,7 +1408,7 @@ void main() {
         database: rootDb,
         signedIn: () => Stream.value(true),
       );
-      vm.gamesViewModel = realGamesVm;
+      addTearDown(realGamesVm.dispose);
 
       await Future<void>.delayed(.zero);
       await Future<void>.delayed(.zero);
@@ -1432,7 +1449,8 @@ void main() {
         comp: comp,
         configViewModel: configViewModel,
         isSavedActive: () => activeInConfig,
-        adminViewModel: vm,
+        compsViewModel: vm,
+        gamesViewModel: realGamesVm,
         actions: realActions,
       );
       addTearDown(editor.dispose);
@@ -1495,7 +1513,8 @@ void main() {
         comp: compA,
         configViewModel: configViewModel,
         isSavedActive: () => activeInConfig,
-        adminViewModel: vm,
+        compsViewModel: vm,
+        gamesViewModel: gamesViewModel,
         actions: realActions,
       );
       addTearDown(activeEditor.dispose);
@@ -1524,7 +1543,8 @@ void main() {
         comp: inactiveComp,
         configViewModel: configViewModel,
         isSavedActive: () => false,
-        adminViewModel: vm,
+        compsViewModel: vm,
+        gamesViewModel: gamesViewModel,
         actions: realActions,
       );
       addTearDown(cancelEditor.dispose);
@@ -1544,7 +1564,8 @@ void main() {
         comp: inactiveComp,
         configViewModel: configViewModel,
         isSavedActive: () => false,
-        adminViewModel: vm,
+        compsViewModel: vm,
+        gamesViewModel: gamesViewModel,
         actions: realActions,
       );
       addTearDown(retryEditor.dispose);
@@ -1574,7 +1595,8 @@ void main() {
         ),
         configViewModel: configViewModel,
         isSavedActive: () => activeInConfig,
-        adminViewModel: vm,
+        compsViewModel: vm,
+        gamesViewModel: gamesViewModel,
         actions: realActions,
       );
       addTearDown(downloadRetryEditor.dispose);
@@ -1639,9 +1661,8 @@ void main() {
 
       final realAdminVm = DAUCompsViewModel(
         'comp-1',
-        true,
         repo: repo,
-        selectionInit: _FakeAdminSelectionInitCoordinator(gamesViewModel),
+        selectionInit: _FakeSelectionInitCoordinator(gamesViewModel),
       );
       final actions = _realActions(
         repo,
@@ -1665,7 +1686,8 @@ void main() {
         comp: liveComp,
         configViewModel: configViewModel,
         isSavedActive: () => false,
-        adminViewModel: realAdminVm,
+        compsViewModel: realAdminVm,
+        gamesViewModel: gamesViewModel,
         actions: actions,
       );
       addTearDown(editor.dispose);
@@ -1708,9 +1730,8 @@ void main() {
       addTearDown(scoredRepo.events.close);
       final scoredAdminVm = DAUCompsViewModel(
         'comp-1',
-        true,
         repo: scoredRepo,
-        selectionInit: _FakeAdminSelectionInitCoordinator(gamesViewModel),
+        selectionInit: _FakeSelectionInitCoordinator(gamesViewModel),
       );
       addTearDown(scoredAdminVm.dispose);
 
@@ -1734,7 +1755,8 @@ void main() {
         comp: scoredComp,
         configViewModel: configViewModel,
         isSavedActive: () => false,
-        adminViewModel: scoredAdminVm,
+        compsViewModel: scoredAdminVm,
+        gamesViewModel: gamesViewModel,
         actions: _realActions(scoredRepo),
       );
       addTearDown(scoredEditor.dispose);
@@ -1783,7 +1805,8 @@ void main() {
         comp: comp,
         configViewModel: configViewModel,
         isSavedActive: () => false,
-        adminViewModel: adminViewModel,
+        compsViewModel: adminViewModel,
+        gamesViewModel: gamesViewModel,
         actions: compAdminActions,
       );
       addTearDown(editor.dispose);
@@ -1822,7 +1845,8 @@ void main() {
         ),
         configViewModel: configViewModel,
         isSavedActive: () => false,
-        adminViewModel: adminViewModel,
+        compsViewModel: adminViewModel,
+        gamesViewModel: gamesViewModel,
         actions: compAdminActions,
       );
       addTearDown(unscoredEditor.dispose);
@@ -1836,57 +1860,13 @@ void main() {
   });
 
   group('ready, busy, canPop, and runUpdates', () {
-    test(
-      'ready requires an existing comp and loaded games view model',
-      () async {
-        final newEditor = AdminCompEditor(
-          comp: null,
-          configViewModel: configViewModel,
-          isSavedActive: () => false,
-          adminViewModel: adminViewModel,
-          actions: compAdminActions,
-        );
-        addTearDown(newEditor.dispose);
-        expect(newEditor.ready, isFalse);
-
-        final loaded = Completer<void>();
-        GamesViewModel? vmGames;
-        when(() => adminViewModel.gamesViewModel).thenAnswer((_) => vmGames);
-        when(() => adminViewModel.otherViewModelsLoadComplete)
-            .thenAnswer((_) => loaded.future);
-
-        final comp = _comp(
-          rounds: [_round(1, DateTime.utc(2026, 3, 1))],
-          nrlEnd: DateTime.utc(2026, 8, 31),
-        );
-        currentComp = comp;
-        final existingEditor = AdminCompEditor(
-          comp: comp,
-          configViewModel: configViewModel,
-          isSavedActive: () => false,
-          adminViewModel: adminViewModel,
-          actions: compAdminActions,
-        );
-        addTearDown(existingEditor.dispose);
-        expect(existingEditor.ready, isFalse);
-
-        var notifications = 0;
-        existingEditor.addListener(() => notifications++);
-        vmGames = gamesViewModel;
-        loaded.complete();
-        await Future<void>.delayed(.zero);
-
-        expect(existingEditor.ready, isTrue);
-        expect(notifications, greaterThan(0));
-      },
-    );
-
     test('runUpdates throws StateError when editing a new comp', () async {
       final editor = AdminCompEditor(
         comp: null,
         configViewModel: configViewModel,
         isSavedActive: () => false,
-        adminViewModel: adminViewModel,
+        compsViewModel: adminViewModel,
+        gamesViewModel: gamesViewModel,
         actions: compAdminActions,
       );
       addTearDown(editor.dispose);
@@ -1902,33 +1882,12 @@ void main() {
       );
     });
 
-    test('runUpdates enforces ready and busy single-flight guards', () async {
+    test('runUpdates enforces the busy single-flight guard', () async {
       final comp = _comp(
         rounds: [_round(1, DateTime.utc(2026, 3, 1))],
         nrlEnd: DateTime.utc(2026, 8, 31),
       );
       currentComp = comp;
-      when(() => adminViewModel.gamesViewModel).thenReturn(null);
-      final unloadedEditor = AdminCompEditor(
-        comp: comp,
-        configViewModel: configViewModel,
-        isSavedActive: () => false,
-        adminViewModel: adminViewModel,
-        actions: compAdminActions,
-      );
-      addTearDown(unloadedEditor.dispose);
-
-      await expectLater(
-        () => unloadedEditor.runUpdates(
-          const AdminUpdateStepSelection(
-            downloadFixtures: false,
-            recalculateScoring: true,
-          ),
-        ),
-        throwsStateError,
-      );
-
-      when(() => adminViewModel.gamesViewModel).thenReturn(gamesViewModel);
       final inFlight = Completer<String>();
       when(() => compAdminActions.rescore(comp))
           .thenAnswer((_) => inFlight.future);
@@ -1936,7 +1895,8 @@ void main() {
         comp: comp,
         configViewModel: configViewModel,
         isSavedActive: () => false,
-        adminViewModel: adminViewModel,
+        compsViewModel: adminViewModel,
+        gamesViewModel: gamesViewModel,
         actions: compAdminActions,
       );
       addTearDown(busyEditor.dispose);
@@ -1974,7 +1934,8 @@ void main() {
         comp: comp,
         configViewModel: configViewModel,
         isSavedActive: () => false,
-        adminViewModel: adminViewModel,
+        compsViewModel: adminViewModel,
+        gamesViewModel: gamesViewModel,
         actions: compAdminActions,
       );
       addTearDown(editor.dispose);
@@ -2016,7 +1977,8 @@ void main() {
         comp: comp,
         configViewModel: configViewModel,
         isSavedActive: () => false,
-        adminViewModel: adminViewModel,
+        compsViewModel: adminViewModel,
+        gamesViewModel: gamesViewModel,
         actions: compAdminActions,
       );
       addTearDown(editor.dispose);

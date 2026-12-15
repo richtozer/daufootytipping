@@ -13,12 +13,13 @@ import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_edit_rounds_
 import 'package:daufootytipping/pages/admin_daucomps/admin_daucomps_edit_warning.dart';
 import 'package:daufootytipping/repositories/daucomps_repository.dart';
 import 'package:daufootytipping/services/daucomp_saver.dart';
-import 'package:daufootytipping/services/rounds_linking_service.dart';
 import 'package:daufootytipping/services/selection_init_coordinator.dart';
 import 'package:daufootytipping/view_models/app_controls_viewmodel.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
 import 'package:daufootytipping/view_models/config_viewmodel.dart';
 import 'package:daufootytipping/view_models/games_viewmodel.dart';
+import 'package:daufootytipping/view_models/stats_viewmodel.dart';
+import 'package:daufootytipping/view_models/tips_viewmodel.dart';
 import 'package:daufootytipping/widgets/app_admin_page.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/material.dart';
@@ -53,14 +54,19 @@ class _FakeDauCompsRepository implements DauCompsRepository {
   Future<String> newCompKey(String daucompsPath) async => 'new-comp';
 }
 
-class _FakeAdminSelectionInitCoordinator extends SelectionInitCoordinator {
-  const _FakeAdminSelectionInitCoordinator(this.gamesViewModel);
+class _FakeSelectionInitCoordinator extends SelectionInitCoordinator {
+  const _FakeSelectionInitCoordinator(this.gamesViewModel);
 
   final GamesViewModel gamesViewModel;
 
   @override
-  Future<SelectionInitResult> initializeAdmin({
+  Future<SelectionInitResult> initializeUser({
+    required DAUComp selectedComp,
     required GamesViewModel Function() createGamesViewModel,
+    required Future<void> Function() awaitTippersReady,
+    required StatsViewModel Function(DAUComp, GamesViewModel)
+    createStatsViewModel,
+    required TipsViewModel Function(GamesViewModel) createTipsViewModel,
   }) async => SelectionInitResult(
     gamesViewModel: gamesViewModel,
     statsViewModel: null,
@@ -70,7 +76,6 @@ class _FakeAdminSelectionInitCoordinator extends SelectionInitCoordinator {
 
 void main() {
   late MockGlobalDauCompsViewModel globalDauCompsViewModel;
-  late MockGlobalDauCompsViewModel pageDauCompsViewModel;
   late _MockCompAdminActions compAdminActions;
   late DAUComp activeComp;
   late DAUComp viewedComp;
@@ -84,7 +89,6 @@ void main() {
     appControls = registerAppControlsViewModel();
 
     globalDauCompsViewModel = MockGlobalDauCompsViewModel();
-    pageDauCompsViewModel = MockGlobalDauCompsViewModel();
     compAdminActions = _MockCompAdminActions();
     pageGamesViewModel = MockGamesViewModel();
     activeRound = _buildRound(
@@ -113,25 +117,13 @@ void main() {
     when(
       () => globalDauCompsViewModel.changeDisplayedDAUComp(activeComp, false),
     ).thenAnswer((_) async {});
-    when(() => globalDauCompsViewModel.linkGamesWithRounds(any()))
-        .thenAnswer((_) async {});
+    when(() => globalDauCompsViewModel.daucomps)
+        .thenAnswer((_) => [activeComp, viewedComp]);
     when(() => globalDauCompsViewModel.addListener(any())).thenAnswer((_) {});
     when(() => globalDauCompsViewModel.removeListener(any()))
         .thenAnswer((_) {});
 
-    when(() => pageDauCompsViewModel.addListener(any())).thenAnswer((_) {});
-    when(() => pageDauCompsViewModel.removeListener(any())).thenAnswer((_) {});
-    when(() => pageDauCompsViewModel.activeDAUComp).thenReturn(activeComp);
-    when(() => pageDauCompsViewModel.selectedDAUComp).thenReturn(viewedComp);
-    when(() => pageDauCompsViewModel.unassignedGames).thenReturn(const []);
-    when(() => pageDauCompsViewModel.splitRoundGames).thenReturn(const []);
     when(() => compAdminActions.isDownloading).thenReturn(false);
-    when(() => pageDauCompsViewModel.otherViewModelsLoadComplete)
-        .thenAnswer((_) async {});
-    when(() => pageDauCompsViewModel.gamesViewModel)
-        .thenReturn(pageGamesViewModel);
-    when(() => pageDauCompsViewModel.linkGamesWithRounds(any()))
-        .thenAnswer((_) async {});
     when(() => pageGamesViewModel.addListener(any())).thenAnswer((_) {});
     when(() => pageGamesViewModel.removeListener(any())).thenAnswer((_) {});
     when(pageGamesViewModel.getGames).thenAnswer((_) async => const []);
@@ -145,6 +137,24 @@ void main() {
 
   tearDown(() async {
     await di.reset();
+  });
+
+  testWidgets('follows the app\'s comps view model rather than building '
+      'another', (tester) async {
+    await tester.pumpWidget(
+      appWithControls(
+        appControls,
+        home: DAUCompsEditPage(
+          viewedComp,
+          gamesViewModel: pageGamesViewModel,
+          actions: compAdminActions,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    verify(() => globalDauCompsViewModel.addListener(any())).called(1);
+    verify(() => pageGamesViewModel.addListener(any())).called(1);
   });
 
   testWidgets(
@@ -161,7 +171,7 @@ void main() {
                     MaterialPageRoute(
                       builder: (_) => DAUCompsEditPage(
                         viewedComp,
-                        adminDauCompsViewModel: pageDauCompsViewModel,
+                        gamesViewModel: pageGamesViewModel,
                         actions: compAdminActions,
                       ),
                     ),
@@ -201,7 +211,7 @@ void main() {
           MaterialPageRoute<void>(
             builder: (_) => DAUCompsEditPage(
               viewedComp,
-              adminDauCompsViewModel: pageDauCompsViewModel,
+              gamesViewModel: pageGamesViewModel,
               actions: compAdminActions,
             ),
           ),
@@ -225,7 +235,7 @@ void main() {
             MaterialPageRoute<void>(
               builder: (_) => DAUCompsEditPage(
                 viewedComp,
-                adminDauCompsViewModel: pageDauCompsViewModel,
+                gamesViewModel: pageGamesViewModel,
                 actions: compAdminActions,
               ),
             ),
@@ -244,33 +254,14 @@ void main() {
         .onTap;
 
     testWidgets(
-      'is available as soon as the admin view models have loaded, with no form edit',
+      'is available as soon as an existing comp opens, with no form edit',
       (tester) async {
-        // The admin view models load after the page opens, and loading does
-        // not notify listeners; the games view model simply appears.
-        final loaded = Completer<void>();
-        GamesViewModel? loadedGames;
-        when(() => pageDauCompsViewModel.gamesViewModel)
-            .thenAnswer((_) => loadedGames);
-        when(() => pageDauCompsViewModel.otherViewModelsLoadComplete)
-            .thenAnswer((_) => loaded.future);
-
         await openEditPage(tester);
-        expect(
-          runUpdatesOnTap(tester),
-          isNull,
-          reason: 'nothing to run updates against until loading finishes',
-        );
-
-        loadedGames = pageGamesViewModel;
-        loaded.complete();
-        await tester.pumpAndSettle();
 
         expect(
           runUpdatesOnTap(tester),
           isNotNull,
-          reason:
-              'Run updates must not wait for an unrelated change to the form',
+          reason: 'downloads and rescores need nothing loaded first',
         );
       },
     );
@@ -279,7 +270,7 @@ void main() {
       'follows the download, disabled while it runs and enabled after',
       (tester) async {
         final listeners = <VoidCallback>[];
-        when(() => pageDauCompsViewModel.addListener(any())).thenAnswer((
+        when(() => compAdminActions.addListener(any())).thenAnswer((
           invocation,
         ) {
           listeners.add(invocation.positionalArguments.first as VoidCallback);
@@ -316,7 +307,7 @@ void main() {
         MaterialApp(
           home: DAUCompsEditPage(
             viewedComp,
-            adminDauCompsViewModel: pageDauCompsViewModel,
+            gamesViewModel: pageGamesViewModel,
             actions: compAdminActions,
           ),
         ),
@@ -342,8 +333,6 @@ void main() {
       );
       expect(picker.controller.text, 'Wed 13/3');
       expect(viewedRound.adminOverrideRoundStartDate, isNull);
-      verifyNever(() => pageDauCompsViewModel.linkGamesWithRounds(any()));
-      verifyNever(() => globalDauCompsViewModel.linkGamesWithRounds(any()));
     },
   );
 
@@ -358,8 +347,8 @@ void main() {
       daurounds: viewedComp.daurounds,
       nrlRegularCompEndDateUTC: DateTime.utc(2024, 8, 31),
     );
-    when(() => pageDauCompsViewModel.selectedDAUComp)
-        .thenReturn(compWithEndDate);
+    when(() => globalDauCompsViewModel.daucomps)
+        .thenReturn([activeComp, compWithEndDate]);
 
     await tester.pumpWidget(
       appWithControls(appControls, home: const SizedBox.shrink()),
@@ -370,7 +359,7 @@ void main() {
           MaterialPageRoute<void>(
             builder: (_) => DAUCompsEditPage(
               compWithEndDate,
-              adminDauCompsViewModel: pageDauCompsViewModel,
+              gamesViewModel: pageGamesViewModel,
               actions: compAdminActions,
             ),
           ),
@@ -414,7 +403,7 @@ void main() {
             MaterialPageRoute<void>(
               builder: (_) => DAUCompsEditPage(
                 viewedComp,
-                adminDauCompsViewModel: pageDauCompsViewModel,
+                gamesViewModel: pageGamesViewModel,
                 actions: compAdminActions,
               ),
             ),
@@ -523,48 +512,17 @@ void main() {
         rounds: [round1, round2],
       );
 
-      const linking = RoundsLinkingService();
-      var currentUnassigned = <Game>[unassignedGame];
-      var currentSplit = linking.computeSplitRoundGames(
-        rounds: splitComp.daurounds,
-        now: DateTime.utc(2030, 1, 1),
+      when(() => globalDauCompsViewModel.daucomps).thenReturn([splitComp]);
+      when(pageGamesViewModel.getGames).thenAnswer(
+        (_) async => [unassignedGame, earlyGame, homeGame1, homeGame2],
       );
-
-      when(() => pageDauCompsViewModel.selectedDAUComp).thenReturn(splitComp);
-      when(() => pageDauCompsViewModel.unassignedGames)
-          .thenAnswer((_) => currentUnassigned);
-      when(() => pageDauCompsViewModel.splitRoundGames)
-          .thenAnswer((_) => currentSplit);
-      when(() => pageDauCompsViewModel.linkGamesWithRounds(any())).thenAnswer((
-        invocation,
-      ) async {
-        final rounds = invocation.positionalArguments.first as List<DAURound>;
-        final all = <Game>[unassignedGame, earlyGame, homeGame1, homeGame2];
-        for (final r in rounds) {
-          r.games = all
-              .where(
-                (g) =>
-                    g.getDAURound(splitComp)?.dAUroundNumber ==
-                    r.dAUroundNumber,
-              )
-              .toList();
-        }
-        currentUnassigned = linking.finalizeRoundsAndComputeUnassigned(
-          rounds: rounds,
-          allGames: all,
-        );
-        currentSplit = linking.computeSplitRoundGames(
-          rounds: rounds,
-          now: DateTime.utc(2030, 1, 1),
-        );
-      });
 
       await tester.pumpWidget(
         appWithControls(
           appControls,
           home: DAUCompsEditPage(
             splitComp,
-            adminDauCompsViewModel: pageDauCompsViewModel,
+            gamesViewModel: pageGamesViewModel,
             actions: compAdminActions,
           ),
         ),
@@ -621,7 +579,7 @@ void main() {
             MaterialPageRoute<void>(
               builder: (_) => DAUCompsEditPage(
                 viewedComp,
-                adminDauCompsViewModel: pageDauCompsViewModel,
+                gamesViewModel: pageGamesViewModel,
                 actions: compAdminActions,
               ),
             ),
@@ -729,19 +687,23 @@ void main() {
         return event;
       }
 
-      final adminVm = DAUCompsViewModel(
+      final compsVm = DAUCompsViewModel(
         'viewed-comp',
-        true,
         repo: repo,
-        selectionInit: _FakeAdminSelectionInitCoordinator(adminGames),
+        selectionInit: _FakeSelectionInitCoordinator(adminGames),
       );
-      addTearDown(adminVm.dispose);
+      addTearDown(compsVm.dispose);
+      when(() => adminGames.selectedDAUComp)
+          .thenAnswer((_) => compsVm.selectedDAUComp ?? viewedComp);
+      when(() => adminGames.loadedGames).thenReturn(const []);
+      await di.unregister<DAUCompsViewModel>();
+      di.registerSingleton<DAUCompsViewModel>(compsVm);
 
       repo.events.add(snapshotEvent());
-      await adminVm.initialDAUCompLoadComplete;
-      await adminVm.otherViewModelsLoadComplete;
+      await compsVm.initialDAUCompLoadComplete;
+      await compsVm.otherViewModelsLoadComplete;
 
-      final liveComp = adminVm.selectedDAUComp;
+      final liveComp = compsVm.selectedDAUComp;
       if (liveComp == null) {
         fail('Expected liveComp to load from snapshot');
       }
@@ -751,7 +713,7 @@ void main() {
           appControls,
           home: DAUCompsEditPage(
             liveComp,
-            adminDauCompsViewModel: adminVm,
+            gamesViewModel: adminGames,
             actions: compAdminActions,
           ),
         ),

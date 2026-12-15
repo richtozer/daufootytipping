@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:developer';
 
+import 'package:collection/collection.dart';
 import 'package:daufootytipping/models/daucomp.dart';
 import 'package:daufootytipping/models/dauround.dart';
 import 'package:daufootytipping/models/game.dart';
@@ -10,6 +11,7 @@ import 'package:daufootytipping/services/comp_draft_validator.dart';
 import 'package:daufootytipping/services/rounds_linking_service.dart';
 import 'package:daufootytipping/view_models/config_viewmodel.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
+import 'package:daufootytipping/view_models/games_viewmodel.dart';
 import 'package:flutter/foundation.dart';
 
 export 'package:daufootytipping/services/comp_draft.dart'
@@ -24,29 +26,30 @@ typedef _SaveContext = ({
   bool pendingActivation,
 });
 
-/// Creates an admin-scoped [DAUCompsViewModel] showing [compKey].
-@visibleForTesting
-DAUCompsViewModel createAdminDauCompsViewModel({required String? compKey}) =>
-    DAUCompsViewModel(compKey, true);
-
 /// Owns the admin comp edit state: immutable baseline and draft, single-pass
 /// validation, draft round-link preview, save/retry orchestration, and updates.
 class AdminCompEditor extends ChangeNotifier {
-  /// Creates an [AdminCompEditor] for editing [comp] (or a new comp when null).
+  /// Creates an [AdminCompEditor] for editing [comp] (or a new comp when
+  /// null), following its saved rounds in the app's [compsViewModel]. Builds
+  /// [actions] from [configViewModel] and a [GamesViewModel] for [comp] when
+  /// they are not given.
   AdminCompEditor({
     required DAUComp? comp,
     required ConfigViewModel configViewModel,
+    required DAUCompsViewModel compsViewModel,
     required bool Function() isSavedActive,
-    DAUCompsViewModel? adminViewModel,
     CompAdminActions? actions,
+    GamesViewModel? gamesViewModel,
   }) : _existingComp = comp,
        _persistedComp = comp,
        _configViewModel = configViewModel,
        _isSavedActiveProvider = isSavedActive,
        _validator = const CompDraftValidator(),
-       _ownsAdminViewModel = adminViewModel == null,
-       _adminViewModel =
-           adminViewModel ?? createAdminDauCompsViewModel(compKey: comp?.dbkey),
+       _compsViewModel = compsViewModel,
+       _ownsGamesViewModel = gamesViewModel == null,
+       _gamesViewModel =
+           gamesViewModel ??
+           (comp == null ? null : GamesViewModel(comp, compsViewModel)),
        _ownsActions = actions == null,
        _actions = actions ?? CompAdminActions.forConfig(configViewModel),
        _baseline = CompDraft.fromComp(comp, isSavedActive: isSavedActive()),
@@ -59,13 +62,9 @@ class AdminCompEditor extends ChangeNotifier {
          afl: CompDraft.formatEndDate(comp?.aflRegularCompEndDateUTC),
        ) {
     _relinkPreviewSync();
-    _adminViewModel.addListener(_onAdminViewModelUpdated);
+    _compsViewModel.addListener(_onCompsUpdated);
+    _gamesViewModel?.addListener(_onGamesUpdated);
     _actions.addListener(notifyListeners);
-    unawaited(
-      _adminViewModel.otherViewModelsLoadComplete.then(
-        (_) => _onAdminViewModelUpdated(),
-      ),
-    );
     unawaited(_refreshLoadedGames());
   }
 
@@ -75,8 +74,9 @@ class AdminCompEditor extends ChangeNotifier {
   final bool Function() _isSavedActiveProvider;
   bool _pendingActivation = false;
   final CompDraftValidator _validator;
-  final bool _ownsAdminViewModel;
-  final DAUCompsViewModel _adminViewModel;
+  final DAUCompsViewModel _compsViewModel;
+  final bool _ownsGamesViewModel;
+  final GamesViewModel? _gamesViewModel;
   final bool _ownsActions;
   final CompAdminActions _actions;
 
@@ -137,11 +137,6 @@ class AdminCompEditor extends ChangeNotifier {
   /// Whether manual admin repair updates are currently running.
   bool get isRunningUpdates => _isRunningUpdates;
 
-  /// Whether the backing admin view models have finished initial loading for an
-  /// existing comp.
-  bool get ready =>
-      _existingComp != null && _adminViewModel.gamesViewModel != null;
-
   /// Whether a fixture download is currently running.
   bool get isDownloading => _actions.isDownloading;
 
@@ -155,10 +150,18 @@ class AdminCompEditor extends ChangeNotifier {
   List<SplitRoundGame> get splitRoundGames =>
       List.unmodifiable(_splitRoundGames);
 
+  /// The saved comp as the app's comps listener last saw it.
+  DAUComp? get _liveComp {
+    final compDbKey = _persistedComp?.dbkey;
+    return compDbKey == null
+        ? null
+        : _compsViewModel.daucomps.firstWhereOrNull(
+            (comp) => comp.dbkey == compDbKey,
+          );
+  }
+
   List<DAURound> get _liveRounds => CompDraft.copyRoundBoundaries(
-    _adminViewModel.selectedDAUComp?.daurounds ??
-        _persistedComp?.daurounds ??
-        const [],
+    _liveComp?.daurounds ?? _persistedComp?.daurounds ?? const [],
   );
 
   /// Updates [field] in [draft], returning an error reason if a cutoff edit is
@@ -336,9 +339,6 @@ class AdminCompEditor extends ChangeNotifier {
     if (busy) {
       throw StateError('An update or save is already in progress.');
     }
-    if (!ready) {
-      throw StateError('Admin view models are still loading.');
-    }
     _isRunningUpdates = true;
     notifyListeners();
     try {
@@ -385,7 +385,7 @@ class AdminCompEditor extends ChangeNotifier {
     if (!needsDateValidation) {
       return null;
     }
-    final gamesVm = _adminViewModel.gamesViewModel;
+    final gamesVm = _gamesViewModel;
     if (gamesVm == null) {
       return 'Games are still loading. Please try saving again.';
     }
@@ -463,7 +463,7 @@ class AdminCompEditor extends ChangeNotifier {
         allGames: allGames,
       );
 
-  void _onAdminViewModelUpdated() {
+  void _onCompsUpdated() {
     if (_isDisposed) {
       return;
     }
@@ -474,7 +474,12 @@ class AdminCompEditor extends ChangeNotifier {
     }
     _relinkPreviewSync();
     notifyListeners();
-    unawaited(_refreshLoadedGames());
+  }
+
+  void _onGamesUpdated() {
+    if (!_isDisposed) {
+      unawaited(_refreshLoadedGames());
+    }
   }
 
   void _syncLiveRounds(List<DAURound> liveRounds) {
@@ -501,7 +506,7 @@ class AdminCompEditor extends ChangeNotifier {
     try {
       do {
         _reloadGamesPending = false;
-        final gamesVm = _adminViewModel.gamesViewModel;
+        final gamesVm = _gamesViewModel;
         if (gamesVm == null) {
           continue;
         }
@@ -548,23 +553,21 @@ class AdminCompEditor extends ChangeNotifier {
 
   List<Game> _collectAllGamesSync() {
     final rounds =
-        _adminViewModel.selectedDAUComp?.daurounds ??
-        _persistedComp?.daurounds ??
-        const <DAURound>[];
+        _liveComp?.daurounds ?? _persistedComp?.daurounds ?? const <DAURound>[];
     return CompDraftValidator.uniqueGames([
       _loadedGames,
       for (final round in rounds) round.games,
       ...?_persistedComp?.daurounds.map((round) => round.games),
-      _adminViewModel.unassignedGames,
     ]);
   }
 
   @override
   void dispose() {
     _isDisposed = true;
-    _adminViewModel.removeListener(_onAdminViewModelUpdated);
-    if (_ownsAdminViewModel) {
-      _adminViewModel.dispose();
+    _compsViewModel.removeListener(_onCompsUpdated);
+    _gamesViewModel?.removeListener(_onGamesUpdated);
+    if (_ownsGamesViewModel) {
+      _gamesViewModel?.dispose();
     }
     _actions.removeListener(notifyListeners);
     if (_ownsActions) {

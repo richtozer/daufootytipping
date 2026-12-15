@@ -45,7 +45,6 @@ void main() {
       ).thenReturn(null);
       vm = DAUCompsViewModel(
         null,
-        false,
         skipInit: true,
         kickoffRefreshScheduler: kickoffRefreshScheduler,
       );

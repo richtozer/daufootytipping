@@ -66,8 +66,9 @@ GameTipViewModel
 └── DAUCompsViewModel
 
 AdminCompEditor (session-scoped on DAUCompsEditPage, not in di)
-├── ConfigViewModel
-└── DAUCompsViewModel (admin session)
+├── ConfigViewModel (via CompAdminActions)
+├── DAUCompsViewModel (the app's, for the comp's saved rounds)
+└── GamesViewModel (its own, for the edited comp)
 ```
 
 Service locator (watch_it) registration order: Config → Tippers → DAUComps (Games, Tips, and Stats live on DAUCompsViewModel; `AdminCompEditor` is created and disposed by `DAUCompsEditPage`)

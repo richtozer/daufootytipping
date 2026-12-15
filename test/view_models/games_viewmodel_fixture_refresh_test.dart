@@ -116,8 +116,6 @@ void main() {
 
     when(() => dauCompsViewModel.initialDAUCompLoadComplete)
         .thenAnswer((_) async {});
-    when(() => dauCompsViewModel.linkGamesWithRounds(any()))
-        .thenAnswer((_) async {});
 
     when(() => teamsViewModel.initialLoadComplete).thenAnswer((_) async {});
     when(() => teamsViewModel.findTeam('nrl-Home')).thenReturn(homeTeam);
@@ -312,7 +310,7 @@ void main() {
     },
   );
 
-  test('records lastLoadError when snapshot processing throws and clears it on next valid snapshot', () async {
+  test('records lastLoadError and withholds loadedGames when snapshot processing throws and clears it on next valid snapshot', () async {
     when(() => teamsViewModel.findTeam('nrl-Home')).thenReturn(null);
     final viewModel = GamesViewModel(
       comp,
@@ -324,6 +322,7 @@ void main() {
     addTearDown(viewModel.dispose);
 
     await settleAsyncWork();
+    expect(viewModel.loadedGames, isNull, reason: 'nothing has loaded yet');
     gamesController.add(
       _databaseEvent(
         _snapshot(
@@ -340,6 +339,7 @@ void main() {
 
     expect(viewModel.lastLoadError, isNotNull);
     expect(await viewModel.getGames(), isEmpty);
+    expect(viewModel.loadedGames, isNull, reason: 'the load failed');
 
     when(() => teamsViewModel.findTeam('nrl-Home')).thenReturn(homeTeam);
     gamesController.add(
@@ -358,6 +358,7 @@ void main() {
     expect((await viewModel.getGames()).map((game) => game.dbkey), [
       'nrl-01-001',
     ]);
+    expect(viewModel.loadedGames?.map((game) => game.dbkey), ['nrl-01-001']);
   });
 }
 

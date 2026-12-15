@@ -16,7 +16,6 @@ import 'package:daufootytipping/services/daucomp_user_vm_initializer.dart';
 import 'package:daufootytipping/services/daucomps_snapshot_handler.dart';
 import 'package:daufootytipping/services/kickoff_refresh_scheduler.dart';
 import 'package:daufootytipping/services/league_ladder_cache.dart';
-import 'package:daufootytipping/services/rounds_linking_service.dart';
 import 'package:daufootytipping/services/selection_init_coordinator.dart';
 import 'package:daufootytipping/view_models/games_viewmodel.dart';
 import 'package:daufootytipping/view_models/stats_viewmodel.dart';
@@ -31,7 +30,8 @@ class DAUCompsViewModel extends ChangeNotifier {
   List<DAUComp> get daucomps => UnmodifiableListView(_daucomps);
   StreamSubscription<DatabaseEvent>? _daucompsStream;
 
-  final String? _initDAUCompDbKey; // this is the comp to init with. typically the active comp, but can be any comp when in admin mode
+  final String?
+  _initDAUCompDbKey; // the comp to show first, normally the active comp
 
   DAUComp? _activeDAUComp;
   DAUComp? get activeDAUComp => _activeDAUComp; // this is the comp flagged by admins in the daucomp list as the active comp
@@ -51,11 +51,6 @@ class DAUCompsViewModel extends ChangeNotifier {
   StatsViewModel? statsViewModel;
   TipsViewModel? selectedTipperTipsViewModel;
 
-  final bool _adminMode;
-  bool get adminMode => _adminMode;
-
-  List<Game> unassignedGames = []; // List to store unassigned games
-  List<SplitRoundGame> splitRoundGames = [];
   final LeagueLadderCache _leagueLadderCache = LeagueLadderCache();
   ValueListenable<int> get leagueLadderRevision => _leagueLadderCache.revision;
   final round_queries.RoundGamesCache _roundGamesCache =
@@ -74,8 +69,7 @@ class DAUCompsViewModel extends ChangeNotifier {
   /// With [skipInit], loads nothing until a test drives it. Tests may pass
   /// their own [selectionInit] and [kickoffRefreshScheduler].
   DAUCompsViewModel(
-    this._initDAUCompDbKey,
-    this._adminMode, {
+    this._initDAUCompDbKey, {
     bool skipInit = false,
     DauCompsRepository? repo,
     SelectionInitCoordinator selectionInit = const SelectionInitCoordinator(),
@@ -85,9 +79,7 @@ class DAUCompsViewModel extends ChangeNotifier {
        _selectionInit = selectionInit,
        _kickoffRefreshScheduler =
            kickoffRefreshScheduler ?? KickoffRefreshScheduler() {
-    log(
-      'DAUCompsViewModel() created with comp: $_initDAUCompDbKey, adminMode: $_adminMode',
-    );
+    log('DAUCompsViewModel() created with comp: $_initDAUCompDbKey');
     _initDone.complete(skipInit ? null : _init());
   }
 
@@ -102,13 +94,6 @@ class DAUCompsViewModel extends ChangeNotifier {
   }
 
   @visibleForTesting
-  void completeOtherViewModelsForTest() {
-    if (!_otherViewModels.isCompleted) {
-      _otherViewModels.complete();
-    }
-  }
-
-  @visibleForTesting
   void completeInitialDAUCompLoadForTest() {
     if (!_initialDAUCompLoadCompleter.isCompleted) {
       _initialDAUCompLoadCompleter.complete();
@@ -119,9 +104,6 @@ class DAUCompsViewModel extends ChangeNotifier {
     _listenToDAUComps();
     await initialDAUCompLoadComplete;
     final String? compKey = _initDAUCompDbKey;
-    if (compKey == null && adminMode) {
-      return;
-    }
     // With no comp key, show the first comp in the list.
     final DAUComp? comp = compKey == null
         ? _daucomps.firstOrNull
@@ -147,7 +129,7 @@ class DAUCompsViewModel extends ChangeNotifier {
       _activeDAUComp = _selectedDAUComp;
     }
 
-    await _initializeAndResetViewModels(_adminMode);
+    await _initializeAndResetViewModels();
     _scheduleNextKickoffRefresh();
     notifyListeners();
   }
@@ -164,7 +146,7 @@ class DAUCompsViewModel extends ChangeNotifier {
   }
 
   Future<void> selectedTipperChanged() async {
-    await _initializeAndResetViewModels(false);
+    await _initializeAndResetViewModels();
     _scheduleNextKickoffRefresh();
     notifyListeners();
   }
@@ -177,7 +159,7 @@ class DAUCompsViewModel extends ChangeNotifier {
     return _selectedDAUComp == _activeDAUComp;
   }
 
-  Future<void> _initializeAndResetViewModels(bool adminDAUCompMode) async {
+  Future<void> _initializeAndResetViewModels() async {
     if (_selectedDAUComp == null) {
       log(
         'Cannot determine current DAUComp. Check 1) AppCheck, 2) database is empty or 3) database is corrupt. No fixture update will be triggered.',
@@ -185,11 +167,7 @@ class DAUCompsViewModel extends ChangeNotifier {
       return;
     }
 
-    if (!adminDAUCompMode) {
-      await _initializeUserViewModels();
-    } else {
-      await _initializeAdminViewModels();
-    }
+    await _initializeUserViewModels();
     if (!_otherViewModels.isCompleted) {
       _otherViewModels.complete();
     }
@@ -217,22 +195,9 @@ class DAUCompsViewModel extends ChangeNotifier {
     statsViewModel = res.statsViewModel?..addListener(_otherViewModelUpdated);
     selectedTipperTipsViewModel = res.tipsViewModel
       ?..addListener(_otherViewModelUpdated);
+    // Games that loaded before the listener was attached are linked now.
+    _linkRounds();
   }
-
-  Future<void> _initializeAdminViewModels() async {
-    _disposeChildViewModels();
-    final selectedComp = _requireSelectedComp();
-    final res = await _selectionInit.initializeAdmin(
-      createGamesViewModel: () => GamesViewModel(selectedComp, this),
-    );
-
-    gamesViewModel = res.gamesViewModel..addListener(_gamesViewModelUpdated);
-  }
-
-  /// The selected comp, which child view models are only built once there is.
-  DAUComp _requireSelectedComp() =>
-      _selectedDAUComp ??
-      (throw StateError('No comp is selected to build view models for'));
 
   void _listenToDAUComps() {
     _daucompsStream = _repo.streamDauComps(daucompsPath).listen(_handleEvent);
@@ -257,8 +222,10 @@ class DAUCompsViewModel extends ChangeNotifier {
           _activeDAUComp = outcome.activeComp;
           _selectedDAUComp = outcome.selectedComp;
           _roundGamesCache.clear();
-          if (outcome.compToRelink case final compToRelink?) {
-            await linkGamesWithRounds(compToRelink.daurounds);
+          if (outcome.compToRelink != null) {
+            _linkRounds();
+            _scheduleNextKickoffRefresh();
+            statsViewModel?.roundsChanged();
           }
         } else {
           log('No DAUComps found at database location: $daucompsPath');
@@ -274,46 +241,32 @@ class DAUCompsViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  bool _isLinkingGames = false;
-  bool get isLinkingGames => _isLinkingGames;
   bool _gamesLinked = false;
 
   /// Whether the selected comp's rounds hold their games; before, all are empty.
   bool get gamesLinked => _gamesLinked;
 
-  /// The games view model, read afresh after each wait: a comp change replaces it.
-  GamesViewModel _requireGamesViewModel() =>
-      gamesViewModel ??
-      (throw StateError('No games view model to link rounds with'));
-
-  Future<void> linkGamesWithRounds(List<DAURound> allRounds) async {
-    log('In daucompsviewmodel.linkGamesWithRounds()');
-
-    await otherViewModelsLoadComplete;
-
-    if (_isLinkingGames) {
-      log('linkGamesWithRounds() is already running. Skipping this call.');
+  /// Puts the loaded games into the selected comp's rounds. Does nothing until
+  /// the games view model for that comp has loaded its games.
+  void _linkRounds() {
+    final comp = _selectedDAUComp;
+    final games = gamesViewModel;
+    if (comp == null ||
+        games == null ||
+        games.selectedDAUComp.dbkey != comp.dbkey) {
       return;
     }
-    _isLinkingGames = true;
-
-    try {
-      _roundGamesCache.clear();
-      final result = await _roundLinker.link(
-        allRounds: allRounds,
-        selectedComp: _requireSelectedComp,
-        gamesViewModel: _requireGamesViewModel,
-      );
-      unassignedGames = result.unassignedGames;
-      splitRoundGames = result.splitRoundGames;
-      _gamesLinked = true;
-    } catch (e) {
-      log('Error in linkGamesWithRounds(): $e');
-    } finally {
-      _isLinkingGames = false;
-      _scheduleNextKickoffRefresh();
-      notifyListeners();
+    final loadedGames = games.loadedGames;
+    if (loadedGames == null) {
+      return;
     }
+    _roundGamesCache.clear();
+    _roundLinker.link(
+      allRounds: comp.daurounds,
+      comp: comp,
+      allGames: loadedGames,
+    );
+    _gamesLinked = true;
   }
 
   Future<DAUComp?> findComp(String compDbKey) async {
@@ -376,6 +329,7 @@ class DAUCompsViewModel extends ChangeNotifier {
   }
 
   void _gamesViewModelUpdated() {
+    _linkRounds();
     clearLeagueLadderCache();
     _leagueLadderCache.bumpRevision();
     _otherViewModelUpdated();

@@ -9,7 +9,7 @@ import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
 void main() {
   group('DAUCompsViewModel (characterization)', () {
     test('groupGamesIntoLeagues splits and sorts games', () {
-      final vm = DAUCompsViewModel(null, false, skipInit: true);
+      final vm = DAUCompsViewModel(null, skipInit: true);
 
       final nrlHome = Team(
         dbkey: 'nrl-home',
@@ -97,7 +97,7 @@ void main() {
     test(
       'groupGamesIntoLeagues returns defensive copies for cached results',
       () {
-        final vm = DAUCompsViewModel(null, false, skipInit: true);
+        final vm = DAUCompsViewModel(null, skipInit: true);
 
         final nrlHome = Team(
           dbkey: 'nrl-home',

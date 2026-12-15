@@ -52,15 +52,6 @@ class _FakeSelectionInitCoordinator extends SelectionInitCoordinator {
     createStatsViewModel,
     required TipsViewModel Function(GamesViewModel) createTipsViewModel,
   }) async => result;
-
-  @override
-  Future<SelectionInitResult> initializeAdmin({
-    required GamesViewModel Function() createGamesViewModel,
-  }) async => SelectionInitResult(
-    gamesViewModel: result.gamesViewModel,
-    statsViewModel: null,
-    tipsViewModel: null,
-  );
 }
 
 void main() {
@@ -99,8 +90,16 @@ void main() {
       when(() => listenable.removeListener(any())).thenReturn(null);
       when(listenable.dispose).thenReturn(null);
     }
-    when(() => games.getGamesForRound(any())).thenAnswer((_) async => []);
-    when(games.getGames).thenAnswer((_) async => []);
+    when(() => games.loadedGames).thenReturn(const []);
+    when(() => games.selectedDAUComp).thenReturn(
+      DAUComp(
+        dbkey: 'comp-a',
+        name: 'Comp A',
+        aflFixtureJsonURL: Uri.parse('https://example.com/afl'),
+        nrlFixtureJsonURL: Uri.parse('https://example.com/nrl'),
+        daurounds: const [],
+      ),
+    );
   });
 
   tearDown(() async => di.reset());
@@ -119,7 +118,6 @@ void main() {
     final repo = _FakeDauCompsRepository();
     final viewModel = DAUCompsViewModel(
       'comp-a',
-      true,
       repo: repo,
       selectionInit: _FakeSelectionInitCoordinator(
         SelectionInitResult(
@@ -148,7 +146,8 @@ void main() {
     expect(viewModel.selectedDAUComp?.name, 'Comp A renamed');
     expect(viewModel.activeDAUComp, same(viewModel.selectedDAUComp));
     expect(viewModel.gamesLinked, isTrue);
-    verify(games.getGames).called(1);
+    // Linked once when the games attached, and again for the new comp object.
+    verify(() => games.loadedGames).called(2);
 
     repo.events.add(
       event({
@@ -158,7 +157,7 @@ void main() {
       }),
     );
     await pumpEventQueue();
-    verifyNever(games.getGames);
+    verifyNever(() => games.loadedGames);
 
     repo.events.add(event({'comp-b': compJson('Comp B')}));
     await pumpEventQueue();
@@ -181,7 +180,6 @@ void main() {
       final repo = _FakeDauCompsRepository();
       final viewModel = DAUCompsViewModel(
         'comp-a',
-        true,
         repo: repo,
         selectionInit: _FakeSelectionInitCoordinator(
           SelectionInitResult(
@@ -212,7 +210,6 @@ void main() {
   test('a tipper\'s view models attach to the comps view model without registering stats in di', () async {
     final viewModel = DAUCompsViewModel(
       null,
-      false,
       skipInit: true,
       selectionInit: _FakeSelectionInitCoordinator(
         SelectionInitResult(
@@ -241,5 +238,49 @@ void main() {
     for (final listenable in [games, stats, tips]) {
       verify(() => listenable.addListener(any())).called(1);
     }
+  });
+
+  test('a snapshot that adds a round to the shown comp relinks it and '
+      'recomputes the standings', () async {
+    final repo = _FakeDauCompsRepository();
+    when(stats.roundsChanged).thenReturn(null);
+    final viewModel = DAUCompsViewModel(
+      'comp-a',
+      repo: repo,
+      selectionInit: _FakeSelectionInitCoordinator(
+        SelectionInitResult(
+          gamesViewModel: games,
+          statsViewModel: stats,
+          tipsViewModel: null,
+        ),
+      ),
+    );
+    addTearDown(() async {
+      viewModel.dispose();
+      await repo.events.close();
+    });
+
+    repo.events.add(event({'comp-a': compJson('Comp A')}));
+    await viewModel.otherViewModelsLoadComplete;
+    final shownComp = viewModel.selectedDAUComp;
+    verifyNever(stats.roundsChanged);
+
+    final twoRounds = compJson('Comp A')
+      ..[p.combinedRoundsPath] = [
+        {
+          p.roundStartDateKey: '2026-03-01T00:00:00Z',
+          p.roundEndDateKey: '2026-03-02T00:00:00Z',
+        },
+        {
+          p.roundStartDateKey: '2026-03-08T00:00:00Z',
+          p.roundEndDateKey: '2026-03-09T00:00:00Z',
+        },
+      ];
+    repo.events.add(event({'comp-a': twoRounds}));
+    await pumpEventQueue();
+
+    expect(viewModel.selectedDAUComp, same(shownComp));
+    expect(shownComp?.daurounds, hasLength(2));
+    verify(stats.roundsChanged).called(1);
   });
 }

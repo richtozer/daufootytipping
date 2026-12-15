@@ -67,9 +67,7 @@ void main() {
     when(() => dauCompsViewModel.addListener(any())).thenReturn(null);
     when(() => dauCompsViewModel.removeListener(any())).thenReturn(null);
     when(() => dauCompsViewModel.dispose()).thenReturn(null);
-    when(() => dauCompsViewModel.selectedDAUComp).thenReturn(comp);
-    when(() => dauCompsViewModel.unassignedGames).thenReturn(const []);
-    when(() => dauCompsViewModel.splitRoundGames).thenReturn(const []);
+    when(() => dauCompsViewModel.daucomps).thenReturn([comp]);
     when(() => compAdminActions.isDownloading).thenReturn(false);
     when(() => dauCompsViewModel.otherViewModelsLoadComplete)
         .thenAnswer((_) async {});
@@ -84,7 +82,8 @@ void main() {
       comp: comp,
       configViewModel: configViewModel,
       isSavedActive: () => false,
-      adminViewModel: dauCompsViewModel,
+      compsViewModel: dauCompsViewModel,
+      gamesViewModel: gamesViewModel,
       actions: compAdminActions,
     );
     addTearDown(editor.dispose);

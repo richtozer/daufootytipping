@@ -45,8 +45,9 @@ here's the complete dependency structure between the view models:
   AdminCompEditor Tree (session-scoped on DAUCompsEditPage, not in di)
 
   AdminCompEditor
-  ├── ConfigViewModel
-  └── DAUCompsViewModel (admin session)
+  ├── ConfigViewModel (via CompAdminActions)
+  ├── DAUCompsViewModel (the app's, for the comp's saved rounds)
+  └── GamesViewModel (its own, for the edited comp)
 
   📊 Detailed Dependency Matrix
 
@@ -60,7 +61,7 @@ here's the complete dependency structure between the view models:
   | StatsViewModel 📊      | GamesViewModel, TippersViewModel                         | Reads the scores the backend calculates  |
   | TeamsViewModel 📋      | None (data layer)                                        | Provides teams to GamesViewModel        |
   | GameTipViewModel 🎯    | TipsViewModel + all its dependencies                     | Higher-level tip management        |
-  | AdminCompEditor ✏️     | ConfigViewModel, DAUCompsViewModel (admin session)       | Session-scoped comp editing with immutable CompDraft |
+  | AdminCompEditor ✏️     | ConfigViewModel, DAUCompsViewModel, own GamesViewModel   | Session-scoped comp editing with immutable CompDraft |
   | SearchQueryProvider 🔍 | None (UI state only)                                     | Independent utility        |
 
   🔗 Service Registration Patterns
@@ -71,7 +72,7 @@ here's the complete dependency structure between the view models:
   - DAUCompsViewModel - Registered with Config parameters
 
   Competition-owned child view models (held on DAUCompsViewModel):
-  - StatsViewModel - Created per DAUComp (user mode only)
+  - StatsViewModel - Created per DAUComp
   - GamesViewModel - Created per DAUComp
   - TipsViewModel - Created per DAUComp/Tipper combo
 

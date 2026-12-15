@@ -8,6 +8,7 @@ import 'package:daufootytipping/services/daucomp_saver.dart';
 import 'package:daufootytipping/view_models/admin_comp_editor.dart';
 import 'package:daufootytipping/view_models/config_viewmodel.dart';
 import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
+import 'package:daufootytipping/view_models/games_viewmodel.dart';
 import 'package:daufootytipping/widgets/app_admin_page.dart';
 import 'package:daufootytipping/widgets/app_nav/app_glass_button.dart';
 import 'package:flutter/material.dart';
@@ -16,7 +17,9 @@ import 'package:watch_it/watch_it.dart';
 /// Page for creating or editing a competition using an [AdminCompEditor].
 class DAUCompsEditPage extends StatefulWidget {
   final DAUComp? daucomp;
-  final DAUCompsViewModel? adminDauCompsViewModel;
+
+  /// The edited comp's games for the editor; built for [daucomp] when null.
+  final GamesViewModel? gamesViewModel;
 
   /// Saves, downloads and rescores for the editor; built from config when null.
   final CompAdminActions? actions;
@@ -25,7 +28,7 @@ class DAUCompsEditPage extends StatefulWidget {
   const DAUCompsEditPage(
     this.daucomp, {
     super.key,
-    this.adminDauCompsViewModel,
+    this.gamesViewModel,
     this.actions,
   });
 
@@ -51,9 +54,10 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
     _editor = AdminCompEditor(
       comp: widget.daucomp,
       configViewModel: di<ConfigViewModel>(),
+      compsViewModel: di<DAUCompsViewModel>(),
       isSavedActive: () => _isSavedActive,
-      adminViewModel: widget.adminDauCompsViewModel,
       actions: widget.actions,
+      gamesViewModel: widget.gamesViewModel,
     );
 
     final draft = _editor.draft;
@@ -291,7 +295,7 @@ class _DAUCompsEditPageState extends State<DAUCompsEditPage> {
     return AppGlassAction(
       icon: Icons.sync,
       label: isUpdating ? 'Updating' : 'Run updates',
-      onPressed: !_editor.ready || _editor.busy
+      onPressed: _editor.isNewComp || _editor.busy
           ? null
           : () => runAdminUpdates(context: context, editor: _editor),
     );

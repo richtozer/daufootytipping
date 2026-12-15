@@ -9,7 +9,7 @@ import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
 void main() {
   group('DAUCompsViewModel.groupGamesIntoLeagues', () {
     test('handles single-league rounds and preserves sort', () {
-      final vm = DAUCompsViewModel(null, false, skipInit: true);
+      final vm = DAUCompsViewModel(null, skipInit: true);
 
       final nrlHome = Team(dbkey: 'nrl-h', name: 'NRL H', league: League.nrl);
       final nrlAway = Team(dbkey: 'nrl-a', name: 'NRL A', league: League.nrl);
@@ -53,4 +53,3 @@ void main() {
     });
   });
 }
-

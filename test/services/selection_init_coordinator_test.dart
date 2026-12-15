@@ -51,13 +51,4 @@ void main() {
     expect(res.statsViewModel, isA<StatsViewModel>());
     expect(res.tipsViewModel, isA<TipsViewModel>());
   });
-
-  test('initializeAdmin returns stats and tips as null', () async {
-    final c = const SelectionInitCoordinator();
-    final games = MockGamesVM();
-    final res = await c.initializeAdmin(createGamesViewModel: () => games);
-    expect(res.gamesViewModel, same(games));
-    expect(res.statsViewModel, isNull);
-    expect(res.tipsViewModel, isNull);
-  });
 }

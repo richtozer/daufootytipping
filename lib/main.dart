@@ -284,7 +284,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     _coreViewModels.register(
       activeCompKey: activeCompKey,
       createTippers: TippersViewModel.new,
-      createDauComps: () => DAUCompsViewModel(activeCompKey, false),
+      createDauComps: () => DAUCompsViewModel(activeCompKey),
     );
 
     if (!di.isRegistered<IdentityService>()) {

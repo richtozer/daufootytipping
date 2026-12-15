@@ -50,9 +50,7 @@ Widget buildRoundLeagueSection({
         dauCompsViewModel: dauCompsViewModel,
         currentTipper: currentTipper,
       ),
-      if (dauCompsViewModel.gamesViewModel == null ||
-          dauCompsViewModel.isLinkingGames ||
-          tipsViewModel == null)
+      if (dauCompsViewModel.gamesViewModel == null || tipsViewModel == null)
         _SectionLoading(height: section.bodyExtent, league: league)
       else if (leagueGames.isEmpty)
         SliverToBoxAdapter(

@@ -168,9 +168,6 @@ class GamesViewModel extends ChangeNotifier {
           },
         );
       }
-
-      // Link games with rounds
-      await _dauCompsViewModel.linkGamesWithRounds(selectedDAUComp.daurounds);
     } catch (e) {
       _lastLoadError = e;
       log('Error in GamesViewModel_handleEvent: $e');
@@ -212,6 +209,13 @@ class GamesViewModel extends ChangeNotifier {
     await initialLoadComplete;
     return _seasonGames.toList();
   }
+
+  /// The season's games once a snapshot has loaded without error, otherwise
+  /// null, for callers that cannot wait.
+  List<Game>? get loadedGames =>
+      _initialLoadCompleter.isCompleted && _lastLoadError == null
+      ? _seasonGames.toList()
+      : null;
 
   Future<void> refreshFromServer() async {
     await _teamsViewModel.initialLoadComplete;

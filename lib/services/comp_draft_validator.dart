@@ -85,7 +85,7 @@ class CompDraftValidator {
         splitRoundGames: const [],
       );
     }
-    final result = _roundLinker.linkGames(
+    final result = _roundLinker.link(
       allRounds: rounds,
       comp: buildDraftComp(
         draft: draft,

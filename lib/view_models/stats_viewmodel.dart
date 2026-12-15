@@ -200,6 +200,15 @@ class StatsViewModel extends ChangeNotifier {
     }
   }
 
+  /// Recomputes the standings after the comp's rounds were added or removed,
+  /// since they only count rounds the comp has.
+  void roundsChanged() {
+    if (!_hasTippersListener) {
+      return;
+    }
+    _recalculateStandings();
+  }
+
   void _recalculateStandings() {
     if (_disposed) {
       return;

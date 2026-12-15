@@ -161,7 +161,6 @@ void main() {
         .thenReturn(selected ? comp : null);
     when(() => dauCompsViewModel.statsViewModel).thenReturn(null);
     when(() => dauCompsViewModel.gamesViewModel).thenReturn(null);
-    when(() => dauCompsViewModel.isLinkingGames).thenReturn(false);
     when(() => dauCompsViewModel.selectedTipperTipsViewModel).thenReturn(null);
     when(() => dauCompsViewModel.isSelectedCompActiveComp()).thenReturn(false);
     when(() => dauCompsViewModel.addListener(any())).thenAnswer((_) {});

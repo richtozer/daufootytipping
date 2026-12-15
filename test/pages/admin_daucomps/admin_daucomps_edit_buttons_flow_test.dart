@@ -84,9 +84,7 @@ void main() {
     when(() => viewModel.addListener(any())).thenReturn(null);
     when(() => viewModel.removeListener(any())).thenReturn(null);
     when(() => viewModel.dispose()).thenReturn(null);
-    when(() => viewModel.selectedDAUComp).thenReturn(comp);
-    when(() => viewModel.unassignedGames).thenReturn(const []);
-    when(() => viewModel.splitRoundGames).thenReturn(const []);
+    when(() => viewModel.daucomps).thenReturn([comp]);
     when(() => compAdminActions.isDownloading).thenReturn(false);
     when(() => viewModel.otherViewModelsLoadComplete).thenAnswer((_) async {});
     when(() => viewModel.gamesViewModel).thenReturn(gamesViewModel);
@@ -101,7 +99,8 @@ void main() {
           comp: comp,
           configViewModel: configViewModel,
           isSavedActive: () => false,
-          adminViewModel: viewModel,
+          compsViewModel: viewModel,
+          gamesViewModel: gamesViewModel,
           actions: compAdminActions,
         )..addListener(() {
           if (holds.isEmpty || holds.last != editor.busy) {
