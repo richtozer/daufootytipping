@@ -45,43 +45,42 @@ TipSubmission tipSubmissionFor({
 
 /// Submits [submission] through the app's [TipSubmitter] and tells the user
 /// how it went. The rules live in [TipSubmitter]; this shows the God Mode
-/// confirmation and the messages.
+/// confirmation and the messages. The messages go to the page's messenger,
+/// so a tip refused after its card has scrolled away is still reported.
 Future<void> submitTip(BuildContext context, TipSubmission submission) async {
+  final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
   final TipSubmissionResult result = await di<TipSubmitter>().submit(
     submission,
     confirmGodMode: () => _confirmGodMode(context),
   );
-  if (!context.mounted) {
+  if (!messenger.mounted) {
     return;
   }
+  void notify(Color background, String message) => messenger.showSnackBar(
+    SnackBar(backgroundColor: background, content: Text(message)),
+  );
   switch (result) {
     case TipReadOnly():
-      _notify(
-        context,
+      notify(
         Colors.orange,
         'Read-only mode: Tipping is disabled for anonymous users.',
       );
     case TipTippingClosed():
-      _notify(context, Colors.red, 'Tipping for this game has closed.');
+      notify(Colors.red, 'Tipping for this game has closed.');
     case TipAlreadySubmitted(:final Tip existing):
       final String label = existing.game.league == League.afl
           ? existing.tip.aflTooltip
           : existing.tip.nrlTooltip;
-      _notify(
-        context,
-        Colors.orange,
-        'Your tip [$label] has already been submitted.',
-      );
+      notify(Colors.orange, 'Your tip [$label] has already been submitted.');
     case TipQueued():
-      _notify(
-        context,
+      notify(
         Colors.orange,
         'Your tip has not reached the server yet. It is saved on this phone and '
         'will be sent when the connection recovers, but it only counts if it '
         'arrives in time. We will tell you if we cannot confirm it.',
       );
     case TipFailed(:final Object error):
-      _notify(context, Colors.red, 'Error submitting tip: $error');
+      notify(Colors.red, 'Error submitting tip: $error');
     case TipSubmitted() || TipCancelled() || TipAlreadySaving():
       break;
   }
@@ -115,10 +114,4 @@ Future<bool> _confirmGodMode(BuildContext context) async {
     ),
   );
   return confirmed ?? false;
-}
-
-void _notify(BuildContext context, Color background, String message) {
-  ScaffoldMessenger.of(
-    context,
-  ).showSnackBar(SnackBar(backgroundColor: background, content: Text(message)));
 }

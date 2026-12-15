@@ -193,7 +193,7 @@ describe('firestore.rules: tipLogs2', () => {
   describe('the rules and the client agree', () => {
     // Reads the field list straight from the client source, so a change there is checked against the
     // rules before it ships.
-    const source = readFileSync(resolve(repoRoot, 'lib/view_models/gametip_viewmodel.dart'), 'utf8');
+    const source = readFileSync(resolve(repoRoot, 'lib/services/tip_audit_log.dart'), 'utf8');
     const block = source.slice(source.indexOf(".collection('tipLogs2').add({"));
     const fields = [...block.slice(0, block.indexOf('});')).matchAll(/^\s+'(\w+)':/gm)].map((m) => m[1]);
 

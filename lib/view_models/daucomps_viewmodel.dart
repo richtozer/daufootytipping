@@ -62,21 +62,27 @@ class DAUCompsViewModel extends ChangeNotifier {
   final KickoffRefreshScheduler _kickoffRefreshScheduler;
   final CompChildViewModels _children;
   final DauCompsRepository _repo;
+  final Listenable? _configChanges;
 
   /// Shows the comp [_activeCompKey], or the first comp when it is null.
-  /// With [skipInit], loads nothing until a test drives it. Tests may pass
-  /// their own [children] and [kickoffRefreshScheduler].
+  /// [configChanges] (the app's config) reschedules the refresh at each
+  /// tipping deadline when the grace period changes. With [skipInit], loads
+  /// nothing until a test drives it. Tests may pass their own [children] and
+  /// [kickoffRefreshScheduler].
   DAUCompsViewModel(
     this._activeCompKey, {
     bool skipInit = false,
     DauCompsRepository? repo,
     CompChildViewModels children = const CompChildViewModels(),
     KickoffRefreshScheduler? kickoffRefreshScheduler,
+    Listenable? configChanges,
   }) : _repo = repo ?? FirebaseDauCompsRepository(),
+       _configChanges = configChanges,
        _children = children,
        _kickoffRefreshScheduler =
            kickoffRefreshScheduler ?? KickoffRefreshScheduler() {
     log('DAUCompsViewModel() created with comp: $_activeCompKey');
+    _configChanges?.addListener(_otherViewModelUpdated);
     _initDone.complete(skipInit ? null : _init());
   }
 
@@ -359,7 +365,7 @@ class DAUCompsViewModel extends ChangeNotifier {
     _kickoffRefreshScheduler.schedule(
       kickoffTimes: () => round_queries.refreshTimesForRounds(
         _selectedDAUComp?.daurounds,
-        tippingDeadline: tippingDeadline,
+        tippingDeadline: tippingDeadlineByDeviceClock,
       ),
       onRefresh: () {
         _roundGamesCache.clear();
@@ -406,6 +412,7 @@ class DAUCompsViewModel extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _configChanges?.removeListener(_otherViewModelUpdated);
     unawaited(_daucompsStream?.cancel());
     _kickoffRefreshScheduler.dispose();
     _stopChildViewModels();

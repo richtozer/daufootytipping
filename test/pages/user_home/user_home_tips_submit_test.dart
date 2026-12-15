@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:daufootytipping/models/daucomp.dart';
 import 'package:daufootytipping/models/dauround.dart';
 import 'package:daufootytipping/models/game.dart';
@@ -152,6 +154,43 @@ void main() {
 
     expect(find.textContaining('Error submitting tip'), findsOneWidget);
     expect(find.textContaining('has not reached the server yet'), findsNothing);
+  });
+
+  testWidgets('a refusal is still reported after the card has gone, as long '
+      'as the page is there', (tester) async {
+    final Completer<TipSubmissionResult> result = Completer();
+    when(
+      () =>
+          submitter.submit(any(), confirmGodMode: any(named: 'confirmGodMode')),
+    ).thenAnswer((_) => result.future);
+    final ValueNotifier<bool> cardShown = ValueNotifier(true);
+    addTearDown(cardShown.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ValueListenableBuilder<bool>(
+            valueListenable: cardShown,
+            builder: (context, shown, child) => shown
+                ? Builder(
+                    builder: (BuildContext context) => TextButton(
+                      onPressed: () => submitTip(context, submission),
+                      child: const Text('tip'),
+                    ),
+                  )
+                : const SizedBox(),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('tip'));
+    await tester.pump();
+
+    cardShown.value = false;
+    await tester.pump();
+    result.complete(TipFailed(Exception('permission denied')));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Error submitting tip'), findsOneWidget);
   });
 
   testWidgets('a saved tip says nothing', (tester) async {
