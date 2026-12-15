@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:daufootytipping/constants/paths.dart' as p;
 import 'package:daufootytipping/models/daucomp.dart';
 import 'package:daufootytipping/models/dauround.dart';
 import 'package:daufootytipping/models/game.dart';
@@ -25,6 +28,13 @@ class MockGamesViewModel extends Mock implements GamesViewModel {}
 
 void main() {
   late MockDatabaseReference database;
+  late MockDatabaseReference statsRef;
+  late MockDatabaseReference compRef;
+  late MockDatabaseReference roundStatsRef;
+  late MockDatabaseReference liveScoresRef;
+  late MockDatabaseReference gameStatsRef;
+  late MockDatabaseReference paidGameStatsRef;
+  late StreamController<DatabaseEvent> roundStatsEvents;
   late MockTippersViewModel tippersViewModel;
   late MockGamesViewModel gamesViewModel;
   late DAUComp comp;
@@ -34,6 +44,13 @@ void main() {
 
   setUp(() {
     database = MockDatabaseReference();
+    statsRef = MockDatabaseReference();
+    compRef = MockDatabaseReference();
+    roundStatsRef = MockDatabaseReference();
+    liveScoresRef = MockDatabaseReference();
+    gameStatsRef = MockDatabaseReference();
+    paidGameStatsRef = MockDatabaseReference();
+    roundStatsEvents = StreamController.broadcast();
     tippersViewModel = MockTippersViewModel();
     gamesViewModel = MockGamesViewModel();
 
@@ -70,7 +87,19 @@ void main() {
     );
     round.games = [game];
 
-    when(() => database.child(any())).thenReturn(database);
+    when(() => database.child(p.statsPathRoot)).thenReturn(statsRef);
+    when(() => statsRef.child('comp-1')).thenReturn(compRef);
+    when(() => compRef.child(p.roundStatsBackendRoot))
+        .thenReturn(roundStatsRef);
+    when(() => compRef.child(p.liveScoresBackendRoot))
+        .thenReturn(liveScoresRef);
+    when(() => compRef.child(p.gameStatsBackendRoot)).thenReturn(gameStatsRef);
+    when(() => gameStatsRef.child('paid')).thenReturn(paidGameStatsRef);
+    when(() => roundStatsRef.onValue)
+        .thenAnswer((_) => roundStatsEvents.stream);
+    when(() => liveScoresRef.onValue).thenAnswer((_) => const Stream.empty());
+    when(() => paidGameStatsRef.onValue)
+        .thenAnswer((_) => const Stream.empty());
 
     when(() => gamesViewModel.addListener(any())).thenReturn(null);
     when(() => gamesViewModel.removeListener(any())).thenReturn(null);
@@ -85,6 +114,10 @@ void main() {
     });
   });
 
+  tearDown(() async {
+    await roundStatsEvents.close();
+  });
+
   test(
     'backend round stats map keys are converted to zero-based indexes',
     () async {
@@ -93,10 +126,11 @@ void main() {
         gamesViewModel,
         tippersViewModel,
         database: database,
-        signedIn: () => const Stream<bool>.empty(),
+        signedIn: () => Stream.value(true),
       );
+      await _pump();
 
-      await viewModel.handleRoundPointsEventForTest(
+      roundStatsEvents.add(
         _databaseEvent(
           _snapshot(
             exists: true,
@@ -122,6 +156,7 @@ void main() {
           ),
         ),
       );
+      await _pump();
 
       expect(viewModel.allTipperRoundStats, contains(0));
       expect(viewModel.allTipperRoundStats, isNot(contains(1)));
@@ -149,10 +184,11 @@ void main() {
         gamesViewModel,
         tippersViewModel,
         database: database,
-        signedIn: () => const Stream<bool>.empty(),
+        signedIn: () => Stream.value(true),
       );
+      await _pump();
 
-      await viewModel.handleRoundPointsEventForTest(
+      roundStatsEvents.add(
         _databaseEvent(
           _snapshot(
             exists: true,
@@ -196,6 +232,7 @@ void main() {
           ),
         ),
       );
+      await _pump();
 
       expect(viewModel.allTipperRoundStats, contains(0));
       expect(viewModel.allTipperRoundStats, contains(1));
@@ -234,10 +271,11 @@ void main() {
         gamesViewModel,
         tippersViewModel,
         database: database,
-        signedIn: () => const Stream<bool>.empty(),
+        signedIn: () => Stream.value(true),
       );
+      await _pump();
 
-      await viewModel.handleRoundPointsEventForTest(
+      roundStatsEvents.add(
         _databaseEvent(
           _snapshot(
             exists: true,
@@ -247,6 +285,7 @@ void main() {
           ),
         ),
       );
+      await _pump();
 
       final roundTwoStats = viewModel.getScoringRoundStats(roundTwo, alice);
       expect(roundTwoStats.roundNumber, 2);
@@ -275,18 +314,26 @@ void main() {
         gamesViewModel,
         tippersViewModel,
         database: database,
-        signedIn: () => const Stream<bool>.empty(),
+        signedIn: () => Stream.value(true),
       );
+      await _pump();
 
-      await viewModel.handleRoundPointsEventForTest(
+      roundStatsEvents.add(
         _databaseEvent(_snapshot(exists: true, value: 'not round stats')),
       );
+      await _pump();
 
       expect(viewModel.allTipperRoundStats, isEmpty);
 
       viewModel.dispose();
     },
   );
+}
+
+Future<void> _pump() async {
+  for (var i = 0; i < 4; i++) {
+    await Future<void>.delayed(.zero);
+  }
 }
 
 Map<String, Object?> _roundStatsJson({required int aflPoints}) {

@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:daufootytipping/constants/paths.dart' as p;
 import 'package:daufootytipping/models/daucomp.dart';
 import 'package:daufootytipping/models/dauround.dart';
 import 'package:daufootytipping/models/scoring_roundstats.dart';
@@ -23,6 +26,14 @@ class MockGamesViewModel extends Mock implements GamesViewModel {}
 
 void main() {
   late MockDatabaseReference database;
+  late MockDatabaseReference statsRef;
+  late MockDatabaseReference compRef;
+  late MockDatabaseReference roundStatsRef;
+  late MockDatabaseReference liveScoresRef;
+  late MockDatabaseReference gameStatsRef;
+  late MockDatabaseReference paidGameStatsRef;
+  late MockDatabaseReference freeGameStatsRef;
+  late StreamController<DatabaseEvent> roundStatsEvents;
   late MockTippersViewModel tippersViewModel;
   late MockGamesViewModel gamesViewModel;
   late DAUComp comp;
@@ -32,6 +43,14 @@ void main() {
 
   setUp(() {
     database = MockDatabaseReference();
+    statsRef = MockDatabaseReference();
+    compRef = MockDatabaseReference();
+    roundStatsRef = MockDatabaseReference();
+    liveScoresRef = MockDatabaseReference();
+    gameStatsRef = MockDatabaseReference();
+    paidGameStatsRef = MockDatabaseReference();
+    freeGameStatsRef = MockDatabaseReference();
+    roundStatsEvents = StreamController.broadcast();
     tippersViewModel = MockTippersViewModel();
     gamesViewModel = MockGamesViewModel();
 
@@ -51,8 +70,22 @@ void main() {
     viewer = _tipper('viewer', paidFor: comp);
     originalTipper = _tipper('new-tipper');
 
-    when(() => database.child(any())).thenReturn(database);
-    when(() => database.onValue).thenAnswer((_) => const Stream.empty());
+    when(() => database.child(p.statsPathRoot)).thenReturn(statsRef);
+    when(() => statsRef.child('comp-1')).thenReturn(compRef);
+    when(() => compRef.child(p.roundStatsBackendRoot))
+        .thenReturn(roundStatsRef);
+    when(() => compRef.child(p.liveScoresBackendRoot))
+        .thenReturn(liveScoresRef);
+    when(() => compRef.child(p.gameStatsBackendRoot)).thenReturn(gameStatsRef);
+    when(() => gameStatsRef.child('paid')).thenReturn(paidGameStatsRef);
+    when(() => gameStatsRef.child('free')).thenReturn(freeGameStatsRef);
+    when(() => roundStatsRef.onValue)
+        .thenAnswer((_) => roundStatsEvents.stream);
+    when(() => liveScoresRef.onValue).thenAnswer((_) => const Stream.empty());
+    when(() => paidGameStatsRef.onValue)
+        .thenAnswer((_) => const Stream.empty());
+    when(() => freeGameStatsRef.onValue)
+        .thenAnswer((_) => const Stream.empty());
     when(() => gamesViewModel.addListener(any())).thenReturn(null);
     when(() => gamesViewModel.removeListener(any())).thenReturn(null);
     when(() => tippersViewModel.initialLoadComplete).thenAnswer((_) async {});
@@ -67,6 +100,10 @@ void main() {
     when(() => tippersViewModel.removeListener(any())).thenReturn(null);
   });
 
+  tearDown(() async {
+    await roundStatsEvents.close();
+  });
+
   test(
     'moves existing stats into paid cohort when tipper becomes paid',
     () async {
@@ -77,9 +114,10 @@ void main() {
         signedIn: () => Stream.value(true),
         database: database,
       );
-      await Future<void>.delayed(.zero);
+      await _pump();
 
-      await viewModel.handleRoundPointsEventForTest(_roundPointsEvent());
+      roundStatsEvents.add(_roundPointsEvent());
+      await _pump();
       expect(viewModel.compLeaderboard, isEmpty);
 
       final paidTipper = _tipper('new-tipper', paidFor: comp);
@@ -87,7 +125,7 @@ void main() {
           .thenReturn(<Tipper>[viewer, paidTipper]);
 
       tippersListener();
-      await Future<void>.delayed(.zero);
+      await _pump();
 
       expect(
         viewModel.compLeaderboard.map((entry) => entry.tipper),
@@ -116,9 +154,10 @@ void main() {
         signedIn: () => Stream.value(true),
         database: database,
       );
-      await Future<void>.delayed(.zero);
+      await _pump();
 
-      await viewModel.handleRoundPointsEventForTest(_roundPointsEvent());
+      roundStatsEvents.add(_roundPointsEvent());
+      await _pump();
       expect(viewModel.compLeaderboard, isEmpty);
 
       final freeTipper = _tipper('new-tipper');
@@ -126,7 +165,7 @@ void main() {
           .thenReturn(<Tipper>[viewer, freeTipper]);
 
       tippersListener();
-      await Future<void>.delayed(.zero);
+      await _pump();
 
       expect(
         viewModel.compLeaderboard.map((entry) => entry.tipper),
@@ -149,9 +188,10 @@ void main() {
       signedIn: () => Stream.value(true),
       database: database,
     );
-    await Future<void>.delayed(.zero);
+    await _pump();
 
-    await viewModel.handleRoundPointsEventForTest(_roundPointsEvent());
+    roundStatsEvents.add(_roundPointsEvent());
+    await _pump();
     expect(viewModel.compLeaderboard, isEmpty);
 
     final paidTipper = _tipper('new-tipper', paidFor: comp);
@@ -159,7 +199,7 @@ void main() {
         .thenReturn(<Tipper>[viewer, paidTipper]);
 
     tippersListener();
-    await Future<void>.delayed(.zero);
+    await _pump();
 
     expect(
       viewModel.compLeaderboard.map((entry) => entry.tipper),
@@ -168,6 +208,12 @@ void main() {
 
     viewModel.dispose();
   });
+}
+
+Future<void> _pump() async {
+  for (var i = 0; i < 4; i++) {
+    await Future<void>.delayed(.zero);
+  }
 }
 
 DatabaseEvent _roundPointsEvent() {

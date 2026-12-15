@@ -117,7 +117,7 @@ class GameStatsStore {
     if (_disposed || _cohort != cohort) {
       return;
     }
-    unawaited(handleEvent(event));
+    unawaited(_handleEvent(event));
   }
 
   /// Marks this store disposed, cancelling its stream subscription so late
@@ -130,7 +130,7 @@ class GameStatsStore {
 
   /// Merges incoming game stats snapshot [event], preserving existing complete
   /// entries over incomplete updates.
-  Future<void> handleEvent(DatabaseEvent event) async {
+  Future<void> _handleEvent(DatabaseEvent event) async {
     try {
       if (!event.snapshot.exists) {
         return;
@@ -161,11 +161,12 @@ class GameStatsStore {
       if (changed && !_disposed) {
         _onChanged();
       }
-    } catch (e) {
+    } catch (e, stackTrace) {
       log(
-        'GameStatsStore.handleEvent() Error listening to /${p.statsPathRoot}/${p.gameStatsBackendRoot}: $e',
+        'GameStatsStore._handleEvent() Error listening to /${p.statsPathRoot}/${p.gameStatsBackendRoot}: $e',
+        error: e,
+        stackTrace: stackTrace,
       );
-      rethrow;
     }
   }
 

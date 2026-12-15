@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:developer';
 
 import 'package:daufootytipping/constants/paths.dart' as p;
@@ -5,6 +6,7 @@ import 'package:daufootytipping/models/crowdsourcedscore.dart';
 import 'package:daufootytipping/models/game.dart';
 import 'package:daufootytipping/models/scoring.dart';
 import 'package:daufootytipping/models/tip.dart';
+import 'package:daufootytipping/services/auth_aware_stream.dart';
 import 'package:daufootytipping/services/live_score_history_entry.dart';
 import 'package:daufootytipping/services/tipping_deadline.dart';
 import 'package:daufootytipping/view_models/games_viewmodel.dart';
@@ -12,27 +14,39 @@ import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/foundation.dart';
 import 'package:synchronized/synchronized.dart';
 
-/// Owns cached crowd-sourced live scores, reconciles them against active
-/// fixtures, and writes history entries to Realtime Database.
+/// Owns cached crowd-sourced live scores, its Realtime Database stream and path,
+/// its [GamesViewModel] listener for reconciling, and history writes.
 class LiveScoresController {
   LiveScoresController({
     required DatabaseReference database,
-    required String Function() compDbKey,
-    this.gamesViewModel,
-    this.onNotify,
+    required String compDbKey,
+    required Stream<bool> Function() signedIn,
+    required GamesViewModel? gamesViewModel,
+    required VoidCallback onChanged,
   }) : _db = database,
-       _compDbKey = compDbKey;
+       _compDbKey = compDbKey,
+       _signedIn = signedIn,
+       _gamesViewModel = gamesViewModel,
+       _onChanged = onChanged;
 
   final DatabaseReference _db;
-  final String Function() _compDbKey;
-  GamesViewModel? gamesViewModel;
-  VoidCallback? onNotify;
+  final String _compDbKey;
+  final Stream<bool> Function() _signedIn;
+  final GamesViewModel? _gamesViewModel;
+  final VoidCallback _onChanged;
+  StreamSubscription<DatabaseEvent>? _subscription;
+  bool _started = false;
   bool _disposed = false;
 
   final List<Game> _gamesWithLiveScores = [];
   final Map<String, List<CrowdSourcedScore>> _liveScoresByGameDbKey = {};
   final Lock _liveScoreReconcileLock = Lock();
   final Lock _submitLock = Lock();
+
+  DatabaseReference get _liveScoresRef => _db
+      .child(p.statsPathRoot)
+      .child(_compDbKey)
+      .child(p.liveScoresBackendRoot);
 
   /// Whether any current scores are based on crowd-sourced live scores
   /// rather than official fixture scores.
@@ -45,45 +59,91 @@ class LiveScoresController {
   bool get hasPendingOrActiveLiveScores =>
       _liveScoresByGameDbKey.isNotEmpty || _gamesWithLiveScores.isNotEmpty;
 
-  /// Parses an incoming live-scores snapshot and reconciles with loaded games.
-  Future<void> handleLiveScoresEvent(DatabaseEvent event) async {
+  /// Attaches the games listener and starts streaming live scores.
+  void start() {
+    if (_disposed || _started) {
+      return;
+    }
+    _started = true;
+    _gamesViewModel?.addListener(_handleGamesUpdated);
+    _subscription =
+        authAwareStream<DatabaseEvent>(
+          signedIn: _signedIn,
+          open: () => _liveScoresRef.onValue,
+        ).listen(
+          (event) {
+            if (_disposed) {
+              return;
+            }
+            unawaited(_handleLiveScoresEvent(event));
+          },
+          onError: (Object error, StackTrace stackTrace) {
+            log(
+              'LiveScoresController Error listening to live scores: $error',
+              error: error,
+              stackTrace: stackTrace,
+            );
+          },
+        );
+  }
+
+  void _handleGamesUpdated() {
+    if (!hasPendingOrActiveLiveScores) {
+      return;
+    }
+    unawaited(reconcileWithCurrentGames());
+  }
+
+  Future<void> _handleLiveScoresEvent(DatabaseEvent event) async {
     try {
       final previousLiveScoreGameDbKeys = _liveScoresByGameDbKey.keys.toSet();
-      final nextLiveScoresByGameDbKey = <String, List<CrowdSourcedScore>>{};
-
-      if (event.snapshot.exists) {
-        final dbData = event.snapshot.value as Map<Object?, Object?>;
-        for (final entry in dbData.entries) {
-          final gameDbKey = entry.key as String;
-          final liveScoreEntry = Map<String, Object?>.from(entry.value as Map);
-          final currentLiveScore = liveScoreEntry['current'] is Map
-              ? Map<String, Object?>.from(liveScoreEntry['current'] as Map)
-              : liveScoreEntry;
-          final crowdSourcedScores = Scoring.fromJson(currentLiveScore)
-              .crowdSourcedScores;
-          if (crowdSourcedScores != null && crowdSourcedScores.isNotEmpty) {
-            nextLiveScoresByGameDbKey[gameDbKey] = crowdSourcedScores;
-          }
-        }
-      }
+      final nextLiveScoresByGameDbKey = _parseLiveScoresSnapshot(
+        event.snapshot,
+      );
 
       _liveScoresByGameDbKey
         ..clear()
         ..addAll(nextLiveScoresByGameDbKey);
-      await reconcileWithCurrentGames(
+      await _reconcile(
         previousLiveScoreGameDbKeys: previousLiveScoreGameDbKeys,
       );
-    } catch (e) {
+    } catch (e, stackTrace) {
       log(
-        'StatsViewModel._handleEventLiveScores() Error listening to /${p.statsPathRoot}/live_scores: $e',
+        'LiveScoresController._handleLiveScoresEvent() Error listening to /${p.statsPathRoot}/${p.liveScoresBackendRoot}: $e',
+        error: e,
+        stackTrace: stackTrace,
       );
-      rethrow;
     }
+  }
+
+  Map<String, List<CrowdSourcedScore>> _parseLiveScoresSnapshot(
+    DataSnapshot snapshot,
+  ) {
+    final parsed = <String, List<CrowdSourcedScore>>{};
+    if (!snapshot.exists) {
+      return parsed;
+    }
+    final dbData = snapshot.value as Map<Object?, Object?>;
+    for (final entry in dbData.entries) {
+      final gameDbKey = entry.key as String;
+      final liveScoreEntry = Map<String, Object?>.from(entry.value as Map);
+      final currentLiveScore = liveScoreEntry['current'] is Map
+          ? Map<String, Object?>.from(liveScoreEntry['current'] as Map)
+          : liveScoreEntry;
+      final crowdSourcedScores = Scoring.fromJson(currentLiveScore)
+          .crowdSourcedScores;
+      if (crowdSourcedScores != null && crowdSourcedScores.isNotEmpty) {
+        parsed[gameDbKey] = crowdSourcedScores;
+      }
+    }
+    return parsed;
   }
 
   /// Reapplies cached live scores onto the current [GamesViewModel] instances
   /// and removes stale live scores when official scores exist or entries vanish.
-  Future<void> reconcileWithCurrentGames({
+  Future<void> reconcileWithCurrentGames() => _reconcile();
+
+  Future<void> _reconcile({
     Set<String> previousLiveScoreGameDbKeys = const {},
   }) {
     return _liveScoreReconcileLock.synchronized(() async {
@@ -91,7 +151,6 @@ class LiveScoresController {
         return;
       }
 
-      final currentGamesViewModel = gamesViewModel;
       final gamesWithLiveScores = <Game>[];
       var gameScoringChanged = false;
       final gameDbKeys = <String>{
@@ -100,13 +159,13 @@ class LiveScoresController {
       };
 
       for (final gameDbKey in gameDbKeys) {
-        final game = await currentGamesViewModel?.findGame(gameDbKey);
+        final game = await _gamesViewModel?.findGame(gameDbKey);
         if (_disposed) {
           return;
         }
         if (game == null) {
           log(
-            'StatsViewModel._reconcileLiveScoresWithCurrentGames() Game $gameDbKey not found locally. Skipping live score entry.',
+            'LiveScoresController._reconcile() Game $gameDbKey not found locally. Skipping live score entry.',
           );
           continue;
         }
@@ -129,10 +188,10 @@ class LiveScoresController {
       }
 
       if (gameScoringChanged) {
-        currentGamesViewModel?.liveScoresUpdated();
+        _gamesViewModel?.liveScoresUpdated();
       }
       if (gameScoringChanged || gamesWithLiveScoresChanged) {
-        onNotify?.call();
+        _onChanged();
       }
     });
   }
@@ -323,13 +382,9 @@ class LiveScoresController {
             liveScoreHistoryEntry(score),
     };
 
-    await _db
-        .child(p.statsPathRoot)
-        .child(_compDbKey())
-        .child(p.liveScoresBackendRoot)
-        .update(updates);
+    await _liveScoresRef.update(updates);
     log(
-      'StatsViewModel._writeLiveScoreToDb() Wrote ${submittedScores.length} live score entries for game ${game.dbkey}',
+      'LiveScoresController._writeLiveScoreToDb() Wrote ${submittedScores.length} live score entries for game ${game.dbkey}',
     );
   }
 
@@ -339,9 +394,16 @@ class LiveScoresController {
     _gamesWithLiveScores.clear();
   }
 
-  /// Marks this controller disposed and clears its cached live score state.
+  /// Marks this controller disposed, detaches listeners, cancels its stream,
+  /// and clears its cached live score state.
   void dispose() {
     _disposed = true;
+    if (_started) {
+      _gamesViewModel?.removeListener(_handleGamesUpdated);
+      _started = false;
+    }
+    unawaited(_subscription?.cancel());
+    _subscription = null;
     clear();
   }
 }

@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:daufootytipping/constants/paths.dart' as p;
 import 'package:daufootytipping/models/daucomp.dart';
 import 'package:daufootytipping/models/dauround.dart';
 import 'package:daufootytipping/models/scoring_roundstats.dart';
@@ -20,6 +23,13 @@ class MockTippersViewModel extends Mock implements TippersViewModel {}
 void main() {
   late MockTippersViewModel tippersViewModel;
   late MockDatabaseReference database;
+  late MockDatabaseReference statsRef;
+  late MockDatabaseReference compRef;
+  late MockDatabaseReference roundStatsRef;
+  late MockDatabaseReference liveScoresRef;
+  late MockDatabaseReference gameStatsRef;
+  late MockDatabaseReference paidGameStatsRef;
+  late StreamController<DatabaseEvent> roundStatsEvents;
   late DAUComp comp;
   late Tipper alice;
   late Tipper bob;
@@ -27,6 +37,13 @@ void main() {
   setUp(() {
     tippersViewModel = MockTippersViewModel();
     database = MockDatabaseReference();
+    statsRef = MockDatabaseReference();
+    compRef = MockDatabaseReference();
+    roundStatsRef = MockDatabaseReference();
+    liveScoresRef = MockDatabaseReference();
+    gameStatsRef = MockDatabaseReference();
+    paidGameStatsRef = MockDatabaseReference();
+    roundStatsEvents = StreamController.broadcast();
 
     comp = DAUComp(
       dbkey: 'comp-1',
@@ -66,6 +83,20 @@ void main() {
       compsPaidFor: <DAUComp>[comp],
     );
 
+    when(() => database.child(p.statsPathRoot)).thenReturn(statsRef);
+    when(() => statsRef.child('comp-1')).thenReturn(compRef);
+    when(() => compRef.child(p.roundStatsBackendRoot))
+        .thenReturn(roundStatsRef);
+    when(() => compRef.child(p.liveScoresBackendRoot))
+        .thenReturn(liveScoresRef);
+    when(() => compRef.child(p.gameStatsBackendRoot)).thenReturn(gameStatsRef);
+    when(() => gameStatsRef.child('paid')).thenReturn(paidGameStatsRef);
+    when(() => roundStatsRef.onValue)
+        .thenAnswer((_) => roundStatsEvents.stream);
+    when(() => liveScoresRef.onValue).thenAnswer((_) => const Stream.empty());
+    when(() => paidGameStatsRef.onValue)
+        .thenAnswer((_) => const Stream.empty());
+
     when(() => tippersViewModel.initialLoadComplete).thenAnswer((_) async {});
     when(() => tippersViewModel.selectedTipper).thenReturn(alice);
     when(() => tippersViewModel.tippers).thenReturn(<Tipper>[alice, bob]);
@@ -82,6 +113,10 @@ void main() {
               return null;
           }
         });
+  });
+
+  tearDown(() async {
+    await roundStatsEvents.close();
   });
 
   test(
@@ -107,10 +142,11 @@ void main() {
         null,
         tippersViewModel,
         database: database,
-        signedIn: () => const Stream<bool>.empty(),
+        signedIn: () => Stream.value(true),
       );
+      await _settleBackgroundStats();
 
-      await viewModel.handleRoundPointsEventForTest(
+      roundStatsEvents.add(
         _databaseEvent(
           _snapshot(
             exists: true,
@@ -127,6 +163,7 @@ void main() {
           ),
         ),
       );
+      await _settleBackgroundStats();
 
       final aliceEntry = viewModel.compLeaderboard.singleWhere(
         (entry) => entry.tipper == alice,
@@ -154,10 +191,11 @@ void main() {
         null,
         tippersViewModel,
         database: database,
-        signedIn: () => const Stream<bool>.empty(),
+        signedIn: () => Stream.value(true),
       );
+      await _settleBackgroundStats();
 
-      await viewModel.handleRoundPointsEventForTest(
+      roundStatsEvents.add(
         _databaseEvent(
           _snapshot(
             exists: true,
@@ -170,6 +208,7 @@ void main() {
           ),
         ),
       );
+      await _settleBackgroundStats();
 
       final aliceEntry = viewModel.compLeaderboard.singleWhere(
         (entry) => entry.tipper == alice,
@@ -215,10 +254,11 @@ void main() {
         null,
         tippersViewModel,
         database: database,
-        signedIn: () => const Stream<bool>.empty(),
+        signedIn: () => Stream.value(true),
       );
+      await _settleBackgroundStats();
 
-      await viewModel.handleRoundPointsEventForTest(
+      roundStatsEvents.add(
         _databaseEvent(
           _snapshot(
             exists: true,
@@ -239,6 +279,7 @@ void main() {
           ),
         ),
       );
+      await _settleBackgroundStats();
 
       final aliceEntry = viewModel.compLeaderboard.singleWhere(
         (entry) => entry.tipper == alice,
@@ -280,10 +321,11 @@ void main() {
         null,
         tippersViewModel,
         database: database,
-        signedIn: () => const Stream<bool>.empty(),
+        signedIn: () => Stream.value(true),
       );
+      await _settleBackgroundStats();
 
-      await viewModel.handleRoundPointsEventForTest(
+      roundStatsEvents.add(
         _databaseEvent(
           _snapshot(
             exists: true,
@@ -313,6 +355,7 @@ void main() {
           ),
         ),
       );
+      await _settleBackgroundStats();
 
       final aliceEntry = viewModel.compLeaderboard.singleWhere(
         (entry) => entry.tipper == alice,
@@ -342,10 +385,11 @@ void main() {
         null,
         tippersViewModel,
         database: database,
-        signedIn: () => const Stream<bool>.empty(),
+        signedIn: () => Stream.value(true),
       );
+      await _settleBackgroundStats();
 
-      await viewModel.handleRoundPointsEventForTest(
+      roundStatsEvents.add(
         _databaseEvent(
           _snapshot(
             exists: true,
@@ -361,6 +405,7 @@ void main() {
           ),
         ),
       );
+      await _settleBackgroundStats();
 
       expect(viewModel.compLeaderboard, isEmpty);
       viewModel.dispose();
@@ -377,10 +422,11 @@ void main() {
         null,
         tippersViewModel,
         database: database,
-        signedIn: () => const Stream<bool>.empty(),
+        signedIn: () => Stream.value(true),
       );
+      await _settleBackgroundStats();
 
-      await viewModel.handleRoundPointsEventForTest(
+      roundStatsEvents.add(
         _databaseEvent(
           _snapshot(
             exists: true,
@@ -392,6 +438,7 @@ void main() {
           ),
         ),
       );
+      await _settleBackgroundStats();
 
       expect(viewModel.compLeaderboard.single.tipper, alice);
       viewModel.dispose();
@@ -406,10 +453,11 @@ void main() {
       null,
       tippersViewModel,
       database: database,
-      signedIn: () => const Stream<bool>.empty(),
+      signedIn: () => Stream.value(true),
     );
+    await _settleBackgroundStats();
 
-    await viewModel.handleRoundPointsEventForTest(
+    roundStatsEvents.add(
       _databaseEvent(
         _snapshot(
           exists: true,
@@ -425,6 +473,7 @@ void main() {
         ),
       ),
     );
+    await _settleBackgroundStats();
 
     expect(viewModel.getRoundLeaderBoard(1), isEmpty);
     expect(viewModel.getRoundLeaderBoard(2).keys, [alice]);
@@ -438,10 +487,11 @@ void main() {
       null,
       tippersViewModel,
       database: database,
-      signedIn: () => const Stream<bool>.empty(),
+      signedIn: () => Stream.value(true),
     );
+    await _settleBackgroundStats();
 
-    await viewModel.handleRoundPointsEventForTest(
+    roundStatsEvents.add(
       _databaseEvent(
         _snapshot(
           exists: true,
@@ -474,7 +524,9 @@ void main() {
 }
 
 Future<void> _settleBackgroundStats() async {
-  await Future<void>.delayed(.zero);
+  for (var i = 0; i < 4; i++) {
+    await Future<void>.delayed(.zero);
+  }
 }
 
 MockDatabaseEvent _databaseEvent(DataSnapshot snapshot) {

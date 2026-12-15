@@ -25,16 +25,19 @@ import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/foundation.dart';
 
-// Use shared root; keep versioned leaves local to file for clarity
-const String statsPathRootLocal = p.statsPathRoot;
-
 class StatsViewModel extends ChangeNotifier {
   final Map<int, Map<String, RoundStats>> _roundStatsByTipperDbKey = {};
   final Map<int, Map<Tipper, RoundStats>> _allTipperRoundStats = {};
   Map<int, Map<Tipper, RoundStats>> get allTipperRoundStats =>
       UnmodifiableMapView(_allTipperRoundStats);
 
-  final LiveScoresController _liveScores;
+  late final LiveScoresController _liveScores = LiveScoresController(
+    database: _db,
+    compDbKey: _compDbKey,
+    signedIn: _signedIn,
+    gamesViewModel: _gamesViewModel,
+    onChanged: _notifyIfNotDisposed,
+  );
   late final GameStatsStore _gameStatsStore = GameStatsStore(
     database: _db,
     compDbKey: _compDbKey,
@@ -52,15 +55,11 @@ class StatsViewModel extends ChangeNotifier {
   List<Game> get gamesWithLiveScores => _liveScores.gamesWithLiveScores;
 
   final DatabaseReference _db;
-  StreamSubscription<DatabaseEvent>? _liveScoresStream;
   StreamSubscription<DatabaseEvent>? _allRoundPointsStream;
-  bool _hasGamesListener = false;
   bool _disposed = false;
 
   final DAUComp selectedDAUComp;
-
-  String get _roundStatsReadRoot => p.roundStatsBackendRoot;
-  String get _liveScoresReadRoot => p.liveScoresBackendRoot;
+  final GamesViewModel? _gamesViewModel;
 
   /// The selected comp's database key, under which all its stats live.
   String get _compDbKey => _requireCompDbKey(selectedDAUComp);
@@ -78,10 +77,6 @@ class StatsViewModel extends ChangeNotifier {
   Map<int, List<RoundWinnerEntry>> _roundWinners = {};
   Map<int, List<RoundWinnerEntry>> get roundWinners =>
       UnmodifiableMapView(_roundWinners);
-
-  GamesViewModel? get gamesViewModel => _liveScores.gamesViewModel;
-  set gamesViewModel(GamesViewModel? value) =>
-      _liveScores.gamesViewModel = value;
 
   final TippersViewModel _tippersViewModel;
   bool _hasTippersListener = false;
@@ -111,25 +106,19 @@ class StatsViewModel extends ChangeNotifier {
 
   StatsViewModel._internal(
     this.selectedDAUComp,
-    GamesViewModel? gamesViewModel,
+    this._gamesViewModel,
     this._tippersViewModel, {
     required DatabaseReference database,
     required Stream<bool> Function() signedIn,
     required GameStatsReadRetry gameStatsRetry,
   }) : _db = database,
        _signedIn = signedIn,
-       _gameStatsRetry = gameStatsRetry,
-       _liveScores = LiveScoresController(
-         database: database,
-         compDbKey: () => _requireCompDbKey(selectedDAUComp),
-         gamesViewModel: gamesViewModel,
-       ) {
-    _liveScores.onNotify = _notifyIfNotDisposed;
+       _gameStatsRetry = gameStatsRetry {
     log('StatsViewModel(ALL TIPPERS) for comp: ${selectedDAUComp.dbkey}');
     log(
       'StatsViewModel scoring reads: backend=true '
-      'round=$_roundStatsReadRoot game=${p.gameStatsBackendRoot} '
-      'live=$_liveScoresReadRoot',
+      'round=${p.roundStatsBackendRoot} game=${p.gameStatsBackendRoot} '
+      'live=${p.liveScoresBackendRoot}',
     );
     _initialize();
   }
@@ -149,8 +138,6 @@ class StatsViewModel extends ChangeNotifier {
 
     _tippersViewModel.addListener(_handleTippersUpdated);
     _hasTippersListener = true;
-    gamesViewModel?.addListener(_handleGamesUpdated);
-    _hasGamesListener = gamesViewModel != null;
 
     unawaited(_listenToScores());
   }
@@ -160,9 +147,9 @@ class StatsViewModel extends ChangeNotifier {
         authAwareStream<DatabaseEvent>(
           signedIn: _signedIn,
           open: () => _db
-              .child(
-                '$statsPathRootLocal/${selectedDAUComp.dbkey}/$_roundStatsReadRoot',
-              )
+              .child(p.statsPathRoot)
+              .child(_compDbKey)
+              .child(p.roundStatsBackendRoot)
               .onValue,
         ).listen(
           _handleEventRoundPoints,
@@ -171,20 +158,7 @@ class StatsViewModel extends ChangeNotifier {
           },
         );
 
-    _liveScoresStream =
-        authAwareStream<DatabaseEvent>(
-          signedIn: _signedIn,
-          open: () => _db
-              .child(
-                '$statsPathRootLocal/${selectedDAUComp.dbkey}/$_liveScoresReadRoot',
-              )
-              .onValue,
-        ).listen(
-          _liveScores.handleLiveScoresEvent,
-          onError: (error) {
-            log('StatsViewModel() Error listening to live scores: $error');
-          },
-        );
+    _liveScores.start();
 
     await _gameStatsStore.setCohort(_viewerCohort);
   }
@@ -228,7 +202,9 @@ class StatsViewModel extends ChangeNotifier {
 
       await _updateLeaderAndRoundAndRank();
     } catch (e, stackTrace) {
-      log('Error listening to /$statsPathRootLocal/$_roundStatsReadRoot: $e');
+      log(
+        'Error listening to /${p.statsPathRoot}/${p.roundStatsBackendRoot}: $e',
+      );
       _roundStatsByTipperDbKey.clear();
       _allTipperRoundStats.clear(); // Rollback partial updates
       if (!_initialRoundPointsLoadCompleted.isCompleted) {
@@ -238,22 +214,10 @@ class StatsViewModel extends ChangeNotifier {
     }
   }
 
-  @visibleForTesting
-  Future<void> handleRoundPointsEventForTest(DatabaseEvent event) {
-    return _handleEventRoundPoints(event);
-  }
-
   void _handleTippersUpdated() {
     _relinkRoundStatsToCurrentTippers();
     unawaited(_gameStatsStore.setCohort(_viewerCohort));
     unawaited(_updateLeaderAndRoundAndRank());
-  }
-
-  void _handleGamesUpdated() {
-    if (!_liveScores.hasPendingOrActiveLiveScores) {
-      return;
-    }
-    unawaited(_liveScores.reconcileWithCurrentGames());
   }
 
   void _relinkRoundStatsToCurrentTippers() {
@@ -311,21 +275,6 @@ class StatsViewModel extends ChangeNotifier {
       _updateLock?.complete();
       _updateLock = null;
     }
-  }
-
-  @visibleForTesting
-  Future<void> handleGameStatsEventForTest(DatabaseEvent event) {
-    return _gameStatsStore.handleEvent(event);
-  }
-
-  @visibleForTesting
-  Future<void> handleLiveScoresEventForTest(DatabaseEvent event) {
-    return _liveScores.handleLiveScoresEvent(event);
-  }
-
-  @visibleForTesting
-  Future<void> reconcileLiveScoresWithCurrentGamesForTest() {
-    return _liveScores.reconcileWithCurrentGames();
   }
 
   /// Whether [tipper] is in the viewer's cohort: paid members are ranked
@@ -394,14 +343,8 @@ class StatsViewModel extends ChangeNotifier {
       _tippersViewModel.removeListener(_handleTippersUpdated);
       _hasTippersListener = false;
     }
-    if (_hasGamesListener) {
-      gamesViewModel?.removeListener(_handleGamesUpdated);
-      _hasGamesListener = false;
-    }
     unawaited(_allRoundPointsStream?.cancel());
     _allRoundPointsStream = null;
-    unawaited(_liveScoresStream?.cancel());
-    _liveScoresStream = null;
     _roundStatsByTipperDbKey.clear();
     _allTipperRoundStats.clear();
     _liveScores.dispose();

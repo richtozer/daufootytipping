@@ -113,19 +113,23 @@ void main() {
   });
 
   test(
-    'handleEvent stores complete entries and ignores partial downgrades',
+    'stream stores complete entries and ignores partial downgrades',
     () async {
-      await store.handleEvent(
+      await store.setCohort(StatsCohort.paid);
+      await _pump();
+
+      paidEvents.add(
         _event(
           exists: true,
           value: <String, Object?>{'nrl-01-001': _completeStatsJson()},
         ),
       );
+      await _pump();
 
       expect(store.entryFor(game)?.averagePoints, 1.5);
       expect(notifyCount, 1);
 
-      await store.handleEvent(
+      paidEvents.add(
         _event(
           exists: true,
           value: <String, Object?>{
@@ -133,6 +137,7 @@ void main() {
           },
         ),
       );
+      await _pump();
 
       expect(store.entryFor(game)?.averagePoints, 1.5);
       expect(notifyCount, 1);
@@ -291,12 +296,15 @@ void main() {
   });
 
   test('clear removes cached entries and load states', () async {
-    await store.handleEvent(
+    await store.setCohort(StatsCohort.paid);
+    await _pump();
+    paidEvents.add(
       _event(
         exists: true,
         value: <String, Object?>{'nrl-01-001': _completeStatsJson()},
       ),
     );
+    await _pump();
     store.clear();
 
     expect(store.entries, isEmpty);

@@ -59,18 +59,12 @@ void main() {
     );
     viewer = _tipper(paidFor: null);
 
-    when(
-      () => root.child(
-        '$statsPathRootLocal/${comp.dbkey}/${p.roundStatsBackendRoot}',
-      ),
-    ).thenReturn(roundStatsRoot);
-    when(
-      () => root.child(
-        '$statsPathRootLocal/${comp.dbkey}/${p.liveScoresBackendRoot}',
-      ),
-    ).thenReturn(liveScoresRoot);
-    when(() => root.child(statsPathRootLocal)).thenReturn(statsRoot);
+    when(() => root.child(p.statsPathRoot)).thenReturn(statsRoot);
     when(() => statsRoot.child(compKey)).thenReturn(compRoot);
+    when(() => compRoot.child(p.roundStatsBackendRoot))
+        .thenReturn(roundStatsRoot);
+    when(() => compRoot.child(p.liveScoresBackendRoot))
+        .thenReturn(liveScoresRoot);
     when(() => compRoot.child(p.gameStatsBackendRoot))
         .thenReturn(gameStatsRoot);
     when(() => gameStatsRoot.child('free')).thenReturn(freeStatsRoot);
@@ -162,8 +156,9 @@ void main() {
         null,
         tippersViewModel,
         database: root,
-        signedIn: () => const Stream<bool>.empty(),
+        signedIn: () => Stream.value(true),
       );
+      await _settleAsyncWork();
       final completeEntry = GameStatsEntry(
         percentages: const TipPercentages(
           homeMargin: 0,
@@ -184,7 +179,8 @@ void main() {
       });
       when(() => event.snapshot).thenReturn(snapshot);
 
-      await viewModel.handleGameStatsEventForTest(event);
+      freeStatsEvents.add(event);
+      await _settleAsyncWork();
 
       expect(viewModel.gamesStatsEntry['nrl-01-001'], same(completeEntry));
 

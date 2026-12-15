@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:daufootytipping/constants/paths.dart' as p;
 import 'package:daufootytipping/models/daucomp.dart';
 import 'package:daufootytipping/models/dauround.dart';
 import 'package:daufootytipping/models/scoring_roundstats.dart';
@@ -63,6 +66,7 @@ DatabaseEvent _roundPointsEvent(Map<String, Object?> rounds) {
 /// wins, and only the tippers whose paid status matches the viewer's.
 void main() {
   late StatsViewModel viewModel;
+  late StreamController<DatabaseEvent> roundStatsEvents;
 
   setUp(() async {
     final comp = DAUComp(
@@ -89,10 +93,28 @@ void main() {
       _tipper('free'),
     ];
     final database = _MockDatabaseReference();
+    final statsRef = _MockDatabaseReference();
+    final compRef = _MockDatabaseReference();
+    final roundStatsRef = _MockDatabaseReference();
+    final liveScoresRef = _MockDatabaseReference();
+    final gameStatsRef = _MockDatabaseReference();
+    final paidGameStatsRef = _MockDatabaseReference();
+    roundStatsEvents = StreamController.broadcast();
     final tippersViewModel = _MockTippersViewModel();
     final gamesViewModel = _MockGamesViewModel();
-    when(() => database.child(any())).thenReturn(database);
-    when(() => database.onValue).thenAnswer((_) => const Stream.empty());
+    when(() => database.child(p.statsPathRoot)).thenReturn(statsRef);
+    when(() => statsRef.child('comp-1')).thenReturn(compRef);
+    when(() => compRef.child(p.roundStatsBackendRoot))
+        .thenReturn(roundStatsRef);
+    when(() => compRef.child(p.liveScoresBackendRoot))
+        .thenReturn(liveScoresRef);
+    when(() => compRef.child(p.gameStatsBackendRoot)).thenReturn(gameStatsRef);
+    when(() => gameStatsRef.child('paid')).thenReturn(paidGameStatsRef);
+    when(() => roundStatsRef.onValue)
+        .thenAnswer((_) => roundStatsEvents.stream);
+    when(() => liveScoresRef.onValue).thenAnswer((_) => const Stream.empty());
+    when(() => paidGameStatsRef.onValue)
+        .thenAnswer((_) => const Stream.empty());
     when(() => gamesViewModel.addListener(any())).thenReturn(null);
     when(() => gamesViewModel.removeListener(any())).thenReturn(null);
     when(() => tippersViewModel.initialLoadComplete).thenAnswer((_) async {});
@@ -108,8 +130,8 @@ void main() {
       signedIn: () => Stream.value(true),
       database: database,
     );
-    await Future<void>.delayed(.zero);
-    await viewModel.handleRoundPointsEventForTest(
+    await _pump();
+    roundStatsEvents.add(
       _roundPointsEvent({
         '1': {
           'viewer': _stats(1, afl: 2, nrl: 3),
@@ -129,10 +151,12 @@ void main() {
         '3': {'viewer': _stats(3, afl: 50)},
       }),
     );
+    await _pump();
   });
 
-  tearDown(() {
+  tearDown(() async {
     viewModel.dispose();
+    await roundStatsEvents.close();
   });
 
   test('ranks the leaderboard with ties sharing a rank, then by name', () {
@@ -215,4 +239,10 @@ void main() {
       {'alice': 1, 'bob': 1, 'viewer': 1, 'zed': 1},
     );
   });
+}
+
+Future<void> _pump() async {
+  for (var i = 0; i < 4; i++) {
+    await Future<void>.delayed(.zero);
+  }
 }
