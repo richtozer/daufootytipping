@@ -181,7 +181,9 @@ class GamesViewModel extends ChangeNotifier {
 
   void _parseSnapshotGames(DataSnapshot snapshot) {
     if (!snapshot.exists) {
+      // A deleted games node leaves no games, not the last ones seen.
       log('No games found for DAUComp ${selectedDAUComp.name}');
+      _games = [];
       return;
     }
     final allGames = snapshot.value as Map<Object?, Object?>;

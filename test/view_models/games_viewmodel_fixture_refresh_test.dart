@@ -360,6 +360,39 @@ void main() {
     ]);
     expect(viewModel.loadedGames?.map((game) => game.dbkey), ['nrl-01-001']);
   });
+
+  test('a deleted games node leaves the comp with no games', () async {
+    when(() => teamsViewModel.findTeam('nrl-Home')).thenReturn(homeTeam);
+    final viewModel = GamesViewModel(
+      comp,
+      dauCompsViewModel,
+      teamsViewModel: teamsViewModel,
+      signedIn: () => Stream.value(true),
+      database: rootDb,
+    );
+    addTearDown(viewModel.dispose);
+
+    await settleAsyncWork();
+    gamesController.add(
+      _databaseEvent(
+        _snapshot(
+          exists: true,
+          value: <String, Object?>{
+            'nrl-01-001': gameJson(homeScore: 14, awayScore: 8),
+          },
+        ),
+      ),
+    );
+    await viewModel.initialLoadComplete;
+    await settleAsyncWork();
+    expect(viewModel.loadedGames, hasLength(1));
+
+    gamesController.add(_databaseEvent(_snapshot(exists: false, value: null)));
+    await settleAsyncWork();
+
+    expect(viewModel.loadedGames, isEmpty);
+    expect(await viewModel.getGames(), isEmpty);
+  });
 }
 
 MockDatabaseEvent _databaseEvent(DataSnapshot snapshot) {
@@ -368,7 +401,7 @@ MockDatabaseEvent _databaseEvent(DataSnapshot snapshot) {
   return event;
 }
 
-MockDataSnapshot _snapshot({required bool exists, required Object value}) {
+MockDataSnapshot _snapshot({required bool exists, required Object? value}) {
   final snapshot = MockDataSnapshot();
   when(() => snapshot.exists).thenReturn(exists);
   when(() => snapshot.value).thenReturn(value);
