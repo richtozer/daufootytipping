@@ -6,7 +6,7 @@ import 'package:daufootytipping/models/scoring.dart';
 import 'package:daufootytipping/models/scoring_gamestats.dart';
 import 'package:daufootytipping/models/team.dart';
 import 'package:dau_shared/services/season_teams.dart';
-import 'package:daufootytipping/view_models/gametip_viewmodel.dart';
+import 'package:daufootytipping/models/tip.dart';
 import 'package:daufootytipping/widgets/tips/adaptive_tips_card.dart';
 import 'package:intl/intl.dart';
 import 'package:daufootytipping/services/tipping_deadline.dart';
@@ -46,18 +46,23 @@ List<TipsPanel> tipsPanelsFor(
   TipsPanel.info,
 ];
 
+/// The two teams' ladder positions, as shown on the card.
+typedef TeamRanks = ({String home, String away});
+
+/// No ladder positions to show.
+const TeamRanks noTeamRanks = (home: '', away: '');
+
 /// Reads live tipping state and returns the presentation values the adaptive
 /// card renders. Saving, permissions, navigation, ladder lookups and Firebase
 /// subscriptions stay with the caller; this function only reads.
 TipsCardDisplay tipsCardDisplayFor({
-  required GameTipViewModel gameTipViewModel,
-  String homeRank = '',
-  String awayRank = '',
+  required Game game,
+  required Tip? tip,
+  bool saving = false,
+  TeamRanks ranks = noTeamRanks,
   GameStatsEntry? gameStatsEntry,
   bool percentStatsLoading = false,
-  bool canTip = true,
 }) {
-  final Game game = gameTipViewModel.game;
   final Scoring? scoring = game.scoring;
   final TipsStatus status = _statusFor(game, scoring);
   final bool showRanks =
@@ -74,30 +79,32 @@ TipsCardDisplay tipsCardDisplayFor({
       gameDbKey: game.dbkey,
       team: game.homeTeam,
       score: _scoreFor(scoring, ScoringTeam.home, status),
-      rank: showRanks ? homeRank : '',
+      rank: showRanks ? ranks.home : '',
       winner: _hasFinalScore(scoring) && (scoring?.didHomeTeamWin() ?? false),
     ),
     away: _team(
       gameDbKey: game.dbkey,
       team: game.awayTeam,
       score: _scoreFor(scoring, ScoringTeam.away, status),
-      rank: showRanks ? awayRank : '',
+      rank: showRanks ? ranks.away : '',
       winner: _hasFinalScore(scoring) && (scoring?.didAwayTeamWin() ?? false),
     ),
     league: game.league,
-    info: _infoParagraph(gameTipViewModel),
+    info: _infoParagraph(game, tip),
     status: status,
-    selected: gameTipViewModel.tip?.tip,
+    selected: tip?.tip,
     result: _hasGameResult(game)
         ? scoring?.getGameResultCalculated(game.league)
         : null,
-    points: _pointsText(gameTipViewModel),
-    average: _averageText(gameTipViewModel, fieldStats),
+    points: _pointsText(game, tip),
+    average: _averageText(game, tip, fieldStats),
     percentages: _percentages(fieldStats),
     loading: percentStatsLoading,
-    saving: gameTipViewModel.savingTip,
-    canTip: canTip,
-    defaultTip: gameTipViewModel.tip?.isDefaultTip() ?? false,
+    saving: saving,
+    // Permission is checked when a tip is submitted: the buttons stay live and
+    // explain themselves rather than going flat.
+    canTip: true,
+    defaultTip: tip?.isDefaultTip() ?? false,
   );
 }
 
@@ -159,20 +166,15 @@ int? _scoreFor(Scoring? scoring, ScoringTeam team, TipsStatus status) {
   return scoring.currentScore(team);
 }
 
-String _pointsText(GameTipViewModel gameTipViewModel) {
-  final tip = gameTipViewModel.tip;
-  if (tip == null || !_hasGameResult(gameTipViewModel.game)) {
+String _pointsText(Game game, Tip? tip) {
+  if (tip == null || !_hasGameResult(game)) {
     return '? / ?';
   }
   return '${tip.getTipPointsCalculated()} / ${tip.getMaxPointsCalculated()}';
 }
 
-String _averageText(
-  GameTipViewModel gameTipViewModel,
-  GameStatsEntry? gameStatsEntry,
-) {
-  final tip = gameTipViewModel.tip;
-  if (tip == null || !_hasGameResult(gameTipViewModel.game)) {
+String _averageText(Game game, Tip? tip, GameStatsEntry? gameStatsEntry) {
+  if (tip == null || !_hasGameResult(game)) {
     return '? / ?';
   }
   final maxPoints = tip.getMaxPointsCalculated();
@@ -203,10 +205,7 @@ List<double>? _percentages(GameStatsEntry? gameStatsEntry) {
   return [for (final value in values.whereType<double>()) value * 100];
 }
 
-String _infoParagraph(GameTipViewModel gameTipViewModel) {
-  final Game game = gameTipViewModel.game;
-  final tip = gameTipViewModel.tip;
-
+String _infoParagraph(Game game, Tip? tip) {
   String tipText = '';
   if (tip != null) {
     tipText = tip.isDefaultTip()

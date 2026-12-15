@@ -17,6 +17,8 @@ import 'package:daufootytipping/pages/user_home/user_home_league_ladder_page.dar
 import 'package:daufootytipping/pages/user_home/user_home_tips_gamelistitem.dart';
 import 'package:daufootytipping/pages/user_home/user_home_tips_livescoring_modal.dart';
 import 'package:daufootytipping/services/game_stats_store.dart';
+import 'package:daufootytipping/services/tip_submitter.dart';
+import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
 import 'package:daufootytipping/widgets/app_content_width.dart';
 import 'package:daufootytipping/widgets/tips/adaptive_tips_card.dart';
 import 'package:daufootytipping/pages/user_home/user_home_tips_card_adapter.dart';
@@ -29,6 +31,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:watch_it/watch_it.dart';
+
+import '../../support/test_tip_submitter.dart';
 
 /// A layout measured at phone width, so the card renders its standard form.
 TipsCardLayout testTipsCardLayout({bool percentStats = false}) {
@@ -49,6 +53,8 @@ TipsCardLayout testTipsCardLayout({bool percentStats = false}) {
 class MockDAUCompsViewModel extends Mock implements DAUCompsViewModel {}
 
 class MockGameTipViewModel extends Mock implements GameTipViewModel {}
+
+class MockTippersViewModel extends Mock implements TippersViewModel {}
 
 class MockTipsViewModel extends Mock implements TipsViewModel {}
 
@@ -151,9 +157,15 @@ void main() {
 
     when(() => mockGameTipViewModel.game).thenReturn(game);
     when(() => mockGameTipViewModel.tip).thenReturn(null);
-    when(() => mockGameTipViewModel.savingTip).thenReturn(false);
+    when(() => mockDauCompsViewModel.selectedTipperTipsViewModel)
+        .thenReturn(null);
 
     di.registerSingleton<DAUCompsViewModel>(mockDauCompsViewModel);
+    di.registerSingleton<TipSubmitter>(testTipSubmitter());
+    final MockTippersViewModel tippers = MockTippersViewModel();
+    when(() => tippers.inGodMode).thenReturn(false);
+    when(() => tippers.authenticatedTipper).thenReturn(null);
+    di.registerSingleton<TippersViewModel>(tippers);
   });
 
   tearDown(() async {
@@ -880,7 +892,7 @@ void main() {
   group('what the card is handed', () {
     late List<Route<Object?>> pushed;
 
-    Widget subjectFor(Game shown) {
+    Widget subjectFor(Game shown, {Tipper? tipper}) {
       pushed = [];
       when(() => mockGameTipViewModel.game).thenReturn(shown);
       return MaterialApp(
@@ -889,7 +901,7 @@ void main() {
           body: GameListItem(
             layout: testTipsCardLayout(),
             game: shown,
-            currentTipper: currentTipper,
+            currentTipper: tipper ?? currentTipper,
             currentDAUComp: currentComp,
             allTipsViewModel: mockTipsViewModel,
             isPercentStatsPage: false,
@@ -967,23 +979,22 @@ void main() {
 
     testWidgets('a tip goes through the usual submit, which explains '
         'read-only mode', (tester) async {
-      when(() => mockGameTipViewModel.currentTipper).thenReturn(
-        Tipper(
-          dbkey: 'anon',
-          compsPaidFor: const [],
-          authuid: 'auth-anon',
-          email: null,
-          name: 'Anon',
-          tipperRole: TipperRole.tipper,
-          isAnonymous: true,
-        ),
+      final Tipper anonymous = Tipper(
+        dbkey: 'anon',
+        compsPaidFor: const [],
+        authuid: 'auth-anon',
+        email: null,
+        name: 'Anon',
+        tipperRole: TipperRole.tipper,
+        isAnonymous: true,
       );
-      await tester.pumpWidget(subjectFor(game));
+      await tester.pumpWidget(subjectFor(game, tipper: anonymous));
       await tester.pump();
 
       final onTip = card(tester).onTip;
       expect(onTip, isNotNull);
       onTip?.call(GameResult.a);
+      await tester.pump();
       await tester.pump();
       expect(find.textContaining('Read-only mode'), findsOneWidget);
     });

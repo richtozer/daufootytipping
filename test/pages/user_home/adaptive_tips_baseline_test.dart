@@ -1,3 +1,4 @@
+import 'package:daufootytipping/services/tip_submitter.dart';
 import 'package:daufootytipping/models/daucomp.dart';
 import 'package:daufootytipping/models/dauround.dart';
 import 'package:daufootytipping/pages/user_home/user_home_tips_card_adapter.dart';
@@ -20,6 +21,7 @@ import 'package:watch_it/watch_it.dart';
 
 import '../../support/load_tips_fonts.dart';
 import '../../support/seed_team_logos.dart';
+import '../../support/test_tip_submitter.dart';
 
 class _GameModel extends Mock implements GameTipViewModel {}
 
@@ -58,7 +60,7 @@ void main() {
     final model = _GameModel();
     when(() => model.game).thenReturn(game);
     when(() => model.tip).thenReturn(null);
-    when(() => model.savingTip).thenReturn(false);
+    di.registerSingleton<TipSubmitter>(testTipSubmitter());
     // Measure with the theme the card is rendered with: two different themes
     // give two different answers, and the card would then overflow its row.
     final textTheme = ThemeData.localize(

@@ -11,6 +11,9 @@ import 'package:daufootytipping/services/package_info_service.dart';
 import 'package:daufootytipping/services/server_clock.dart';
 import 'package:daufootytipping/services/startup_app_check.dart';
 import 'package:daufootytipping/services/startup_profiling.dart';
+import 'package:daufootytipping/services/tip_audit_log.dart';
+import 'package:daufootytipping/services/tip_submitter.dart';
+import 'package:daufootytipping/services/tipping_deadline.dart';
 import 'package:daufootytipping/services/unconfirmed_tips_service.dart';
 import 'package:daufootytipping/view_models/config_viewmodel.dart';
 import 'package:daufootytipping/view_models/search_query_provider.dart';
@@ -291,6 +294,16 @@ void registerStartupServices() {
   di.registerLazySingleton<UnconfirmedTipsService>(
     () => UnconfirmedTipsService(
       connectionStates: realtimeDatabaseConnectionStates(),
+    ),
+  );
+  di.registerLazySingleton<TipSubmitter>(
+    () => TipSubmitter(
+      writeTip: configuredDatabaseRef().update,
+      logAnalyticsEvent: logFirebaseAnalyticsEvent,
+      writeAuditLog: FirestoreTipAuditLog(di<PackageInfoService>()).write,
+      tippingIsOpen: tippingIsOpen,
+      tippingDeadline: tippingDeadline,
+      unconfirmedTips: di<UnconfirmedTipsService>(),
     ),
   );
 }

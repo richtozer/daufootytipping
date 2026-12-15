@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:daufootytipping/models/daucomp.dart';
 import 'package:daufootytipping/models/dauround.dart';
 import 'package:daufootytipping/models/crowdsourcedscore.dart';
@@ -11,29 +9,17 @@ import 'package:daufootytipping/models/tip.dart';
 import 'package:daufootytipping/models/tipper.dart';
 import 'package:daufootytipping/models/tipperrole.dart';
 import 'package:daufootytipping/services/tipping_deadline.dart';
-import 'package:daufootytipping/services/unconfirmed_tips_service.dart';
-import 'package:daufootytipping/services/write_acknowledgement.dart';
-import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
 import 'package:daufootytipping/view_models/games_viewmodel.dart';
 import 'package:daufootytipping/view_models/gametip_viewmodel.dart';
-import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
 import 'package:daufootytipping/view_models/tips_viewmodel.dart';
-import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:watch_it/watch_it.dart';
 
 class MockTipsViewModel extends Mock implements TipsViewModel {}
 
 class MockGamesViewModel extends Mock implements GamesViewModel {}
-
-class MockDatabaseReference extends Mock implements DatabaseReference {}
-
-class MockDAUCompsViewModel extends Mock implements DAUCompsViewModel {}
-
-class MockTippersViewModel extends Mock implements TippersViewModel {}
 
 class FakeGame extends Fake implements Game {}
 
@@ -45,7 +31,6 @@ void main() {
   group('GameTipViewModel games updates', () {
     late MockTipsViewModel mockTipsViewModel;
     late MockGamesViewModel mockGamesViewModel;
-    late MockDatabaseReference mockDb;
     late Tipper tipper;
     late DAUComp currentComp;
     late Team homeTeam;
@@ -87,7 +72,6 @@ void main() {
       await di.reset();
       mockTipsViewModel = MockTipsViewModel();
       mockGamesViewModel = MockGamesViewModel();
-      mockDb = MockDatabaseReference();
 
       when(() => mockTipsViewModel.addListener(any())).thenAnswer((invocation) {
         tipsListener = invocation.positionalArguments[0] as VoidCallback;
@@ -106,9 +90,6 @@ void main() {
       when(() => mockTipsViewModel.findTip(any(), any()))
           .thenAnswer((_) async => null);
       when(() => mockTipsViewModel.getTipsForTipper(any())).thenReturn([]);
-      when(() => mockTipsViewModel.waitForTipUpdate(any()))
-          .thenAnswer((_) async => true);
-      when(() => mockDb.update(any())).thenAnswer((_) async {});
 
       homeTeam = Team(dbkey: 'nrl-home', name: 'Home', league: League.nrl);
       awayTeam = Team(dbkey: 'nrl-away', name: 'Away', league: League.nrl);
@@ -166,7 +147,6 @@ void main() {
           currentComp,
           currentGame,
           mockTipsViewModel,
-          dependencies: GameTipDependencies(database: mockDb),
         );
         var notifications = 0;
         vm.addListener(() {
@@ -209,7 +189,6 @@ void main() {
         currentComp,
         currentGame,
         mockTipsViewModel,
-        dependencies: GameTipDependencies(database: mockDb),
       );
       var notifications = 0;
       vm.addListener(() => notifications++);
@@ -243,7 +222,6 @@ void main() {
         currentComp,
         currentGame,
         mockTipsViewModel,
-        dependencies: GameTipDependencies(database: mockDb),
       );
       var notifications = 0;
       vm.addListener(() => notifications++);
@@ -279,7 +257,6 @@ void main() {
         currentComp,
         currentGame,
         mockTipsViewModel,
-        dependencies: GameTipDependencies(database: mockDb),
       );
       var notifications = 0;
       vm.addListener(() {
@@ -316,7 +293,6 @@ void main() {
           currentComp,
           currentGame,
           mockTipsViewModel,
-          dependencies: GameTipDependencies(database: mockDb),
         );
         var notifications = 0;
         vm.addListener(() {
@@ -379,7 +355,6 @@ void main() {
         currentComp,
         scoredGame,
         mockTipsViewModel,
-        dependencies: GameTipDependencies(database: mockDb),
       );
       await settleAsyncWork();
 
@@ -423,7 +398,6 @@ void main() {
         currentComp,
         currentGame,
         mockTipsViewModel,
-        dependencies: GameTipDependencies(database: mockDb),
       );
       var notifications = 0;
       vm.addListener(() {
@@ -444,317 +418,6 @@ void main() {
       expect(await vm.getTip(), optimisticTip);
 
       vm.dispose();
-    });
-
-    test('addTip writes the tip to RTDB without client scoring', () async {
-      final currentGame = buildGame(
-        startTimeUTC: DateTime.now().toUtc().add(const Duration(hours: 4)),
-        homeScore: 0,
-        awayScore: 0,
-      );
-      final dauCompsViewModel = MockDAUCompsViewModel();
-      final tippersViewModel = MockTippersViewModel();
-      when(() => mockGamesViewModel.findGame(currentGame.dbkey))
-          .thenAnswer((_) async => currentGame);
-      when(() => dauCompsViewModel.selectedTipperTipsViewModel)
-          .thenReturn(null);
-      when(() => tippersViewModel.inGodMode).thenReturn(false);
-      di.registerSingleton<DAUCompsViewModel>(dauCompsViewModel);
-      di.registerSingleton<TippersViewModel>(tippersViewModel);
-
-      final vm = GameTipViewModel(
-        tipper,
-        currentComp,
-        currentGame,
-        mockTipsViewModel,
-        dependencies: GameTipDependencies(
-          database: mockDb,
-          logAnalyticsEvent: (_, _) async {},
-          writeTipLog: (_) async {},
-        ),
-      );
-      await settleAsyncWork();
-      final tip = Tip(
-        game: currentGame,
-        tipper: tipper,
-        tip: GameResult.b,
-        submittedTimeUTC: DateTime.utc(2030, 1, 1, 9),
-      );
-
-      await vm.addTip(tip);
-
-      final updatePayload =
-          verify(() => mockDb.update(captureAny())).captured.single as Map;
-      expect(
-        updatePayload.keys.single,
-        '/AllTips/${currentComp.dbkey}/${tipper.dbkey}/${currentGame.dbkey}',
-      );
-      expect(updatePayload.values.single, containsPair('r', GameResult.b.name));
-      verify(() => mockTipsViewModel.waitForTipUpdate(tip)).called(1);
-
-      vm.dispose();
-    });
-
-    test('addTip stops waiting when the server does not answer, and keeps the tip log for when it does', () async {
-      final currentGame = buildGame(
-        startTimeUTC: DateTime.now().toUtc().add(const Duration(hours: 4)),
-        homeScore: 0,
-        awayScore: 0,
-      );
-      final dauCompsViewModel = MockDAUCompsViewModel();
-      final tippersViewModel = MockTippersViewModel();
-      when(() => mockGamesViewModel.findGame(currentGame.dbkey))
-          .thenAnswer((_) async => currentGame);
-      when(() => dauCompsViewModel.selectedTipperTipsViewModel)
-          .thenReturn(null);
-      when(() => tippersViewModel.inGodMode).thenReturn(false);
-      di.registerSingleton<DAUCompsViewModel>(dauCompsViewModel);
-      di.registerSingleton<TippersViewModel>(tippersViewModel);
-
-      final Completer<void> serverAnswer = Completer<void>();
-      when(() => mockDb.update(any())).thenAnswer((_) => serverAnswer.future);
-      var tipLogsWritten = 0;
-      final vm = GameTipViewModel(
-        tipper,
-        currentComp,
-        currentGame,
-        mockTipsViewModel,
-        dependencies: GameTipDependencies(
-          database: mockDb,
-          logAnalyticsEvent: (_, _) async {},
-          writeTipLog: (_) async {
-            tipLogsWritten++;
-          },
-          writeAcknowledgementLimit: const Duration(milliseconds: 30),
-        ),
-      );
-      await settleAsyncWork();
-      final tip = Tip(
-        game: currentGame,
-        tipper: tipper,
-        tip: GameResult.b,
-        submittedTimeUTC: DateTime.utc(2030, 1, 1, 9),
-      );
-
-      await expectLater(
-        vm.addTip(tip),
-        throwsA(isA<WriteNotConfirmedException>()),
-      );
-
-      expect(vm.savingTip, isFalse, reason: 'the spinner must stop');
-      expect(tipLogsWritten, 0, reason: 'nothing is confirmed yet');
-      verifyNever(() => mockTipsViewModel.waitForTipUpdate(any()));
-
-      serverAnswer.complete();
-      await settleAsyncWork();
-
-      expect(
-        tipLogsWritten,
-        1,
-        reason: 'the record of the tip is kept once the server confirms it',
-      );
-
-      vm.dispose();
-    });
-
-    test('addTip rethrows a rejection that arrives before the limit', () async {
-      final currentGame = buildGame(
-        startTimeUTC: DateTime.now().toUtc().add(const Duration(hours: 4)),
-        homeScore: 0,
-        awayScore: 0,
-      );
-      final dauCompsViewModel = MockDAUCompsViewModel();
-      final tippersViewModel = MockTippersViewModel();
-      when(() => mockGamesViewModel.findGame(currentGame.dbkey))
-          .thenAnswer((_) async => currentGame);
-      when(() => dauCompsViewModel.selectedTipperTipsViewModel)
-          .thenReturn(null);
-      when(() => tippersViewModel.inGodMode).thenReturn(false);
-      di.registerSingleton<DAUCompsViewModel>(dauCompsViewModel);
-      di.registerSingleton<TippersViewModel>(tippersViewModel);
-      when(() => mockDb.update(any()))
-          .thenAnswer((_) async => throw StateError('permission denied'));
-      final vm = GameTipViewModel(
-        tipper,
-        currentComp,
-        currentGame,
-        mockTipsViewModel,
-        dependencies: GameTipDependencies(
-          database: mockDb,
-          logAnalyticsEvent: (_, _) async {},
-          writeTipLog: (_) async {},
-        ),
-      );
-      await settleAsyncWork();
-
-      await expectLater(
-        vm.addTip(
-          Tip(
-            game: currentGame,
-            tipper: tipper,
-            tip: GameResult.b,
-            submittedTimeUTC: DateTime.utc(2030, 1, 1, 9),
-          ),
-        ),
-        throwsA(isA<StateError>()),
-      );
-      expect(vm.savingTip, isFalse);
-
-      vm.dispose();
-    });
-
-    group('a tip the server has not confirmed', () {
-      late UnconfirmedTipsService unconfirmed;
-      late Game currentGame;
-      late Completer<void> serverAnswer;
-      late GameTipViewModel vm;
-
-      Tip tipOf(GameResult result) => Tip(
-        game: currentGame,
-        tipper: tipper,
-        tip: result,
-        submittedTimeUTC: DateTime.utc(2030, 1, 1, 9),
-      );
-
-      setUp(() async {
-        SharedPreferences.setMockInitialValues({});
-        unconfirmed = UnconfirmedTipsService();
-        currentGame = buildGame(
-          startTimeUTC: DateTime.now().toUtc().add(const Duration(hours: 4)),
-          homeScore: 0,
-          awayScore: 0,
-        );
-        final dauCompsViewModel = MockDAUCompsViewModel();
-        final tippersViewModel = MockTippersViewModel();
-        when(() => mockGamesViewModel.findGame(currentGame.dbkey))
-            .thenAnswer((_) async => currentGame);
-        when(() => dauCompsViewModel.selectedTipperTipsViewModel)
-            .thenReturn(null);
-        when(() => tippersViewModel.inGodMode).thenReturn(false);
-        di.registerSingleton<DAUCompsViewModel>(dauCompsViewModel);
-        di.registerSingleton<TippersViewModel>(tippersViewModel);
-        serverAnswer = Completer();
-        when(() => mockDb.update(any())).thenAnswer((_) => serverAnswer.future);
-        vm = GameTipViewModel(
-          tipper,
-          currentComp,
-          currentGame,
-          mockTipsViewModel,
-          dependencies: GameTipDependencies(
-            database: mockDb,
-            logAnalyticsEvent: (_, _) async {},
-            writeTipLog: (_) async {},
-            writeAcknowledgementLimit: const Duration(milliseconds: 30),
-            unconfirmedTips: unconfirmed,
-          ),
-        );
-        await settleAsyncWork();
-      });
-
-      tearDown(() => vm.dispose());
-
-      test('is remembered on the device while it is unconfirmed', () async {
-        await expectLater(
-          vm.addTip(tipOf(GameResult.b)),
-          throwsA(isA<WriteNotConfirmedException>()),
-        );
-
-        final pending = await unconfirmed.pending();
-        expect(pending, hasLength(1));
-        expect(pending.single.gameKey, currentGame.dbkey);
-        expect(pending.single.choice, GameResult.b.name);
-        expect(
-          pending.single.deadlineUtcMs,
-          currentGame.startTimeUTC
-              .add(const Duration(seconds: defaultTipGracePeriodSeconds))
-              .toUtc()
-              .millisecondsSinceEpoch,
-          reason: 'the record holds when tipping closes, not the kickoff',
-        );
-        expect(unconfirmed.notices, isEmpty);
-      });
-
-      test(
-        'is remembered before the write reaches the database, so closing the '
-        'app straight away loses nothing',
-        () async {
-          bool? rememberedWhenSent;
-          when(() => mockDb.update(any())).thenAnswer((_) async {
-            rememberedWhenSent = (await unconfirmed.pending()).any(
-              (UnconfirmedTip tip) => tip.gameKey == currentGame.dbkey,
-            );
-            return serverAnswer.future;
-          });
-
-          await expectLater(
-            vm.addTip(tipOf(GameResult.b)),
-            throwsA(isA<WriteNotConfirmedException>()),
-          );
-
-          expect(
-            rememberedWhenSent,
-            isTrue,
-            reason: 'a record made only after the wait is lost if the app closes first',
-          );
-        },
-      );
-
-      test(
-        'that the server confirms in time leaves nothing remembered',
-        () async {
-          when(() => mockDb.update(any())).thenAnswer((_) async {});
-
-          await vm.addTip(tipOf(GameResult.b));
-
-          expect(await unconfirmed.pending(), isEmpty);
-          expect(unconfirmed.notices, isEmpty);
-        },
-      );
-
-      test('that the rules reject after the screen stopped waiting is reported to the user', () async {
-        await expectLater(
-          vm.addTip(tipOf(GameResult.b)),
-          throwsA(isA<WriteNotConfirmedException>()),
-        );
-
-        serverAnswer.completeError(StateError('permission-denied'));
-        await settleAsyncWork();
-
-        expect(unconfirmed.notices, hasLength(1));
-        expect(unconfirmed.notices.single, contains('not counted'));
-        expect(unconfirmed.notices.single, contains('Home'));
-        expect(await unconfirmed.pending(), isEmpty);
-      });
-
-      test(
-        'that the server confirms late is forgotten without a notice',
-        () async {
-          await expectLater(
-            vm.addTip(tipOf(GameResult.b)),
-            throwsA(isA<WriteNotConfirmedException>()),
-          );
-
-          serverAnswer.complete();
-          await settleAsyncWork();
-
-          expect(unconfirmed.notices, isEmpty);
-          expect(await unconfirmed.pending(), isEmpty);
-        },
-      );
-
-      test('that is rejected before the limit is left to the screen, with no notice', () async {
-        when(() => mockDb.update(any()))
-            .thenAnswer((_) async => throw StateError('permission-denied'));
-
-        await expectLater(
-          vm.addTip(tipOf(GameResult.b)),
-          throwsA(isA<StateError>()),
-        );
-        await settleAsyncWork();
-
-        expect(unconfirmed.notices, isEmpty);
-        expect(await unconfirmed.pending(), isEmpty);
-      });
     });
   });
 }

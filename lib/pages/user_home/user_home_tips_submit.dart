@@ -1,48 +1,70 @@
-import 'dart:developer';
-
-import 'package:daufootytipping/services/tipping_deadline.dart';
+import 'package:daufootytipping/models/daucomp.dart';
+import 'package:daufootytipping/models/game.dart';
 import 'package:daufootytipping/models/league.dart';
 import 'package:daufootytipping/models/scoring.dart';
 import 'package:daufootytipping/models/tip.dart';
-import 'package:daufootytipping/services/write_acknowledgement.dart';
-import 'package:daufootytipping/view_models/gametip_viewmodel.dart';
+import 'package:daufootytipping/models/tipper.dart';
+import 'package:daufootytipping/services/tip_submitter.dart';
+import 'package:daufootytipping/view_models/daucomps_viewmodel.dart';
 import 'package:daufootytipping/view_models/tippers_viewmodel.dart';
+import 'package:daufootytipping/view_models/tips_viewmodel.dart';
 import 'package:flutter/material.dart';
 import 'package:watch_it/watch_it.dart';
 
-/// Submits a tip, with the permission, timing and God Mode checks the tip
-/// buttons have always applied. Presentation lives in the adaptive card; this
-/// keeps the rules in one place for whichever surface offers the choice.
-Future<void> submitTip(
-  BuildContext context,
-  GameTipViewModel gameTipViewModel,
-  GameResult option,
-) async {
-  if (gameTipViewModel.currentTipper.isAnonymous) {
-    _notify(
-      context,
-      Colors.orange,
-      'Read-only mode: Tipping is disabled for anonymous users.',
-    );
+/// What a tap on [choice] for [tipper]'s tip on [game] asks for, with who is
+/// signed in now, and the caches ([tips] and the selected tipper's) and stats
+/// that follow the tip.
+TipSubmission tipSubmissionFor({
+  required DAUComp comp,
+  required Game game,
+  required Tipper tipper,
+  required Tip? currentTip,
+  required TipsViewModel tips,
+  required GameResult choice,
+}) {
+  final TippersViewModel tippers = di<TippersViewModel>();
+  final DAUCompsViewModel dauComps = di<DAUCompsViewModel>();
+  final TipsViewModel? selectedTipperTips =
+      dauComps.selectedTipperTipsViewModel;
+  return TipSubmission(
+    comp: comp,
+    game: game,
+    tipper: tipper,
+    submittedBy: tippers.authenticatedTipper,
+    choice: choice,
+    currentTip: currentTip,
+    godMode: tippers.inGodMode,
+    tipCaches: [
+      tips,
+      if (selectedTipperTips != null && !identical(selectedTipperTips, tips))
+        selectedTipperTips,
+    ],
+    stats: dauComps.statsViewModel,
+  );
+}
+
+/// Submits [submission] through the app's [TipSubmitter] and tells the user
+/// how it went. The rules live in [TipSubmitter]; this shows the God Mode
+/// confirmation and the messages.
+Future<void> submitTip(BuildContext context, TipSubmission submission) async {
+  final TipSubmissionResult result = await di<TipSubmitter>().submit(
+    submission,
+    confirmGodMode: () => _confirmGodMode(context),
+  );
+  if (!context.mounted) {
     return;
   }
-
-  try {
-    if (di<TippersViewModel>().inGodMode) {
-      await _confirmGodModeTip(context, gameTipViewModel, option);
-      return;
-    }
-
-    if (!tippingIsOpen(gameTipViewModel.game.startTimeUTC)) {
+  switch (result) {
+    case TipReadOnly():
+      _notify(
+        context,
+        Colors.orange,
+        'Read-only mode: Tipping is disabled for anonymous users.',
+      );
+    case TipTippingClosed():
       _notify(context, Colors.red, 'Tipping for this game has closed.');
-      return;
-    }
-
-    final existing = gameTipViewModel.tip;
-    if (existing != null &&
-        !existing.isDefaultTip() &&
-        existing.tip == option) {
-      final label = gameTipViewModel.game.league == League.afl
+    case TipAlreadySubmitted(:final Tip existing):
+      final String label = existing.game.league == League.afl
           ? existing.tip.aflTooltip
           : existing.tip.nrlTooltip;
       _notify(
@@ -50,38 +72,26 @@ Future<void> submitTip(
         Colors.orange,
         'Your tip [$label] has already been submitted.',
       );
-      return;
-    }
-
-    await gameTipViewModel.addTip(_tipFor(gameTipViewModel, option));
-  } on WriteNotConfirmedException catch (e) {
-    log('Tip not confirmed yet: $e');
-    if (!context.mounted) {
-      return;
-    }
-    _notify(
-      context,
-      Colors.orange,
-      'Your tip has not reached the server yet. It is saved on this phone and '
-      'will be sent when the connection recovers, but it only counts if it '
-      'arrives in time. We will tell you if we cannot confirm it.',
-    );
-  } catch (e) {
-    final message = 'Error submitting tip: $e';
-    log(message);
-    if (!context.mounted) {
-      return;
-    }
-    _notify(context, Colors.red, message);
+    case TipQueued():
+      _notify(
+        context,
+        Colors.orange,
+        'Your tip has not reached the server yet. It is saved on this phone and '
+        'will be sent when the connection recovers, but it only counts if it '
+        'arrives in time. We will tell you if we cannot confirm it.',
+      );
+    case TipFailed(:final Object error):
+      _notify(context, Colors.red, 'Error submitting tip: $error');
+    case TipSubmitted() || TipCancelled() || TipAlreadySaving():
+      break;
   }
 }
 
-Future<void> _confirmGodModeTip(
-  BuildContext context,
-  GameTipViewModel gameTipViewModel,
-  GameResult option,
-) async {
-  final confirmed = await showDialog<bool>(
+Future<bool> _confirmGodMode(BuildContext context) async {
+  if (!context.mounted) {
+    return false;
+  }
+  final bool? confirmed = await showDialog<bool>(
     context: context,
     builder: (BuildContext dialogContext) => AlertDialog(
       icon: const Icon(Icons.warning),
@@ -104,23 +114,10 @@ Future<void> _confirmGodModeTip(
       ],
     ),
   );
-
-  if (confirmed == true) {
-    await gameTipViewModel.addTip(_tipFor(gameTipViewModel, option));
-  }
+  return confirmed ?? false;
 }
 
-Tip _tipFor(GameTipViewModel gameTipViewModel, GameResult option) => Tip(
-  tipper: gameTipViewModel.currentTipper,
-  game: gameTipViewModel.game,
-  tip: option,
-  submittedTimeUTC: DateTime.now().toUtc(),
-);
-
 void _notify(BuildContext context, Color background, String message) {
-  if (!context.mounted) {
-    return;
-  }
   ScaffoldMessenger.of(
     context,
   ).showSnackBar(SnackBar(backgroundColor: background, content: Text(message)));

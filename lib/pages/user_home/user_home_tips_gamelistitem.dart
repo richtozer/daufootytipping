@@ -17,6 +17,7 @@ import 'package:daufootytipping/view_models/stats_viewmodel.dart';
 import 'package:daufootytipping/view_models/tips_viewmodel.dart';
 import 'package:daufootytipping/pages/user_home/user_home_tips_card_adapter.dart';
 import 'package:daufootytipping/pages/user_home/user_home_tips_submit.dart';
+import 'package:daufootytipping/services/tip_submitter.dart';
 import 'package:daufootytipping/widgets/tips/adaptive_tips_card.dart';
 import 'package:daufootytipping/widgets/tips/tips_card_layout.dart';
 import 'package:flutter/foundation.dart';
@@ -245,9 +246,14 @@ class _GameListItemState extends State<GameListItem> {
       awayRank: _rankShown(_awayOrdinalRankLabel),
       rememberedPanel: _activePanel,
       onPanelChanged: (panel) => _activePanel = panel,
+      saving: di<TipSubmitter>().isSaving(
+        widget.currentDAUComp,
+        widget.currentTipper,
+        gameTipViewModel.game,
+      ),
       onTip: widget.isPercentStatsPage
           ? null
-          : (option) => submitTip(context, gameTipViewModel, option),
+          : (option) => _submit(context, gameTipViewModel, option),
       onMatchup: () => _openMatchup(context, gameTipViewModel),
       onInterimScore: () => LiveScoresWarningCard.showLiveScoreDetails(context),
       gameStatsEntry: gameStatsEntry,
@@ -255,7 +261,7 @@ class _GameListItemState extends State<GameListItem> {
     );
 
     return ListenableBuilder(
-      listenable: gameTipsViewModel,
+      listenable: Listenable.merge([gameTipsViewModel, di<TipSubmitter>()]),
       builder: (context, child) {
         if (!widget.isPercentStatsPage) {
           // The live game stats listener keeps the entry current, so the
@@ -287,6 +293,22 @@ class _GameListItemState extends State<GameListItem> {
       },
     );
   }
+
+  Future<void> _submit(
+    BuildContext context,
+    GameTipViewModel gameTipViewModel,
+    GameResult choice,
+  ) => submitTip(
+    context,
+    tipSubmissionFor(
+      comp: widget.currentDAUComp,
+      game: gameTipViewModel.game,
+      tipper: widget.currentTipper,
+      currentTip: gameTipViewModel.tip,
+      tips: widget.allTipsViewModel,
+      choice: choice,
+    ),
+  );
 
   /// Live scoring for a game under way that the tipper tipped, once tipping
   /// has closed; otherwise the two teams on the ladder.
@@ -387,6 +409,7 @@ class _GameCard extends StatelessWidget {
     required this.awayRank,
     required this.rememberedPanel,
     required this.onPanelChanged,
+    required this.saving,
     required this.onTip,
     required this.onMatchup,
     required this.onInterimScore,
@@ -409,6 +432,9 @@ class _GameCard extends StatelessWidget {
   /// Told when the tipper turns to another panel.
   final ValueChanged<TipsPanel> onPanelChanged;
 
+  /// Whether the tipper's tip for this game is being saved.
+  final bool saving;
+
   /// Submits a tip. Null on the stats tab, which only shows how the field
   /// tipped.
   final ValueChanged<GameResult>? onTip;
@@ -425,14 +451,12 @@ class _GameCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final data = tipsCardDisplayFor(
-      gameTipViewModel: gameTipViewModel,
-      homeRank: homeRank,
-      awayRank: awayRank,
+      game: gameTipViewModel.game,
+      tip: gameTipViewModel.tip,
+      saving: saving,
+      ranks: (home: homeRank, away: awayRank),
       gameStatsEntry: gameStatsEntry,
       percentStatsLoading: percentStatsLoading,
-      // Permission is checked when a tip is submitted, as it always has been:
-      // the buttons stay live and explain themselves rather than going flat.
-      canTip: true,
     );
     final panels = percentStats
         ? const [TipsPanel.percentages]
