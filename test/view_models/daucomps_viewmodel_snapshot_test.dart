@@ -100,10 +100,11 @@ void main() {
 
   test('each comps snapshot keeps the selected comp current and relinks it only when it changes', () async {
     final repo = _FakeDauCompsRepository();
+    final children = FakeCompChildViewModels(games);
     final viewModel = DAUCompsViewModel(
       'comp-a',
       repo: repo,
-      children: FakeCompChildViewModels(games),
+      children: children,
     );
 
     repo.events.add(
@@ -124,7 +125,13 @@ void main() {
     expect(viewModel.selectedDAUComp?.name, 'Comp A renamed');
     expect(viewModel.activeDAUComp, same(viewModel.selectedDAUComp));
     expect(viewModel.gamesLinked, isTrue);
-    // Linked once when the games attached, and again for the new comp object.
+    // The child view models are rebuilt for the new comp object, and linked
+    // each time they attach.
+    expect(children.gamesBuiltFor.map((comp) => comp.name), [
+      'Comp A',
+      'Comp A renamed',
+    ]);
+    expect(children.gamesBuiltFor.last, same(viewModel.selectedDAUComp));
     verify(() => games.loadedGames).called(2);
 
     repo.events.add(

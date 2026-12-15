@@ -230,6 +230,7 @@ class DAUCompsViewModel extends ChangeNotifier {
 
   void _handleEvent(DatabaseEvent event) {
     log('DAUCompsViewModel_handleEvent()');
+    final DAUComp? previousSelected = _selectedDAUComp;
     final outcome = _snapshotApplier.apply(
       event.snapshot.value,
       _daucomps,
@@ -244,7 +245,15 @@ class DAUCompsViewModel extends ChangeNotifier {
     _activeDAUComp = outcome.activeComp;
     _selectedDAUComp = outcome.selectedComp;
     _roundGamesCache.clear();
-    if (outcome.compToRelink != null) {
+    final DAUComp? selected = outcome.selectedComp;
+    if (previousSelected != null &&
+        selected != null &&
+        !identical(previousSelected, selected)) {
+      // A new name or fixture URL replaces the comp object, and the child view
+      // models hold the one they were built with, so they are built again.
+      unawaited(_initializeUserViewModels());
+      _scheduleNextKickoffRefresh();
+    } else if (outcome.compToRelink != null) {
       _linkRounds();
       _scheduleNextKickoffRefresh();
       statsViewModel?.roundsChanged();

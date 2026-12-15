@@ -32,11 +32,17 @@ class FakeCompChildViewModels implements CompChildViewModels {
   final TipsViewModel tipsViewModel;
   final TippersViewModel _tippers = _LinkedTippersViewModel();
 
+  /// The comp each games view model was asked for, in order.
+  final List<DAUComp> gamesBuiltFor = [];
+
   @override
   TippersViewModel tippers() => _tippers;
 
   @override
-  GamesViewModel games(DAUComp comp, DAUCompsViewModel comps) => gamesViewModel;
+  GamesViewModel games(DAUComp comp, DAUCompsViewModel comps) {
+    gamesBuiltFor.add(comp);
+    return gamesViewModel;
+  }
 
   @override
   StatsViewModel stats(
