@@ -7,6 +7,7 @@ import 'package:daufootytipping/models/dauround.dart';
 import 'package:daufootytipping/models/game.dart';
 import 'package:daufootytipping/models/league.dart';
 import 'package:daufootytipping/models/scoring.dart';
+import 'package:daufootytipping/services/condition_waits.dart';
 import 'package:daufootytipping/services/configured_realtime_database.dart';
 import 'package:daufootytipping/services/cross_comp_tip_lookup.dart';
 import 'package:daufootytipping/services/auth_aware_stream.dart';
@@ -477,36 +478,40 @@ class TipsViewModel extends ChangeNotifier {
     return _defaultTipIfGameStarted(game, tipper);
   }
 
-  /// Waits for a specific tip to be updated in the in-memory cache after database changes
-  /// This ensures stats calculations run on current data, not stale cache
-  Future<void> waitForTipUpdate(Tip expectedTip) async {
-    await initialLoadCompleted;
+  /// How long [waitForTipUpdate] waits by default.
+  static const Duration tipUpdateWaitLimit = Duration(seconds: 10);
 
-    // Wait for the database streaming listener to process the change
-    await Future.doWhile(() async {
-      await Future.delayed(const Duration(milliseconds: 50));
+  /// Waits until the cache holds [expectedTip] (same game, tipper, choice and
+  /// second of submission), so stats are worked out from it. Returns false if
+  /// it has not arrived within [limit], or this view model is disposed first.
+  Future<bool> waitForTipUpdate(
+    Tip expectedTip, {
+    Duration limit = tipUpdateWaitLimit,
+  }) => _disposed
+      ? Future.value(false)
+      : _tipWaits.waitFor(
+          () => isInitialLoadComplete && _hasTip(expectedTip),
+          limit,
+        );
 
-      Tip? foundTip = _listOfTips.firstWhereOrNull(
-        (tip) =>
-            _matchesGame(tip.game, expectedTip.game) &&
-            tip.tipper.dbkey == expectedTip.tipper.dbkey,
-      );
+  final ConditionWaits _tipWaits = ConditionWaits();
 
-      // Continue waiting if tip not found or tip data doesn't match
-      if (foundTip == null) {
-        return true; // Keep waiting
-      }
-
-      // Check if the tip data matches (comparing key fields)
-      bool tipMatches =
-          foundTip.tip == expectedTip.tip &&
-          // Compare at second precision to accommodate compact epoch seconds storage
-          (foundTip.submittedTimeUTC.millisecondsSinceEpoch ~/ 1000) ==
-              (expectedTip.submittedTimeUTC.millisecondsSinceEpoch ~/ 1000);
-
-      return !tipMatches; // Stop waiting when tips match
-    });
+  @override
+  void notifyListeners() {
+    super.notifyListeners();
+    // Every change to the cache is announced here, so the waits check it here.
+    _tipWaits.check();
   }
+
+  bool _hasTip(Tip expected) => _listOfTips.any(
+    (tip) =>
+        _matchesGame(tip.game, expected.game) &&
+        tip.tipper.dbkey == expected.tipper.dbkey &&
+        tip.tip == expected.tip &&
+        // Second precision: the database keeps epoch seconds.
+        tip.submittedTimeUTC.millisecondsSinceEpoch ~/ 1000 ==
+            expected.submittedTimeUTC.millisecondsSinceEpoch ~/ 1000,
+  );
 
   // returns true if the supplied tipper has submitted at least one tip for the comp
   // Outstanding tips for games that have not started yet (includes startingSoon).
@@ -566,6 +571,7 @@ class TipsViewModel extends ChangeNotifier {
     }
     _gameStreams.clear();
     _gamesViewModel.removeListener(_update);
+    _tipWaits.endAll();
     super.dispose();
   }
 
@@ -574,5 +580,6 @@ class TipsViewModel extends ChangeNotifier {
     _listOfTips = List.of(tips);
     _tipsByGameAndTipper = null;
     _completeInitialLoadIfNeeded();
+    notifyListeners();
   }
 }

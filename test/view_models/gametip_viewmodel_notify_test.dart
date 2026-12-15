@@ -107,7 +107,7 @@ void main() {
           .thenAnswer((_) async => null);
       when(() => mockTipsViewModel.getTipsForTipper(any())).thenReturn([]);
       when(() => mockTipsViewModel.waitForTipUpdate(any()))
-          .thenAnswer((_) async {});
+          .thenAnswer((_) async => true);
       when(() => mockDb.update(any())).thenAnswer((_) async {});
 
       homeTeam = Team(dbkey: 'nrl-home', name: 'Home', league: League.nrl);
