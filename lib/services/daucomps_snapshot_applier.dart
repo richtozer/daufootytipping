@@ -1,35 +1,97 @@
+import 'dart:developer';
+
+import 'package:collection/collection.dart';
+import 'package:daufootytipping/constants/paths.dart' as paths;
 import 'package:daufootytipping/models/daucomp.dart';
 import 'package:daufootytipping/models/dauround.dart';
 import 'package:daufootytipping/services/daucomps_rounds_parser.dart';
-import 'package:daufootytipping/constants/paths.dart' as p;
+import 'package:daufootytipping/services/startup_profiling.dart';
 
-class DauCompsApplyResult {
-  final List<DAUComp> comps;
-  final Set<String> compKeysNeedingRelink; // replacement or rounds changed
-
-  const DauCompsApplyResult({
+/// The comps after a `/AllDAUComps` snapshot, with the active and selected
+/// comps found again among them.
+class DauCompsSnapshotOutcome {
+  const DauCompsSnapshotOutcome({
     required this.comps,
-    required this.compKeysNeedingRelink,
+    required this.activeComp,
+    required this.selectedComp,
+    required this.compToRelink,
   });
+
+  final List<DAUComp> comps;
+  final DAUComp? activeComp;
+  final DAUComp? selectedComp;
+
+  /// The selected comp when the snapshot replaced it or changed its rounds, so
+  /// its games must be linked again; otherwise null.
+  final DAUComp? compToRelink;
 }
 
+/// Applies `/AllDAUComps` snapshots to the comps already loaded, keeping each
+/// unchanged comp object and updating rounds in place.
 class DauCompsSnapshotApplier {
   final DaucompsRoundsParser _parser = const DaucompsRoundsParser();
 
   const DauCompsSnapshotApplier();
 
-  DauCompsApplyResult apply({
-    required Map<String, dynamic> databaseValue,
-    required List<DAUComp> currentComps,
-    String combinedRoundsPath = p.combinedRoundsPath,
+  /// Applies [raw], the snapshot value (null when the path is empty), to
+  /// [current], finds [active] and [selected] again among the result, and
+  /// records startup profiling events around the work. Logs and rethrows a
+  /// snapshot it cannot read.
+  DauCompsSnapshotOutcome apply(
+    Object? raw,
+    List<DAUComp> current,
+    DAUComp? active,
+    DAUComp? selected, {
+    bool firstLoad = false,
   }) {
-    if (databaseValue.isEmpty) {
-      return const DauCompsApplyResult(
-        comps: <DAUComp>[],
-        compKeysNeedingRelink: <String>{},
+    try {
+      final Stopwatch stopwatch = Stopwatch()..start();
+      StartupProfiling.instant(
+        'startup.daucomps_snapshot_received',
+        arguments: <String, Object?>{
+          'exists': raw != null,
+          'entryCount': raw is Map ? raw.length : 0,
+          'payloadBytes': StartupProfiling.estimatePayloadBytes(raw) ?? -1,
+          'firstLoad': firstLoad,
+        },
       );
+      final (comps, relinkKeys) = _merge(
+        raw == null ? const {} : raw as Map,
+        current,
+      );
+      DAUComp? findAgain(DAUComp? comp) => comp == null
+          ? null
+          : comps.firstWhereOrNull((c) => c.dbkey == comp.dbkey);
+      final DAUComp? selectedAgain = findAgain(selected);
+      stopwatch.stop();
+      StartupProfiling.instant(
+        'startup.daucomps_snapshot_processed',
+        arguments: <String, Object?>{
+          'elapsedMs': stopwatch.elapsedMilliseconds,
+          'daucompsCount': comps.length,
+          'firstLoad': firstLoad,
+        },
+      );
+      return DauCompsSnapshotOutcome(
+        comps: comps,
+        activeComp: findAgain(active),
+        selectedComp: selectedAgain,
+        compToRelink: relinkKeys.contains(selectedAgain?.dbkey)
+            ? selectedAgain
+            : null,
+      );
+    } catch (e) {
+      log('Error listening to ${paths.daucompsPath}: $e');
+      rethrow;
     }
+  }
 
+  /// Merges [databaseValue] into [currentComps]. Returns the comps and the keys
+  /// of those replaced or whose rounds changed.
+  (List<DAUComp>, Set<String>) _merge(
+    Map<Object?, Object?> databaseValue,
+    List<DAUComp> currentComps,
+  ) {
     final existing = <String, DAUComp>{
       for (final c in currentComps) ?c.dbkey: c,
     };
@@ -37,21 +99,17 @@ class DauCompsSnapshotApplier {
     final relink = <String>{};
 
     for (final entry in databaseValue.entries) {
-      final dbKey = entry.key;
-      final json = entry.value;
+      final dbKey = entry.key as String;
+      final json = Map<String, Object?>.from(entry.value as Map);
       processed.add(dbKey);
 
       // Build comparison object from DB
-      final dbRounds = _parser.parseRounds(
-        json,
-        combinedRoundsPath: combinedRoundsPath,
-      );
-      final dbComp = DAUComp.fromJson(Map.from(json as Map), dbKey, dbRounds);
+      final dbRounds = _parser.parseRounds(json);
+      final dbComp = DAUComp.fromJson(json, dbKey, dbRounds);
       _parser.applyCutoffFilter(dbComp);
 
       if (existing[dbKey] case final existingComp?) {
-        final finalChanged = _finalFieldsChanged(existingComp, dbComp);
-        if (finalChanged) {
+        if (_finalFieldsChanged(existingComp, dbComp)) {
           existing[dbKey] = dbComp;
           relink.add(dbKey);
           continue;
@@ -67,10 +125,7 @@ class DauCompsSnapshotApplier {
     // Remove comps not present in DB
     existing.removeWhere((dbKey, _) => !processed.contains(dbKey));
 
-    return DauCompsApplyResult(
-      comps: existing.values.toList(),
-      compKeysNeedingRelink: relink,
-    );
+    return (existing.values.toList(), relink);
   }
 
   bool _finalFieldsChanged(DAUComp a, DAUComp b) {

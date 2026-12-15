@@ -12,7 +12,7 @@ import 'package:daufootytipping/repositories/daucomps_repository.dart';
 import 'package:daufootytipping/services/daucomp_round_linker.dart';
 import 'package:daufootytipping/services/daucomp_round_queries.dart'
     as round_queries;
-import 'package:daufootytipping/services/daucomps_snapshot_handler.dart';
+import 'package:daufootytipping/services/daucomps_snapshot_applier.dart';
 import 'package:daufootytipping/services/kickoff_refresh_scheduler.dart';
 import 'package:daufootytipping/services/league_ladder_cache.dart';
 import 'package:daufootytipping/services/startup_profiling.dart';
@@ -54,8 +54,8 @@ class DAUCompsViewModel extends ChangeNotifier {
   ValueListenable<int> get leagueLadderRevision => _leagueLadderCache.revision;
   final round_queries.RoundGamesCache _roundGamesCache =
       round_queries.RoundGamesCache();
-  final DauCompsSnapshotHandler _snapshotHandler =
-      const DauCompsSnapshotHandler();
+  final DauCompsSnapshotApplier _snapshotApplier =
+      const DauCompsSnapshotApplier();
   final DauCompRoundLinker _roundLinker = const DauCompRoundLinker();
   final KickoffRefreshScheduler _kickoffRefreshScheduler;
   final CompChildViewModels _children;
@@ -228,41 +228,30 @@ class DAUCompsViewModel extends ChangeNotifier {
     _daucompsStream = _repo.streamDauComps(daucompsPath).listen(_handleEvent);
   }
 
-  Future<void> _handleEvent(DatabaseEvent event) async {
+  void _handleEvent(DatabaseEvent event) {
     log('DAUCompsViewModel_handleEvent()');
-    final bool isFirstLoad = !_initialDAUCompLoadCompleter.isCompleted;
-    await _snapshotHandler.runWithProfiling(
-      exists: event.snapshot.exists,
-      rawValue: event.snapshot.value,
-      isFirstLoad: isFirstLoad,
-      process: () async {
-        if (event.snapshot.exists) {
-          final outcome = _snapshotHandler.applySnapshot(
-            rawValue: event.snapshot.value,
-            currentComps: _daucomps,
-            activeComp: _activeDAUComp,
-            selectedComp: _selectedDAUComp,
-          );
-          _daucomps = outcome.comps;
-          _activeDAUComp = outcome.activeComp;
-          _selectedDAUComp = outcome.selectedComp;
-          _roundGamesCache.clear();
-          if (outcome.compToRelink != null) {
-            _linkRounds();
-            _scheduleNextKickoffRefresh();
-            statsViewModel?.roundsChanged();
-          }
-        } else {
-          log('No DAUComps found at database location: $daucompsPath');
-          _daucomps = [];
-        }
-
-        if (!_initialDAUCompLoadCompleter.isCompleted) {
-          _initialDAUCompLoadCompleter.complete();
-        }
-        return _daucomps.length;
-      },
+    final outcome = _snapshotApplier.apply(
+      event.snapshot.value,
+      _daucomps,
+      _activeDAUComp,
+      _selectedDAUComp,
+      firstLoad: !_initialDAUCompLoadCompleter.isCompleted,
     );
+    if (outcome.comps.isEmpty) {
+      log('No DAUComps found at database location: $daucompsPath');
+    }
+    _daucomps = outcome.comps;
+    _activeDAUComp = outcome.activeComp;
+    _selectedDAUComp = outcome.selectedComp;
+    _roundGamesCache.clear();
+    if (outcome.compToRelink != null) {
+      _linkRounds();
+      _scheduleNextKickoffRefresh();
+      statsViewModel?.roundsChanged();
+    }
+    if (!_initialDAUCompLoadCompleter.isCompleted) {
+      _initialDAUCompLoadCompleter.complete();
+    }
     notifyListeners();
   }
 
