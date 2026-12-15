@@ -54,6 +54,7 @@ here's the complete dependency structure between the view models:
   | StatsViewModel 📊      | GamesViewModel, TippersViewModel                         | Reads the scores the backend calculates  |
   | TeamsViewModel 📋      | None (data layer)                                        | Provides teams to GamesViewModel        |
   | GameTipViewModel 🎯    | TipsViewModel + all its dependencies                     | Higher-level tip management        |
+  | AdminCompEditor ✏️     | ConfigViewModel, DAUCompsViewModel (admin session)       | Session-scoped comp editing with immutable CompDraft |
   | SearchQueryProvider 🔍 | None (UI state only)                                     | Independent utility        |
 
   🔗 Service Registration Patterns
@@ -67,6 +68,9 @@ here's the complete dependency structure between the view models:
   - StatsViewModel - Created per DAUComp (user mode only)
   - GamesViewModel - Created per DAUComp
   - TipsViewModel - Created per DAUComp/Tipper combo
+
+  Page-owned session view models (not registered in di):
+  - AdminCompEditor - Created and disposed by DAUCompsEditPage per editing session
 
   📈 Data Flow Architecture
 

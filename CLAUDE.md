@@ -64,9 +64,13 @@ GameTipViewModel
 ├── TipsViewModel (+ its dependencies)
 ├── StatsViewModel (via di<DAUCompsViewModel>())
 └── DAUCompsViewModel
+
+AdminCompEditor (session-scoped on DAUCompsEditPage, not in di)
+├── ConfigViewModel
+└── DAUCompsViewModel (admin session)
 ```
 
-Service locator (watch_it) registration order: Config → Tippers → DAUComps (Games, Tips, and Stats live on DAUCompsViewModel)
+Service locator (watch_it) registration order: Config → Tippers → DAUComps (Games, Tips, and Stats live on DAUCompsViewModel; `AdminCompEditor` is created and disposed by `DAUCompsEditPage`)
 
 ### Development Commands
 ```bash
