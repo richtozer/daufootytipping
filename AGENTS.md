@@ -1,104 +1,170 @@
-# Agents Guide
+# AGENTS.md
 
-This document defines how the human maintainer and the coding agent collaborate in this repository. It focuses on safety, clarity, and repeatability during development and refactors.
+How the maintainer and coding agents (Claude Code, Codex and others) work in this repository. It is the
+single source of agent instructions: `CLAUDE.md` only imports this file.
 
-## Roles
-- Maintainer: Owns product direction, reviews changes, approves privileged commands, runs releases.
-- Coding Agent: Proposes plans, makes focused patches, runs read‑only analysis, and requests approval for privileged commands.
+The maintainer owns product direction, reviews changes, and runs releases and production deploys.
 
-## Environment & Guardrails
-- Filesystem: workspace-write only. The agent edits files within the repo; no writes outside.
-- Network: restricted. Any command that downloads or reaches the network requires approval.
-- Approvals: on-request. The agent will ask before running commands that need elevated permissions.
+## Workflow
+- Present a plan and get the maintainer's agreement before implementing when there is a real design
+  choice, the change touches Cloud Functions, security rules or deploys, or it would go against a Drift
+  Guard. Otherwise go ahead.
+- Keep changes scoped to the task; no drive-by refactors.
+- When a hook reports issues (exit code 2), or the gate, tests or ratchet fail, every finding is a
+  requirement: fix them all and re-run the failed command before continuing the original task.
+- Commit and create branches only when the maintainer asks.
+- Prefer the `jcodemunch` MCP for symbol-level exploration when it is available; use `rg` for exact
+  text, literals and config values, or when the index is stale.
 
-## Workflow Conventions
-- Preambles: Before running commands, the agent posts a 1–2 sentence note explaining what’s being done next.
-- Plans: For multi-step work, the agent updates a lightweight plan (small, verifiable steps). Simple changes don’t require a plan.
-- Patches: File edits are applied via a single focused patch per change set using the CLI’s patch tool.
-- Scope: Changes are surgical; avoid unrelated edits or drive-by refactors.
-- Commits/branches: The agent does not commit or create branches unless explicitly asked.
-- Pre‑flight checks: Always run `scripts/assay-gate.sh` and the relevant `flutter test` scope before and after refactors.
-- Formatting: Run `dart format` on the files you changed, naming each one (`dart format lib/a.dart test/b_test.dart`). Never format a directory such as `lib/` or `test/`: the repo is not uniformly formatted, and a directory run buries the change in unrelated churn. If formatting a changed file also rewrites code you did not touch, say so in your summary.
-- Repo exploration: When `jcodemunch` MCP is available, prefer it for symbol-level exploration (`search_symbols`, `get_symbol`, `get_file_outline`, `get_repo_outline`). Keep using `rg` and direct file reads for exact text matches, literals, config values, and when the MCP index is missing or stale.
+## Commands
 
-## Secrets & Local Config
-- Early check: Before proposing or applying any change that includes a token, key, password, certificate, `.env` value, launch argument, or other secret-bearing config, first check whether the target file is gitignored or tracked.
-- Default safe location: Prefer existing ignored local files, shell startup files, OS keychains, or environment variables for secrets. Do not place secrets in tracked repo files unless the maintainer explicitly asks for that and confirms the exposure risk is acceptable.
-- VS Code/debug configs: Treat `.vscode/launch.json`, workspace settings, scripts, and committed docs as public unless they are explicitly ignored. Never hardcode secrets there without an explicit user request.
-- If unsure: Stop and ask before writing a secret anywhere that could be committed, surfaced in diffs, or end up in Git history.
-- Follow-through: If a secret was accidentally written to a tracked file or commit, tell the maintainer immediately, rotate/revoke it, remove it from the tracked state, and only then proceed.
+```bash
+firebase emulators:start                 # Firebase emulators for development
+scripts/assay-gate.sh                    # analysis gate, replaces `flutter analyze` (see Static analysis)
+flutter test                             # all tests; pass a path for a single file
+dart format <changed files>              # name each changed file, never a directory
+node scripts/ratchet.mjs                 # drift ratchet (see Drift Guards)
 
-## Testing & Coverage
-- Use Mocktail for mocking; avoid real Firebase or network in unit tests.
-- Default: Analyze existing coverage at `coverage/lcov.info` when present.
-- Regenerating coverage: Maintainer may request `flutter test --coverage` (agent will ask approval first).
-- Reading coverage: The agent may summarize coverage by file/area from `coverage/lcov.info`.
-- Philosophy: Add small characterization tests before refactors to lock current behavior.
-- Location: Tests target the public seam of a module (`test/view_models/` for ViewModels; `test/services/` for services that expose their own public contract or cross a system/I/O boundary). Pure internal helper classes extracted for readability or file size are tested through their owning module's interface without adding mock seams or unused constructor parameters.
-- Gate: Treat a clean analyzer run and a green test suite as gates before merging further refactors.
+# Backend tests
+npm --prefix functions test              # TypeScript functions (node:test)
+(cd functions_dart && dart test)         # Dart functions
+(cd packages/dau_shared && dart test)    # Shared package
+scripts/test-client-integration.sh       # Client classes vs the real callable server and rulesets (emulators)
+```
 
-## Driving the Running App
-- Entry point: `test_driver/main.dart` starts the app with the Flutter Driver extension enabled (`flutter run -t test_driver/main.dart`, debug only). Use it rather than creating another; `lib/main.dart` does not enable the extension.
-- Connect through the `dart` MCP server: `dtd` with `listDtdUris`, then `connect`. Running with `--print-dtd` prints the URI.
-- Read the screen as text from the widget or semantics tree (`widget_inspector`, `vm_service`) before acting. Do not guess at labels.
-- Find and tap widgets with `flutter_driver_command` by `Key`, text or semantics label, never by coordinates. Do not navigate by screenshots.
-- After each flow, check `get_runtime_errors`. After a code change, hot reload.
-- When a widget cannot be found because it has no label, give it a `Semantics` label or a `Key`.
-- Use screenshots only for visual questions such as layout, alignment, theming and clipping.
+Formatting: the repo is not uniformly formatted, so formatting a directory buries the change in unrelated
+churn. If formatting a changed file also rewrites code you did not touch, say so in your summary.
+
+### Branches, releases and deploys
+`development` is where work happens; pushing `testing` builds the iOS TestFlight app via GitHub Actions;
+`main` is production. `scripts/promote-to-testing.sh` promotes development → testing (on `development`,
+clean tree), deploys the test web build and bumps the build number.
+
+**Every Cloud Functions deploy is a production deploy.** Functions have no preview channel the way
+Hosting does, so testers and real users share one backend, and `promote-to-testing.sh` does not deploy
+them. The maintainer deploys them deliberately with `scripts/deploy-functions.sh --project <id>
+[--only dart|default]`; ask before running any deploy. Keep function changes backward compatible with
+the client on `main`. Client code needs no backward-compatibility layers.
+
+## Architecture
+- Flutter/Dart client on Firebase (Realtime Database, Firestore, Cloud Functions, Auth, Analytics,
+  Crashlytics). Fixture downloads run only in the admin-fixture-download Cloud Function; the client has
+  no local import.
+- **Database-first with reactive listeners**: every state change that persists goes through Firebase,
+  and Firebase streams are the source of truth for the UI.
+- ChangeNotifier view models, found with `watch_it/get_it` and rebuilt with `ListenableBuilder`.
+
+### ViewModel dependency tree
+```
+ConfigViewModel (root)
+└── DAUCompsViewModel
+    ├── GamesViewModel
+    │   └── TeamsViewModel
+    ├── TipsViewModel
+    │   └── GamesViewModel (shared)
+    └── StatsViewModel
+        ├── GamesViewModel (shared)
+        └── TippersViewModel (shared)
+
+TipSubmitter (app-scoped service, registered at startup)
+└── UnconfirmedTipsService
+    (each tap hands it the comp's TipsViewModel and StatsViewModel to follow)
+
+AdminCompEditor (session-scoped on DAUCompsEditPage, not in di)
+├── ConfigViewModel (via CompAdminActions)
+├── DAUCompsViewModel (the app's, for the comp's saved rounds)
+└── GamesViewModel (its own, for the edited comp)
+```
+
+Registration order: startup services (including `TipSubmitter`) → Config → Tippers → DAUComps. Games,
+Tips and Stats live on DAUCompsViewModel; `DAUCompsEditPage` creates and disposes `AdminCompEditor`.
+
+Before changing a view model or the services it delegates to, read `docs/agents/view-models.md` for who
+owns which stream and listener, and the contracts to preserve.
 
 ## Drift Guards
-- The "Drift Guards" section of `CLAUDE.md` applies to every agent working in this repository. Read it before changing code.
-- Run `node scripts/ratchet.mjs` before declaring a change done; it must pass. Never raise a number in `config/ratchet-baseline.json`: only the maintainer does that.
 
-## Flutter/Dart Specifics
-- Formatting: See the Formatting rule under Workflow Conventions.
-- Analysis: Honor `analysis_options.yaml`. Avoid introducing new warnings.
-- UI tests: Avoid unless asked. Focus on unit and ViewModel logic tests.
-- State: ChangeNotifier view models located with `watch_it/get_it`, rebuilt with `ListenableBuilder`.
-- Architecture: Database-first with reactive listeners (Firebase streams as source of truth).
+This app has about 200 tippers and one maintainer who does not review every change. Code that only ever
+gets added to becomes a machine nobody can follow, so these rules exist to make each change leave the
+codebase no more complicated than it found it.
 
-## Refactors
-- Baseline: Add or point to characterization tests for public APIs prior to major refactors.
-- Invariants: Preserve external behavior and public contracts unless a spec says otherwise.
-- Minimalism: Keep changes minimal and localized. Extract helpers when it reduces complexity.
-- Documentation: Update inline docs or this file if workflows or expectations change.
+### The ratchet
+`node scripts/ratchet.mjs` compares the code with `config/ratchet-baseline.json` and runs in CI on every
+push to `development`. Each number may fall but not rise:
+- the length of every source file over 600 lines (a new file may not pass 600)
+- `dynamic` in `lib`
+- service locator calls (`di<...>`, `di.register...`) in `lib/view_models`
+- Provider widgets (`ChangeNotifierProvider`, `MultiProvider`, `Consumer`, `Selector`) in `lib`
 
-### View model services
-- `DAUCompsViewModel` keeps its state and listeners and delegates work to services in `lib/services/` (snapshot handling, round linking, ladder cache); `StatsViewModel` owns the round-stats stream and synchronous `computeStandings` calculation, while `GameStatsStore` and `LiveScoresController` own their own streams, paths, and listeners, each with unit tests; `AdminCompEditor` owns the session-scoped `CompDraft` editing flow (draft preview, validation, save, and run updates) for `DAUCompsEditPage`, using `CompDraftValidator` (backed by `DauCompRoundLinker`), `CompAdminActions` (saving through `DauCompSaver`, fixture download and rescore), the app's `DAUCompsViewModel` for the comp's saved rounds, and its own `GamesViewModel` for the comp's games.
-- DI pattern: Services crossing system or I/O boundaries (Firebase, network, clocks, stores) are constructor‑injected with safe defaults so tests can inject fakes/mocks without touching global DI. Keep pure internal helpers concrete unless two real implementations vary across the seam.
-- Behavior gates: Public APIs on the view models must remain stable. `notifyListeners` semantics and single‑flight guards are preserved.
+When it fails, put the new behaviour in a new service or widget, or shrink something first. When your
+change lowers a number, run `node scripts/ratchet.mjs --update` and commit the baseline with it.
+**Never raise a number in the baseline or change what the script counts. Only the maintainer does that:
+stop and ask.**
 
-## Safe Command Policy
-The agent may run read-only commands without approval to:
-- List/search files: `rg`, `ls`, `cat`, `sed`, `awk`
-- Inspect configs and tests
+### Rules
+- **Size the solution to the app.** For a one-off operation such as a migration step or a data repair,
+  prefer a short runbook step the maintainer performs over new modes, tools or automation.
+- **Temporary means listed.** Anything built for a migration, a coexistence period, a platform limit or a
+  deferred upgrade gets a row in `docs/temporary-mechanisms.md`, with the condition that removes it, in
+  the same change.
+- **Moving behaviour deletes the old path.** When behaviour moves to the backend or to another class,
+  delete the old code and every branch that depended on it in the same change. Leave no stub that
+  returns a constant, and no versioned names (`processV2`) alongside the original.
+- **Do not patch a patch.** If a fix needs another flag, timer or retry added to logic that already has
+  some, stop and propose a simpler design instead.
+- **One way to wire state.** A view model or service receives what it depends on through its
+  constructor. A widget finds a view model with `di<...>()` and rebuilds with `ListenableBuilder`; do not
+  add `addListener` with `setState`, and do not add Provider widgets.
+- **Concrete types.** Give values concrete types; reach for `dynamic` or `!` only with a stated reason.
+- **Docs change with the code.** If a change makes a statement in a `.md` file false (this one included),
+  fix that file in the same commit. Do not write line, file or test counts into docs.
+- **Scratch output goes in `.tmp/`**, which is ignored. Do not leave logs or reports in the repo root.
 
-The agent will request approval before commands that:
-- Execute toolchains (e.g., `flutter test`, `dart pub`, `npm install`)
-- Write outside the repo
-- Require network access
-- Perform destructive actions (e.g., `rm -rf`)
+## Static analysis
+`scripts/assay-gate.sh` runs `assay gate` (https://assay-docs.vercel.app): assay's rules, the SDK lints
+and the compiler, with no baseline. It replaces `flutter analyze`, which can exit before assay's analyzer
+plugin finishes checking the root package.
+- Advisory findings fail the gate, as do assay's cross-file, project-file and asset checks, which assay
+  itself reports without failing.
+- `analysis_options.yaml` adopts assay's `strict` preset and switches off what the code does not meet
+  yet. Switching one of those back on means clearing its findings first.
+- A suppression (`// ignore: <rule>`) needs a plain comment beside it giving the reason.
 
-## How to Ask for Work
-- Be explicit about goals and constraints (e.g., “refactor X but keep API stable”).
-- If tests should be added/updated, say so and note target areas.
-- Specify whether to regenerate coverage or rely on the current report.
+## Testing
+- Use Mocktail; unit tests touch no real Firebase or network.
+- Test a module through its public seam: `test/view_models/` for view models, `test/services/` for
+  services with their own public contract or that cross a system/I/O boundary. Test extracted internal
+  helpers through their owner's interface, without adding mock seams or unused constructor parameters.
+- **Bugs**: before changing any code, write a regression test that reproduces the bug and show it fails;
+  then fix it and show the same test passes.
+- **Refactors**: first add or point to characterization tests that lock current behaviour, and run the
+  gate and the relevant tests before and after.
+- Put most coverage in view model and service tests; add widget tests for components that hold logic.
 
-## Hand-offs
-- The agent summarizes changes succinctly, listing affected files and rationale.
-- The agent can propose next steps (e.g., run tests, add missing coverage) and wait for approval as needed.
+## Secrets
+Before writing a token, key, password, certificate, `.env` value or launch argument anywhere, check
+whether the file is tracked. `.vscode/launch.json`, workspace settings, scripts and committed docs count
+as public unless gitignored; keep secrets in ignored local files, the keychain or environment variables.
+If a secret reaches a tracked file or a commit, tell the maintainer at once so it can be rotated.
 
----
+## Driving the running app
+Run a debug build from `test_driver/main.dart` (`flutter run -t test_driver/main.dart`); `lib/main.dart`
+does not enable the Flutter Driver extension, so use this entry point rather than adding another. Connect
+through the `dart` MCP server (`dtd`: `listDtdUris`, then `connect`).
+- Read the widget or semantics tree first and act with `flutter_driver_command` by `Key`, text or
+  semantics label. Use screenshots for visual questions.
+- When a widget cannot be found because it has no label, give it a `Semantics` label or a `Key`; this
+  also helps VoiceOver and TalkBack users.
+- After each flow, check `get_runtime_errors`.
 
-Current Repo Notes (subject to change)
-- Flutter project with tests in `test/` and app code in `lib/`.
-- Coverage file: `coverage/lcov.info`.
-- DAUCompsViewModel composes Games/Stats/Tips/Tippers ViewModels; mock these in tests. Fixture downloads run only in the admin-fixture-download Cloud Function; the client has no local import.
-- Extraction vs. testing: Delegate Firebase/network/boundary responsibilities to services tested in `test/services/`, while testing extracted pure internal helpers through the owning ViewModel/service public seam.
+## Done means
+The analysis gate, `flutter test` and the ratchet all pass; old code the change replaced is deleted; and
+any doc the change made false is fixed.
 
-If you want any of these defaults changed, edit this file and the agent will follow it going forward.
-
-## Agent Identity
-- Agent: Codex CLI (OpenAI-led), a concise, direct, and friendly coding assistant.
-- Focus: Surgical changes, clear preambles, and lightweight plans; read-only analysis by default, approval-gated toolchain runs.
-- Collaboration: Summarizes changes succinctly, proposes next steps, and uses characterization tests before refactors.
+## Issues, triage and domain docs
+- Issues and specs live in GitHub Issues (`richtozer/daufootytipping`) via the `gh` CLI. See
+  `docs/agents/issue-tracker.md`.
+- Triage uses the five canonical role labels (`needs-triage`, `needs-info`, `ready-for-agent`,
+  `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
+- Domain docs use a single-context layout (`GLOSSARY.md` and `docs/adr/` at the repo root). See
+  `docs/agents/domain.md`.
