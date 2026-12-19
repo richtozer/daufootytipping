@@ -10,8 +10,9 @@ The maintainer owns product direction, reviews changes, and runs releases and pr
   choice, the change touches Cloud Functions, security rules or deploys, or it would go against a Drift
   Guard. Otherwise go ahead.
 - Keep changes scoped to the task; no drive-by refactors.
-- When a hook reports issues (exit code 2), or the gate, tests or ratchet fail, every finding is a
-  requirement: fix them all and re-run the failed command before continuing the original task.
+- When a hook reports issues (exit code 2) or the gate, tests or ratchet fail, investigate every
+  finding. Fix failures caused by your changes and re-run the failed command. Report unrelated
+  failures to the maintainer and leave them out of scope.
 - Commit and create branches only when the maintainer asks.
 - Prefer the `jcodemunch` MCP for symbol-level exploration when it is available; use `rg` for exact
   text, literals and config values, or when the index is stale.
@@ -97,7 +98,8 @@ push to `development`. Each number may fall but not rise:
 - Provider widgets (`ChangeNotifierProvider`, `MultiProvider`, `Consumer`, `Selector`) in `lib`
 
 When it fails, put the new behaviour in a new service or widget, or shrink something first. When your
-change lowers a number, run `node scripts/ratchet.mjs --update` and commit the baseline with it.
+change lowers a number, run `node scripts/ratchet.mjs --update` and include the updated baseline in
+the same change.
 **Never raise a number in the baseline or change what the script counts. Only the maintainer does that:
 stop and ask.**
 
@@ -145,7 +147,8 @@ plugin finishes checking the root package.
 Before writing a token, key, password, certificate, `.env` value or launch argument anywhere, check
 whether the file is tracked. `.vscode/launch.json`, workspace settings, scripts and committed docs count
 as public unless gitignored; keep secrets in ignored local files, the keychain or environment variables.
-If a secret reaches a tracked file or a commit, tell the maintainer at once so it can be rotated.
+If a secret reaches a tracked file or a commit, tell the maintainer at once and remove the secret
+from tracked files. The maintainer handles credential rotation.
 
 ## Driving the running app
 Run a debug build from `test_driver/main.dart` (`flutter run -t test_driver/main.dart`); `lib/main.dart`
