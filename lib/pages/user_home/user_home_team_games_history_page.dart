@@ -237,7 +237,7 @@ class _TeamGamesHistoryPageState extends State<TeamGamesHistoryPage> {
             ),
             title: '${widget.team.name} - Game History',
             description:
-                'Matchup history for the ${widget.team.name} across recent years. Shaded rows mark games won by the ${widget.team.name}. Tap column headings to sort.',
+                '${widget.team.name} matchup history across recent years. Shaded rows mark ${widget.team.name} wins. Tap column headings to sort.',
           ),
           table: _isLoading
               ? const Center(child: CircularProgressIndicator())
